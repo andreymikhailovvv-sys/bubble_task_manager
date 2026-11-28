@@ -46,6 +46,7 @@ struct NativeQuickCreateSheet: View {
                                    displayedComponents: [.date, .hourAndMinute])
                     }
                 }
+                if kind != .reminder {
                 Section("Сектор") {
                     Picker("Сектор", selection: $selectedSphereID) {
                         Text("Без сектора").tag("")
@@ -53,6 +54,7 @@ struct NativeQuickCreateSheet: View {
                             Text(sphere.name).tag(sphere.id)
                         }
                     }
+                }
                 }
                 if let error = session.errorMessage {
                     Section {
@@ -73,7 +75,7 @@ struct NativeQuickCreateSheet: View {
                             let okay = await session.addPlannerEntry(
                                 title: title, type: kind.serverType,
                                 dueDate: kind == .reminder || hasDate ? selectedDate : nil,
-                                sphereId: selectedSphereID.isEmpty ? nil : selectedSphereID
+                                sphereId: kind == .reminder || selectedSphereID.isEmpty ? nil : selectedSphereID
                             )
                             if okay { dismiss() }
                         }

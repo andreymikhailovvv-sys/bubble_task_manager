@@ -276,9 +276,12 @@ struct NativeEconomicView: View {
                         tint: Color = .primary, category: String? = nil) -> some View {
         card {
             Image(systemName: icon)
-                .font(.title3)
+                .font(.system(size: 23))
                 .foregroundStyle(gold)
+                .frame(height: 28, alignment: .leading)
             Text(title).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(height: 19, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(category ?? EcoMoney.formatted(amount))
                     .font(.system(size: 19, weight: .bold, design: .rounded))
@@ -454,7 +457,7 @@ struct NativeEconomicView: View {
         return VStack(alignment: .trailing, spacing: 8) {
             Button { filtersOpen.toggle() } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "line.3.horizontal.decrease")
+                    Label("Фильтры", systemImage: "line.3.horizontal.decrease")
                     if count > 0 {
                         Text(String(count)).font(.caption2.bold()).padding(4)
                             .background(gold.opacity(0.22), in: Circle())
@@ -511,6 +514,7 @@ struct NativeEconomicView: View {
                         Text(label).foregroundStyle(.secondary)
                         Spacer()
                         Text(sign + EcoMoney.formatted(amount)).fontWeight(.semibold).monospacedDigit()
+                            .foregroundStyle(label == "Получено" ? Color.green : label == "Потрачено" ? Color.orange : amount.hasPrefix("-") ? Color.red : Color.green)
                     }.font(.subheadline)
                 }
                 Text("Все совпавшие записи, без переводов между счетами.").font(.caption2).foregroundStyle(.secondary)
@@ -856,7 +860,7 @@ struct NativeEconomicView: View {
             catch { errorText = "Сохранено, но обновить обзор не удалось: " + error.localizedDescription }
             return true
         } catch {
-            errorText = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
             return false
         }
     }
@@ -869,7 +873,7 @@ struct NativeEconomicView: View {
             try await NativeAPI().economicDelete(target.resource, id: id)
             do { try await retrieveState() }
             catch { errorText = "Удалено, но обзор ещё не обновился: " + error.localizedDescription }
-        } catch { errorText = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
     }
 
     private func refresh() async {
@@ -880,7 +884,7 @@ struct NativeEconomicView: View {
             try await retrieveState()
             errorText = nil
         } catch {
-            errorText = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
         }
     }
 
@@ -909,7 +913,7 @@ struct NativeEconomicView: View {
             report = try await NativeAPI().economicReport(
                 period: section == .overview ? "month" : reportPeriod,
                 offset: section == .overview ? 0 : reportOffset)
-        } catch { errorText = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
     }
 
     private func fetchOperations() async {
@@ -930,7 +934,7 @@ struct NativeEconomicView: View {
             operationTotals = result.totals
             nextCursor = result.nextCursor
             errorText = nil
-        } catch { if operationRequest == token { errorText = error.localizedDescription } }
+        } catch { if operationRequest == token { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } } }
     }
 
     private func loadMoreOperations() async {
@@ -949,7 +953,7 @@ struct NativeEconomicView: View {
             let existing = Set(operations.map(\.id))
             operations.append(contentsOf: result.operations.filter { !existing.contains($0.id) })
             nextCursor = result.nextCursor
-        } catch { errorText = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
     }
 }
 

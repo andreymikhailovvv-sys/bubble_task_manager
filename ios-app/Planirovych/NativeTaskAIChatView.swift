@@ -65,14 +65,9 @@ struct NativeTaskAIChatView: View {
                         }
                     }
                     .onChange(of: isSending) { _, sending in
-                        if sending { proxy.scrollTo("taskai-stream", anchor: .bottom) }
+                        if sending { proxy.scrollTo("taskai-stream", anchor: .top) }
                     }
-                    .onChange(of: previewText) { _, _ in
-                        proxy.scrollTo("taskai-stream", anchor: .bottom)
-                    }
-                    .onChange(of: status) { _, _ in
-                        proxy.scrollTo("taskai-stream", anchor: .bottom)
-                    }
+
                 }
                 Divider().opacity(0.7)
                 composer
@@ -170,7 +165,7 @@ struct NativeTaskAIChatView: View {
 
     private func markdown(_ text: String) -> Text {
         if let rich = try? AttributedString(markdown: text,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)) {
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
             return Text(rich)
         }
         return Text(text)
@@ -184,12 +179,10 @@ struct NativeTaskAIChatView: View {
                 Text(mine ? "Вы" : "Планировыч")
                     .font(.caption2.bold())
                     .foregroundStyle(mine ? Color.white.opacity(0.85) : accent)
-                markdown(mine ? message.content : NativeTaskReferences.clean(message.content))
-                    .font(.system(size: 15))
-                    .foregroundStyle(mine ? Color.white : Color.primary)
-                    .textSelection(.enabled)
-                if !mine {
-                    NativeTaskReferenceButtons(session: session, content: message.content)
+                if mine {
+                    markdown(message.content).font(.system(size: 15)).foregroundStyle(.white).textSelection(.enabled)
+                } else {
+                    NativeAIMessageBody(session: session, content: message.content)
                 }
                 if !mine, let doc = message.generatedDocument {
                     if doc.isImage {

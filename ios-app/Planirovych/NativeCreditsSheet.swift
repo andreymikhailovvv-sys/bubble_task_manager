@@ -30,22 +30,19 @@ struct NativeCreditsSheet: View {
                         Text(session.account?.subscriptionLimit?.planName ?? "Баланс ИИ-кредитов")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text(session.account?.subscriptionLimit.map { "\($0.remainingPercent)%" } ?? currentCredits.formatted(number))
+                        Text(session.account?.subscriptionLimit.map { "\($0.daily?.remainingPercent ?? $0.remainingPercent)%" } ?? currentCredits.formatted(number))
                             .font(.system(size: 41, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text(session.account?.subscriptionLimit == nil ? "Доступно кредитов" : "Осталось месячного лимита")
+                        Text(session.account?.subscriptionLimit == nil ? "Доступно кредитов" : "Осталось дневного лимита")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         if let limit = session.account?.subscriptionLimit {
-                            GeometryReader { geometry in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(accent.opacity(0.13))
-                                    Capsule().fill(accent).frame(width: geometry.size.width * CGFloat(limit.remainingPercent) / 100)
-                                }
-                            }.frame(height: 7).padding(.horizontal, 24)
-                                .accessibilityLabel("Осталось \(limit.remainingPercent)% лимита")
-                            Text("Использовано \(limit.usedPercent)% · до \(String(limit.expiresAt.prefix(10)))")
-                                .font(.caption).foregroundStyle(.secondary)
+                            if let daily = limit.daily, let weekly = limit.weekly {
+                                limitBar("Дневной лимит", daily.remainingPercent, daily.resetsAt)
+                                limitBar("Недельный лимит", weekly.remainingPercent, weekly.resetsAt)
+                            } else {
+                                limitBar("Месячный лимит", limit.remainingPercent, limit.expiresAt)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -98,6 +95,18 @@ struct NativeCreditsSheet: View {
             }
         }
         .task { await load() }
+    }
+
+    private func limitBar(_ title: String, _ remaining: Int, _ reset: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack { Text(title); Spacer(); Text("\(remaining)%").monospacedDigit() }
+                .font(.subheadline.weight(.semibold))
+            ProgressView(value: Double(max(0, min(100, remaining))), total: 100).tint(accent)
+            if let date = NativeTaskDates.parse(reset) {
+                Text("Обновление: " + date.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }.padding(.horizontal, 24)
     }
 
     private func usageLabel(_ value: Int) -> String {

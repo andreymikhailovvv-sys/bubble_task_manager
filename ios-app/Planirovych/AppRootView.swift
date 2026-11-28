@@ -6,6 +6,7 @@ final class NativeWorkspaceSession: ObservableObject {
     @Published private(set) var tasks: [RemoteTask] = []
     @Published private(set) var spheres: [RemoteSphere] = []
     @Published private(set) var habits: [RemoteHabit] = []
+    @Published var chatModel: String = "gpt-6-luna"
     @Published private(set) var chatMessages: [RemoteChatMessage] = []
     @Published private(set) var chatProjects: [NativeChatProject] = []
     @Published private(set) var selectedProjectID: String?
@@ -313,7 +314,7 @@ final class NativeWorkspaceSession: ObservableObject {
                 chatMessages = try await api.loadChat(projectId: pid, chatId: cid)
             } else { chatMessages = [] }
             chatError = nil
-        } catch { chatError = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription } }
     }
 
     func selectChat(projectId: String, chatId: String) async {
@@ -325,7 +326,7 @@ final class NativeWorkspaceSession: ObservableObject {
         do {
             chatMessages = try await api.loadChat(projectId: projectId, chatId: chatId)
             chatError = nil
-        } catch { chatError = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription } }
     }
 
     /// Quick-add always targets the account's quick AI conversation, never
@@ -376,7 +377,7 @@ final class NativeWorkspaceSession: ObservableObject {
         do {
             let reply = try await api.sendChat(question: cleaned, history: history,
                                                project: project, thread: thread,
-                                               telegramRead: telegramRead) { [weak self] event in
+                                               model: chatModel, telegramRead: telegramRead) { [weak self] event in
                 guard let self else { return }
                 switch event {
                 case .delta(let delta):
@@ -480,6 +481,7 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     private func handle(_ error: Error) {
+        if NativeCancellation.isExpected(error) { return }
         errorMessage = error.localizedDescription
         if (error as? NativeAPIError)?.isUnauthorized == true {
             // Credentials are no longer valid; never display cached account data.

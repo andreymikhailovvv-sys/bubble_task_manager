@@ -102,9 +102,7 @@ struct NativeTaskEditorSheet: View {
                 }
 
                 Section("Описание") {
-                    TextEditor(text: $description)
-                        .frame(minHeight: 145)
-                        .accessibilityLabel("Редактировать описание")
+                    NativeMarkdownEditor(value: $description)
                     if description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Text("Добавь описание или заметки.")
                             .font(.caption)
@@ -234,6 +232,35 @@ struct NativeTaskEditorSheet: View {
         if await session.addSubtask(title: subtaskTitle, parent: task) {
             subtaskTitle = ""
             subtaskInputFocused = true
+        }
+    }
+}
+
+
+struct NativeMarkdownEditor: View {
+    @Binding var value: String
+    @State private var editing = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button { editing.toggle() } label: {
+                    Label(editing ? "Просмотр" : "Редактировать", systemImage: editing ? "eye" : "pencil")
+                }.buttonStyle(.borderless)
+                Spacer()
+            }
+            if editing {
+                HStack {
+                    ForEach(["**Жирный**", "*Курсив*", "# Заголовок", "- Пункт"], id: \.self) { token in
+                        Button(token.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "# ", with: "")) {
+                            value += (value.isEmpty ? "" : "\n") + token
+                        }.buttonStyle(.borderless).font(.caption)
+                    }
+                }
+                TextEditor(text: $value).frame(minHeight: 145)
+            } else {
+                Text((try? AttributedString(markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(value))
+                    .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading).textSelection(.enabled)
+            }
         }
     }
 }

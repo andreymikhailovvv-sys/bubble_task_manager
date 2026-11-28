@@ -126,7 +126,7 @@ struct NativeHabitsStrip: View {
         let tint = Color(habitHex: habit.color)
         let amount = habit.amount(on: HabitCalendar.todayKey)
         let fraction = min(1.0, Double(amount) / Double(max(habit.targetCount, 1)))
-        return Button { selectedHabit = habit } label: {
+        return VStack {
             VStack(spacing: 7) {
                 ZStack {
                     Circle()
@@ -158,7 +158,13 @@ struct NativeHabitsStrip: View {
             .frame(width: 78)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .onTapGesture { selectedHabit = habit }
+        .onLongPressGesture(minimumDuration: 0.5) {
+            guard scheduledToday, amount < habit.targetCount else { return }
+            Task { await session.changeHabitAmount(habit, dateKey: HabitCalendar.todayKey, increment: true, amount: 1) }
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { selectedHabit = habit }
         .accessibilityLabel("Открыть привычку \(habit.name), выполнено \(amount) из \(habit.targetCount)")
     }
 }

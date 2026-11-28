@@ -3,7 +3,14 @@ import Security
 
 // These structures deliberately describe only the fields used by this first
 // native iOS milestone. Unknown fields from the existing API are ignored.
+struct SubscriptionWindow: Decodable, Equatable {
+    let remainingPercent: Int
+    let resetsAt: String
+    let remainingMilli: Int?
+}
 struct SubscriptionLimit: Decodable, Equatable {
+    let daily: SubscriptionWindow?
+    let weekly: SubscriptionWindow?
     let usedPercent: Int
     let allowanceMilli: Int?
     let expiresAt: String
@@ -19,7 +26,7 @@ struct ServerAccount: Decodable, Equatable {
     let isGuest: Bool?
     let aiCredits: Int?
     let subscriptionLimit: SubscriptionLimit?
-    var aiBalanceLabel: String { subscriptionLimit.map { "\($0.remainingPercent)%" } ?? String(aiCredits ?? 0) }
+    var aiBalanceLabel: String { subscriptionLimit.map { "\($0.daily?.remainingPercent ?? $0.remainingPercent)%" } ?? String(aiCredits ?? 0) }
 
     var displayName: String {
         [name, username, email].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -999,7 +1006,7 @@ final class NativeAPI {
     /// The quick intro, status transitions and answer deltas arrive in order.
     func sendChat(question: String, history: [RemoteChatMessage],
                   project: NativeChatProject, thread: NativeChatThread,
-                  telegramRead: [String: Any]? = nil,
+                  model: String? = nil, telegramRead: [String: Any]? = nil,
                   onEvent: @escaping @MainActor (NativeChatStreamEvent) -> Void
     ) async throws -> NativeChatReply {
         var payload: [String: Any] = [
@@ -1015,6 +1022,10 @@ final class NativeAPI {
             "userTimeZone": TimeZone.current.identifier,
             "userMessage": telegramRead == nil ? question : ""
         ]
+        if let selected = model ?? thread.model, ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol"].contains(selected) {
+            payload["model"] = selected
+            payload["mode"] = selected == "gpt-6.1-sol" ? "smart" : "fast"
+        }
         if let telegramRead { payload["telegramRead"] = telegramRead }
         guard let url = URL(string: "ai-chat", relativeTo: base),
               url.scheme == "https", url.host == base.host else {
@@ -1258,4 +1269,11 @@ final class NativeAPI {
 
 private struct APIErrorEnvelope: Decodable {
     let error: String?
+}
+
+
+enum NativeCancellation {
+    static func isExpected(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
 }

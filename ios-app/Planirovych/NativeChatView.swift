@@ -126,6 +126,14 @@ struct NativeChatView: View {
                     Text("Планировыч AI").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Menu {
+                    Button("Luna") { session.chatModel = "gpt-6-luna" }
+                    Button("Terra") { session.chatModel = "gpt-6.1-terra" }
+                    Button("Sol") { session.chatModel = "gpt-6.1-sol" }
+                } label: {
+                    Label(session.chatModel == "gpt-6.1-sol" ? "Sol" : session.chatModel == "gpt-6.1-terra" ? "Terra" : "Luna", systemImage: "brain")
+                        .font(.caption.weight(.semibold))
+                }.disabled(session.isSendingChat)
                 if session.isLoadingChat { ProgressView().controlSize(.small) }
                 Button { Task { await session.loadChat() } } label: {
                     Image(systemName: "arrow.clockwise")
@@ -178,14 +186,9 @@ struct NativeChatView: View {
                     }
                 }
                 .onChange(of: session.isSendingChat) { _, sending in
-                    if sending { withAnimation { proxy.scrollTo("chat-bottom", anchor: .bottom) } }
+                    if sending { withAnimation { proxy.scrollTo("pending", anchor: .top) } }
                 }
-                .onChange(of: session.chatStreamText) { _, _ in
-                    proxy.scrollTo("chat-bottom", anchor: .bottom)
-                }
-                .onChange(of: session.chatProgressStatus) { _, _ in
-                    proxy.scrollTo("chat-bottom", anchor: .bottom)
-                }
+
             }
 
             if voice.isRecording {
@@ -284,12 +287,10 @@ struct NativeChatView: View {
                 Text(mine ? "Вы" : "Планировыч")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(mine ? Color.white.opacity(0.8) : accent)
-                markdown(mine ? message.content : NativeTaskReferences.clean(message.content))
-                    .font(.system(size: 15))
-                    .textSelection(.enabled)
-                    .foregroundStyle(mine ? Color.white : Color.primary)
-                if !mine {
-                    NativeTaskReferenceButtons(session: session, content: message.content)
+                if mine {
+                    markdown(message.content).font(.system(size: 15)).foregroundStyle(.white).textSelection(.enabled)
+                } else {
+                    NativeAIMessageBody(session: session, content: message.content)
                 }
                 if !mine, let doc = message.generatedDocument {
                     if doc.isImage {
@@ -333,7 +334,7 @@ struct NativeChatView: View {
     /// emphasis, lists, inline links and code formatting from the AI.
     private func markdown(_ value: String) -> Text {
         if let parsed = try? AttributedString(markdown: value,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)) {
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
             return Text(parsed)
         }
         return Text(value)
@@ -687,5 +688,27 @@ struct NativeTaskReferenceButtons: View {
             NativeTaskEditorSheet(session: session, task: task)
                 .presentationDetents([.large])
         }
+    }
+}
+
+
+struct NativeAIMessageBody: View {
+    @ObservedObject var session: NativeWorkspaceSession
+    let content: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(content.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                let prose = NativeTaskReferences.clean(line)
+                if !prose.isEmpty {
+                    Text((try? AttributedString(markdown: prose, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(prose))
+                        .font(.system(size: 15)).foregroundStyle(.primary).textSelection(.enabled)
+                } else if line.isEmpty {
+                    Color.clear.frame(height: 8)
+                }
+                if !NativeTaskReferences.parse(line).isEmpty {
+                    NativeTaskReferenceButtons(session: session, content: line)
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
