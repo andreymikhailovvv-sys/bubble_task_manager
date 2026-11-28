@@ -312,7 +312,7 @@ struct NativeTaskAIChatView: View {
                     let text = try await session.transcribeVoice(data: audio, duration: duration)
                     _ = await send(text)
                 } catch {
-                    errorText = error.localizedDescription
+                    if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
                 }
             }
         }
@@ -374,7 +374,7 @@ struct NativeTaskAIChatView: View {
             await session.refresh()
             return true
         } catch {
-            errorText = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
             if telegramRead == nil && draft.isEmpty { draft = previous.isEmpty ? question : previous }
             return false
         }

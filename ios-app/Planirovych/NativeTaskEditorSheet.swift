@@ -12,6 +12,8 @@ struct NativeTaskEditorSheet: View {
     @State private var subtaskTitle = ""
     @State private var selectedSubtask: RemoteTask?
     @State private var showingSettings = false
+    @State private var showingParticipants = false
+    @State private var commentTask: RemoteTask?
     @State private var showingTaskAI = false
     @State private var showingSubtaskInput = false
     @State private var savingSubtask = false
@@ -51,9 +53,19 @@ struct NativeTaskEditorSheet: View {
                                 .font(.subheadline)
                         }
                     }
-                    if task.isCollaborative == true {
+                    if task.isCollaborative == true || session.tasks.first(where: { $0.id == task.parentTaskId })?.isCollaborative == true {
                         Label("Совместная задача", systemImage: "person.2")
                             .foregroundStyle(.secondary)
+                        if task.parentTaskId == nil {
+                            Button { showingParticipants = true } label: {
+                                Label("Настройки участников", systemImage: "person.2.badge.gearshape")
+                            }
+                        } else {
+                            if let name = task.creatorName { NativeCreatorBadge(name: name, color: task.creatorColor) }
+                            Button { commentTask = task } label: {
+                                Label("Комментарии (\(task.commentCount ?? 0))", systemImage: "bubble.left.and.bubble.right")
+                            }
+                        }
                     }
                 }
 
@@ -146,13 +158,22 @@ struct NativeTaskEditorSheet: View {
                                     .disabled(session.isWorking)
                                     .accessibilityLabel(child.isComplete ? "Вернуть подзадачу" : "Завершить подзадачу")
                                     Button { selectedSubtask = child } label: {
-                                        Text(child.title)
-                                            .strikethrough(child.isComplete)
-                                            .foregroundStyle(.primary)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .contentShape(Rectangle())
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(child.title).strikethrough(child.isComplete).foregroundStyle(.primary)
+                                            if let name = child.creatorName, task.isCollaborative == true {
+                                                NativeCreatorBadge(name: name, color: child.creatorColor)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    if task.isCollaborative == true {
+                                        Button { commentTask = child } label: {
+                                            Label(String(child.unreadCommentCount ?? 0), systemImage: "bubble.left")
+                                                .font(.caption)
+                                        }.buttonStyle(.plain)
+                                    }
                                 }
                             }
                         }
@@ -202,6 +223,12 @@ struct NativeTaskEditorSheet: View {
                     .disabled(!hasChanges || session.isWorking ||
                               title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+            }
+            .sheet(isPresented: $showingParticipants) {
+                NativeCollaborationSheet(session: session, task: task)
+            }
+            .sheet(item: $commentTask) { item in
+                NativeSharedCommentsSheet(task: item, session: session)
             }
             .sheet(item: $selectedSubtask) { child in
                 NativeTaskEditorSheet(session: session, task: child)

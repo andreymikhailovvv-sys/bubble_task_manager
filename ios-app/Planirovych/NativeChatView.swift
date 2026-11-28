@@ -61,7 +61,7 @@ final class ChatVoiceRecorder: NSObject, ObservableObject {
                 }
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorMessage = error.localizedDescription }
             _ = try? AVAudioSession.sharedInstance().setActive(false)
         }
     }
@@ -519,7 +519,7 @@ struct NativeChatView: View {
                 draft = text
             }
         } catch {
-            localVoiceError = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { localVoiceError = error.localizedDescription }
         }
     }
 }

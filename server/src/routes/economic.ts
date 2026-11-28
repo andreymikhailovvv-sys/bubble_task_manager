@@ -152,7 +152,7 @@ economicRouter.get('/snapshot', asyncHandler(async (req, res) => {
     totals: { balanceMinor: totalMinor.toString(), monthIncomeMinor: monthSum('INCOME'), monthExpenseMinor: monthSum('EXPENSE'), operationCount,
       topExpenseCategory: topExpense?.category ?? null, topExpenseCategoryMinor: (topExpense?.amountMinor ?? 0n).toString() },
     recent: recent.map(operationOut), categories, debts: debts.map(debtOut), loans: loans.map(loanOut),
-    assistantMessages: messages.reverse().map(m => ({...m,proposals:m.proposals.map(economicProposalView)}))
+    assistantMessages: messages.reverse().map(m => ({...m,proposals:m.proposals.map(p=>economicProposalView(p,new Map(accounts.map(a=>[a.id,a.name]))))}))
   });
 }));
 

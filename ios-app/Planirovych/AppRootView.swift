@@ -46,7 +46,7 @@ final class NativeWorkspaceSession: ObservableObject {
             account = try await api.logIn(login: login, password: password)
             try await loadWorkspace()
         } catch {
-            errorMessage = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorMessage = error.localizedDescription }
         }
     }
 
@@ -309,6 +309,7 @@ final class NativeWorkspaceSession: ObservableObject {
                 selectedProjectID = project?.id
                 selectedThreadID = project?.chats.first(where: { $0.id == "quick-ai-requests" })?.id
                     ?? project?.chats.first?.id
+                chatModel = selectedChatThread?.model ?? "gpt-6-luna"
             }
             if let pid = selectedProjectID, let cid = selectedThreadID {
                 chatMessages = try await api.loadChat(projectId: pid, chatId: cid)
@@ -321,6 +322,7 @@ final class NativeWorkspaceSession: ObservableObject {
         guard !isSendingChat, !isLoadingChat, account != nil else { return }
         selectedProjectID = projectId
         selectedThreadID = chatId
+        chatModel = selectedChatThread?.model ?? "gpt-6-luna"
         isLoadingChat = true
         defer { isLoadingChat = false }
         do {
@@ -411,7 +413,7 @@ final class NativeWorkspaceSession: ObservableObject {
             await refresh()
             return true
         } catch {
-            chatError = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription }
             return false
         }
     }
@@ -429,7 +431,7 @@ final class NativeWorkspaceSession: ObservableObject {
             chatError = nil
             return true
         } catch {
-            chatError = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription }
             return false
         }
     }

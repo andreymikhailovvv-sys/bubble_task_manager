@@ -240,7 +240,7 @@ export function economicProposalView(row:{
   id:string;messageId:string|null;entity:string;action:string;targetId:string|null;
   payload:unknown;before:unknown;after:unknown;status:string;autoApplied:boolean;error:string|null;
   createdAt:Date;appliedEntityId:string|null;
-}){
+},accountNames:ReadonlyMap<string,string>=new Map()){
   const d=(row.payload&&typeof row.payload==='object'?row.payload:{}) as Record<string,unknown>;
   const old=(row.before&&typeof row.before==='object'?row.before:{}) as Record<string,unknown>;
   const name=String(d.name??d.title??d.counterparty??old.name??old.title??old.counterparty??'');
@@ -260,6 +260,8 @@ export function economicProposalView(row:{
   const display=(key:string,value:unknown)=>{
     if(key==='positionsJson')return normalizeEconomicPositions(value)==='[]'?'нет':(JSON.parse(normalizeEconomicPositions(value)) as unknown[]).length+' поз.';
     if(value===null)return 'не указано';
+    if(['sourceAccountId','targetAccountId','accountId'].includes(key))
+      return accountNames.get(String(value)) ?? 'Выбранный счёт';
     if(typeof value==='boolean')return value?'да':'нет';
     // The user-facing financial chip must never display EXPENSE / INCOME enums.
     if(key==='kind'){
@@ -281,6 +283,10 @@ export function economicProposalView(row:{
     payload:d,before:old,
     title:(row.action==='create'?'Создание ':'Изменение ')+(TITLES[row.entity as EconomicEntity]??'данных'),details,
     createdAt:row.createdAt.toISOString(),appliedEntityId:row.appliedEntityId};
+}
+export async function economicAccountNames(owner:string,db:Tx=prisma){
+  const accounts=await db.economicAccount.findMany({where:{userId:owner},select:{id:true,name:true}});
+  return new Map(accounts.map(account=>[account.id,account.name]));
 }
 export type PreparedEconomicProposal={action:EconomicAction;before:Snapshot|null};
 export async function prepareEconomicProposals(owner:string,actions:EconomicAction[]):Promise<PreparedEconomicProposal[]>{
@@ -305,18 +311,20 @@ export async function saveEconomicProposals(tx:Tx,owner:string,messageId:string,
       }
     }));
   }
-  return rows.map(economicProposalView);
+  const names=await economicAccountNames(owner,tx);
+  return rows.map(row=>economicProposalView(row,names));
 }
 export async function listEconomicProposalViews(owner:string,messageId:string){
   const rows=await prisma.economicAiProposal.findMany({
     where:{userId:owner,messageId},orderBy:{createdAt:'asc'}
   });
-  return rows.map(economicProposalView);
+  const names=await economicAccountNames(owner);
+  return rows.map(row=>economicProposalView(row,names));
 }
 export async function getEconomicProposalView(owner:string,id:string){
   const row=await prisma.economicAiProposal.findFirst({where:{userId:owner,id}});
   if(!row)no('Предложение не найдено.',404);
-  return economicProposalView(row);
+  return economicProposalView(row,await economicAccountNames(owner));
 }
 /** Select options are owner-scoped and fetched by both React and native Android. */
 export async function economicProposalOptions(owner:string){
@@ -344,12 +352,12 @@ export async function editEconomicProposal(owner:string,id:string,input:unknown)
     const action=canonicalEconomicAction({
       entity:row.entity,action:row.action,targetId:row.targetId,payload:submitted.payload
     });
-    if(same(action.payload,row.payload))return economicProposalView(row);
+    if(same(action.payload,row.payload))return economicProposalView(row,await economicAccountNames(owner,tx));
     if(row.status==='PENDING'){
       const changed=await tx.economicAiProposal.update({
         where:{id},data:{payload:action.payload as Prisma.InputJsonValue,error:null}
       });
-      return economicProposalView(changed);
+      return economicProposalView(changed,await economicAccountNames(owner,tx));
     }
     if(!row.appliedEntityId)no('Не найден ID применённой записи.');
     const current=await readEconomicEntity(tx,owner,action.entity,row.appliedEntityId);
@@ -374,7 +382,7 @@ export async function editEconomicProposal(owner:string,id:string,input:unknown)
       where:{id},data:{payload:action.payload as Prisma.InputJsonValue,
         after:after as Prisma.InputJsonValue,error:null}
     });
-    return economicProposalView(changed);
+    return economicProposalView(changed,await economicAccountNames(owner,tx));
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
 
@@ -382,7 +390,7 @@ export async function applyEconomicProposal(owner:string,id:string,auto=false){
   return prisma.$transaction(async tx=>{
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
-    if(row.status!=='PENDING')return economicProposalView(row);
+    if(row.status!=='PENDING')return economicProposalView(row,await economicAccountNames(owner,tx));
     const claim=await tx.economicAiProposal.updateMany({
       where:{id,userId:owner,status:'PENDING'},data:{status:'APPLYING'}
     });
@@ -402,7 +410,7 @@ export async function applyEconomicProposal(owner:string,id:string,auto=false){
         after:after as Prisma.InputJsonValue,appliedEntityId:entityId,
         autoApplied:auto,appliedAt:new Date(),error:null}
     });
-    return economicProposalView(updated);
+    return economicProposalView(updated,await economicAccountNames(owner,tx));
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
 export async function rejectEconomicProposal(owner:string,id:string){
@@ -417,7 +425,7 @@ export async function undoEconomicProposal(owner:string,id:string){
   return prisma.$transaction(async tx=>{
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
-    if(row.status!=='APPLIED')return economicProposalView(row);
+    if(row.status!=='APPLIED')return economicProposalView(row,await economicAccountNames(owner,tx));
     const claim=await tx.economicAiProposal.updateMany({
       where:{id,userId:owner,status:'APPLIED'},data:{status:'UNDOING'}
     });
@@ -461,6 +469,6 @@ export async function undoEconomicProposal(owner:string,id:string){
     const updated=await tx.economicAiProposal.update({
       where:{id},data:{status:'UNDONE',undoneAt:new Date(),error:null}
     });
-    return economicProposalView(updated);
+    return economicProposalView(updated,await economicAccountNames(owner,tx));
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }

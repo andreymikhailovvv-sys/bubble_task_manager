@@ -112,6 +112,13 @@ struct RemoteTask: Decodable, Identifiable {
     let dueDate: String?
     let status: String
     let isCollaborative: Bool?
+    let collaborationOwner: Bool?
+    let collaborationColor: String?
+    let collaborationMembers: [NativeCollaborationMember]?
+    let creatorName: String?
+    let creatorColor: String?
+    let commentCount: Int?
+    let unreadCommentCount: Int?
     let importance: Int?
     let urgency: Int?
     let isRecurring: Bool?
@@ -1231,6 +1238,28 @@ final class NativeAPI {
             "tasks/\(task.id)", method: "PATCH",
             json: ["status": completed ? "DONE" : "TODO", "collaborationScope": "me"]
         )
+    }
+
+    func taskComments(id: String) async throws -> [NativeSharedComment] {
+        let envelope: NativeSharedComments = try await request("tasks/\(id)/comments")
+        return envelope.comments
+    }
+    func postTaskComment(id: String, content: String, parent: String?) async throws -> NativeSharedComment {
+        var body: [String: Any] = ["content": content]
+        if let parent { body["parentCommentId"] = parent }
+        return try await request("tasks/\(id)/comments", method: "POST", json: body)
+    }
+    func markTaskCommentsRead(id: String, last: String?) async throws {
+        _ = try await requestData("tasks/\(id)/comments/read", method: "POST", json: ["lastCommentId": last.map { $0 as Any } ?? NSNull()])
+    }
+    func updateCollaboration(id: String, color: String) async throws {
+        _ = try await requestData("tasks/\(id)/collaboration", method: "PATCH", json: ["color": color])
+    }
+    func removeCollaborationMember(id: String, member: String) async throws {
+        _ = try await requestData("tasks/\(id)/collaboration/members/\(member)", method: "DELETE")
+    }
+    func disableCollaboration(id: String) async throws {
+        _ = try await requestData("tasks/\(id)/collaboration", method: "DELETE")
     }
 
     func loadNotes() async throws -> [NativeStandaloneNote] { try await request("notes") }
