@@ -4,6 +4,7 @@ enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
     case task = "Задача"
     case reminder = "Напоминание"
     case event = "Событие"
+    case note = "Заметка"
 
     var id: String { rawValue }
     var serverType: String {
@@ -11,6 +12,7 @@ enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
         case .task: return "TASK"
         case .reminder: return "REMINDER"
         case .event: return "EVENT"
+        case .note: return "NOTE"
         }
     }
     var symbol: String {
@@ -18,6 +20,7 @@ enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
         case .task: return "checkmark.circle"
         case .reminder: return "bell"
         case .event: return "calendar.badge.plus"
+        case .note: return "note.text"
         }
     }
 }

@@ -355,7 +355,7 @@ final class NativeWorkspaceSession: ObservableObject {
                        telegramRead: approval)
     }
 
-    func sendChat(_ question: String, telegramRead: [String: Any]? = nil) async -> Bool {
+    func sendChat(_ question: String, attachments: [NativeChatAttachment] = [], telegramRead: [String: Any]? = nil) async -> Bool {
         guard account != nil, !isSendingChat, !isLoadingChat,
               let project = selectedChatProject, let thread = selectedChatThread else { return false }
         let cleaned = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -366,7 +366,7 @@ final class NativeWorkspaceSession: ObservableObject {
         chatProgressStatus = "analyzing_request"
         chatError = nil
         if telegramRead == nil {
-            chatMessages.append(RemoteChatMessage(id: UUID().uuidString, role: "user", content: cleaned))
+            chatMessages.append(RemoteChatMessage(id: UUID().uuidString, role: "user", content: NativeChatAttachment.display(cleaned, attachments)))
         }
         defer {
             isSendingChat = false
@@ -377,7 +377,7 @@ final class NativeWorkspaceSession: ObservableObject {
         do {
             let reply = try await api.sendChat(question: cleaned, history: history,
                                                project: project, thread: thread,
-                                               model: chatModel, telegramRead: telegramRead) { [weak self] event in
+                                               model: chatModel, attachments: attachments, telegramRead: telegramRead) { [weak self] event in
                 guard let self else { return }
                 switch event {
                 case .delta(let delta):
@@ -402,7 +402,7 @@ final class NativeWorkspaceSession: ObservableObject {
                                                   mailSendDraft: reply.mailSendDraft))
             do {
                 try await api.persistChatReply(projectId: project.id, chatId: thread.id,
-                                               question: cleaned, reply: reply,
+                                               question: NativeChatAttachment.display(cleaned, attachments), reply: reply,
                                                includeUserMessage: telegramRead == nil)
                 chatMessages = try await api.loadChat(projectId: project.id, chatId: thread.id)
             } catch {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A dedicated first-party assistant conversation attached to one root task.
 /// It uses /api/tasks/:id/ai-chat, never the global project/chat selector.
@@ -9,6 +10,8 @@ struct NativeTaskAIChatView: View {
 
     @State private var model = "gpt-6-luna"
     @State private var draft = ""
+    @State private var attachments: [NativeChatAttachment] = []
+    @State private var choosingFiles = false
     @State private var messages: [RemoteChatMessage] = []
     @State private var isLoading = true
     @State private var isSending = false
@@ -180,7 +183,12 @@ struct NativeTaskAIChatView: View {
                     .font(.caption2.bold())
                     .foregroundStyle(mine ? Color.white.opacity(0.85) : accent)
                 if mine {
-                    markdown(message.content).font(.system(size: 15)).foregroundStyle(.white).textSelection(.enabled)
+                    let parts = NativeChatAttachment.split(message.content)
+                    markdown(parts.0).font(.system(size: 15)).foregroundStyle(.white).textSelection(.enabled)
+                    ForEach(Array(parts.1.enumerated()), id: \.offset) { _, name in
+                        Label(name, systemImage: "doc").font(.caption).foregroundStyle(.white)
+                            .padding(6).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                    }
                 } else {
                     NativeAIMessageBody(session: session, content: message.content)
                 }
@@ -243,16 +251,13 @@ struct NativeTaskAIChatView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 9) {
-            Button {
-                showRecorder = true
-            } label: {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(accent)
-                    .frame(width: 38, height: 44)
-            }
-            .disabled(isSending || voiceBusy)
+        VStack(spacing: 4) {
+            NativeChatAttachmentTiles(files: $attachments)
+            HStack(alignment: .bottom, spacing: 9) {
+            Button { choosingFiles = true } label: {
+                Image(systemName: "paperclip").font(.system(size: 20))
+                    .foregroundStyle(accent).frame(width: 34, height: 43)
+            }.disabled(isSending)
             TextField("Спросить об этой задаче", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($composerFocused)
@@ -262,6 +267,15 @@ struct NativeTaskAIChatView: View {
                 .padding(.horizontal, 12)
                 .background(Color(uiColor: .secondarySystemGroupedBackground),
                             in: RoundedRectangle(cornerRadius: 16))
+            Button {
+                showRecorder = true
+            } label: {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(accent)
+                    .frame(width: 38, height: 44)
+            }
+            .disabled(isSending || voiceBusy)
             Button {
                 Task { await send(draft) }
             } label: {
@@ -276,6 +290,17 @@ struct NativeTaskAIChatView: View {
         .padding(.horizontal, 13)
         .padding(.vertical, 12)
         .background(Color(uiColor: .systemBackground))
+        }
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            do {
+                let urls = try result.get()
+                guard attachments.count + urls.count <= 3 else { throw NativeChatAttachmentError.tooMany }
+                let added = try urls.map { try NativeChatAttachment.read($0) }
+                attachments.append(contentsOf: added)
+            } catch {
+                if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
+            }
+        }
     }
 
     private var taskVoicePanel: some View {
@@ -316,7 +341,7 @@ struct NativeTaskAIChatView: View {
         previewText = ""
         if telegramRead == nil {
             messages.append(RemoteChatMessage(id: UUID().uuidString,
-                                             role: "user", content: question))
+                                             role: "user", content: NativeChatAttachment.display(question, attachments)))
         }
         defer {
             isSending = false
@@ -326,7 +351,7 @@ struct NativeTaskAIChatView: View {
         do {
             let reply = try await NativeAPI().sendTaskAI(
                 taskId: task.id, question: question, model: model,
-                telegramRead: telegramRead
+                attachments: telegramRead == nil ? attachments : [], telegramRead: telegramRead
             ) { event in
                 switch event {
                 case .status(let progress): status = progress
@@ -345,6 +370,7 @@ struct NativeTaskAIChatView: View {
             ))
             do { messages = try await NativeAPI().loadTaskAiHistory(taskId: task.id) }
             catch { errorText = "Ответ получен, но история пока не обновилась." }
+            if telegramRead == nil { attachments = [] }
             await session.refresh()
             return true
         } catch {

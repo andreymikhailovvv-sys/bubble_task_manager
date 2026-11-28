@@ -216,8 +216,13 @@ struct RemoteWorkspaceView: View {
             .presentationDetents([.large])
         }
         .sheet(item: $quickEntryKind) { kind in
-            NativeQuickCreateSheet(session: session, kind: kind)
-                .presentationDetents([.medium, .large])
+            if kind == .note {
+                NativeNotesSheet(createOnOpen: true)
+                    .presentationDetents([.large])
+            } else {
+                NativeQuickCreateSheet(session: session, kind: kind)
+                    .presentationDetents([.medium, .large])
+            }
         }
         .sheet(isPresented: $showingNewTask) {
             NewServerTaskSheet(session: session)

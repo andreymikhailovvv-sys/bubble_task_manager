@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import AVFoundation
 
 /// The microphone sends audio to the existing authenticated speech-to-text API.
@@ -109,6 +110,8 @@ struct NativeChatView: View {
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var isComposing: Bool
     @State private var draft = ""
+    @State private var attachments: [NativeChatAttachment] = []
+    @State private var choosingFiles = false
     @State private var sendingVoice = false
     @State private var localVoiceError: String?
 
@@ -288,7 +291,12 @@ struct NativeChatView: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(mine ? Color.white.opacity(0.8) : accent)
                 if mine {
-                    markdown(message.content).font(.system(size: 15)).foregroundStyle(.white).textSelection(.enabled)
+                    let parts = NativeChatAttachment.split(message.content)
+                    markdown(parts.0).font(.system(size: 15)).foregroundStyle(.white).textSelection(.enabled)
+                    ForEach(Array(parts.1.enumerated()), id: \.offset) { _, name in
+                        Label(name, systemImage: "doc").font(.caption).foregroundStyle(.white)
+                            .padding(6).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                    }
                 } else {
                     NativeAIMessageBody(session: session, content: message.content)
                 }
@@ -376,7 +384,19 @@ struct NativeChatView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        VStack(spacing: 4) {
+            NativeChatAttachmentTiles(files: $attachments)
+            HStack(alignment: .bottom, spacing: 10) {
+            Button { choosingFiles = true } label: {
+                Image(systemName: "paperclip").font(.system(size: 20))
+                    .foregroundStyle(accent).frame(width: 34, height: 43)
+            }.disabled(session.isSendingChat)
+            TextField("Сообщение Планировычу…", text: $draft, axis: .vertical)
+                .lineLimit(1...4)
+                .focused($isComposing)
+                .font(.system(size: 15))
+                .padding(.vertical, 12)
+
             Button {
                 isComposing = false
                 Task { await voice.start() }
@@ -388,12 +408,6 @@ struct NativeChatView: View {
             }
             .disabled(session.isSendingChat || sendingVoice || session.selectedChatThread == nil)
             .accessibilityLabel("Записать голосовой запрос")
-
-            TextField("Сообщение Планировычу…", text: $draft, axis: .vertical)
-                .lineLimit(1...4)
-                .focused($isComposing)
-                .font(.system(size: 15))
-                .padding(.vertical, 12)
 
             Button {
                 Task { await submitText() }
@@ -413,6 +427,17 @@ struct NativeChatView: View {
         .background(card, in: RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal, 14)
         .padding(.bottom, 9)
+        }
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            do {
+                let urls = try result.get()
+                guard attachments.count + urls.count <= 3 else { throw NativeChatAttachmentError.tooMany }
+                let added = try urls.map { try NativeChatAttachment.read($0) }
+                attachments.append(contentsOf: added)
+            } catch {
+                if !NativeCancellation.isExpected(error) { localVoiceError = error.localizedDescription }
+            }
+        }
     }
 
     private var recordingPanel: some View {
@@ -473,7 +498,9 @@ struct NativeChatView: View {
         guard !value.isEmpty else { return }
         isComposing = false
         draft = ""
-        if !(await session.sendChat(value)) {
+        if await session.sendChat(value, attachments: attachments) {
+            attachments = []
+        } else {
             draft = value
         }
     }
@@ -486,7 +513,9 @@ struct NativeChatView: View {
         do {
             let text = try await session.transcribeVoice(data: recording.data, duration: recording.duration)
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            if !(await session.sendChat(text)) {
+            if await session.sendChat(text, attachments: attachments) {
+                attachments = []
+            } else {
                 draft = text
             }
         } catch {

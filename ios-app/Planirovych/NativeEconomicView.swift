@@ -495,7 +495,7 @@ struct NativeEconomicView: View {
                 }
                 Picker("Категория", selection: $categoryFilter) {
                     Text("Все категории").tag("")
-                    ForEach(Array(Set(data.categories.map(\.name) + ["Долги", "Корректировка"])).sorted(), id: \.self) { name in Text(name).tag(name) }
+                    ForEach(Array(Set(categoryNames(data, kind: "INCOME") + categoryNames(data, kind: "EXPENSE") + ["Долги", "Корректировка"])).sorted(), id: \.self) { name in Text(name).tag(name) }
                 }
             }
         }
@@ -614,6 +614,12 @@ struct NativeEconomicView: View {
         }
     }
 
+    private func categoryNames(_ data: EcoSnapshot, kind: String) -> [String] {
+        let presets = kind == "INCOME" ? ["Зарплата","Подработка","Бизнес","Подарки","Проценты","Другое"] : ["Продукты","Кафе и рестораны","Транспорт","Жильё","Покупки","Здоровье","Развлечения","Путешествия","Образование","Другое"]
+        var seen = Set<String>()
+        return (presets + data.categories.filter { $0.kind == kind }.map(\.name)).filter { seen.insert($0).inserted }
+    }
+
     private func categoriesScreen(_ data: EcoSnapshot) -> some View {
         VStack(spacing: 13) {
             card {
@@ -628,8 +634,15 @@ struct NativeEconomicView: View {
                 card {
                     sectionHeader(kind == "EXPENSE" ? "Расходы" : "Доходы")
                     let list = data.categories.filter { $0.kind == kind }
-                    if list.isEmpty {
-                        Text("Категорий нет").font(.footnote).foregroundStyle(.secondary)
+                    let customNames = Set(list.map(\.name))
+                    ForEach(categoryNames(data, kind: kind).filter { !customNames.contains($0) }, id: \.self) { name in
+                        HStack {
+                            Image(systemName: kind == "EXPENSE" ? "arrow.up.right.circle" : "arrow.down.left.circle")
+                                .foregroundStyle(kind == "EXPENSE" ? Color.orange : Color.green)
+                            Text(name).font(.subheadline)
+                            Spacer()
+                            Text("Стандартная").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                     ForEach(list) { category in
                         Button {

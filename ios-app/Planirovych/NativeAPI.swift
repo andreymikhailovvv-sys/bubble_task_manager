@@ -926,7 +926,7 @@ final class NativeAPI {
     }
 
     func sendTaskAI(taskId: String, question: String, model: String,
-                    telegramRead: [String: Any]? = nil,
+                    attachments: [NativeChatAttachment] = [], telegramRead: [String: Any]? = nil,
                     onEvent: @escaping @MainActor (NativeChatStreamEvent) -> Void
     ) async throws -> NativeChatReply {
         guard !taskId.isEmpty,
@@ -945,6 +945,10 @@ final class NativeAPI {
             "interactionContext": "chat",
             "userTimeZone": TimeZone.current.identifier
         ]
+        if !attachments.isEmpty {
+            payload["attachments"] = attachments.map(\.payload)
+            payload["userMessage"] = question + "\n\n📎 Файлы: " + attachments.map(\.name).joined(separator: ", ")
+        }
         if let telegramRead { payload["telegramRead"] = telegramRead }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -1006,7 +1010,7 @@ final class NativeAPI {
     /// The quick intro, status transitions and answer deltas arrive in order.
     func sendChat(question: String, history: [RemoteChatMessage],
                   project: NativeChatProject, thread: NativeChatThread,
-                  model: String? = nil, telegramRead: [String: Any]? = nil,
+                  model: String? = nil, attachments: [NativeChatAttachment] = [], telegramRead: [String: Any]? = nil,
                   onEvent: @escaping @MainActor (NativeChatStreamEvent) -> Void
     ) async throws -> NativeChatReply {
         var payload: [String: Any] = [
@@ -1025,6 +1029,10 @@ final class NativeAPI {
         if let selected = model ?? thread.model, ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol"].contains(selected) {
             payload["model"] = selected
             payload["mode"] = selected == "gpt-6.1-sol" ? "smart" : "fast"
+        }
+        if !attachments.isEmpty {
+            payload["attachments"] = attachments.map(\.payload)
+            payload["userMessage"] = question + "\n\n📎 Файлы: " + attachments.map(\.name).joined(separator: ", ")
         }
         if let telegramRead { payload["telegramRead"] = telegramRead }
         guard let url = URL(string: "ai-chat", relativeTo: base),
@@ -1223,6 +1231,14 @@ final class NativeAPI {
             "tasks/\(task.id)", method: "PATCH",
             json: ["status": completed ? "DONE" : "TODO", "collaborationScope": "me"]
         )
+    }
+
+    func loadNotes() async throws -> [NativeStandaloneNote] { try await request("notes") }
+    func createNote(title: String, content: String) async throws -> NativeStandaloneNote {
+        try await request("notes", method: "POST", json: ["title": title, "content": content])
+    }
+    func updateNote(id: String, title: String, content: String) async throws -> NativeStandaloneNote {
+        try await request("notes/\(id)", method: "PATCH", json: ["title": title, "content": content])
     }
 
     private func request<T: Decodable>(
