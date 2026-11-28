@@ -465,6 +465,8 @@ struct NativeEconomicView: View {
                 }.foregroundStyle(gold)
             }.accessibilityLabel("Фильтры операций: " + String(count))
             if filtersOpen {
+                Button("Сбросить фильтры") { kindFilter = ""; accountFilter = ""; categoryFilter = "" }
+                    .font(.caption.weight(.semibold))
                 Picker("Тип операции", selection: $kindFilter) {
                     Text("Все виды").tag("")
                     ForEach(["INCOME", "EXPENSE", "TRANSFER", "DEBTS"], id: \.self) { kind in
@@ -632,7 +634,7 @@ struct NativeEconomicView: View {
             }
             ForEach(["EXPENSE", "INCOME"], id: \.self) { kind in
                 card {
-                    sectionHeader(kind == "EXPENSE" ? "Расходы" : "Доходы")
+                    sectionHeader(kind == "EXPENSE" ? "Категории расходов" : "Категории доходов")
                     let list = data.categories.filter { $0.kind == kind }
                     let customNames = Set(list.map(\.name))
                     ForEach(categoryNames(data, kind: kind).filter { !customNames.contains($0) }, id: \.self) { name in
@@ -641,8 +643,9 @@ struct NativeEconomicView: View {
                                 .foregroundStyle(kind == "EXPENSE" ? Color.orange : Color.green)
                             Text(name).font(.subheadline)
                             Spacer()
-                            Text("Стандартная").font(.caption2).foregroundStyle(.secondary)
+                            Text("Базовая").font(.caption2).foregroundStyle(.secondary)
                         }
+                        Divider()
                     }
                     ForEach(list) { category in
                         Button {
@@ -657,7 +660,13 @@ struct NativeEconomicView: View {
                             .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
+                        Divider()
                     }
+                    Button {
+                        editor = EcoEditorTarget(resource: .categories, raw: ["kind": kind])
+                    } label: {
+                        Label("Своя категория", systemImage: "plus.circle").font(.subheadline.weight(.semibold))
+                    }.foregroundStyle(gold)
                 }
             }
         }

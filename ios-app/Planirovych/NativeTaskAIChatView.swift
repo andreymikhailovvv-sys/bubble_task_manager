@@ -63,12 +63,17 @@ struct NativeTaskAIChatView: View {
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: messages.count) { _, count in
-                        if count > 0 {
+                        if count > 0 && !isSending {
                             proxy.scrollTo("taskai-\(count - 1)", anchor: .bottom)
                         }
                     }
                     .onChange(of: isSending) { _, sending in
-                        if sending { proxy.scrollTo("taskai-stream", anchor: .top) }
+                        if sending {
+                            Task { @MainActor in
+                                await Task.yield()
+                                proxy.scrollTo("taskai-stream", anchor: .bottom)
+                            }
+                        }
                     }
 
                 }
@@ -239,9 +244,7 @@ struct NativeTaskAIChatView: View {
                     .symbolEffect(.pulse, options: .repeating)
             }
             if !previewText.isEmpty {
-                markdown(NativeTaskReferences.clean(previewText))
-                    .font(.system(size: 15))
-                    .textSelection(.enabled)
+                NativeMarkdownPreview(value: NativeTaskReferences.clean(previewText))
             }
         }
         .padding(14)
@@ -324,7 +327,7 @@ struct NativeTaskAIChatView: View {
         do {
             messages = try await NativeAPI().loadTaskAiHistory(taskId: task.id)
             errorText = nil
-        } catch { errorText = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
     }
 
     @discardableResult
@@ -369,7 +372,7 @@ struct NativeTaskAIChatView: View {
                 mailSendDraft: reply.mailSendDraft
             ))
             do { messages = try await NativeAPI().loadTaskAiHistory(taskId: task.id) }
-            catch { errorText = "Ответ получен, но история пока не обновилась." }
+            catch { if !NativeCancellation.isExpected(error) { errorText = "Ответ получен, но история пока не обновилась." } }
             if telegramRead == nil { attachments = [] }
             await session.refresh()
             return true

@@ -25,7 +25,7 @@ struct NativeNotesSheet: View {
                     Button { open(note) } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(note.title.isEmpty ? "Без названия" : note.title).font(.headline)
-                            Text(note.content).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                            Text((try? AttributedString(markdown: note.content, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(note.content)).font(.caption).lineLimit(2).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
                 }

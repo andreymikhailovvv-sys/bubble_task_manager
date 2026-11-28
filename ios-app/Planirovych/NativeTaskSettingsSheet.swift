@@ -30,6 +30,7 @@ struct NativeTaskSettingsSheet: View {
     @State private var importance: Int
     private let urgency: Int
     @State private var showingDeadline = false
+    @State private var draftDeadline = Date()
     @State private var sphereID: String
     @State private var repeating: Bool
     @State private var recurrenceMethod: String
@@ -86,6 +87,7 @@ struct NativeTaskSettingsSheet: View {
             Form {
                 Section("Дедлайн") {
                     Button {
+                        draftDeadline = deadline
                         showingDeadline = true
                     } label: {
                         HStack {
@@ -103,7 +105,7 @@ struct NativeTaskSettingsSheet: View {
                     HStack(spacing: 8) {
                         ForEach(task.parentTaskId == nil ? Array(1...5) : Array(1...3), id: \.self) { level in
                             let colors: [Color] = task.parentTaskId == nil
-                                ? [.blue, .cyan, .purple, .orange, .pink] : [.cyan, .yellow, .red]
+                                ? [Color(red: 0.055, green: 0.647, blue: 0.914), Color(red: 0.024, green: 0.714, blue: 0.831), Color(red: 0.545, green: 0.361, blue: 0.965), Color(red: 0.976, green: 0.451, blue: 0.086), Color(red: 0.957, green: 0.247, blue: 0.369)] : [Color(red: 0.22, green: 0.74, blue: 0.97), .yellow, .red]
                             Button {
                                 importance = level
                             } label: {
@@ -124,13 +126,13 @@ struct NativeTaskSettingsSheet: View {
                 .sheet(isPresented: $showingDeadline) {
                     NavigationStack {
                         Form {
-                            DatePicker("Дата и время", selection: $deadline, displayedComponents: [.date, .hourAndMinute])
+                            DatePicker("Дата и время", selection: $draftDeadline, displayedComponents: [.date, .hourAndMinute])
                                 .datePickerStyle(.graphical)
                         }
                         .navigationTitle("Срок")
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Выбрать") { deadlineEnabled = true; showingDeadline = false }
+                                Button("Выбрать") { deadline = draftDeadline; deadlineEnabled = true; showingDeadline = false }
                             }
                         }
                     }

@@ -179,17 +179,21 @@ struct NativeChatView: View {
                     .padding(.vertical, 18)
                     Color.clear.frame(height: 1).id("chat-bottom")
                 }
-                .defaultScrollAnchor(.bottom)
                 .onAppear { proxy.scrollTo("chat-bottom", anchor: .bottom) }
                 .onChange(of: session.chatMessages.count) { _ in
-                    if !session.chatMessages.isEmpty {
+                    if !session.chatMessages.isEmpty && !session.isSendingChat {
                         withAnimation(.easeOut(duration: 0.24)) {
                             proxy.scrollTo("chat-bottom", anchor: .bottom)
                         }
                     }
                 }
                 .onChange(of: session.isSendingChat) { _, sending in
-                    if sending { withAnimation { proxy.scrollTo("pending", anchor: .top) } }
+                    if sending {
+                        Task { @MainActor in
+                            await Task.yield()
+                            withAnimation { proxy.scrollTo("chat-bottom", anchor: .bottom) }
+                        }
+                    }
                 }
 
             }
@@ -370,9 +374,7 @@ struct NativeChatView: View {
                 .accessibilityLabel("ИИ создаёт изображение")
             }
             if !session.chatStreamText.isEmpty {
-                markdown(NativeTaskReferences.clean(session.chatStreamText))
-                    .font(.system(size: 15))
-                    .textSelection(.enabled)
+                NativeMarkdownPreview(value: NativeTaskReferences.clean(session.chatStreamText))
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -729,8 +731,7 @@ struct NativeAIMessageBody: View {
             ForEach(Array(content.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
                 let prose = NativeTaskReferences.clean(line)
                 if !prose.isEmpty {
-                    Text((try? AttributedString(markdown: prose, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(prose))
-                        .font(.system(size: 15)).foregroundStyle(.primary).textSelection(.enabled)
+                    NativeMarkdownLine(value: prose)
                 } else if line.isEmpty {
                     Color.clear.frame(height: 8)
                 }
