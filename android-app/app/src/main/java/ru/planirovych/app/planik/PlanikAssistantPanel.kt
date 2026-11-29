@@ -694,7 +694,14 @@ internal class PlanikAssistantPanel(
                 val cards=PlanikPanelProposalCards(context,repository,
                     requireNotNull(scope),isValid={valid(token)&&stillSelected(invocation)},
                     verifyAccount={check(repository.establishSession().id==invocation.account)},
-                    makeButton={text,action->button(text,action)},onEdit={settle(true)})
+                    makeButton={text,action->button(text,action)},onEdit={settle(true)},
+                    continueRead={approval->
+                        check(stillSelected(invocation)&&repository.establishSession().id==invocation.account)
+                        val latest=repository.loadQuickAiHistory()
+                        repository.askGeneralAi(project,thread,latest,UUID.randomUUID().toString(),
+                            "Продолжи предыдущий запрос по разрешённой Telegram-переписке.",emptyList(),
+                            telegramRead=approval,onProgress={})
+                    })
                 cards.attach(content,response)
                 responseContent=content
                 // Reset the recording/progress sizing on arrival of a result.

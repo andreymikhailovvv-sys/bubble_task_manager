@@ -111,6 +111,7 @@ private fun telegramStatusLabel(job:JsonObject):String {
 @Composable
 internal fun NativeTelegramSendCard(vm:HomeViewModel,draft:JsonObject,c:TaskChatColors) {
     val requestId=draft.cardString("requestId")
+    var messageText by rememberSaveable(requestId){mutableStateOf(draft.cardString("text"))}
     var selectedId by rememberSaveable(requestId) {
         mutableStateOf(draft.cardString("recipientId"))
     }
@@ -197,19 +198,16 @@ internal fun NativeTelegramSendCard(vm:HomeViewModel,draft:JsonObject,c:TaskChat
             }
         }
         ActionCaption("Текст сообщения",c)
-        Surface(shape=RoundedCornerShape(12.dp),
-            color=c.panel,border=BorderStroke(1.dp,c.border)) {
-            Text(draft.cardString("text"),modifier=Modifier.fillMaxWidth()
-                .heightIn(max=190.dp).verticalScroll(rememberScrollState())
-                .padding(11.dp),
-                color=actionInk(c),fontSize=12.sp,lineHeight=18.sp)
-        }
+        OutlinedTextField(value=messageText,onValueChange={messageText=it},
+            enabled=!locked,modifier=Modifier.fillMaxWidth().heightIn(max=190.dp),
+            textStyle=androidx.compose.ui.text.TextStyle(fontSize=12.sp,color=actionInk(c)),
+            shape=RoundedCornerShape(12.dp))
         ActionError(error,c)
         if(job!=null)ActionCaption(telegramStatusLabel(job!!),c)
         if(uncertain)ActionError(
             "Результат отправки неизвестен. Проверьте Telegram перед повтором.",c)
         ActionButton(if(job!=null)"Отправка оформлена" else "Отправить",
-            enabled=requestId.isNotBlank() && selectedId.isNotBlank() && !locked,
+            enabled=requestId.isNotBlank() && selectedId.isNotBlank() && messageText.isNotBlank() && !locked,
             busy=sending) {
             if(locked)return@ActionButton
             sending=true;error=""
@@ -218,7 +216,7 @@ internal fun NativeTelegramSendCard(vm:HomeViewModel,draft:JsonObject,c:TaskChat
                     val result=vm.telegramQuickSend(buildJsonObject{
                         put("requestId",requestId)
                         put("recipientIds",JsonArray(listOf(JsonPrimitive(selectedId))))
-                        put("text",draft.cardString("text"))
+                        put("text",messageText)
                         put("mode","DIRECT")
                     })
                     job=result

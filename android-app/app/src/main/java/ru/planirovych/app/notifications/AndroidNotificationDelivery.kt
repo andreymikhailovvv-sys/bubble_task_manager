@@ -155,6 +155,12 @@ object AndroidNotificationDelivery {
 
     private fun publish(context:Context,account:String,id:String,content:String,
         taskId:String?,eventKey:String?,metadata:String?=null){
+        // Keep assistant results in chat; don't interrupt users with change-card pushes.
+        if(eventKey?.startsWith("android-ai-proposal:")==true ||
+            (eventKey?.startsWith("ai-checkup:")==true &&
+                content.contains("подготовил изменения",ignoreCase=true)) ||
+            content.contains("Планировыч подготовил изменения",ignoreCase=true) ||
+            content.contains("Планировщик подготовил изменения",ignoreCase=true))return
         createChannel(context)
         val spec=NotificationActionSpec.from(eventKey,taskId,content,metadata)
         if(spec.hide)return

@@ -33,7 +33,8 @@ internal class PlanikPanelProposalCards(
     private val isValid:()->Boolean,
     private val verifyAccount:suspend ()->Unit,
     private val makeButton:(String,()->Unit)->Button,
-    private val onEdit:()->Unit
+    private val onEdit:()->Unit,
+    private val continueRead:suspend (JsonObject)->JsonObject
 ) {
     private fun dp(v:Int)=(v*context.resources.displayMetrics.density).toInt()
     private fun JsonObject.string(key:String)=(this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -93,7 +94,163 @@ internal class PlanikPanelProposalCards(
             parent.addView(tile,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10);bottomMargin=dp(5)})
             Card(tile,economic,initial).render()
         }
-        return distinct.size
+        val messaging=listOf("telegramSendDraft","mailSendDraft","telegramReadDraft","telegramSuggestedReply","mailSuggestedReply")
+            .mapNotNull{key->(response[key] as? JsonObject)?.let{key to it}}
+        messaging.forEach{(kind,draft)->
+            val tile=box()
+            parent.addView(tile,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10);bottomMargin=dp(5)})
+            messageCard(parent,tile,kind,draft)
+        }
+        return distinct.size+messaging.size
+    }
+
+    private fun messageCard(parent:LinearLayout,tile:LinearLayout,kind:String,draft:JsonObject){
+        val mail=kind.startsWith("mail")
+        val read=kind=="telegramReadDraft"
+        val reply=kind.endsWith("SuggestedReply")
+        val id=draft.string(if(reply)"eventId" else if(mail)"id" else "requestId")
+        tile.addText(when{read->"Доступ к переписке Telegram";reply&&mail->"Ответ на письмо";reply->"Ответ в Telegram";mail->"Новое письмо";else->"Сообщение в Telegram"},15f,ink,true)
+        var targetId=draft.string(if(mail)"mailboxId" else if(read)"chatId" else "recipientId")
+        val targetLabel=text(draft.string(if(mail)"sender" else if(read)"chatName" else "recipientName").ifBlank{"Выберите получателя"},13f,muted)
+        val picker=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+        val status=text("Проверяю статус…",12f,muted)
+        var busy=false
+        var locked=true
+        val fields=mutableListOf<EditText>()
+        val controls=mutableListOf<Button>()
+        fun update(){
+            fields.forEach{it.isEnabled=!locked&&!busy}
+            controls.forEach{it.isEnabled=!locked&&!busy}
+        }
+        fun action(label:String,operation:suspend ()->Unit){
+            val b=makeButton(label){
+                if(!busy&&!locked&&isValid()){
+                    busy=true;update()
+                    scope.launch{
+                        try{verifyAccount();if(isValid())operation()}
+                        catch(cancel:CancellationException){throw cancel}
+                        catch(e:Exception){status.text=e.message?.take(160)?:"Не удалось выполнить действие"}
+                        finally{busy=false;if(isValid())update()}
+                    }
+                }
+            }
+            controls.add(b);tile.addView(b,LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(5)})
+        }
+        if(!reply){
+            tile.addView(targetLabel)
+            action(if(mail)"Выбрать почтовый ящик" else "Выбрать чат"){
+                val result=if(mail)repository.mailAccounts() else repository.telegramSendTargets()
+                val options=(result[if(mail)"accounts" else "dialogs"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+                picker.removeAllViews()
+                val search=field(picker,"Поиск","")
+                fields.add(search)
+                val list=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+                val scroll=android.widget.ScrollView(context).apply{addView(list)}
+                picker.addView(scroll,LinearLayout.LayoutParams(-1,dp(180)))
+                fun showTargets(query:String){
+                    list.removeAllViews()
+                    options.filter{it.string(if(mail)"email" else "name").contains(query,ignoreCase=true)}
+                        .forEach{item->
+                            val name=item.string(if(mail)"email" else "name")
+                            list.addView(makeButton(name){
+                                if(!locked&&!busy&&isValid()){
+                                    targetId=item.string("id");targetLabel.text=name
+                                    picker.removeAllViews()
+                                }
+                            },LinearLayout.LayoutParams(-1,dp(42)))
+                        }
+                }
+                search.addTextChangedListener(object:android.text.TextWatcher{
+                    override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+                    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){showTargets(s.toString())}
+                    override fun afterTextChanged(s:android.text.Editable?){}
+                })
+                showTargets("")
+                onEdit()
+            }
+            tile.addView(picker)
+        }
+        if(reply&&mail){
+            tile.addText(draft.string("recipient"),12f,muted)
+            tile.addText(draft.string("subject"),12f,muted)
+        }
+        val recipient=if(mail&&!reply)field(tile,"Кому",draft.string("recipient")).also{fields.add(it)} else null
+        val subject=if(mail&&!reply)field(tile,"Тема",draft.string("subject")).also{fields.add(it)} else null
+        val body=if(!read)field(tile,"Текст",draft.string("text"),true).also{fields.add(it)} else null
+        val count=if(read)field(tile,"Сколько сообщений (10–100)","20").also{fields.add(it)} else null
+        if(read)tile.addText("Только после подтверждения выбранная переписка будет передана ИИ для продолжения запроса.",12f,muted)
+        if(mail&&!reply&&body!=null){
+            val instruction=field(tile,"Как изменить письмо с ИИ","",true).also{fields.add(it)}
+            action("Применить правку ИИ"){
+                val prompt=instruction.text.toString().trim()
+                if(prompt.isBlank()||body.text.isBlank()){status.text="Введите текст и указание";return@action}
+                val result=repository.mailRewriteText(body.text.toString(),prompt)
+                val revised=result.string("text")
+                if(revised.isNotBlank())body.setText(revised)
+                status.text="Проверьте изменённый текст"
+            }
+        }
+        action(if(read)"Разрешить и продолжить" else "Отправить"){
+            if(id.isBlank()||(!reply&&targetId.isBlank())||(!read&&body?.text.isNullOrBlank())||
+                (mail&&!reply&&recipient?.text.isNullOrBlank())){
+                status.text="Заполните обязательные поля";return@action
+            }
+            // Lock before the request; a lost response must not cause duplicate sending.
+            locked=true
+            status.text="Выполняю…"
+            try{
+                if(read){
+                    val approvedCount=count?.text.toString().toIntOrNull()
+                    if(approvedCount==null||approvedCount !in 10..100){locked=false;status.text="Укажите число от 10 до 100";return@action}
+                    val response=continueRead(buildJsonObject{put("requestId",id);put("chatId",targetId);put("count",approvedCount)})
+                    status.text="Доступ предоставлен"
+                    parent.addView(text(response.string("answer").ifBlank{"Ответ сохранён в чате."},15f))
+                    attach(parent,response);onEdit()
+                }else if(reply){
+                    val response=repository.sendSuggestedReply(id,body!!.text.toString(),mail)
+                    status.text=when(response.string("status")){"SENT"->"Отправлено";"FAILED"->"Не удалось отправить";else->"Проверьте статус в чате"}
+                    locked=response.string("status")!="FAILED"||mail
+                }else if(mail){
+                    val response=repository.mailSendDraft(id,buildJsonObject{
+                        put("mailboxId",targetId);put("recipient",recipient!!.text.toString().trim())
+                        put("subject",subject!!.text.toString());put("text",body!!.text.toString())
+                    })
+                    status.text=when(response.string("status")){"SENT"->"Письмо отправлено";"FAILED"->"Не удалось отправить";else->"Проверьте статус в чате"}
+                    locked=response.string("status")!="FAILED"
+                }else{
+                    val response=repository.telegramQuickSend(buildJsonObject{
+                        put("requestId",id);put("recipientIds",JsonArray(listOf(JsonPrimitive(targetId))))
+                        put("text",body!!.text.toString());put("mode","DIRECT")
+                    })
+                    status.text=if(response.string("state")=="SENT")"Отправлено" else "Запрос отправки принят"
+                }
+                PlanikLiveUpdates.publish()
+            }catch(cancel:CancellationException){throw cancel}
+            catch(e:Exception){status.text="Результат не подтверждён. Проверьте историю перед повтором."}
+        }
+        tile.addView(status);update()
+        scope.launch{
+            try{
+                verifyAccount();if(!isValid())return@launch
+                if(id.isBlank()){status.text="Карточка недоступна";return@launch}
+                when{
+                    read->{locked=false;status.text="Требуется ваше разрешение"}
+                    reply->{locked=draft.string("status")!="PENDING"&&!( !mail&&draft.string("status")=="FAILED");status.text=if(locked)"Статус: "+draft.string("status") else "Проверьте текст перед отправкой"}
+                    mail->{
+                        val remote=repository.mailDraftStatus(id)["draft"] as? JsonObject
+                        val state=remote?.string("status").orEmpty()
+                        locked=state !in listOf("PENDING","FAILED")
+                        status.text=if(locked)"Статус: "+state.ifBlank{"неизвестен"} else "Проверьте письмо перед отправкой"
+                    }
+                    else->{
+                        val job=try{repository.telegramQuickSendStatus(id)}catch(e:retrofit2.HttpException){if(e.code()==404)null else throw e}
+                        locked=job!=null;status.text=if(locked)"Отправка уже оформлена" else "Проверьте сообщение перед отправкой"
+                    }
+                }
+            }catch(cancel:CancellationException){throw cancel}
+            catch(e:Exception){status.text="Не удалось проверить статус. Откройте чат."}
+            finally{if(isValid())update()}
+        }
     }
 
     private inner class Card(private val tile:LinearLayout,private val economic:Boolean,initial:JsonObject){
