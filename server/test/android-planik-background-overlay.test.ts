@@ -184,7 +184,8 @@ test('Sheet drag is surface-wide and response height is bounded by natural conte
   assert.match(panel,/isFillViewport=false/);
   assert.match(panel,/responseFooter=footer/);
   assert.match(home,/PlanikVoiceReleaseIntro/);
-  assert.match(home,/getBoolean\("planik_voice_1_0_26_seen",false\)/);
-  assert.match(home,/putBoolean\("planik_voice_1_0_26_seen",true\)/);
-  assert.match(home,/onSettings=\{dismissPlanikIntro\(\);settings=true\}/);
+  assert.match(home,/getBoolean\("android_release_1_0_27_seen",false\)/);
+  assert.match(home,/putBoolean\("android_release_1_0_27_seen",true\)/);
+  assert.match(home,/PlanikVoiceReleaseIntro\(onDismiss=\{dismissPlanikIntro\(\)\}\)/);
+  assert.match(home,/Что нового в Планировыче/);
 });

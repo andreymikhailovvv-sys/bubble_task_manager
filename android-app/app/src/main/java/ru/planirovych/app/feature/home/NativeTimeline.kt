@@ -155,16 +155,19 @@ internal fun NativeTimelineWorkspace(
     // Retain only entries that were visible immediately before completion.
     var previousTasks by remember{mutableStateOf(tasks)}
     var departing by remember{mutableStateOf(emptyList<Task>())}
+    val activeIds=tasks.mapTo(hashSetOf()){it.id}
+    val completed=allTasks.filter{it.status==TaskStatus.DONE}.associateBy{it.id}
+    // Build this synchronously so a completed item never vanishes for one
+    // composition before the exit animation starts.
+    val outgoing=(departing+previousTasks).distinctBy{it.id}
+        .filter{it.id !in activeIds && it.id in completed}
+        .map{completed.getValue(it.id)}
+    val animatedTasks=tasks+outgoing
     LaunchedEffect(tasks,allTasks){
-        val active=tasks.mapTo(hashSetOf()){it.id}
-        val completed=allTasks.filter{it.status==TaskStatus.DONE}.associateBy{it.id}
-        departing=(departing+previousTasks).distinctBy{it.id}
-            .filter{it.id !in active && it.id in completed}
-            .map{completed.getValue(it.id)}
+        departing=outgoing
         previousTasks=tasks
         if(departing.isNotEmpty()){delay(480);departing=emptyList()}
     }
-    val animatedTasks=tasks+departing.filter{old->tasks.none{it.id==old.id}}
     var zoom by rememberSaveable{mutableStateOf(TimelineZoom.DAY)}
     var anchorRaw by rememberSaveable{mutableStateOf(LocalDate.now().toString())}
     val anchor=runCatching{LocalDate.parse(anchorRaw)}.getOrDefault(LocalDate.now())

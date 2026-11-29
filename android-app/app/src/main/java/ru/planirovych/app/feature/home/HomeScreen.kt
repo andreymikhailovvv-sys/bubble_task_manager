@@ -100,7 +100,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     val navKey="tabs_"+state.user?.id.orEmpty()
     var tabOrder by remember(navKey){mutableStateOf(
         navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
-            .filter{it in 0..4}.distinct().let{stored->stored+(0..3).filter{it !in stored}}
+            .filter{it in 0..4}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
     )}
     val pagerState = rememberPagerState(initialPage=0,pageCount={5})
     val plannerScrimAlpha by animateFloatAsState(
@@ -387,7 +387,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     tonalElevation=0.dp,
                     windowInsets=WindowInsets(0,0,0,0)
                 ) {
-                    tabOrder.forEach { index ->
+                    val visibleTabs=if(pagerState.currentPage in tabOrder)tabOrder else tabOrder+pagerState.currentPage
+                    visibleTabs.forEach { index ->
                         val tab=tabs[index]
                         NavigationBarItem(
                             selected=pagerState.currentPage==index,
@@ -1095,9 +1096,9 @@ private fun SettingsSheet(
 private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,close:()->Unit){
     val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки")
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
-        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Нижняя панель",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text("До пяти вкладок. Измените порядок или добавьте Заметки.")
+            Text("До пяти вкладок. Меняйте порядок, скрывайте ненужные и добавляйте Заметки. Общая вкладка остаётся доступной.")
             order.forEachIndexed{index,id->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(names[id],Modifier.weight(1f))
@@ -1107,11 +1108,13 @@ private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,c
                     IconButton(enabled=index<order.lastIndex,onClick={onChange(order.toMutableList().apply{add(index+1,removeAt(index))})}){
                         Icon(Icons.Default.KeyboardArrowDown,"Ниже")
                     }
-                    if(id==4)IconButton(onClick={onChange(order.filter{it!=4})}){Icon(Icons.Default.Close,"Убрать заметки")}
+                    if(id!=0)IconButton(onClick={onChange(order.filter{it!=id})}){Icon(Icons.Default.Close,"Убрать "+names[id])}
                 }
             }
-            if(4 !in order)OutlinedButton(onClick={onChange(order+4)},modifier=Modifier.fillMaxWidth()){
-                Icon(Icons.Default.Add,null);Text("Добавить Заметки")
+            (1..4).filter{it !in order}.forEach{id->
+                OutlinedButton(onClick={onChange(order+id)},modifier=Modifier.fillMaxWidth()){
+                    Icon(Icons.Default.Add,null);Text("Добавить "+names[id])
+                }
             }
             TextButton(onClick={onChange(listOf(0,1,2,3))}){Text("Восстановить по умолчанию")}
             Button(onClick=close,modifier=Modifier.fillMaxWidth()){Text("Готово")}

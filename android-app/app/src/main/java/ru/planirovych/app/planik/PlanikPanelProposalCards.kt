@@ -114,6 +114,7 @@ internal class PlanikPanelProposalCards(
         val targetLabel=text(draft.string(if(mail)"sender" else if(read)"chatName" else "recipientName").ifBlank{"Выберите получателя"},13f,muted)
         val picker=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
         val status=text("Проверяю статус…",12f,muted)
+        val approvals=context.getSharedPreferences("telegram_read_approvals",Context.MODE_PRIVATE)
         var busy=false
         var locked=true
         val fields=mutableListOf<EditText>()
@@ -140,7 +141,8 @@ internal class PlanikPanelProposalCards(
             tile.addView(targetLabel)
             action(if(mail)"Выбрать почтовый ящик" else "Выбрать чат"){
                 val result=if(mail)repository.mailAccounts() else repository.telegramSendTargets()
-                val options=(result[if(mail)"accounts" else "dialogs"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+                val options=(if(!mail&&!read)listOf(buildJsonObject{put("id","saved");put("name","Избранное")}) else emptyList())+
+                    (result[if(mail)"accounts" else "dialogs"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
                 picker.removeAllViews()
                 val search=field(picker,"Поиск","")
                 fields.add(search)
@@ -203,6 +205,7 @@ internal class PlanikPanelProposalCards(
                     val approvedCount=count?.text.toString().toIntOrNull()
                     if(approvedCount==null||approvedCount !in 10..100){locked=false;status.text="Укажите число от 10 до 100";return@action}
                     val response=continueRead(buildJsonObject{put("requestId",id);put("chatId",targetId);put("count",approvedCount)})
+                    approvals.edit().putBoolean(id,true).apply()
                     status.text="Доступ предоставлен"
                     parent.addView(text(response.string("answer").ifBlank{"Ответ сохранён в чате."},15f))
                     attach(parent,response);onEdit()
@@ -234,7 +237,7 @@ internal class PlanikPanelProposalCards(
                 verifyAccount();if(!isValid())return@launch
                 if(id.isBlank()){status.text="Карточка недоступна";return@launch}
                 when{
-                    read->{locked=false;status.text="Требуется ваше разрешение"}
+                    read->{locked=approvals.getBoolean(id,false);status.text=if(locked)"Доступ уже предоставлен" else "Требуется ваше разрешение"}
                     reply->{locked=draft.string("status")!="PENDING"&&!( !mail&&draft.string("status")=="FAILED");status.text=if(locked)"Статус: "+draft.string("status") else "Проверьте текст перед отправкой"}
                     mail->{
                         val remote=repository.mailDraftStatus(id)["draft"] as? JsonObject
