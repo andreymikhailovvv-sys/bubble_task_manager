@@ -1,6 +1,10 @@
 package ru.planirovych.app.feature.home
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.MutableTransitionState
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -70,7 +74,7 @@ private data class TimelineEntry(
     val key:String,val time:LocalTime,val title:String,
     val kind:String,val color:Color,val taskId:String?=null,
     val habit:Habit?=null,val sectorName:String?=null,
-    val dueDate:String?=null
+    val dueDate:String?=null,val completed:Boolean=false
 )
 private fun timelineEntries(date:LocalDate,tasks:List<Task>,allTasks:List<Task>,
     habits:List<Habit>,spheres:List<Sphere>,
@@ -93,7 +97,7 @@ private fun timelineEntries(date:LocalDate,tasks:List<Task>,allTasks:List<Task>,
         }
         TimelineEntry(task.id,due.toLocalTime(),task.title,kind,accent,task.id,
             sectorName=sectors[source.sphereId.orEmpty()]?.name,
-            dueDate=task.dueDate)
+            dueDate=task.dueDate,completed=task.status==TaskStatus.DONE)
     }.toMutableList()
     habits.filter{timelineHabitScheduled(it,date)}.forEach{habit->
         val times=habit.reminderTimes.ifEmpty{listOfNotNull(habit.reminderTime)}
@@ -148,6 +152,22 @@ internal fun NativeTimelineWorkspace(
     onCurrentTimePosition:(String,Float)->Unit={_,_->},
     overdueCount:Int=0,onOpenOverdue:()->Unit={}
 ){
+    // Retain only entries that were visible immediately before completion.
+    var previousTasks by remember{mutableStateOf(tasks)}
+    var departing by remember{mutableStateOf(emptyList<Task>())}
+    val activeIds=tasks.mapTo(hashSetOf()){it.id}
+    val completed=allTasks.filter{it.status==TaskStatus.DONE}.associateBy{it.id}
+    // Build this synchronously so a completed item never vanishes for one
+    // composition before the exit animation starts.
+    val outgoing=(departing+previousTasks).distinctBy{it.id}
+        .filter{it.id !in activeIds && it.id in completed}
+        .map{completed.getValue(it.id)}
+    val animatedTasks=tasks+outgoing
+    LaunchedEffect(tasks,allTasks){
+        departing=outgoing
+        previousTasks=tasks
+        if(departing.isNotEmpty()){delay(480);departing=emptyList()}
+    }
     var zoom by rememberSaveable{mutableStateOf(TimelineZoom.DAY)}
     var anchorRaw by rememberSaveable{mutableStateOf(LocalDate.now().toString())}
     val anchor=runCatching{LocalDate.parse(anchorRaw)}.getOrDefault(LocalDate.now())
@@ -279,11 +299,11 @@ internal fun NativeTimelineWorkspace(
         }
         }
         when(zoom){
-            TimelineZoom.DAY->TimelineDay(anchor,tasks,allTasks,habits,spheres,colors,dark,onOpen,onOpenHabit,onCurrentTimePosition)
-            TimelineZoom.WEEK->TimelineWeek(start,tasks,allTasks,habits,spheres,colors,dark,
+            TimelineZoom.DAY->TimelineDay(anchor,animatedTasks,allTasks,habits,spheres,colors,dark,onOpen,onOpenHabit,onCurrentTimePosition)
+            TimelineZoom.WEEK->TimelineWeek(start,animatedTasks,allTasks,habits,spheres,colors,dark,
                 onOpen,onOpenHabit=onOpenHabit,isActive=isActive,
                 openDay={anchorRaw=it.toString();zoom=TimelineZoom.DAY})
-            TimelineZoom.MONTH->TimelineMonth(start,tasks,allTasks,habits,spheres,colors,dark,
+            TimelineZoom.MONTH->TimelineMonth(start,animatedTasks,allTasks,habits,spheres,colors,dark,
                 onOpen=onOpen,
                 openDay={anchorRaw=it.toString();zoom=TimelineZoom.DAY})
         }
@@ -465,7 +485,7 @@ private fun TimelineDay(day:LocalDate,tasks:List<Task>,allTasks:List<Task>,
                         }
                     }
                     records.forEach{entry->
-                        DayTimelineCard(entry,colors,dark,onOpen,onOpenHabit)
+                        TimelineEntryVisibility(entry){DayTimelineCard(entry,colors,dark,onOpen,onOpenHabit)}
                     }
                 }
             }
@@ -655,7 +675,7 @@ private fun ReadableWeekColumn(
                 items.forEach{entry->
                     // Reuse EXACTLY the Day rendering in week instead of a
                     // separate 152dp calendar chip with a colored left stripe.
-                    DayTimelineCard(entry,colors,dark,onOpen,onHabit,{openDay(day)})
+                    TimelineEntryVisibility(entry){DayTimelineCard(entry,colors,dark,onOpen,onHabit,{openDay(day)})}
                 }
             }
         }
@@ -705,7 +725,7 @@ private fun CalendarDayCell(
             }
         }
         entries.take(3).forEach{entry->
-            MiniAppCalendarEntry(entry,true,dark,colors)
+            TimelineEntryVisibility(entry){MiniAppCalendarEntry(entry,true,dark,colors)}
         }
         if(entries.size>3){
             Text("Ещё "+(entries.size-3),
@@ -713,6 +733,18 @@ private fun CalendarDayCell(
                 fontSize=10.sp,fontWeight=FontWeight.Bold,
                 modifier=Modifier.fillMaxWidth().padding(vertical=2.dp),
                 textAlign=TextAlign.Center,maxLines=1)
+        }
+    }
+}
+
+@Composable
+private fun TimelineEntryVisibility(entry:TimelineEntry,content:@Composable ()->Unit){
+    key(entry.key){
+        val visibility=remember{MutableTransitionState(true)}
+        visibility.targetState=!entry.completed
+        AnimatedVisibility(visibleState=visibility,
+            exit=fadeOut(tween(340))+shrinkVertically(tween(440))+slideOutHorizontally(tween(440)){it/4}){
+            content()
         }
     }
 }

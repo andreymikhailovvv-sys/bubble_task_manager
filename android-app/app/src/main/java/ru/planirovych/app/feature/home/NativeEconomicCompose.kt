@@ -376,6 +376,9 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                     horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                     EcoOperationTotals(operationTotals,operationsBusy,colors,Modifier.weight(1f))
+                                    if(filterCount>0)IconButton(onClick={kindFilter="";accountFilter="";categoryFilter=""}){
+                                        Icon(Icons.Default.Close,"Сбросить фильтры",tint=colors.gold)
+                                    }
                                     EcoOperationsFilterButton(filterCount,colors){filtersOpen=true}
                                 }
                                 val recent=operations.take(8)
@@ -435,6 +438,9 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                     horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                     EcoOperationTotals(operationTotals,operationsBusy,colors,Modifier.weight(1f))
+                                    if(filterCount>0)IconButton(onClick={kindFilter="";accountFilter="";categoryFilter=""}){
+                                        Icon(Icons.Default.Close,"Сбросить фильтры",tint=colors.gold)
+                                    }
                                     EcoOperationsFilterButton(filterCount,colors){filtersOpen=true}
                                 }
                                 Box(Modifier.fillMaxWidth().height(3.dp)) {
@@ -886,9 +892,9 @@ private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
         if(op.ecoText("debtId").isNotBlank()) {
             if(linked!=null) onEdit(linked,"debts") else onEdit(op,"missing-debt")
         } else if(!op.ecoBool("isAdjustment")) onEdit(op,"operations")
-    }.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
+    }.padding(vertical=15.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
             .background(if(light) {
                 if(credit)Color(0xFFE3F6E9) else if(debit)Color(0xFFFFF0DF)
                 else Color(0xFFE9ECF8)
@@ -902,22 +908,22 @@ private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
                     else Color(0xFF5755A0)
                 } else if(credit)Color(0xFF9CE0B0)
                     else if(debit)Color(0xFFF4B58B) else Color(0xFFB3BDFA),
-                modifier=Modifier.size(18.dp))
+                modifier=Modifier.size(22.dp))
         }
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(0.dp)) {
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text(op.ecoText("title"),maxLines=1,overflow=TextOverflow.Ellipsis,
-                color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=12.sp,lineHeight=12.sp)
+                color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=14.sp,lineHeight=18.sp)
             Text(ecoDateLabel(op.ecoText("occurredAt"))+" · "+
                 (if(kind=="TRANSFER")source+" → "+target else (if(op.ecoBool("isAdjustment"))"Корректировка" else ecoKindLabel(kind))+" · "+
                     (if(op.ecoText("debtId").isNotBlank())"Долги · " else
                         op.ecoText("category").takeIf{it.isNotBlank()}?.plus(" · ").orEmpty())+source),
-                maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=10.sp,lineHeight=10.sp,color=colors.muted)
+                maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,lineHeight=16.sp,color=colors.muted)
         }
         Text((if(credit)"+" else if(debit)"−" else "")+ecoRubles(op.ecoText("amountMinor")),
-            fontSize=12.sp,color=amountColor,fontWeight=FontWeight.SemiBold,maxLines=1)
+            fontSize=14.sp,color=amountColor,fontWeight=FontWeight.SemiBold,maxLines=1)
         run {
-            IconButton(onClick=onDelete,modifier=Modifier.size(27.dp)) {
-                Icon(Icons.Default.Delete,"Удалить",Modifier.size(16.dp),tint=colors.muted)
+            IconButton(onClick=onDelete,modifier=Modifier.size(40.dp)) {
+                Icon(Icons.Default.Delete,"Удалить",Modifier.size(19.dp),tint=colors.muted)
             }
         }
     }
@@ -1036,9 +1042,9 @@ private fun EcoLoanMetric(label:String,value:String,colors:EcoColors,modifier:Mo
 @Composable
 private fun EcoOperationsFilterButton(count:Int,colors:EcoColors,onClick:()->Unit){
     IconButton(onClick=onClick){
-        Box{
+        Box(Modifier.size(36.dp),contentAlignment=Alignment.Center){
             Icon(Icons.Default.FilterList,"Фильтры операций: "+count,tint=if(count>0)colors.gold else colors.goldSoft)
-            if(count>0)Box(Modifier.align(Alignment.TopEnd).offset(x=7.dp,y=(-5).dp).size(16.dp).background(colors.gold,CircleShape),contentAlignment=Alignment.Center){
+            if(count>0)Box(Modifier.align(Alignment.TopEnd).size(16.dp).background(colors.gold,CircleShape),contentAlignment=Alignment.Center){
                 Text(count.toString(),fontSize=9.sp,color=Color(0xFF281703),fontWeight=FontWeight.Bold)
             }
         }

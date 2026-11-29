@@ -145,7 +145,7 @@ jobs:
         run: node --import tsx --test server/test/android-search-rating-overflow-composer.test.ts
       - name: Verify Android 1x1 voice widget and confirmed Telegram/mail AI cards
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/android-widget-telegram-mail-cards.test.ts
+        run: node --import tsx --test server/test/android-widget-telegram-mail-cards.test.ts server/test/android-1-0-27-workspace-polish.test.ts
       - name: Verify Android Planik shared live UI, boot handshake, visual parity and auth
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test server/test/android-planik-live-parity.test.ts server/test/android-planik-boot-theme-regression.test.ts server/test/android-planik-telegram-bootstrap.test.ts server/test/planik-persistent-session-ui.test.ts server/test/planik-android-account-task-links-progress.test.ts

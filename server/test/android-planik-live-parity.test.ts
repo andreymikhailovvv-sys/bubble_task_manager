@@ -49,16 +49,18 @@ test('Android launcher uses real static SVG artwork, animated natively instead o
   assert.match(styles, /@keyframes planik-float/);
   assert.match(blink, /ry="1\.4"/);
   assert.doesNotMatch(asset, /planik-notif-static|planik-celebrating|planik-typing/);
-  assert.ok(launcher.includes('SVG.getFromString(expanded).renderToPicture(420,375)'));
+  assert.ok(launcher.includes('SVG.getFromString(expanded).renderToPicture(width,height)'));
   assert.match(launcher, /android\.graphics\.Canvas as AndroidCanvas/);
-  assert.match(launcher, /renderToPicture\(420,\s*375\)/);
+  assert.match(launcher, /val width=if\(financial\)280 else 420/);
+  assert.match(launcher, /val height=if\(financial\)250 else 375/);
+  assert.match(launcher, /Bitmap\.createBitmap\(width,height,Bitmap\.Config\.ARGB_8888\)/);
   assert.match(launcher, /rememberInfiniteTransition/);
   assert.doesNotMatch(launcher, /import android\.webkit\.WebView|AndroidView\(/);
   assert.match(manifest, /\.planik\.PlanikLiveActivity/);
   assert.match(manifest, /android:exported="false"/);
   assert.match(build, /com\.caverock:androidsvg:1\.4/);
-  assert.match(build, /versionCode = 28/);
-  assert.match(build, /versionName = "1\.0\.26"/);
+  assert.ok(Number(build.match(/versionCode = (\d+)/)?.[1]) >= 28);
+  assert.match(build, /versionName = "1\.0\.\d+"/);
 });
 
 test('Realtime WebView has visible loading, diagnostics, first-party cookies and retry instead of blank', async () => {

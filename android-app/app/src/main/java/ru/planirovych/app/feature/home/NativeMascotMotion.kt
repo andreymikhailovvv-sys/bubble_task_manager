@@ -9,16 +9,16 @@ import kotlin.math.sin
 internal fun mascotMotionFrameCount(skin:String,mode:String):Int =
     when {
         mode=="idle" -> if(skin=="zoomer")12 else 2
-        skin=="king" && mode=="income" -> 24
-        mode in setOf("income","expense") -> 12
+        skin=="king" && mode=="income" -> 60
+        mode in setOf("income","expense") -> 48
         skin!="classic" && mode in setOf("thinking","hover") -> 12
         else -> 2
     }
 
 internal fun mascotMotionFrameMillis(skin:String,mode:String):Long = when {
     mode=="idle" -> 260L
-    skin=="king" && mode=="income" -> 86L
-    mode in setOf("income","expense") -> 135L
+    skin=="king" && mode=="income" -> 34L
+    mode in setOf("income","expense") -> 34L
     mode=="thinking" && skin=="wizard" -> 420L
     mode=="thinking" && skin=="cat" -> 230L
     mode=="thinking" -> 240L
@@ -44,7 +44,7 @@ internal fun nativeMascotMotionSvg(skin:String,mode:String,frame:Int):String? {
         mode in setOf("income","expense") -> {
             val income=mode=="income"
             val king=skin=="king"
-            val t=if(king&&income)(frame%24)/24.0 else (frame%12)/12.0
+            val t=frame.toDouble()/mascotMotionFrameCount(skin,mode)
             fun smooth(x:Double):Double{val p=x.coerceIn(0.0,1.0);return p*p*(3-2*p)}
             fun mix(a:Double,b:Double,p:Double)=a+(b-a)*p
             fun coin(x:Int,y:Int) = """<ellipse cx="$x" cy="$y" rx="10" ry="7" fill="#ffcc59" stroke="#995818" stroke-width="2"/>"""

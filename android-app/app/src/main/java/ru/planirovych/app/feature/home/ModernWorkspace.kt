@@ -201,6 +201,12 @@ fun ModernWorkspace(
         beyondViewportPageCount=1) { page ->
         val searchActiveHere = searchOpenedOnPage==page && pagerState.currentPage==page
         when(page) {
+            4 -> {
+                val notesScope=rememberCoroutineScope()
+                NativeNotesPage(vm=vm,colors=colors,dark=dark,
+                    modifier=Modifier.fillMaxSize(),
+                    onClose={notesScope.launch{pagerState.animateScrollToPage(0)}})
+            }
             3 -> NativeEconomicPage(userId=state.user?.id,dark=dark,active=pagerState.currentPage==3,
                 onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId)
             2 -> {
@@ -352,7 +358,7 @@ fun ModernWorkspace(
                 val actual=state.tasks.filter { it.taskType==TaskType.TASK && it.parentTaskId==null }
                 val completed=actual.count { it.status==TaskStatus.DONE }
                 val today=LocalDate.now()
-                val planned=actual.filter { parseDueDate(it.dueDate)?.toLocalDate()==today }
+                val planned=state.tasks.filter { it.taskType==TaskType.TASK && parseDueDate(it.dueDate)?.toLocalDate()==today }
                 val plannedDone=planned.count { it.status==TaskStatus.DONE }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     WorkspaceProgressCard("Все задачи",Icons.Default.CheckCircle,
@@ -775,18 +781,21 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
         Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,
                 modifier=Modifier.fillMaxWidth()) {
-                Text("Привычки",fontSize=18.sp,fontWeight=FontWeight.Bold,color=colors.text)
+                Text("Привычки",fontSize=18.sp,fontWeight=FontWeight.Bold,color=colors.text,modifier=Modifier.weight(1f))
                 val habitGreen=if(dark)Color(0xFF86EFAC) else Color(0xFF15803D)
                 Surface(shape=CircleShape,color=if(dark)Color(0xFF193A30) else Color(0xFFE7F6EF)) {
                     Text("Выполнено "+todayHabits.count(::isHabitDoneToday)+" из "+todayHabits.size,
                         modifier=Modifier.padding(horizontal=10.dp,vertical=6.dp),
                         fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=habitGreen)
                 }
+                IconButton(onClick=onAdd,modifier=Modifier.size(38.dp)){
+                    Icon(Icons.Default.Add,"Добавить привычку",tint=habitGreen,modifier=Modifier.size(22.dp))
+                }
             }
             LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(end=2.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 items(todayHabits,key={it.id}) { habit ->
-                    Box(Modifier.animateItem(placementSpec=tween(320))) {
+                    Box(Modifier.animateItem(placementSpec=tween(420))) {
                         WorkspaceHabitBubble(habit,true,colors,dark,onLongClick={onHabitComplete(habit)}){onHabitClick(habit)}
                     }
                 }
@@ -797,24 +806,11 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
                     }
                 }
                 items(otherHabits,key={it.id}) { habit ->
-                    Box(Modifier.animateItem(placementSpec=tween(320))) {
+                    Box(Modifier.animateItem(placementSpec=tween(420))) {
                         WorkspaceHabitBubble(habit,false,colors,dark){onHabitClick(habit)}
                     }
                 }
-                item(key="habit-add") {
-                    val addGreen=if(dark)Color(0xFF6EE7B7) else Color(0xFF6DD9B6)
-                    Box(Modifier.size(58.dp).clip(CircleShape)
-                        .background(tinted(addGreen,colors.panel,.13f))
-                        .drawBehind {
-                            drawCircle(color=addGreen,radius=size.minDimension/2-1.dp.toPx(),
-                                style=Stroke(width=1.dp.toPx(),
-                                    pathEffect=PathEffect.dashPathEffect(
-                                        floatArrayOf(4.dp.toPx(),3.dp.toPx()),0f)))
-                        }.clickable(onClick=onAdd),contentAlignment=Alignment.Center) {
-                        Icon(Icons.Default.Add,"Добавить привычку",
-                            tint=addGreen,modifier=Modifier.size(21.dp))
-                    }
-                }
+
             }
         }
     }

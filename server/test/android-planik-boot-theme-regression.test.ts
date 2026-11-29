@@ -79,7 +79,7 @@ test('small Planik matches light/dark website palette with tight tap bounds and 
   assert.match(native, /dark: Boolean/);
   assert.match(native, /produceState<List<Bitmap\?>>\(emptyList\(\),context,dark,mode,skinId,variant\)/);
   assert.match(native, /size\(width = 150\.dp, height = 154\.dp\)/);
-  assert.ok(native.includes('Bitmap.createBitmap(420,375,Bitmap.Config.ARGB_8888)'));
+  assert.ok(native.includes('Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)'));
   assert.match(native, /indication = null/);
   assert.match(native, /if \(dark\) "" else "_light"/);
   assert.match(general, /PlanikNativeLauncher\([\s\S]{0,70}dark = dark/);
@@ -91,8 +91,8 @@ test('small Planik matches light/dark website palette with tight tap bounds and 
   assert.match(light, /#b8b3ec/);
   assert.match(lightBlink, /#b8b3ec/);
   assert.match(styles, /body\[data-theme='light'\] \.planik-mascot:not\(\.planik-mascot--economic\) \.planik-body-stop-start \{ stop-color: #b8b3ec/);
-  assert.match(build, /versionCode = 28/);
-  assert.match(build, /versionName = "1\.0\.26"/);
+  assert.match(build, /versionCode = 29/);
+  assert.match(build, /versionName = "1\.0\.27"/);
 });
 
 test('native mascot only hides its offline fallback after real transparent pixel coverage',async()=>{
@@ -133,9 +133,9 @@ test('all skins use an expanded unclipped viewport and individually cached anima
     read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/HomeScreen.kt'),
     read('../../client/src/components/LiveVoiceDialog.tsx')
   ]);
-  assert.ok(native.includes('Bitmap.createBitmap(420,375,Bitmap.Config.ARGB_8888)'));
+  assert.ok(native.includes('Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)'));
   assert.ok(!native.includes('Bitmap.createBitmap(full,'));
-  assert.ok(native.includes('SVG.getFromString(expanded).renderToPicture(420,375)'));
+  assert.ok(native.includes('SVG.getFromString(expanded).renderToPicture(width,height)'));
   assert.ok(native.includes('-10 -30 450 365'));
   assert.match(native,/withContext\(Dispatchers\.Default\)/);
   assert.match(native,/nativeMascotMotionSvg\(skinId,mode,frame\)/);

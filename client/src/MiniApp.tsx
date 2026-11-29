@@ -4341,7 +4341,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const overviewTasks = tasks.filter(task => (task.taskType ?? 'TASK') === 'TASK' && !task.parentTaskId);
   const completedOverviewTasks = overviewTasks.filter(task => task.status === 'DONE').length;
   const todayTaskKey = toDateKey(new Date());
-  const plannedTodayTasks = overviewTasks.filter(task => {
+  const plannedTodayTasks = tasks.filter(task => {
+    if ((task.taskType ?? 'TASK') !== 'TASK') return false;
     if (!task.dueDate) return false;
     const due = new Date(task.dueDate);
     return !Number.isNaN(due.getTime()) && toDateKey(due) === todayTaskKey;

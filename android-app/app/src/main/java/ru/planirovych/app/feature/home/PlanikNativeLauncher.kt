@@ -99,8 +99,11 @@ internal fun NativeMascotFallback(dark:Boolean,mode:String,skinId:String,modifie
                     // Keep all animated accessories inside a fixed padded frame.
                     val expanded=artwork.replace(Regex("viewBox=\\\"[^\\\"]+\\\""),
                         "viewBox=\"-10 -30 450 365\"")
-                    val picture=SVG.getFromString(expanded).renderToPicture(420,375)
-                    Bitmap.createBitmap(420,375,Bitmap.Config.ARGB_8888).apply {
+                    val financial=mode in setOf("income","expense")
+                    val width=if(financial)280 else 420
+                    val height=if(financial)250 else 375
+                    val picture=SVG.getFromString(expanded).renderToPicture(width,height)
+                    Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).apply {
                         AndroidCanvas(this).drawPicture(picture)
                     }
                 }.getOrNull()

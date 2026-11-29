@@ -83,9 +83,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     // Installation-local, one announcement for this feature release. No
     // microphone permission or assistant role is changed by the welcome.
     val releasePrefs=remember(context) { context.getSharedPreferences("android_release_announcements",android.content.Context.MODE_PRIVATE) }
-    var planikIntroPending by remember { mutableStateOf(!releasePrefs.getBoolean("planik_voice_1_0_26_seen",false)) }
+    var planikIntroPending by remember { mutableStateOf(!releasePrefs.getBoolean("android_release_1_0_27_seen",false)) }
     fun dismissPlanikIntro() {
-        releasePrefs.edit().putBoolean("planik_voice_1_0_26_seen",true).apply()
+        releasePrefs.edit().putBoolean("android_release_1_0_27_seen",true).apply()
         planikIntroPending=false
     }
     var wardrobeOpen by remember(state.user?.id) { mutableStateOf(false) }
@@ -96,7 +96,13 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     var createNote by remember { mutableStateOf(false) }
     var notesRequest by remember { mutableIntStateOf(0) }
     var plannerMenuOpen by remember { mutableStateOf(false) }
-    val pagerState = rememberPagerState(initialPage=0,pageCount={4})
+    val navPrefs=remember(context){context.getSharedPreferences("workspace_navigation",android.content.Context.MODE_PRIVATE)}
+    val navKey="tabs_"+state.user?.id.orEmpty()
+    var tabOrder by remember(navKey){mutableStateOf(
+        navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
+            .filter{it in 0..4}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
+    )}
+    val pagerState = rememberPagerState(initialPage=0,pageCount={5})
     val plannerScrimAlpha by animateFloatAsState(
         targetValue=if(plannerMenuOpen&&pagerState.currentPage in 0..1)
             if(dark).26f else .19f else 0f,
@@ -335,7 +341,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             if(!state.loading && state.error==null &&
-                pagerState.currentPage!=2 && pagerState.currentPage!=3){
+                pagerState.currentPage in 0..1){
                 NativeHoldActionButton(
                     accent=if(dark)Color(0xFFA78BFA) else Color(0xFF6D28D9),
                     foreground=if(dark)Color(0xFF131125) else Color.White,
@@ -365,7 +371,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     Triple("Общая",Icons.Default.Dashboard,"Общая"),
                     Triple("Таймлайн",Icons.Default.CalendarViewWeek,"Таймлайн"),
                     Triple("ИИ-чат",Icons.Default.SmartToy,"ИИ-чат"),
-                    Triple("Экономыч",Icons.Default.MonetizationOn,"Экономыч AI, финансы")
+                    Triple("Экономыч",Icons.Default.MonetizationOn,"Экономыч AI, финансы"),
+                    Triple("Заметки",Icons.Default.StickyNote2,"Заметки")
                 )
                 // One uninterrupted surface behind the five tabs AND the Android
                 // gesture area. No extra border around the bottom system inset.
@@ -380,7 +387,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     tonalElevation=0.dp,
                     windowInsets=WindowInsets(0,0,0,0)
                 ) {
-                    tabs.forEachIndexed { index,tab ->
+                    val visibleTabs=if(pagerState.currentPage in tabOrder)tabOrder else tabOrder+pagerState.currentPage
+                    visibleTabs.forEach { index ->
+                        val tab=tabs[index]
                         NavigationBarItem(
                             selected=pagerState.currentPage==index,
                             onClick={pagerScope.launch { pagerState.animateScrollToPage(index) }},
@@ -478,7 +487,11 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         { authMode = it; settings = false }, { vm.logout { settings = false } },
         updateAvailable=updateAvailable,onCheckUpdates={settings=false;onCheckUpdates()},
         onOpenWardrobe={settings=false;wardrobeOpen=true;vm.refreshMascotWardrobe(state.user?.id)},
-        planikWake=planikWake,
+        planikWake=planikWake,tabOrder=tabOrder,onTabOrder={order->
+            tabOrder=order
+            navPrefs.edit().putString(navKey,order.joinToString(",")).apply()
+            if(pagerState.currentPage !in order)pagerScope.launch{pagerState.scrollToPage(0)}
+        },
     )
     if(wardrobeOpen) NativeMascotWardrobeDialog(vm,dark,state.user?.id){wardrobeOpen=false}
     authMode?.let { mode ->
@@ -490,10 +503,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         notificationHabitId==null && notificationLoanId==null && notificationChatId==null &&
         !settings && !wardrobeOpen && !accountOpen && authMode==null &&
         openedTaskId==null && taskAiChatId==null && !voiceAwaiting && voiceError==null) {
-        PlanikVoiceReleaseIntro(
-            onDismiss={dismissPlanikIntro()},
-            onSettings={dismissPlanikIntro();settings=true}
-        )
+        PlanikVoiceReleaseIntro(onDismiss={dismissPlanikIntro()})
     }
 
     val openedTask = state.tasks.firstOrNull { it.id == openedTaskId }
@@ -917,52 +927,30 @@ private fun taskSortTime(value: String?): Long {
 @Composable private fun EmptyCard(text:String){Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceVariant){Column(Modifier.padding(28.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.CheckCircle,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.height(8.dp));Text(text)}}}
 
 @Composable
-private fun PlanikVoiceReleaseIntro(onDismiss:()->Unit,onSettings:()->Unit) {
+private fun PlanikVoiceReleaseIntro(onDismiss:()->Unit) {
     val accent=MaterialTheme.colorScheme.primary
-    AlertDialog(
-        onDismissRequest=onDismiss,
-        shape=RoundedCornerShape(26.dp),
-        icon={
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp))
-                .background(accent.copy(alpha=.13f)),contentAlignment=Alignment.Center){
-                Icon(Icons.Default.SmartToy,null,tint=accent,modifier=Modifier.size(37.dp))
-            }
-        },
-        title={Text("Планик всегда под рукой",fontWeight=FontWeight.Bold,
+    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(26.dp),
+        icon={Box(Modifier.size(56.dp).clip(RoundedCornerShape(19.dp))
+            .background(accent.copy(alpha=.13f)),contentAlignment=Alignment.Center){
+            Icon(Icons.Default.AutoAwesome,null,tint=accent,modifier=Modifier.size(32.dp))
+        }},
+        title={Text("Что нового в Планировыче",fontWeight=FontWeight.Bold,
             style=MaterialTheme.typography.headlineSmall)},
-        text={
-            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Text("Два новых способа обратиться к ИИ, не отвлекаясь от своих дел.",
-                    style=MaterialTheme.typography.bodyMedium)
-                Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Icon(Icons.Default.Mic,null,tint=accent,modifier=Modifier.size(26.dp))
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text("«Эй, Планик»",fontWeight=FontWeight.SemiBold)
-                            Text("Вызовите ассистента голосом в приложении или в фоне.",
-                                style=MaterialTheme.typography.bodySmall)
-                        }
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            listOf(
+                "Ассистент всегда под рукой" to "Редактируйте письма и сообщения Telegram прямо в окне системного помощника.",
+                "Ваше меню" to "Меняйте порядок нижних вкладок и добавляйте Заметки в настройках.",
+                "Задачи и привычки" to "Удобнее добавлять привычки, а статистика дня учитывает и подзадачи.",
+                "Экономыч" to "Крупнее карточки операций, быстрее сброс фильтров и плавнее финансовые анимации."
+            ).forEach{(heading,description)->
+                Surface(shape=RoundedCornerShape(15.dp),color=MaterialTheme.colorScheme.surfaceVariant){
+                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(heading,fontWeight=FontWeight.SemiBold)
+                        Text(description,style=MaterialTheme.typography.bodySmall)
                     }
                 }
-                Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Icon(Icons.Default.SmartToy,null,tint=accent,modifier=Modifier.size(26.dp))
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text("Системный ассистент",fontWeight=FontWeight.SemiBold)
-                            Text("Назначьте Планика помощником Android и вызывайте его привычной кнопкой или жестом поверх других приложений.",
-                                style=MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                Text("Включайте любой способ или оба сразу в настройках. Выбор всегда за вами.",
-                    style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        confirmButton={Button(onClick=onSettings){Text("Настроить")}},
-        dismissButton={TextButton(onClick=onDismiss){Text("Позже")}}
-    )
+        }},confirmButton={Button(onClick=onDismiss){Text("Понятно")}})
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -976,8 +964,14 @@ private fun SettingsSheet(
     auth: (AuthMode) -> Unit,
     logout: () -> Unit,
     updateAvailable:Boolean=false,onCheckUpdates:()->Unit={},onOpenWardrobe:()->Unit={},
-    planikWake:PlanikWakeControls
+    planikWake:PlanikWakeControls,
+    tabOrder:List<Int>,onTabOrder:(List<Int>)->Unit
 ) {
+    var navigationSettings by remember { mutableStateOf(false) }
+    if(navigationSettings){
+        NavigationSettingsSheet(tabOrder,onTabOrder){navigationSettings=false}
+        return
+    }
     var planikSettings by remember { mutableStateOf(false) }
     var systemAssistantSettings by remember { mutableStateOf(false) }
     if(systemAssistantSettings) {
@@ -1069,6 +1063,12 @@ private fun SettingsSheet(
                         onCheckedChange=planikWake.onSystemEnabled)
                 }
             }
+            OutlinedButton(onClick={navigationSettings=true},modifier=Modifier.fillMaxWidth()){
+                Icon(Icons.Default.Dashboard,null)
+                Spacer(Modifier.width(8.dp))
+                Text("Нижняя панель",Modifier.weight(1f))
+                Text("›")
+            }
             OutlinedButton(onClick=onOpenWardrobe,enabled=user?.id!=null,modifier=Modifier.fillMaxWidth()){Text("Аксессуары и скины Планика")}
             OutlinedButton(onClick=onCheckUpdates,modifier=Modifier.fillMaxWidth()){
                 Icon(Icons.Default.SystemUpdate,null)
@@ -1087,6 +1087,37 @@ private fun SettingsSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,close:()->Unit){
+    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки")
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Нижняя панель",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+            Text("До пяти вкладок. Меняйте порядок, скрывайте ненужные и добавляйте Заметки. Общая вкладка остаётся доступной.")
+            order.forEachIndexed{index,id->
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text(names[id],Modifier.weight(1f))
+                    IconButton(enabled=index>0,onClick={onChange(order.toMutableList().apply{add(index-1,removeAt(index))})}){
+                        Icon(Icons.Default.KeyboardArrowUp,"Выше")
+                    }
+                    IconButton(enabled=index<order.lastIndex,onClick={onChange(order.toMutableList().apply{add(index+1,removeAt(index))})}){
+                        Icon(Icons.Default.KeyboardArrowDown,"Ниже")
+                    }
+                    if(id!=0)IconButton(onClick={onChange(order.filter{it!=id})}){Icon(Icons.Default.Close,"Убрать "+names[id])}
+                }
+            }
+            (1..4).filter{it !in order}.forEach{id->
+                OutlinedButton(onClick={onChange(order+id)},modifier=Modifier.fillMaxWidth()){
+                    Icon(Icons.Default.Add,null);Text("Добавить "+names[id])
+                }
+            }
+            TextButton(onClick={onChange(listOf(0,1,2,3))}){Text("Восстановить по умолчанию")}
+            Button(onClick=close,modifier=Modifier.fillMaxWidth()){Text("Готово")}
         }
     }
 }

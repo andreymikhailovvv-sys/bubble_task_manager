@@ -48,8 +48,8 @@ test('Android shows a skeleton preview and uses a monotonic release version', as
   assert.match(activity, /loadingIndicator = preview/);
   assert.doesNotMatch(activity, /ProgressBar/);
   assert.match(launcher, /size\(width = 58\.dp, height = 56\.dp\)/);
-  assert.match(build, /versionCode = 25/);
-  assert.match(build, /versionName = "1\.0\.23"/);
+  assert.ok(Number(build.match(/versionCode = (\d+)/)?.[1]) >= 25);
+  assert.match(build, /versionName = "1\.0\.\d+"/);
 });
 
 test('quick chat is visibly starred in web, mini app and Android and audio loader has an active wrapper', async () => {

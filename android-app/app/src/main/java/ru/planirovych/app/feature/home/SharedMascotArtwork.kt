@@ -36,7 +36,16 @@ private class MascotFrameView(context:android.content.Context,
     private val painted:(Boolean)->Unit):WebView(context) {
     private var frame:Bitmap?=null
     private var frameCanvas:Canvas?=null
+    private var renderedMode:String?=null
+    private var financialMotion=false
     private var showing=false
+    fun updateArtworkMode(value:String){
+        if(released||!pageReady||renderedMode==value)return
+        renderedMode=value
+        financialMotion=value=="income"||value=="expense"
+        evaluateJavascript(modeScript(value),null)
+        if(financialMotion)postInvalidateOnAnimation()
+    }
     private var lastGoodAt=0L
     var pageReady=false
         private set
@@ -57,7 +66,7 @@ private class MascotFrameView(context:android.content.Context,
     fun setPageReady(ready:Boolean){
         if(released)return
         pageReady=ready
-        if(!ready){lastGoodAt=0;publish(false)}
+        if(!ready){lastGoodAt=0;renderedMode=null;financialMotion=false;publish(false)}
         invalidate()
     }
     private fun publish(value:Boolean){
@@ -67,10 +76,17 @@ private class MascotFrameView(context:android.content.Context,
     }
     override fun onDraw(canvas:Canvas){
         if(released||!pageReady||width<=0||height<=0)return
-        if(frame?.width!=width||frame?.height!=height){
+        // Financial gestures are drawn at a bounded resolution rather than
+        // rasterizing a large high-density WebView bitmap on every frame.
+        val scale=if(financialMotion)minOf(1f,320f/maxOf(width,height)) else 1f
+        val frameWidth=(width*scale).toInt().coerceAtLeast(1)
+        val frameHeight=(height*scale).toInt().coerceAtLeast(1)
+        if(frame?.width!=frameWidth||frame?.height!=frameHeight){
             frame?.recycle()
-            frame=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
-            frameCanvas=Canvas(requireNotNull(frame))
+            frame=Bitmap.createBitmap(frameWidth,frameHeight,Bitmap.Config.ARGB_8888)
+            frameCanvas=Canvas(requireNotNull(frame)).apply{
+                scale(frameWidth.toFloat()/width,frameHeight.toFloat()/height)
+            }
         }
         val bitmap=frame ?: return
         bitmap.eraseColor(Color.TRANSPARENT)
@@ -80,7 +96,8 @@ private class MascotFrameView(context:android.content.Context,
         // outfits fill the corners; an opaque error/splash page still fails.
         if(hasMascotPixels(bitmap)){
             lastGoodAt=android.os.SystemClock.uptimeMillis()
-            canvas.drawBitmap(bitmap,0f,0f,null)
+            if(bitmap.width==width&&bitmap.height==height)canvas.drawBitmap(bitmap,0f,0f,null)
+            else canvas.drawBitmap(bitmap,null,android.graphics.Rect(0,0,width,height),android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
             publish(true)
             removeCallbacks(retryDraw)
         }else{
@@ -93,6 +110,7 @@ private class MascotFrameView(context:android.content.Context,
                 postDelayed(retryDraw,900L-elapsed)
             }
         }
+        if(financialMotion&&!released)postInvalidateOnAnimation()
     }
     private fun hasMascotPixels(bitmap:Bitmap):Boolean {
         val w=bitmap.width;val h=bitmap.height
@@ -163,8 +181,8 @@ internal fun SharedMascotArtwork(skinId:String,dark:Boolean,mode:String,
                                     view.evaluateJavascript("document.documentElement.dataset.androidMascotReady === 'true'"){value->
                                         if(released)return@evaluateJavascript
                                         if(value=="true"){
-                                            view.evaluateJavascript(modeScript(latestMode),null)
                                             setPageReady(true)
+                                            updateArtworkMode(latestMode)
                                         }else view.postDelayed({probe(attempt+1)},150)
                                     }
                                 }
@@ -177,7 +195,7 @@ internal fun SharedMascotArtwork(skinId:String,dark:Boolean,mode:String,
                 onReset=null,
                 onRelease={view->view.releaseArtwork()},
                 update={view->
-                    if(view.pageReady&&!view.released)view.evaluateJavascript(modeScript(mode),null)
+                    view.updateArtworkMode(mode)
                 }
             )
         }
