@@ -3,7 +3,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
 import { codeModeLabAccess, LAB_TOOL_CATALOG } from '../services/code-mode-lab-policy.js';
-import { labBudgetStatus, runCodeModeLab, validLabModel, validLabTimeZone } from '../services/code-mode-lab.service.js';
+import { labBudgetStatus, runCodeModeLab, validLabModel, validLabTimeZone, validLabMode, LAB_MODES } from '../services/code-mode-lab.service.js';
 
 export const codeModeLabRouter = Router();
 codeModeLabRouter.use(requireAuth, (req, res, next) => {
@@ -14,7 +14,7 @@ codeModeLabRouter.use(requireAuth, (req, res, next) => {
   next();
 });
 codeModeLabRouter.get('/status', (_req, res) => {
-  res.json({ phase: 1, budget: labBudgetStatus(), catalog: LAB_TOOL_CATALOG, codeExecution: false,
+  res.json({ phase: 2, budget: labBudgetStatus(), catalog: LAB_TOOL_CATALOG, codeExecution: true, modes: LAB_MODES,
     configured: Boolean(process.env.CODE_MODE_LAB_OPENAI_API_KEY || process.env.OPENAI_API_KEY) });
 });
 codeModeLabRouter.post('/run', asyncHandler(async (req, res) => {
@@ -24,7 +24,7 @@ codeModeLabRouter.post('/run', asyncHandler(async (req, res) => {
   const body = req.body as Record<string, unknown> | null;
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
   const model = body?.model, mode = body?.mode, timeZone = body?.timeZone;
-  if (!prompt || prompt.length > 12000 || !validLabModel(model) || (mode !== 'classic' && mode !== 'catalog') || !validLabTimeZone(timeZone)) {
+  if (!prompt || prompt.length > 12000 || !validLabModel(model) || !validLabMode(mode) || !validLabTimeZone(timeZone)) {
     res.status(400).json({ error: 'Некорректный запрос лаборатории.' }); return;
   }
   const apiKey = process.env.CODE_MODE_LAB_OPENAI_API_KEY || process.env.OPENAI_API_KEY;

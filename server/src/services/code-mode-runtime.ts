@@ -6,7 +6,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 export const CODE_API = ['listTasks','groupTasks','bulkReschedule','searchTasks','getTask','listSectors','searchWorkspace','searchNotes','readNote','createNote','updateNote','action','editDescription','listHabits','createHabit','completeHabit','updateHabit'] as const;
 export type CodeApiName=typeof CODE_API[number];
 const apiNames=new Set<string>(CODE_API);
-export class CodeRuntimeError extends Error {constructor(public readonly code:string){super(code);}}
+export class CodeRuntimeError extends Error {readonly code:string;constructor(code:string){super(code);this.code=code;}}
 const fail=(code='LAB_CODE_UNSUPPORTED_SYNTAX'):never=>{throw new CodeRuntimeError(code);};
 const blocked=new Set(['__proto__','prototype','constructor','caller','callee','arguments']);
 const key=(v:unknown):string=>{if(typeof v!=='string'&&typeof v!=='number')return fail();const k=String(v);if(blocked.has(k)||k.length>160)return fail('LAB_CODE_FORBIDDEN_PROPERTY');return k;};
