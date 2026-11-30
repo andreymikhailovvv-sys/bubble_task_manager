@@ -58,7 +58,7 @@ for(const [canonical,words] of [
 ] as const)for(const word of words)aliases[word]=canonical;
 function tokens(v:string){
   let s=v.toLowerCase().replace(/ё/g,'е').replace(/<[^>]*>/g,' ').replace(/https?:\/\/\S+/g,' ');
-  for(const [phrase,alias] of Object.entries(aliases).filter(([k])=>k.includes(' ')))s=s.replaceAll(phrase,alias);
+  for(const [phrase,alias] of Object.entries(aliases).filter(([k])=>k.includes(' ')))s=s.split(phrase).join(alias);
   return [...new Set((s.match(/[\p{L}\p{N}]+/gu)??[]).filter(w=>w.length>=3&&!stop.has(w)).map(w=>aliases[w]??(w.length>6&&/[а-я]$/u.test(w)?w.replace(/(?:иями|ами|ями|ого|ему|ыми|ими|ение|ения|ать|ить|овать|ой|ая|ые|ый|ий|ов|ев|ам|ям|ах|ях|а|я|ы|и|у|ю|е|о)$/u,''):w)))];
 }
 type SearchInput={queries?:string[];keywords?:string[];sphereHints?:string[]};
