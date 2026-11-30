@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import './CodeModeLabPage.css';
 type Mode = 'classic' | 'catalog' | 'optimized' | 'code' | 'hybrid';
-type Selection=Mode|'both'|'classic-code'|'all';
+type Selection=Mode|'both'|'classic-code'|'classic-hybrid'|'all';
 const modes:Mode[]=['classic','catalog','optimized','code','hybrid'];
 const labels:Record<Mode,string>={classic:'Function Calling',catalog:'Компактный каталог',optimized:'Оптимизированный Function Calling',code:'Code Mode',hybrid:'Hybrid'};
 type Quality = {reference:string;expectedCount:number|null;matchedCount:number|null;missingCount:number|null;extraCount:number|null;needsReview:boolean;targetFingerprints:string[];actionFingerprints:string[]};
@@ -29,7 +29,10 @@ const presets = [
   'Найди в задачах и заметках информацию о публикации приложения.',
   'Подготовь создание задачи «Позвонить клиенту» на завтра в 15:00.',
   'Покажи мои привычки и сегодняшний прогресс.',
-  'Найди задачу, которой не существует: LAB-NOT-FOUND-7842.'
+  'Найди задачу, которой не существует: LAB-NOT-FOUND-7842.',
+  'Покажи мои счета и текущие балансы в Экономыче.',
+  'Создай предварительный документ Word со списком задач на завтра.',
+  'Покажи последние сохранённые анализы входящих писем.'
 ];
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch('/api/code-mode/' + path, { credentials: 'same-origin', cache: 'no-store', ...init });
@@ -43,7 +46,7 @@ const elapsed=(r:Report)=>Math.max(0,r.durationMs-(r.snapshotMs??0));
 const secs=(ms:number)=>(ms/1000).toFixed(2)+' с';
 const delta=(base:number,value:number)=>base?((value/base-1)*100>0?'+':'')+((value/base-1)*100).toFixed(1)+'%':'—';
 const statuses:Record<string,string>={technical_error:'Техническая ошибка',review_tool_errors:'Проверьте ошибки инструментов',preview_ready:'Предложения подготовлены',review_no_preview:'Нет предложений — нужна проверка',review_answer:'Ответ требует оценки',review_coverage:'Расхождение выборки — проверить'};
-const chosenModes=(selection:Selection):Mode[]=>selection==='all'?[...modes]:selection==='both'?['classic','catalog']:selection==='classic-code'?['classic','code']:[selection];
+const chosenModes=(selection:Selection):Mode[]=>selection==='all'?[...modes]:selection==='both'?['classic','catalog']:selection==='classic-code'?['classic','code']:selection==='classic-hybrid'?['classic','hybrid']:[selection];
 function download(name: string, content: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement('a'); a.href = url; a.download = name; a.click();
@@ -59,6 +62,7 @@ export default function CodeModeLabPage() {
   const [batch,setBatch]=useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [includePrivate, setIncludePrivate] = useState(false);
+  const [includeExtras,setIncludeExtras]=useState(false);
   const [progress,setProgress]=useState('');
   const stop=useRef(false),rotation=useRef(0),running=useRef(false);
   const reload = async () => { try { setStatus(await request<Status>('status')); } catch (e) { setError(e instanceof Error ? e.message : 'Ошибка доступа'); } };
@@ -81,7 +85,7 @@ export default function CodeModeLabPage() {
           if(stop.current)break;
           setProgress('Запрос '+(p+1)+'/'+prompts.length+' · '+labels[selected]+' · '+done+'/'+planned+' готово');
           const result = await request<Run>('run', { method: 'POST', headers: { 'Content-Type':'application/json' },
-            body: JSON.stringify({ prompt:prompts[p], mode: selected, model, comparisonId, timeZone }) });
+            body: JSON.stringify({ prompt:prompts[p], mode: selected, model, comparisonId, timeZone,includeExtras }) });
           setEntries(previous => [{ ...result, prompt:prompts[p] }, ...previous]);done++;
           setProgress(done+'/'+planned+' готово');
           if(result.report.error==='LAB_BUDGET_EXHAUSTED')throw new Error('Бюджет запуска исчерпан; готовые результаты сохранены. Проверьте лимит лаборатории.');
@@ -96,7 +100,7 @@ export default function CodeModeLabPage() {
     includesPrivateContent: includePrivate, runs: entries.map(e => ({ report: e.report, rating: e.rating ?? null,
       ...(includePrivate ? { prompt: e.prompt, answer: e.answer, preview: e.preview, comment: e.comment ?? '', privateTrace:e.privateTrace??[],privateQuality:e.privateQuality??null } : {}) })) }, null, 2), 'application/json');
   const exportCsv = () => {
-    const columns = ['runId','comparisonId','snapshotId','mode','model','outcome','functionalStatus','error','durationMs','snapshotMs','providerDurationMs','preflightDurationMs','toolDurationMs','inputTokens','outputTokens','cachedInputTokens','reasoningTokens','providerRequests','preflightRequests','estimatedCostUsd','usageComplete','previewCount','toolErrors','duplicateActions','effectiveMode','reviewAttempted','redundantDiscoveries','finalSchemaRetained','schemaBytes','schemaTokensEstimate','rating'];
+    const columns = ['runId','comparisonId','snapshotId','mode','model','outcome','functionalStatus','error','durationMs','snapshotMs','providerDurationMs','preflightDurationMs','toolDurationMs','inputTokens','outputTokens','cachedInputTokens','reasoningTokens','providerRequests','preflightRequests','estimatedCostUsd','usageComplete','previewCount','toolErrors','duplicateActions','effectiveMode','reviewAttempted','redundantDiscoveries','finalSchemaRetained','extrasEnabled','schemaBytes','schemaTokensEstimate','rating'];
     const cell = (v: unknown) => '"' + String(v ?? '').replace(/"/g,'""') + '"';
     download('code-mode-results.csv', '\uFEFF' + [columns.join(','), ...entries.map(e => columns.map(c => cell(c === 'rating' ? e.rating : c === 'schemaBytes' || c === 'schemaTokensEstimate' ? e.report.rounds[0]?.[c] : e.report[c])).join(','))].join('\r\n'), 'text/csv;charset=utf-8');
   };
@@ -117,9 +121,11 @@ export default function CodeModeLabPage() {
       <div className="lab-fields">
       <label>Модель<select value={model} disabled={busy} onChange={e=>setModel(e.target.value)}><option value="gpt-6-luna">Luna</option><option value="gpt-6.1-terra">Terra</option><option value="gpt-6.1-sol">Sol</option></select></label>
       <label>Архитектура<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value as Selection)}>
-        <option value="all">Сравнить все пять</option><option value="classic-code">Function Calling / Code Mode</option><option value="both">Function Calling / каталог</option>
+        <option value="all">Сравнить все пять</option><option value="classic-code">Function Calling / Code Mode</option><option value="classic-hybrid">Function Calling / Hybrid</option><option value="both">Function Calling / каталог</option>
         {modes.map(m=><option key={m} value={m}>{labels[m]}</option>)}
       </select></label></div>
+      <label className="lab-check"><input type="checkbox" checked={includeExtras} disabled={busy} onChange={e=>setIncludeExtras(e.target.checked)}/> Подключить к тесту Экономыч, сохранённые сводки почты и Telegram, метаданные файлов и создание Word/Excel</label>
+      {includeExtras&&<p>Только снимок и предварительные предложения. Никаких отправок, чтения живой переписки, изменений финансов или сохранения файлов. Включайте только для сценариев интеграций.</p>}
       <label className="lab-check"><input type="checkbox" checked={batch} disabled={busy} onChange={e=>setBatch(e.target.checked)}/> Пакетный запуск (один запрос на строку, до 20)</label>
       <label>Сценарий<select disabled={busy} value="" onChange={e=>{const p=e.target.value;if(p)setPrompt(v=>batch&&v.trim()?v.trimEnd()+'\n'+p:p);}}><option value="">Выбрать готовый запрос</option>{presets.map(p=><option key={p}>{p}</option>)}</select></label>
       <textarea aria-label="Запрос" value={prompt} maxLength={batch?240000:12000} disabled={busy} onChange={e=>setPrompt(e.target.value)} rows={batch?9:5}/>

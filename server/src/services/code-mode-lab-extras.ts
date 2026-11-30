@@ -5,6 +5,8 @@ import { parseEconomicToolActions } from './economic-ai-action-validation.servic
 import { parseFinanceLookupArgs } from './economic-ai-record-search.service.js';
 import { buildWordDocumentBuffer } from './word-document.service.js';
 import { buildExcelWorkbookBuffer } from './excel-workbook.service.js';
+import { parseMailRecipients } from './mail-smtp.service.js';
+import { validateTelegramDraftArguments } from './telegram-inline-send-draft.service.js';
 
 const json=(v:unknown)=>JSON.parse(JSON.stringify(v,(_k,x)=>typeof x==='bigint'?x.toString():x));
 const compact=(v:unknown)=>{const s=JSON.stringify(v??null);return s.length>6000?{truncated:true,preview:s.slice(0,6000)}:v;};
@@ -106,11 +108,13 @@ export function createLabExtraAdapter(data:LabExtras){
           const account=str(a.account).toLowerCase(),recipient=str(a.recipient),subject=str(a.subject),text=str(a.text);
           const box=data.mailboxes.find(m=>m.email.toLowerCase()===account)??(!account?data.mailboxes[0]:undefined);
           if(!box)return err('NO_MAILBOX','Ящик не найден в снимке.');
-          if(!text||text.length>6000||subject.length>200||/[\r\n\0]/.test(subject))return err('INVALID_DRAFT','Проверь тему и текст.');
-          return stage('mail_preview',{sender:box.email,recipient,subject,text,recipientValidation:'not_checked'});
+          const recipients=recipient?parseMailRecipients(recipient):[];
+          if((recipient&&(!recipients||!recipients.length))||!text||text.length>6000||subject.length>200||/[\r\n\0]/.test(subject))return err('INVALID_DRAFT','Проверь тему и текст.');
+          return stage('mail_preview',{sender:box.email,recipient:recipients?.join(', ')??'',subject,text,recipientValidation:'syntax_only'});
         }
         case 'prepare_telegram_send':case 'request_telegram_chat_read':{
-          const chat=str(name==='prepare_telegram_send'?a.recipient:a.chat),text=str(a.text);
+          const draft=name==='prepare_telegram_send'?validateTelegramDraftArguments(a):null;
+          const chat=draft?draft.recipient:str(a.chat),text=draft?draft.text:'';
           if(!chat||chat.length>120||name==='prepare_telegram_send'&&(!text||text.length>4000))return err('INVALID_DRAFT','Проверь название чата и текст.');
           return stage(name==='prepare_telegram_send'?'telegram_send_preview':'telegram_consent_preview',{chat,text,consentRequired:name==='request_telegram_chat_read',recipientValidation:'not_checked'});
         }

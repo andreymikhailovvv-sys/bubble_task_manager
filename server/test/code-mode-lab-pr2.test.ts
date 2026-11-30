@@ -7,6 +7,7 @@ import { interpretLabCode, CodeRuntimeError } from '../src/services/code-mode-ru
 import { invokeCodeApi } from '../src/services/code-mode-lab-code-api.js';
 import { askAiChatWithTools } from '../src/services/ai-chat-tools.service.js';
 import { assessLabPreview, broadOverdueIntent, labHybridRoute } from '../src/services/code-mode-lab-quality.js';
+import { createLabExtraAdapter, type LabExtras } from '../src/services/code-mode-lab-extras.js';
 import { runAiChatToolLoop } from '../src/services/ai-chat-tools.service.js';
 import { optimizedInitialTools, optimizedLabTools } from '../src/services/code-mode-lab.service.js';
 
@@ -151,4 +152,24 @@ test('review can request a corrective round without replacing or rejecting the e
   const result=await runAiChatToolLoop({initialInput:[],request:async()=>({output_text:++request===1?'partial':'corrected',output:[]}),
     executeTool:async()=>({ok:true}),reviewAnswer:()=>++review===1?'Check the remaining records':null});
   assert.equal(result.answer,'corrected');assert.equal(result.providerCalls,2);
+});
+
+test('optional integration adapter uses frozen data and produces only previews; checkpoint rolls back',async()=>{
+  const data:LabExtras={finance:{currency:'RUB',minorUnit:'kopecks',accounts:[{id:'a',name:'Test',balanceMinor:'10000'}],categories:[],availableCategories:[] as unknown as LabExtras['finance']['availableCategories'],operations:[],debts:[],loans:[],truncated:false},
+    mail:[],mailboxes:[{email:'owner@example.test'}],mailTruncated:false,telegram:[],telegramTruncated:false,files:[],filesTruncated:false};
+  const a=createLabExtraAdapter(data);
+  assert.equal((await a.execute('read_economic_overview',{}) as {ok:boolean}).ok,true);
+  const rollback=a.checkpoint();
+  const draft=await a.execute('prepare_mail_send',{account:'owner@example.test',recipient:'recipient@example.test',subject:'Test',text:'Preview only'});
+  assert.equal((draft as {ok:boolean}).ok,true);assert.equal(a.previews.length,1);
+  rollback();assert.equal(a.previews.length,0);
+  assert.equal((await a.execute('create_word_document',{fileName:'Test.docx',title:'Test',blocks:[{type:'paragraph',text:'Preview',level:null,items:null,rows:null}]}) as {ok:boolean}).ok,true);
+  assert.equal(a.previews[0].operation,'word_preview');
+  assert.equal((await a.execute('read_file',{fileId:'anything'}) as {ok:boolean}).ok,false);
+  assert.equal((await a.execute('send_mail',{}) as {ok:boolean}).ok,false);
+});
+test('integration schemas require explicit opt-in and hybrid uses the same optional adapter',()=>{
+  const q='Покажи счета и балансы в Экономыче';
+  assert.ok(!optimizedLabTools(optimizedInitialTools(q)).some(t=>t.name==='read_economic_overview'));
+  assert.ok(optimizedLabTools(optimizedInitialTools(q,true),true).some(t=>t.name==='read_economic_overview'));
 });
