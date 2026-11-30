@@ -299,7 +299,7 @@ export async function runCodeModeLab(input: {
             held = calculateMaximumRequestCreditsMilli({ model: input.model, inputTokens, maxOutputTokens }).totalCreditsMilli;
             if (held > available) throw new LabFailure('LAB_BUDGET_EXHAUSTED');
             held+=webReserve;runUsed += held; dayUsed += held; sent = true;
-            if(offerWeb)webWasOffered=true;
+            // Disable search only once a native search response has actually arrived.
             const providerStarted = Date.now();
             trace.providerRequests++;
             const response = await openAiFetch('https://api.openai.com/v1/responses', {
@@ -321,7 +321,7 @@ export async function runCodeModeLab(input: {
             const web=analyzeWebSearchCalls(json),calls=web.uniqueSearchCalls+web.searchCallsWithoutId;
             const extraCost=BigInt(calls)*OPENAI_WEB_SEARCH_COST_NANO_USD;
             const extraMilli=Number((extraCost+599n)/600n);
-            webSearchCalls+=calls;webSearchCostUsd+=Number(extraCost)/1e9;
+            webSearchCalls+=calls;webSearchCostUsd+=Number(extraCost)/1e9;if(web.rawWebSearchItems>0)webWasOffered=true;
             mergeAiWebEvidence(json,webSources,webCitations);
             trace.estimatedCostUsd = Number(usage.providerCostNanoUsd+extraCost) / 1e9; trace.estimatedCreditsMilli = usage.estimatedCreditsMilli+extraMilli;
             actualCostUsd += trace.estimatedCostUsd;

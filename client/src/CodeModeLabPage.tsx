@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './CodeModeLabPage.css';
+import { labPresetGroups,labPresets,coreRegressionPrompts,type LabPreset } from './code-mode-lab-presets';
 type Mode = 'classic' | 'catalog' | 'optimized' | 'code' | 'hybrid';
 type Selection=Mode|'both'|'classic-code'|'classic-hybrid'|'all';
 const modes:Mode[]=['classic','catalog','optimized','code','hybrid'];
@@ -16,24 +17,9 @@ type Report = {
   tools: Array<{ name: string; status: string; durationMs: number; resultBytes: number; argumentBytes?:number;nested?:boolean }>;
   [k: string]: unknown;
 };
-type Run = { report: Report; answer: string; preview: unknown[];privateTrace?:unknown[];privateQuality?:unknown };
+type Run = { report: Report; answer: string; preview: unknown[];privateTrace?:unknown[];privateQuality?:unknown;webSources?:{title:string;url:string}[];webCitations?:unknown[] };
 type Entry = Run & { prompt: string; rating?: string; comment?: string };
 type Status = { phase:number;codeExecution:boolean;budget: { perRunUsd: number; dailyUsd: number; dailyUsedEstimateUsd: number }; configured: boolean; catalog: Record<string,string> };
-const presets = [
-  'Привет! Что ты умеешь?',
-  'Найди задачу Планировыч и перечисли её подзадачи.',
-  'Какие задачи у меня есть на завтра?',
-  'Покажи все просроченные обычные задачи и сгруппируй по секторам.',
-  'Перенеси все просроченные задачи на завтра.',
-  'Перенеси все просроченные задачи на завтра. События и напоминания не переноси. Сохрани время.',
-  'Найди в задачах и заметках информацию о публикации приложения.',
-  'Подготовь создание задачи «Позвонить клиенту» на завтра в 15:00.',
-  'Покажи мои привычки и сегодняшний прогресс.',
-  'Найди задачу, которой не существует: LAB-NOT-FOUND-7842.',
-  'Покажи мои счета и текущие балансы в Экономыче.',
-  'Создай предварительный документ Word со списком задач на завтра.',
-  'Покажи последние сохранённые анализы входящих писем.'
-];
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch('/api/code-mode/' + path, { credentials: 'same-origin', cache: 'no-store', ...init });
   const json = await res.json();
@@ -58,11 +44,13 @@ export default function CodeModeLabPage() {
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState('gpt-6.1-terra');
   const [mode, setMode] = useState<Selection>('all');
-  const [prompt, setPrompt] = useState(presets[2]);
+  const [prompt, setPrompt] = useState(labPresets[2].prompt);
   const [batch,setBatch]=useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [includePrivate, setIncludePrivate] = useState(false);
   const [includeExtras,setIncludeExtras]=useState(false);
+  const [includeWeb,setIncludeWeb]=useState(false);
+  const addPreset=(p:LabPreset)=>{setPrompt(v=>batch&&v.trim()?v.trimEnd()+'\n'+p.prompt:p.prompt);};
   const [progress,setProgress]=useState('');
   const stop=useRef(false),rotation=useRef(0),running=useRef(false);
   const reload = async () => { try { setStatus(await request<Status>('status')); } catch (e) { setError(e instanceof Error ? e.message : 'Ошибка доступа'); } };
@@ -85,7 +73,7 @@ export default function CodeModeLabPage() {
           if(stop.current)break;
           setProgress('Запрос '+(p+1)+'/'+prompts.length+' · '+labels[selected]+' · '+done+'/'+planned+' готово');
           const result = await request<Run>('run', { method: 'POST', headers: { 'Content-Type':'application/json' },
-            body: JSON.stringify({ prompt:prompts[p], mode: selected, model, comparisonId, timeZone,includeExtras }) });
+            body: JSON.stringify({ prompt:prompts[p], mode: selected, model, comparisonId, timeZone,includeExtras,includeWeb }) });
           setEntries(previous => [{ ...result, prompt:prompts[p] }, ...previous]);done++;
           setProgress(done+'/'+planned+' готово');
           if(result.report.error==='LAB_BUDGET_EXHAUSTED')throw new Error('Бюджет запуска исчерпан; готовые результаты сохранены. Проверьте лимит лаборатории.');
@@ -96,11 +84,11 @@ export default function CodeModeLabPage() {
     finally { running.current=false;setBusy(false); await reload(); }
   };
   const rate = (id: string, patch: Partial<Pick<Entry,'rating'|'comment'>>) => setEntries(previous => previous.map(e => e.report.runId === id ? { ...e, ...patch } : e));
-  const exportJson = () => download('code-mode-diagnostics.json', JSON.stringify({ version: 3, exportedAt: new Date().toISOString(),
+  const exportJson = () => download('code-mode-diagnostics.json', JSON.stringify({ version: 4, exportedAt: new Date().toISOString(),
     includesPrivateContent: includePrivate, runs: entries.map(e => ({ report: e.report, rating: e.rating ?? null,
-      ...(includePrivate ? { prompt: e.prompt, answer: e.answer, preview: e.preview, comment: e.comment ?? '', privateTrace:e.privateTrace??[],privateQuality:e.privateQuality??null } : {}) })) }, null, 2), 'application/json');
+      ...(includePrivate ? { prompt: e.prompt, answer: e.answer, preview: e.preview, comment: e.comment ?? '', privateTrace:e.privateTrace??[],privateQuality:e.privateQuality??null,webSources:e.webSources??[],webCitations:e.webCitations??[] } : {}) })) }, null, 2), 'application/json');
   const exportCsv = () => {
-    const columns = ['runId','comparisonId','snapshotId','mode','model','outcome','functionalStatus','error','durationMs','snapshotMs','providerDurationMs','preflightDurationMs','toolDurationMs','inputTokens','outputTokens','cachedInputTokens','reasoningTokens','providerRequests','preflightRequests','estimatedCostUsd','usageComplete','previewCount','toolErrors','duplicateActions','effectiveMode','reviewAttempted','redundantDiscoveries','finalSchemaRetained','extrasEnabled','schemaBytes','schemaTokensEstimate','rating'];
+    const columns = ['runId','comparisonId','snapshotId','mode','model','outcome','functionalStatus','error','durationMs','snapshotMs','providerDurationMs','preflightDurationMs','toolDurationMs','inputTokens','outputTokens','cachedInputTokens','reasoningTokens','providerRequests','preflightRequests','estimatedCostUsd','usageComplete','previewCount','toolErrors','duplicateActions','effectiveMode','reviewAttempted','redundantDiscoveries','finalSchemaRetained','extrasEnabled','webEnabled','webSearchCalls','webSearchCostUsd','webSourceCount','schemaBytes','schemaTokensEstimate','rating'];
     const cell = (v: unknown) => '"' + String(v ?? '').replace(/"/g,'""') + '"';
     download('code-mode-results.csv', '\uFEFF' + [columns.join(','), ...entries.map(e => columns.map(c => cell(c === 'rating' ? e.rating : c === 'schemaBytes' || c === 'schemaTokensEstimate' ? e.report.rounds[0]?.[c] : e.report[c])).join(','))].join('\r\n'), 'text/csv;charset=utf-8');
   };
@@ -110,14 +98,14 @@ export default function CodeModeLabPage() {
   const match=(a:string[],b:string[])=>{const left=new Set(a),right=new Set(b);return {common:[...left].filter(x=>right.has(x)).length,onlyClassic:[...left].filter(x=>!right.has(x)).length,onlyMode:[...right].filter(x=>!left.has(x)).length};};
   const comparable=(r:Report)=>!!classic&&classic.snapshotId===r.snapshotId&&!!r.snapshotId&&classic.outcome==='ok'&&r.outcome==='ok'&&classic.usageComplete&&r.usageComplete;
   return <main className="code-lab">
-    <header><a href="/">← Планировыч</a><span>EXPERIMENT / PR 3</span></header>
+    <header><a href="/">← Планировыч</a><span>EXPERIMENT / PR 4</span></header>
     <h1>Code Mode Lab</h1>
     <p>Пять режимов на одном снимке реальных данных аккаунта. Изменения только предварительные, ни один режим не сохраняет их в Планировыче.</p>
     {error && <div role="alert" className="lab-error">{error}</div>}
     {!status ? <section>Доступ предоставляется только разрешённым аккаунтам. Войдите в Планировыч и проверьте настройки лаборатории.</section> : <>
       <section><h2>Параметры теста</h2>
       <p>Доступный тестовый бюджет: {usd(Math.max(0,status.budget.dailyUsd - status.budget.dailyUsedEstimateUsd))} из {usd(status.budget.dailyUsd)} в сутки; до {usd(status.budget.perRunUsd)} на запуск. Оценка в пределах процесса сервера. Обычные кредиты не списываются.</p>
-      {status.phase<3&&<div className="lab-error">Сервер ещё не обновлён до PR 3.</div>}
+      {status.phase<4&&<div className="lab-error">Сервер ещё не обновлён до PR 4.</div>}
       <div className="lab-fields">
       <label>Модель<select value={model} disabled={busy} onChange={e=>setModel(e.target.value)}><option value="gpt-6-luna">Luna</option><option value="gpt-6.1-terra">Terra</option><option value="gpt-6.1-sol">Sol</option></select></label>
       <label>Архитектура<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value as Selection)}>
@@ -126,12 +114,16 @@ export default function CodeModeLabPage() {
       </select></label></div>
       <label className="lab-check"><input type="checkbox" checked={includeExtras} disabled={busy} onChange={e=>setIncludeExtras(e.target.checked)}/> Подключить к тесту Экономыч, сохранённые сводки почты и Telegram, метаданные файлов и создание Word/Excel</label>
       {includeExtras&&<p>Только снимок и предварительные предложения. Никаких отправок, чтения живой переписки, изменений финансов или сохранения файлов. Включайте только для сценариев интеграций.</p>}
+      <label className="lab-check"><input type="checkbox" checked={includeWeb} disabled={busy} onChange={e=>setIncludeWeb(e.target.checked)}/> Разрешить реальный поиск в интернете (платные вызовы API; не использовать личные данные в поисковых запросах)</label>
+      {includeWeb&&<p>Веб-поиск доступен всем режимам. Источники и стоимость входят в диагностику. Внешние результаты могут различаться между запусками.</p>}
       <label className="lab-check"><input type="checkbox" checked={batch} disabled={busy} onChange={e=>setBatch(e.target.checked)}/> Пакетный запуск (один запрос на строку, до 20)</label>
-      <label>Сценарий<select disabled={busy} value="" onChange={e=>{const p=e.target.value;if(p)setPrompt(v=>batch&&v.trim()?v.trimEnd()+'\n'+p:p);}}><option value="">Выбрать готовый запрос</option>{presets.map(p=><option key={p}>{p}</option>)}</select></label>
+      <label>Готовые сценарии ({labPresets.length})<select disabled={busy} value="" onChange={e=>{const p=labPresets.find(x=>x.prompt===e.target.value);if(p)addPreset(p);}}><option value="">Выбрать готовый запрос</option>{labPresetGroups.map(g=><optgroup key={g.label} label={g.label}>{g.items.map(p=><option key={p.prompt} value={p.prompt}>{p.web?'🌐 ':''}{p.extras?'↗ ':''}{p.prompt}</option>)}</optgroup>)}</select></label>
+      <div className="lab-actions"><button disabled={busy} onClick={()=>{setBatch(true);setPrompt(coreRegressionPrompts.map(p=>p.prompt).join('\n'));}}>Загрузить пакет проверки качества (7)</button><button disabled={busy} onClick={()=>{setBatch(true);setPrompt(labPresetGroups[4].items.map(p=>p.prompt).join('\n'));}}>Пакет веб-поиска (7)</button></div>
+      <p>🌐 — требуется разрешить веб-поиск; ↗ — включить дополнительные модули. Пакеты заменяют текст запроса, не меняют разрешения и не запускают тест автоматически.</p>
       <textarea aria-label="Запрос" value={prompt} maxLength={batch?240000:12000} disabled={busy} onChange={e=>setPrompt(e.target.value)} rows={batch?9:5}/>
       <p>Запуски: {planned}. Верхняя оценка бюджета по лимиту на запуск: {usd(planned*status.budget.perRunUsd)} (не прогноз фактических расходов). Порядок режимов циклически меняется. На каждый запрос создаётся один снимок; историей чата режимы не обмениваются.</p>
       {!valid&&<p className="lab-error">Введите 1–20 запросов, каждый до 12 000 символов.</p>}
-      <div className="lab-actions"><button disabled={busy || !valid || !status.configured || status.phase<3} onClick={()=>void run()}>{busy?'Выполняется тест…':'Запустить тест'}</button>
+      <div className="lab-actions"><button disabled={busy || !valid || !status.configured || status.phase<4} onClick={()=>void run()}>{busy?'Выполняется тест…':'Запустить тест'}</button>
       {busy&&<button onClick={()=>{stop.current=true;setProgress('Остановка после текущего запуска…');}}>Остановить после текущего</button>}</div>
       {progress&&<p role="status">{progress}</p>}
       <details><summary>Доступные базовые инструменты ({Object.keys(status.catalog).length})</summary>{Object.entries(status.catalog).map(([n,d])=><p key={n}><code>{n}</code> — {d}</p>)}</details></section>
@@ -150,12 +142,13 @@ export default function CodeModeLabPage() {
       <label className="lab-check"><input type="checkbox" checked={includePrivate} onChange={e=>setIncludePrivate(e.target.checked)}/> Включить в JSON личный запрос, ответы, предложения, код, аргументы/результаты инструментов и комментарии</label><p>По умолчанию экспортируются только технические показатели. При включении галочки проверьте личные данные перед отправкой. История хранится в памяти вкладки до перезагрузки.</p>
       <div className="lab-results">{entries.map(e=>{const r=e.report;return <article key={r.runId}><h3>{labels[r.mode]} · {r.model}</h3>
       <small>{r.runId} · {r.outcome}{r.error?' · '+r.error:''}</small><p className={r.toolErrors||r.outcome==='error'?'lab-error':''}>{statuses[r.functionalStatus??'']??r.outcome}</p><p>{e.prompt}</p>
-      <div className="lab-metrics">{Object.entries({'Время всего / без снимка':secs(r.durationMs)+' / '+secs(elapsed(r)),'API / preflight':secs(r.providerDurationMs??0)+' / '+secs(r.preflightDurationMs??0),'Инструменты':secs(r.toolDurationMs??0),'Вход / выход':fmt(r.inputTokens)+' / '+fmt(r.outputTokens),'Кеш / reasoning':fmt(r.cachedInputTokens)+' / '+fmt(r.reasoningTokens),'Раунды / preflight':r.providerRequests+' / '+r.preflightRequests,'Стоимость (оценка)':usd(r.estimatedCostUsd),'Схема, 1-й раунд':(r.rounds[0]?.schemaTokensEstimate ?? '—')+' ток. / '+(r.rounds[0]?.schemaBytes ?? 0)+' B','Предложения / ошибки':r.previewCount+' / '+(r.toolErrors??0),'Учёт':r.usageComplete?'Полный':'Неполный'}).map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>
+      <div className="lab-metrics">{Object.entries({'Время всего / без снимка':secs(r.durationMs)+' / '+secs(elapsed(r)),'API / preflight':secs(r.providerDurationMs??0)+' / '+secs(r.preflightDurationMs??0),'Инструменты':secs(r.toolDurationMs??0),'Вход / выход':fmt(r.inputTokens)+' / '+fmt(r.outputTokens),'Кеш / reasoning':fmt(r.cachedInputTokens)+' / '+fmt(r.reasoningTokens),'Раунды / preflight':r.providerRequests+' / '+r.preflightRequests,'Стоимость (оценка)':usd(r.estimatedCostUsd),'Веб-поиск / стоимость':String(r.webSearchCalls??0)+' / '+usd(Number(r.webSearchCostUsd??0)),'Схема, 1-й раунд':(r.rounds[0]?.schemaTokensEstimate ?? '—')+' ток. / '+(r.rounds[0]?.schemaBytes ?? 0)+' B','Предложения / ошибки':r.previewCount+' / '+(r.toolErrors??0),'Учёт':r.usageComplete?'Полный':'Неполный'}).map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>
       <p>Снимок: {r.snapshotId??'—'}{r.snapshotCounts?' · '+Object.entries(r.snapshotCounts).map(([k,v])=>k+': '+v).join(', '):''}</p>
       {!!r.previewTypes&&<p>Типы предложений: {Object.entries(r.previewTypes).map(([k,v])=>k+': '+v).join(', ')||'—'}</p>}
       {r.effectiveMode&&r.mode==='hybrid'&&<p>Маршрут: {labels[r.effectiveMode]}</p>}
       {r.quality?.expectedCount!=null&&<p>Проверка охвата: {r.quality.matchedCount}/{r.quality.expectedCount}, пропущено {r.quality.missingCount}, вне выборки {r.quality.extraCount}. {r.reviewAttempted?'Была попытка уточнить результат.':''} Это рекомендация для проверки, а не блокировка.</p>}
       {!!e.privateQuality&&<details><summary>Объекты расхождения (личные данные)</summary><pre>{JSON.stringify(e.privateQuality,null,2)}</pre></details>}
+      {!!e.webSources?.length&&<details><summary>Источники веб-поиска ({e.webSources.length})</summary>{e.webSources.map(s=><p key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></p>)}</details>}
       <pre className="lab-answer">{e.answer || 'Нет ответа'}</pre>
       <details><summary>Предварительные изменения ({r.previewCount})</summary><pre>{JSON.stringify(e.preview,null,2)}</pre></details>
       <details><summary>Раунды и вызовы инструментов</summary><pre>{JSON.stringify({rounds:r.rounds,tools:r.tools},null,2)}</pre></details>

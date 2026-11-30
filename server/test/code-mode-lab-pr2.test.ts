@@ -173,3 +173,22 @@ test('integration schemas require explicit opt-in and hybrid uses the same optio
   assert.ok(!optimizedLabTools(optimizedInitialTools(q)).some(t=>t.name==='read_economic_overview'));
   assert.ok(optimizedLabTools(optimizedInitialTools(q,true),true).some(t=>t.name==='read_economic_overview'));
 });
+
+test('lab date-only filters use full local calendar day, including final millisecond',async()=>{
+  const {labDateBound}=await import('../src/services/code-mode-lab-read-quality.js');
+  const now=new Date('2026-11-30T20:00:00Z');
+  assert.equal(new Date(labDateBound('2026-12-01','Europe/Moscow',now,false)!).toISOString(),'2026-11-30T21:00:00.000Z');
+  assert.equal(new Date(labDateBound('tomorrow','Europe/Moscow',now,true)!).toISOString(),'2026-12-01T20:59:59.999Z');
+  assert.throws(()=>labDateBound('2026-02-31','Europe/Moscow',now,false),/LAB_INVALID_DATE_FILTER/);
+});
+test('lab title concepts rank publication task above accidental substring and boilerplate matches',async()=>{
+  const {labSearchScore}=await import('../src/services/code-mode-lab-read-quality.js');
+  const input={queries:['публикация приложения','Google Play App Store'],keywords:['публикация','релиз','стор']};
+  assert.ok(labSearchScore('Загрузить приложение в Play Market','','Планировыч',input)>labSearchScore('Выяснить подробности спецпроекта','Пресс-релиз, публикация в Google Play, история','',input));
+});
+test('lab habit summary separates scheduled goals from repeat counts',async()=>{
+  const {summarizeLabHabits}=await import('../src/services/code-mode-lab-read-quality.js');
+  const base={id:'a',name:'A',icon:'',recurrenceType:'DAILY',weekdays:[],intervalDays:null,targetCount:3,todayCompleted:3,completedTotal:4,durationMode:'FOREVER',endDate:null,totalRepeatTarget:null,reminderTimes:[],updatedAt:'2026-11-30T00:00:00Z'};
+  const r=summarizeLabHabits([{...base,scheduledToday:true},{...base,id:'b',targetCount:1,todayCompleted:0,scheduledToday:false}]);
+  assert.equal(r.scheduledHabitCount,1);assert.equal(r.scheduledCompletedHabitCount,1);assert.equal(r.scheduledTargetRepeats,3);
+});
