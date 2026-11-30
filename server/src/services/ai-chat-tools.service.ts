@@ -1,4 +1,5 @@
-import { isCodeModeLabTool } from './code-mode-lab-policy.js';
+import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
+import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
 import { READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL, readAssistantSettings, prepareAssistantSettings } from './assistant-settings-proposal.service.js';
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
@@ -252,7 +253,7 @@ type ToolResponse = { id?: unknown; usage?: OpenAiUsage; output?: OpenAiOutputIt
 export type WebSource = { title: string; url: string };
 export type WebCitation = { startIndex: number; endIndex: number; sourceIndex: number };
 type ToolLoopOptions = {
-  onToolResult?: (name: string, durationMs: number, result: unknown, failed: boolean) => void;
+  onToolResult?: (name: string, durationMs: number, result: unknown, failed: boolean, args?: unknown, nested?: boolean) => void;
   initialInput: unknown[];
   request: (input: unknown[]) => Promise<ToolResponse>;
   executeTool: (name: string, argumentsValue: unknown, round: number) => Promise<unknown>;
@@ -368,8 +369,8 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
       const toolStartedAt = Date.now();
       let result: unknown;
       try { result = await options.executeTool(name, args, toolCalls); }
-      catch (error) { options.onToolResult?.(name, Date.now() - toolStartedAt, null, true); throw error; }
-      options.onToolResult?.(name, Date.now() - toolStartedAt, result, false);
+      catch (error) { options.onToolResult?.(name, Date.now() - toolStartedAt, null, true, args); throw error; }
+      options.onToolResult?.(name, Date.now() - toolStartedAt, result, false, args);
       input.push({ type: 'function_call_output', call_id: callId, output: JSON.stringify(result) });
       if (options.consumeAdditionalInput) input.push(...options.consumeAdditionalInput());
       const completedAnswer = options.finalizeAfterTool?.(name, result);
@@ -385,16 +386,26 @@ export type CodeModeLabHooks = {
   discover: (value: unknown) => unknown;
   onToolResult: NonNullable<ToolLoopOptions['onToolResult']>;
   onPreview: (actions: unknown[]) => void;
+  planner?: ReturnType<typeof snapshotReaders>['planner'];
+  notes?: ReturnType<typeof snapshotReaders>['notes'];
+  habits?: SnapshotHabit[];
+  now?: Date;
+  allowTool?: (name: string) => boolean;
+  execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
 export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
-  const rank = await getSubscriptionRank(input.userId);
+  const rank = input.lab ? 0 : await getSubscriptionRank(input.userId);
+  const planner = input.lab?.planner ?? plannerToolsService;
+  // The production calls remain explicit; only a lab request may substitute the frozen readers.
+  const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : plannerToolsService.search(input.userId,value);
+  const searchNotes = (value:unknown) => input.lab?.notes ? input.lab.notes.search(input.userId,value) : personalNotesToolsService.search(input.userId,value);
   const requestId = input.actionRequestId; const startedAt = Date.now();
   // Freeze relative dates when the user's request starts, not on later approval.
-  const dateResolutionNow = new Date(startedAt);
+  const dateResolutionNow = input.lab?.now ?? new Date(startedAt);
   const resolvedItemIds = new Set<string>(); const resolvedSphereIds = new Set<string>();
   const preparedTaskActions: Array<PlannerActionInput | NoteProposalAction | CreateNoteProposalAction | CreateHabitProposalAction | ExistingHabitProposalAction> = [];
   const readDescriptions = new Map<string, { description: string | null; parentTaskId: string | null }>();
@@ -544,12 +555,45 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
         await recordOpenAiUsageShadow({ userId: input.userId, actionId: requestId, requestId: `${requestId}:ai-chat:${providerCallIndex}`, providerCallIndex, feature: 'ai_chat', model: input.model, openAiResponseId: typeof payload.id === 'string' ? payload.id : null, usage: payload.usage });
         return payload;
       },
-      executeTool: async (name, value, round) => {
+      executeTool: async function executeTool(name:string, value:unknown, round:number, nested=false):Promise<unknown> {
         if (input.lab) {
-          if (name === 'discover_tools') return input.lab.discover(value);
-          // Fail closed, even if the full baseline schema advertises a tool.
-          // list_habits is intentionally excluded: serialization can persist completion.
-          if (!isCodeModeLabTool(name)) return { ok: false, code: 'LAB_TOOL_DISABLED', message: 'В лаборатории этот инструмент пока недоступен.' };
+          if (!nested && input.lab.allowTool && !input.lab.allowTool(name)) return {ok:false,code:'LAB_TOOL_NOT_ADVERTISED'};
+          if (name === 'discover_tools' && !nested) return input.lab.discover(value);
+          if (input.lab.execute && ['run_code','lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(name)) {
+            if(nested && name==='run_code')return {ok:false,code:'LAB_CODE_RECURSION'};
+            const before=preparedTaskActions.length, oldNoteCreated=noteCreated, oldHabitCreated=habitCreated;
+            const oldEdited=new Set(editedDescriptionIds),oldNotes=new Set(updatedNoteIds),oldHabits=new Set(preparedHabitIds);
+            const rollback=()=>{
+              preparedTaskActions.length=before;noteCreated=oldNoteCreated;habitCreated=oldHabitCreated;
+              editedDescriptionIds.clear();oldEdited.forEach(id=>editedDescriptionIds.add(id));
+              updatedNoteIds.clear();oldNotes.forEach(id=>updatedNoteIds.add(id));
+              preparedHabitIds.clear();oldHabits.forEach(id=>preparedHabitIds.add(id));
+            };
+            try{
+              const result=await input.lab.execute(name,value,async (inner,args)=>{
+                if(!isCodeModeLabTool(inner)&&!['lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(inner))return {ok:false,code:'LAB_TOOL_DISABLED'};
+                const started=Date.now();let result:unknown;
+                try{result=await executeTool(inner,args,round,true);}
+                catch(e){input.lab!.onToolResult(inner,Date.now()-started,null,true,args,true);throw e;}
+                input.lab!.onToolResult(inner,Date.now()-started,result,false,args,true);
+                return result;
+              });
+              if((result as {ok?:unknown}|null)?.ok===false){rollback();return result;}
+              // No duplicate update for a target within or across generated scripts.
+              const seen=new Set<string>();
+              for(const action of preparedTaskActions){
+                const a=action as unknown as Record<string,unknown>,id=a.itemId??a.habitId??a.id;
+                if(typeof id!=='string')continue;
+                const k=String(a.operation)+':'+id;
+                if(seen.has(k)){rollback();return {ok:false,code:'LAB_DUPLICATE_ACTION'};}
+                seen.add(k);
+              }
+              return result;
+            }catch(e){rollback();throw e;}
+          }
+          // Habit service's ordinary list may write auto-completions. Require the
+          // explicitly frozen, SELECT-only habit data for all lab habit calls.
+          if (!isCodeModeLabTool(name)||(isLabHabitTool(name)&&!input.lab.habits)) return { ok: false, code: 'LAB_TOOL_DISABLED', message: 'В лаборатории этот инструмент пока недоступен.' };
         }
         const feature = premiumToolFeature(name);
         const unavailable = feature ? featureAccessError(rank, feature) : null;
@@ -757,6 +801,10 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
         }
         if (name === 'list_habits') {
           const dateKey = aiHabitDateKey(dateResolutionNow, input.userTimeZone);
+          if(input.lab?.habits){
+            readHabits.clear();
+            return {dateKey,habits:input.lab.habits.map(({updatedAt,...habit})=>{readHabits.set(habit.id,{updatedAt});return habit;})};
+          }
           const habits = await habitService.list(input.userId);
           readHabits.clear();
           return { dateKey, habits: habits.map(habit => {
@@ -856,11 +904,11 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           try {
             const searchInput = validateNoteSearchInput(value);
             const [tasks, notes] = await Promise.all([
-              plannerToolsService.search(input.userId, {
+              searchPlanner({
                 queries: searchInput.queries, keywords: searchInput.keywords, sphereHints: [],
                 itemType: 'any', statusScope: 'all', dueFrom: null, dueTo: null, limit: searchInput.limit
               }),
-              personalNotesToolsService.search(input.userId, searchInput)
+              searchNotes(searchInput)
             ]);
             tasks.results.forEach((item) => resolvedItemIds.add(item.id));
             notes.results.forEach((note) => resolvedNoteIds.add(note.id));
@@ -875,7 +923,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
         }
         if (name === 'search_notes') {
           try {
-            const result = await personalNotesToolsService.search(input.userId, value);
+            const result = await searchNotes(value);
             result.results.forEach((note) => resolvedNoteIds.add(note.id));
             emitProgress('analyzing_retrieved_context');
             return result;
@@ -887,7 +935,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           const noteId = (value as { id?: unknown }).id;
           if (typeof noteId !== 'string' || !resolvedNoteIds.has(noteId))
             return { ok: false, code: 'NOTE_NOT_RESOLVED', message: 'Сначала найдите заметку через search_notes или search_workspace.' };
-          const note = await personalNotesToolsService.read(input.userId, noteId);
+          const note = input.lab?.notes ? await input.lab.notes.read(input.userId,noteId) : await personalNotesToolsService.read(input.userId, noteId);
           if (!note) return { ok: false, code: 'NOTE_NOT_FOUND', message: 'Заметка не найдена или недоступна.' };
           // A successful, owner-scoped read authorizes an explicit edit of this
           // same note during this request. Without this marker every update_note
@@ -898,13 +946,13 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           return { ok: true, note };
         }
         if (name === 'search_tasks') {
-          const result = await plannerToolsService.search(input.userId, value as PlannerSearchInput);
+          const result = await searchPlanner(value as PlannerSearchInput);
           result.results.forEach((item) => resolvedItemIds.add(item.id));
           console.info('[AI tools] search complete', { requestId, candidateCount: result.totalCandidates, returnedCount: result.results.length, ambiguous: result.ambiguous });
           return result;
         }
         if (name === 'list_tasks') {
-          const result = await plannerToolsService.list(input.userId, value as PlannerListInput);
+          const result = await planner.list(input.userId, value as PlannerListInput);
           result.items.forEach((item: { id: string }) => resolvedItemIds.add(item.id));
           const listInput = value as PlannerListInput;
           console.info('[AI tools] list complete', { requestId, itemType: listInput.itemType, statusScope: listInput.statusScope, dueFromUsed: Boolean(listInput.dueFrom), dueToUsed: Boolean(listInput.dueTo), sphereFilterUsed: Boolean(listInput.sphereId), offset: result.offset, limit: listInput.limit, total: result.total, count: result.count, hasMore: result.hasMore, nextOffset: result.nextOffset });
@@ -914,14 +962,14 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
         if (name === 'get_task') {
           const id = (value as { id?: unknown }).id;
           if (typeof id !== 'string') return { ok: false, code: 'INVALID_ID', message: 'id обязателен.' };
-          const item = await plannerToolsService.getItem(input.userId, id);
+          const item = await planner.getItem(input.userId, id);
           if (!item) return { ok: false, code: 'ITEM_NOT_FOUND', message: 'Объект не найден.' };
           resolvedItemIds.add(item.id);
           readDescriptions.set(item.id, { description: item.description ?? null, parentTaskId: item.parentTaskId ?? null });
           emitProgress('analyzing_retrieved_context'); return { ok: true, item };
         }
         if (name === 'list_sectors') {
-          const spheres = await plannerToolsService.listSpheres(input.userId); spheres.forEach((sphere: { id: string }) => resolvedSphereIds.add(sphere.id)); return spheres;
+          const spheres = await planner.listSpheres(input.userId); spheres.forEach((sphere: { id: string }) => resolvedSphereIds.add(sphere.id)); return spheres;
         }
         if (name === 'task_action') {
           const original = value as PlannerActionInput;
@@ -932,7 +980,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           }
           if (!PLANNER_OPERATIONS.includes(action.operation)) return { ok: false, code: 'INVALID_ACTION' };
           if (action.operation === 'set_description') return { ok:false, code:'USE_DESCRIPTION_EDITOR', message:'Для описания используй get_task и edit_task_description, чтобы не потерять существующий текст.' };
-          const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, plannerToolsService.getItem);
+          const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, planner.getItem);
           if (invalid) return invalid;
           preparedTaskActions.push(action);
           return { ok: true, status: 'prepared', message: 'Изменение подготовлено, но ещё не применено. Его покажет карточка подтверждения.' };
@@ -953,7 +1001,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           // Validate the *whole* batch before staging any operation, otherwise
           // the user can receive a proposal with a guaranteed failure halfway.
           for (const action of actions) {
-            const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, plannerToolsService.getItem);
+            const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, planner.getItem);
             if (invalid) return invalid;
           }
           preparedTaskActions.push(...actions);
@@ -1098,7 +1146,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           (autoApply ? ' (применено '+applied+', осталось '+failed+').' : '.')+
           ' Карточки для проверки и подтверждения находятся прямо под этим ответом.';
     }
-    if (input.lab) input.lab.onPreview(preparedTaskActions);
+    if (input.lab) input.lab.onPreview([...preparedTaskActions]);
     // Never call the persistence/auto-apply service for a lab request.
     const taskProposal = !input.lab && preparedTaskActions.length
       ? await prepareTaskProposal({
@@ -1117,6 +1165,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           : 'Изменения не применены: ' + (taskProposal.error || 'Не удалось выполнить операцию.') + ' Задача не создана, повторно подтверждать нечего.')
       : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
   } catch (error) {
+    if(input.lab)input.lab.onPreview([...preparedTaskActions]);
     await Promise.all(dynamicCalls.map((call) => refundDynamicResponsesCall(call)));
     if (webReservation) await refundAiCreditReservation(webReservation);
     console.info('[AI tools] completed', { requestId, actionCount: actionReports.length, durationMs: Date.now() - startedAt, failed: true });

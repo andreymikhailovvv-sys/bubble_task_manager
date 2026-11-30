@@ -1,0 +1,137 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { prisma } from '../db/prisma.js';
+import { plannerTaskAccessWhere, rankPlannerSearchCandidates, type PlannerCandidate, type PlannerListInput, type PlannerSearchInput } from './planner-tools.service.js';
+import { rankPersonalNotes, validateNoteSearchInput, noteHtmlToSearchText } from './personal-notes-tools.service.js';
+import { aiHabitDateKey } from './ai-create-habit.service.js';
+
+export type SnapshotTask = PlannerCandidate & {
+  createdAt: Date; importance: number; urgency: number; notifyBeforeMinutes: number | null; location: string | null;
+};
+type Note = { id: string; title: string; content: string; updatedAt: Date; group: { name: string } | null };
+type Sphere = { id: string; name: string };
+export type SnapshotHabit = {
+  id: string; name: string; icon: string; recurrenceType: string; weekdays: unknown; intervalDays: number | null;
+  targetCount: number; todayCompleted: number; completedTotal: number; durationMode: string;
+  endDate: string | null; totalRepeatTarget: number | null; reminderTimes: string[]; updatedAt: string;
+};
+export type LabSnapshot = {
+  id: string; userId: string; now: Date; timeZone: string; tasks: SnapshotTask[]; notes: Note[]; spheres: Sphere[]; habits: SnapshotHabit[];
+};
+const MAX_TASKS = 6000, MAX_NOTES = 1000, MAX_SNAPSHOT_BYTES = 12 * 1024 * 1024;
+const TTL = 20 * 60 * 1000;
+const cache = new Map<string, { snapshot: LabSnapshot; fingerprint: string; expires: number }>();
+
+async function capture(userId: string, timeZone: string): Promise<LabSnapshot> {
+  const now = new Date();
+  const dateKey = aiHabitDateKey(now, timeZone);
+  return prisma.$transaction(async tx => {
+    const tasks = await tx.task.findMany({
+      where: plannerTaskAccessWhere(userId), take: MAX_TASKS + 1, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id:true, title:true, description:true, status:true, dueDate:true, taskType:true, parentTaskId:true,
+        updatedAt:true, createdAt:true, importance:true, urgency:true, notifyBeforeMinutes:true, location:true,
+        sphere:{select:{id:true,name:true}}, parentTask:{select:{id:true,title:true,sphere:{select:{id:true,name:true}}}} }
+    });
+    const notes = await tx.standaloneNote.findMany({where:{userId},take:MAX_NOTES+1,orderBy:[{updatedAt:'desc'},{id:'asc'}],
+      select:{id:true,title:true,content:true,updatedAt:true,group:{select:{name:true}}}});
+    const spheres = await tx.sphere.findMany({where:{userId},take:1001,orderBy:{createdAt:'asc'},select:{id:true,name:true}});
+    const rawHabits = await tx.habit.findMany({where:{userId,isArchived:false,isAutoCompleted:false},take:501,orderBy:{createdAt:'asc'}});
+    if (tasks.length>MAX_TASKS || notes.length>MAX_NOTES || spheres.length>1000 || rawHabits.length>500) throw new Error('LAB_SNAPSHOT_LIMIT');
+    // These are SELECTs only. Do not call habitService.list: it persists automatic duration completion.
+    const habitIds = rawHabits.map(h => h.id);
+    const totals = await tx.habitCompletion.groupBy({by:['habitId'],where:{userId,habitId:{in:habitIds}},_sum:{amount:true}});
+    const today = await tx.habitCompletion.groupBy({by:['habitId'],where:{userId,habitId:{in:habitIds},dateKey},_sum:{amount:true}});
+    const totalById = new Map(totals.map(h => [h.habitId,h._sum.amount ?? 0]));
+    const todayById = new Map(today.map(h => [h.habitId,h._sum.amount ?? 0]));
+    const habits: SnapshotHabit[] = rawHabits.filter(h =>
+      !(h.durationMode==='UNTIL_DATE' && h.endDate && h.endDate.getTime()<=now.getTime()) &&
+      !(h.durationMode==='REPEAT_COUNT' && h.totalRepeatTarget && (totalById.get(h.id)??0)>=h.totalRepeatTarget)
+    ).map(h => ({
+      id:h.id,name:h.name,icon:h.icon,recurrenceType:h.recurrenceType,weekdays:Array.isArray(h.weekdays)?h.weekdays:[],
+      intervalDays:h.intervalDays,targetCount:h.targetCount,todayCompleted:todayById.get(h.id)??0,
+      completedTotal:totalById.get(h.id)??0,durationMode:h.durationMode,endDate:h.endDate?.toISOString().slice(0,10)??null,
+      totalRepeatTarget:h.totalRepeatTarget,reminderTimes:[...new Set((Array.isArray(h.reminderTimes)?h.reminderTimes:[h.reminderTime])
+        .filter((v):v is string=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)))].sort(),
+      updatedAt:h.updatedAt.toISOString()
+    }));
+    const snapshot: LabSnapshot = {id:randomUUID(),userId,now,timeZone,tasks,notes,spheres,habits};
+    if (Buffer.byteLength(JSON.stringify(snapshot))>MAX_SNAPSHOT_BYTES) throw new Error('LAB_SNAPSHOT_LIMIT');
+    return snapshot;
+  },{isolationLevel:'RepeatableRead',maxWait:5000,timeout:15000});
+}
+
+/** Same owner + comparison + prompt/model/zone share a frozen copy, not a long-lived DB transaction. */
+export async function getLabSnapshot(input:{userId:string;comparisonId?:string;prompt:string;model:string;timeZone:string}) {
+  const key = input.userId + ':' + (input.comparisonId ?? randomUUID());
+  const fingerprint = createHash('sha256').update(JSON.stringify([input.prompt,input.model,input.timeZone])).digest('hex');
+  const existing = cache.get(key);
+  if (existing && existing.expires>Date.now()) {
+    if (existing.fingerprint!==fingerprint) throw new Error('LAB_COMPARISON_MISMATCH');
+    return existing.snapshot;
+  }
+  cache.delete(key);
+  const snapshot = await capture(input.userId,input.timeZone);
+  for (const [k,v] of cache) if(v.expires<=Date.now()) cache.delete(k);
+  while (cache.size>=2) cache.delete(cache.keys().next().value!);
+  const entry = {snapshot,fingerprint,expires:Date.now()+TTL};
+  cache.set(key,entry);
+  const timer = setTimeout(()=>{if(cache.get(key)===entry)cache.delete(key);},TTL);
+  timer.unref();
+  return snapshot;
+}
+const isDate = (v:string|null) => typeof v==='string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && Number.isFinite(Date.parse(v));
+const parent = (t:SnapshotTask) => t.parentTask ? {id:t.parentTask.id,title:t.parentTask.title} : null;
+const sphere = (t:SnapshotTask) => t.sphere??t.parentTask?.sphere??null;
+const kind = (t:SnapshotTask):'task'|'subtask' => t.parentTaskId?'subtask':'task';
+const due = (t:SnapshotTask) => t.dueDate?.toISOString()??null;
+function matches(t:SnapshotTask, f:Pick<PlannerSearchInput,'itemType'|'statusScope'|'dueFrom'|'dueTo'>) {
+  return (f.itemType==='any'||!f.itemType||kind(t)===f.itemType) &&
+    (f.statusScope==='active'?t.status!=='DONE':f.statusScope==='completed'?t.status==='DONE':true) &&
+    (!isDate(f.dueFrom)||(t.dueDate!==null&&t.dueDate.getTime()>=Date.parse(f.dueFrom!))) &&
+    (!isDate(f.dueTo)||(t.dueDate!==null&&t.dueDate.getTime()<=Date.parse(f.dueTo!)));
+}
+export function orderedTasks(tasks:SnapshotTask[]) {
+  return [...tasks].sort((a,b)=>(a.dueDate?.getTime()??Infinity)-(b.dueDate?.getTime()??Infinity)||a.createdAt.getTime()-b.createdAt.getTime()||a.id.localeCompare(b.id));
+}
+/** Preserve PR1 search/ranking and pagination semantics on the frozen owner-scoped records. */
+export function snapshotReaders(snapshot:LabSnapshot) {
+  const assertOwner=(userId:string)=>{if(userId!==snapshot.userId)throw new Error('LAB_SNAPSHOT_OWNER');};
+  const planner = {
+    async search(userId:string,input:PlannerSearchInput) {
+      assertOwner(userId);
+      const ranked=rankPlannerSearchCandidates(snapshot.tasks.filter(t=>matches(t,input)),input);
+      const limit=Math.max(1,Math.min(25,Math.round(input.limit||12))), chosen=ranked.slice(0,limit);
+      const [first,second]=chosen;
+      return {totalCandidates:ranked.length,truncated:ranked.length>limit,
+        ambiguous:Boolean(first&&second&&second.score>=20&&(first.score-second.score<=Math.max(8,first.score*.12))),
+        results:chosen.map(({candidate,score,matchedTerms})=>{const t=candidate as SnapshotTask;return {
+          id:t.id,kind:kind(t),title:t.title,descriptionPreview:(t.description??'').slice(0,250),status:t.status,dueDate:due(t),
+          taskType:t.taskType,sphere:sphere(t),parentTask:parent(t),score,matchedTerms};})};
+    },
+    async list(userId:string,input:PlannerListInput) {
+      assertOwner(userId);
+      const all=orderedTasks(snapshot.tasks.filter(t=>matches(t,input)&&(!input.sphereId||t.sphere?.id===input.sphereId||t.parentTask?.sphere?.id===input.sphereId)));
+      const offset=Math.max(0,Math.round(input.offset||0)),limit=Math.max(1,Math.min(100,Math.round(input.limit||50)));
+      const items=all.slice(offset,offset+limit).map(t=>({id:t.id,kind:kind(t),title:t.title,status:t.status,dueDate:due(t),
+        importance:t.importance,urgency:t.urgency,taskType:t.taskType,sphere:sphere(t),parentTask:parent(t),
+        descriptionPreview:(t.description??'').slice(0,400)}));
+      return {ok:true as const,total:all.length,offset,count:items.length,hasMore:offset+items.length<all.length,
+        nextOffset:offset+items.length<all.length?offset+items.length:null,items};
+    },
+    async getItem(userId:string,id:string) {
+      assertOwner(userId);const t=snapshot.tasks.find(x=>x.id===id);if(!t)return null;
+      return {id:t.id,title:t.title,description:t.description,status:t.status,dueDate:t.dueDate,taskType:t.taskType,
+        parentTaskId:t.parentTaskId,importance:t.importance,urgency:t.urgency,notifyBeforeMinutes:t.notifyBeforeMinutes,
+        location:t.location,sphere:t.sphere,parentTask:t.parentTask,
+        subtasks:snapshot.tasks.filter(x=>x.parentTaskId===id).sort((a,b)=>a.createdAt.getTime()-b.createdAt.getTime()).map(x=>({
+          id:x.id,title:x.title,description:x.description,status:x.status,dueDate:x.dueDate}))};
+    },
+    async listSpheres(userId:string){assertOwner(userId);return snapshot.spheres.map(s=>({...s}));}
+  };
+  const notes={
+    async search(userId:string,raw:unknown){assertOwner(userId);const input=validateNoteSearchInput(raw);const rows=snapshot.notes.slice(0,500);return {totalCandidates:rows.length,results:rankPersonalNotes(rows,input),limit:input.limit};},
+    async read(userId:string,id:string){assertOwner(userId);const n=snapshot.notes.find(x=>x.id===id);if(!n)return null;
+      const content=noteHtmlToSearchText(n.content);return {id:n.id,kind:'note' as const,title:n.title||'Без названия',group:n.group?.name??null,
+        content:content.slice(0,24000),truncated:content.length>24000,updatedAt:n.updatedAt.toISOString()};}
+  };
+  return {planner,notes};
+}

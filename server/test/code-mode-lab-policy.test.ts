@@ -9,8 +9,8 @@ test('lab is disabled by default and requires exact authenticated allowlist id',
   assert.equal(codeModeLabAccess('own', 'true', 'owner'), false);
   assert.equal(codeModeLabAccess('owner', 'true', 'other, owner '), true);
 });
-test('lab tool allowlist fails closed for persistence, integrations and automatic habit writes', () => {
-  for (const name of ['list_habits','complete_habit','create_habit','prepare_mail_send','search_mailbox','prepare_telegram_send','propose_economic_changes','generate_image','edit_file','create_word_document','__proto__','constructor']) assert.equal(isCodeModeLabTool(name), false, name);
+test('lab tool allowlist fails closed for persistence and integrations; habit reads additionally require a snapshot', () => {
+  for (const name of ['prepare_mail_send','search_mailbox','prepare_telegram_send','propose_economic_changes','generate_image','edit_file','create_word_document','__proto__','constructor']) assert.equal(isCodeModeLabTool(name), false, name);
   for (const name of Object.keys(LAB_TOOL_CATALOG)) assert.equal(isCodeModeLabTool(name), true, name);
 });
 test('discovery rejects unknown tools and deduplicates selected tools', () => {
