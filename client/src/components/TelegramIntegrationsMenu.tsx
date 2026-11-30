@@ -7,11 +7,11 @@ import { api, type TelegramIntegrationStatus } from '../lib/api';
 import './TelegramIntegrationsMenu.css';
 
 type Integration = 'bot' | 'android' | 'messages' | 'assistant' | 'email';
-type Props = { onConnectBot: () => void; tourIntegration?: Integration | null; onTourOpenAssistant?: () => void; embedded?: boolean };
+type Props = { onConnectBot: () => void; tourIntegration?: Integration | null; onTourOpenAssistant?: () => void; onFirstOpen?: () => void; embedded?: boolean };
 const RUNNING = ['starting', 'qr', 'password_required', 'verifying_password'];
 type MenuPlacement = { left: number; top?: number; bottom?: number; width: number; maxHeight: number };
 
-export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null, onTourOpenAssistant, embedded = false }: Props) {
+export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null, onTourOpenAssistant, onFirstOpen, embedded = false }: Props) {
   const [open, setOpen] = useState(embedded);
   const [embeddedTarget,setEmbeddedTarget]=useState<HTMLDivElement|null>(null);
   const [expanded, setExpanded] = useState<Integration | null>(null);
@@ -73,7 +73,8 @@ export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null,
     cancelClose();
     updatePlacement();
     setOpen(true);
-  }, [cancelClose, updatePlacement]);
+    if (!tourIntegration && !embedded) onFirstOpen?.();
+  }, [cancelClose, updatePlacement, onFirstOpen, tourIntegration, embedded]);
   useEffect(() => { if (tourIntegration) updatePlacement(); }, [tourIntegration, updatePlacement]);
 
   const refresh = useCallback(async () => {

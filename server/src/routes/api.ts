@@ -300,7 +300,9 @@ const EFFICIENCY_BONUSES = {
   completedHabit: 20.1,
   createdTask: 1
 } as const;
-const TRAINING_LESSON_IDS = ['workspace', 'tasks', 'basic', 'ai', 'features'] as const;
+const LOCAL_TRAINING_IDS = ['window-ai', 'window-task', 'window-focus', 'window-integrations'] as const;
+const LOCAL_TRAINING_DISABLED = 'window-training-disabled-v1';
+const TRAINING_LESSON_IDS = ['workspace', 'tasks', 'basic', 'ai', 'features', ...LOCAL_TRAINING_IDS] as const;
 const BASIC_TRAINING_OFFER_MARKER = 'basic-onboarding-v1-seen';
 const TRAINING_LESSON_REWARD = 5;
 
@@ -1522,6 +1524,38 @@ apiRouter.post('/training/basic/claim', requireAuth, async (req, res) => {
     return true;
   });
   res.json({ show });
+});
+
+// First visits and opt-out are account-level markers, not rewardable lessons.
+apiRouter.post('/training/windows/:lessonId/claim', requireAuth, async (req, res) => {
+  const lessonId = req.params.lessonId;
+  if (!(LOCAL_TRAINING_IDS as readonly string[]).includes(lessonId)) {
+    res.status(400).json({ error: 'Неизвестный урок' }); return;
+  }
+  const result = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.user!.id}))`;
+    const user = await tx.user.findUnique({ where: { id: req.user!.id }, select: { completedLessonIds: true } });
+    const markers = user?.completedLessonIds ?? [];
+    const marker = lessonId + '-seen-v1';
+    const legacy = lessonId === 'window-ai' || lessonId === 'window-task' ? 'ai' : 'features';
+    if (!user || [marker, lessonId, legacy, LOCAL_TRAINING_DISABLED].some(id => markers.includes(id))) return { show: false, markers };
+    const next = [...markers, marker];
+    await tx.user.update({ where: { id: req.user!.id }, data: { completedLessonIds: next } });
+    return { show: true, markers: next };
+  });
+  res.json(result);
+});
+apiRouter.post('/training/windows/disable', requireAuth, async (req, res) => {
+  const markers = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.user!.id}))`;
+    const user = await tx.user.findUnique({ where: { id: req.user!.id }, select: { completedLessonIds: true } });
+    if (!user) return [];
+    if (user.completedLessonIds.includes(LOCAL_TRAINING_DISABLED)) return user.completedLessonIds;
+    const next = [...user.completedLessonIds, LOCAL_TRAINING_DISABLED];
+    await tx.user.update({ where: { id: req.user!.id }, data: { completedLessonIds: next } });
+    return next;
+  });
+  res.json({ markers });
 });
 
 apiRouter.post('/training/lessons/:lessonId/complete', requireAuth, async (req, res) => {

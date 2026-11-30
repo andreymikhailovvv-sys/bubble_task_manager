@@ -329,9 +329,7 @@ export function PrimaryWorkspaceSidebar(props: Props) {
             </div>
           </div>;
         })}
-        <button type="button" className="primary-widget-habit-add-circle"
-          onClick={() => setEditingHabitId('new')} aria-label="Создать привычку"
-          title="Создать привычку"><Plus size={24} strokeWidth={1.7}/></button>
+        {orderedHabits.length === 0 && <p className="primary-widget-empty">Пока нет привычек</p>}
       </div>
       {habitError && <p role="alert" className="primary-widget-error">{habitError}</p>}
     </>,
@@ -369,7 +367,8 @@ export function PrimaryWorkspaceSidebar(props: Props) {
         title={{ upcoming: 'Ближайшие подзадачи', completed: 'Выполненные задания', habits: 'Привычки',
           progress: 'Статистика выполнения', sectors: 'Управление секторами', notes: 'Заметки' }[id]}
         headingExtra={id === 'habits' ?
-          <span className="primary-habit-summary-badge">Выполнено {completedHabitCount} из {todayHabits.length}</span>
+          <><span className="primary-habit-summary-badge">Выполнено {completedHabitCount} из {todayHabits.length}</span>
+          <button type="button" className="primary-widget-habit-add" onClick={() => setEditingHabitId('new')} aria-label="Создать привычку" title="Создать привычку"><Plus size={17}/></button></>
           : undefined}
         onMove={direction => updateOrder(direction, id)}>{widgetBodies[id]}</Widget>)}
     </Reorder.Group>

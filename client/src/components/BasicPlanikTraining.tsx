@@ -52,11 +52,12 @@ const readTarget = (selector?: string): Rect | null => {
     bottom: Math.min(innerHeight, Math.floor(clip?.bottom ?? innerHeight), Math.ceil(Math.max(...rects.map(r => r.bottom)) + 5)) };
 };
 
-export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, onNext, onFinish, onGrab }: {
-  step: BasicTrainingStep | string; lesson?: AdvancedLesson; actionReady?: boolean; theme: 'light' | 'dark'; notice: string | null; onNext: () => void; onFinish: () => void; onGrab: () => void;
+export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, onNext, onFinish, onGrab, onDisableAll }: {
+  step: BasicTrainingStep | string; lesson?: AdvancedLesson; actionReady?: boolean; theme: 'light' | 'dark'; notice: string | null; onNext: () => void; onFinish: () => void; onGrab: () => void; onDisableAll?: () => void;
 }) {
   const steps = lesson ? guidedSteps(lesson) : BASIC_TRAINING_STEPS;
   const config = steps.find(item => item.id === step)!;
+  const localIntro = Boolean(onDisableAll && steps[0]?.id === step);
   const practice = 'practice' in config ? config.practice : undefined;
   const scriptedSkin = 'skin' in config ? config.skin : undefined;
   const last = step === 'goodbye' || ('done' in config && config.done);
@@ -215,8 +216,9 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
           {config.action && !actionReady && !notice && !practice && <p className="basic-planik-hint">Ожидаю твоего действия…</p>}
           {isMouseOnly && <p className="basic-planik-touch-hint">Для этого упражнения нужна мышь. На сенсорном устройстве обучение можно завершить и пройти позже.</p>}
           <div className="basic-planik-actions">
-            <button type="button" className="basic-planik-exit" onClick={onFinish}>{centered && !last ? 'Пройти обучение позже' : 'Закончить обучение'}</button>
-            {(!config.action || actionReady) && <button type="button" className="basic-planik-next" onClick={onNext}>{step === 'intro-next' ? 'Следовать за Плаником' : last ? 'Готово' : 'Далее'}</button>}
+            <button type="button" className="basic-planik-exit" onClick={onFinish}>{localIntro ? 'Пропустить' : centered && !last ? 'Пройти обучение позже' : 'Закончить обучение'}</button>
+            {localIntro && <button type="button" className="basic-planik-exit" onClick={onDisableAll}>Отключить все обучения</button>}
+            {(!config.action || actionReady || (onDisableAll && !target)) && <button type="button" className="basic-planik-next" onClick={onNext}>{step === 'intro-next' ? 'Следовать за Плаником' : last ? 'Готово' : 'Далее'}</button>}
           </div>
         </section>
       </div>
