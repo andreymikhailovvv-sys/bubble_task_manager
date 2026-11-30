@@ -72,6 +72,21 @@ try {
     let payload={};
     if(path==='/api/auth/me'||path==='/api/economic/session')payload={user};
     else if(path==='/api/economic/snapshot')payload={accounts:[],recent:[],debts:[],loans:[],categories:[],assistantMessages:[],totals:{balanceMinor:'0',monthIncomeMinor:'0',monthExpenseMinor:'0',operationCount:0,topExpenseCategory:null,topExpenseCategoryMinor:'0'}};
+    else if(/^\/api\/training\/windows\/[^/]+\/claim$/.test(path)){
+      const lesson=path.split('/')[4],marker=lesson+'-seen-v1';
+      const show=!user.completedLessonIds.includes(marker)&&!user.completedLessonIds.includes('window-training-disabled-v1');
+      if(show)user.completedLessonIds.push(marker);
+      payload={show,markers:user.completedLessonIds};
+    }
+    else if(path==='/api/training/windows/disable'){
+      if(!user.completedLessonIds.includes('window-training-disabled-v1'))user.completedLessonIds.push('window-training-disabled-v1');
+      payload={markers:user.completedLessonIds};
+    }
+    else if(/^\/api\/training\/lessons\/[^/]+\/complete$/.test(path)){
+      const lesson=path.split('/')[4];
+      if(!user.completedLessonIds.includes(lesson))user.completedLessonIds.push(lesson);
+      payload={awarded:false,reward:0,user};
+    }
     else if(path==='/api/mail-assistant/accounts')payload={available:true,accounts:[]};
     else if(path==='/api/mascot-wardrobe'){
       if(method==='PUT'){
@@ -141,7 +156,16 @@ try {
     assert.deepEqual(styles,{visibility:'visible',opacity:'1'});
     await page.locator('[data-guided-launcher] .planik-launcher-button').click({trial:true});
   };
-  await start('Возможности ИИ');
+  // The first real hover offers only the chat tutorial. Skipping keeps the
+  // other lessons available, and manual replay bypasses first-visit markers.
+  await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
+  await waitStep('ai-intro');
+  await overlay.getByRole('button',{name:'Пропустить',exact:true}).click();
+  await overlay.waitFor({state:'hidden'});
+  await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
+  await delay(400);
+  assert.equal(await overlay.count(),0);
+  await start('Общий чат с ИИ');
   await waitStep('ai-intro');
   await next('ai-quick-chat');
   await next('ai-open-chat');
@@ -149,17 +173,17 @@ try {
   await page.locator('[data-guided-launcher] .planik-launcher-button').click();
   await waitStep('ai-full-chat');
   await page.locator('[data-tour="ai-full-chat"]').waitFor({state:'visible'});
-  await overlay.getByRole('button',{name:'Закончить обучение'}).click();
+  await next('window-ai-model');
+  await next('window-ai-projects');
+  await next('window-ai-chats');
+  await next('window-ai-done');
+  await overlay.getByRole('button',{name:'Готово',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Закрыть чат',exact:true}).click();
 
-  await start('Фишки и интеграции');
-  await waitStep('feature-intro');
-  await next('feature-rating-open');
-  await page.locator('.efficiency-icon-button:visible').first().click();
-  await waitStep('feature-rating');
-  await next('feature-focus-button');
   await page.locator('[data-tour="feature-focus-button"]:visible').first().click();
-  await waitStep('feature-focus-setup');
+  await waitStep('window-focus-intro');
+  await next('feature-focus-setup');
   await page.locator('.focus-task-pick').nth(0).click();
   await page.locator('.focus-task-pick').nth(1).click();
   await page.locator('[data-guided-focus-start]').click();
@@ -167,6 +191,12 @@ try {
   await page.locator('[data-guided-focus-play]').click();
   await page.waitForFunction(()=>document.querySelector('[data-tour="feature-focus-timer"] .tabular-nums')?.textContent==='24:59');
   await next('feature-focus-task');
+  await next('window-focus-done');
+  await overlay.getByRole('button',{name:'Готово',exact:true}).click();
+  await overlay.waitFor({state:'hidden'});
+  await page.locator('[data-tour="feature-focus-setup"]').getByRole('button',{name:'Отмена',exact:true}).click();
+  await start('Интеграции');
+  await waitStep('window-integrations-intro');
   await next('feature-telegram-button');
   await next('feature-telegram-qr');
   await next('feature-integration-send');
@@ -198,27 +228,31 @@ try {
   await next('feature-mail-tasks');
   await next('feature-mail-summaries');
   await next('feature-mail-general');
-  await next('feature-skins-intro');
-  await assertLauncher();
-  await next('feature-skins-preview');
-  const dialog=page.locator('.mascot-wardrobe-dialog[data-guided-wardrobe]');
-  await dialog.waitFor({state:'visible'});
-  await next('feature-skins-space');
-  await next('feature-skins-practice');
-  await page.waitForFunction(()=>{
-    const dialog=document.querySelector('.mascot-wardrobe-dialog[data-guided-wardrobe]');
-    const spot=document.querySelector('.basic-planik-spotlight');
-    if(!dialog||!spot)return false;
-    const a=dialog.getBoundingClientRect(),b=spot.getBoundingClientRect();
-    return b.left<=a.left+2 && b.right>=a.right-2 && b.top<=a.top+2 && b.bottom>=a.bottom-2;
-  });
-  await dialog.getByRole('button',{name:/Астролог/}).click();
-  await dialog.locator('.mascot-wardrobe-character.phase-idle [data-skin="wizard"]').waitFor({state:'visible'});
-  await dialog.getByRole('button',{name:'Наведение курсора'}).click();
-  await dialog.locator('[data-skin="wizard"][data-mode="hover"]').waitFor({state:'visible'});
-  await next('feature-done');
-  await overlay.getByRole('button',{name:'Закончить обучение'}).click();
+  await next('window-integrations-done');
+  await overlay.getByRole('button',{name:'Готово',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
+
+  await start('Фокус задачи');
+  await waitStep('window-task-intro');
+  await next('window-task-settings-open');
+  await page.getByRole('button',{name:'Открыть настройки задачи',exact:true}).click();
+  await waitStep('window-task-settings');
+  await next('window-task-calendar');
+  await next('window-task-share');
+  await next('ai-task-help');
+  await next('ai-monitor-button');
+  await next('ai-monitor-model');
+  await next('window-task-done');
+  await overlay.getByRole('button',{name:'Готово',exact:true}).click();
+  await overlay.waitFor({state:'hidden'});
+  await page.locator('[data-tour="ai-task-help"]').getByRole('button',{name:'Закрыть окно',exact:true}).click();
+  // Global opt-out is available even during a manually replayed lesson.
+  await page.getByRole('button',{name:'Открыть обновления и обучение'}).click();
+  await page.locator('.updates-lesson').filter({has:page.getByRole('heading',{name:'Общий чат с ИИ',exact:true})}).getByRole('button',{name:'Пройти снова',exact:true}).click();
+  await waitStep('ai-intro');
+  await overlay.getByRole('button',{name:'Отключить все обучения',exact:true}).click();
+  await overlay.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.body.textContent.includes('Автозапуск обучений отключён'));
   // Verify the normal wardrobe, separately from the tutorial, for every
   // catalogue entry, including locked outfits and both mascots.
   const launcher = page.locator('.planik-launcher-button').first();
