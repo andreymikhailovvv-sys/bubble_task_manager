@@ -31,6 +31,9 @@ jobs:
       - name: Compile web client and API server
         id: compile
         run: npm run build
+      - name: Verify Code Mode laboratory access, discovery and dry-run isolation
+        if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
+        run: node --import tsx --test server/test/code-mode-lab-policy.test.ts server/test/ai-chat-tools.service.test.ts
       - name: Verify guided lessons in real Chromium
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: |

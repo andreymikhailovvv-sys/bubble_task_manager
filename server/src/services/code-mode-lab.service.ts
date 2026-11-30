@@ -50,7 +50,7 @@ type Round = {
   schemaTokensEstimate?: number; schemaCountMs?: number; inputTokens?: number; cachedInputTokens?: number;
   cacheWriteTokens?: number; outputTokens?: number; reasoningTokens?: number; estimatedCostUsd?: number;
   estimatedCreditsMilli?: number; providerMs?: number; responseId?: string; status?: string; error?: string;
-  preflightRequests: number; providerRequests: number; maxOutputTokens?: number; reservedOnErrorUsd?: number;
+  preflightRequests: number; providerRequests: number; maxOutputTokens?: number; reservedOnErrorUsd?: number; outputTypes?: string[]; incompleteReason?: string; schemaCountFailed?: boolean;
 };
 type ToolTrace = { name: string; durationMs: number; resultBytes: number; status: string };
 class LabFailure extends Error {}
@@ -116,7 +116,7 @@ export async function runCodeModeLab(input: {
               const schemaStarted = Date.now();
               const noTools = { ...payload }; delete noTools.tools; delete noTools.tool_choice; delete noTools.parallel_tool_calls;
               try { trace.schemaTokensEstimate = Math.max(0, inputTokens - await count(noTools, trace)); }
-              catch { /* diagnostic only; keep the real preflight result */ }
+              catch { trace.schemaCountFailed = true; /* diagnostic only; keep the real preflight result */ }
               trace.schemaCountMs = Date.now() - schemaStarted;
             }
             const available = Math.min(runBudget() - runUsed, dayBudget() - dayUsed);
@@ -139,6 +139,8 @@ export async function runCodeModeLab(input: {
             const json = await response.json() as { id?: string; usage?: OpenAiUsage; output?: Record<string, unknown>[]; output_text?: string; status?: string; incomplete_details?: unknown };
             trace.responseId = json.id;
             trace.status = json.status;
+            trace.outputTypes = (json.output ?? []).map(item => typeof item.type === 'string' ? item.type : 'unknown');
+            if (json.incomplete_details && typeof json.incomplete_details === 'object') trace.incompleteReason = safeCode(String((json.incomplete_details as {reason?:unknown}).reason ?? '').toUpperCase(), 'UNKNOWN');
             if (!json.usage || typeof json.usage.input_tokens !== 'number' || typeof json.usage.output_tokens !== 'number') throw new LabFailure('LAB_MISSING_USAGE');
             const usage = calculateOpenAiUsageCost(input.model, json.usage);
             if (usage.providerCostNanoUsd === null || usage.estimatedCreditsMilli === null) throw new LabFailure('LAB_UNKNOWN_PRICING');
@@ -161,7 +163,7 @@ export async function runCodeModeLab(input: {
     answer = result.answer;
   } catch (cause) {
     outcome = 'error';
-    error = cause instanceof LabFailure ? cause.message : 'LAB_TOOL_LOOP_FAILED';
+    error = cause instanceof LabFailure ? cause.message : cause instanceof Error && cause.message.startsWith('Модель не вернула содержательный ответ') ? 'LAB_EMPTY_MODEL_RESPONSE' : cause instanceof Error && cause.message.startsWith('Превышен безопасный лимит') ? 'LAB_LOOP_LIMIT' : 'LAB_TOOL_LOOP_FAILED';
   } finally { active = false; }
   const report = {
     version: 1, runId, comparisonId: input.comparisonId ?? null, mode: input.mode, model: input.model,
