@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, CalendarCheck2, Coins, FileSpreadsheet, FileText, Flame, ImagePlus, MessageCircle, Mic, Newspaper, Search, SendHorizontal, Settings2, Sparkles, StickyNote, Tags, TrendingUp, WandSparkles, X } from 'lucide-react';
 
+import { LOCAL_LESSONS, type LocalLesson } from '../lib/guidedTraining';
+
 export const LATEST_NEWS_ID = '2026-10-20-task-completion-word-report';
 
 type UpdatesMenuProps = {
@@ -8,14 +10,13 @@ type UpdatesMenuProps = {
   onClose: () => void;
   trainingOpenSignal?: number;
   onStartBasicTour: () => void;
-  onStartAiTour: () => void;
-  onStartFeatureTour: () => void;
+  onStartLocalTour: (lesson: LocalLesson) => void;
   completedLessonIds: string[];
   hasUnreadNews?: boolean;
   onNewsViewed?: () => void;
 };
 
-export function UpdatesMenu({ open, onClose, trainingOpenSignal = 0, onStartBasicTour, onStartAiTour, onStartFeatureTour, completedLessonIds, hasUnreadNews = false, onNewsViewed }: UpdatesMenuProps) {
+export function UpdatesMenu({ open, onClose, trainingOpenSignal = 0, onStartBasicTour, onStartLocalTour, completedLessonIds, hasUnreadNews = false, onNewsViewed }: UpdatesMenuProps) {
   const [tab, setTab] = useState<'training' | 'news'>('training');
 
   // The invitation must open Training even if the user last viewed News.
@@ -52,8 +53,7 @@ export function UpdatesMenu({ open, onClose, trainingOpenSignal = 0, onStartBasi
             <p className="text-sm text-muted">Короткие интерактивные уроки по возможностям сервиса.</p>
             {[
               { id: 'basic', title: 'Обучение основам', description: 'Пузыри, задачи, рабочее пространство, заметки и привычки.', onStart: onStartBasicTour },
-              { id: 'ai', title: 'Возможности ИИ', description: 'Персональные помощники и работа с чатами.', onStart: onStartAiTour },
-              { id: 'features', title: 'Фишки и интеграции', description: 'Рейтинг, режим концентрации, интеграции, аксессуары и скины.', onStart: onStartFeatureTour }
+              ...LOCAL_LESSONS.map(lesson => ({ ...lesson, onStart: () => onStartLocalTour(lesson.id) }))
             ].map((lesson) => (
               <article key={lesson.title} className="updates-lesson rounded-2xl border p-4">
                 <div className="flex items-start gap-3"><span className="updates-lesson-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"><Sparkles size={17} /></span><div><h3 className="font-semibold text-primary">{lesson.title}</h3><p className="mt-1 text-xs leading-relaxed text-muted">{lesson.description}</p><span className="updates-lesson-reward mt-2 inline-flex">Награда +5 рейтинга</span></div></div>

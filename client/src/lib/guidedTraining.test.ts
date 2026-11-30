@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { AI_GUIDED_STEPS, FEATURE_GUIDED_STEPS, BASIC_OFFER_MARKER, TRAINING_SKINS, guidedSteps, nextGuidedStep, trainingOfferKey } from './guidedTraining';
+import { AI_GUIDED_STEPS, FEATURE_GUIDED_STEPS, BASIC_OFFER_MARKER, TRAINING_SKINS, guidedSteps, nextGuidedStep, trainingOfferKey, LOCAL_LESSONS, LOCAL_TRAINING_DISABLED, localTrainingSeen, shouldOfferLocalTraining } from './guidedTraining';
 
 test('all advanced steps are ordered, end explicitly and contain interactive examples', () => {
   for (const lesson of ['ai', 'features'] as const) {
@@ -80,4 +80,19 @@ test('guided lessons require real controls and highlight the full wardrobe', () 
   const overlay = readFileSync(new URL('../components/BasicPlanikTraining.tsx', import.meta.url), 'utf8');
   assert.match(overlay, /scroller\.scrollTop \+= delta/);
   assert.match(overlay, /Math\.floor\(clip\?\.bottom/);
+});
+
+test('window lessons are independent and reuse only the requested steps', () => {
+  assert.deepEqual(LOCAL_LESSONS.map(lesson => lesson.id), ['window-ai','window-task','window-focus','window-integrations']);
+  assert.deepEqual(guidedSteps('window-task').slice(5,8).map(s => s.id), AI_GUIDED_STEPS.slice(4,7).map(s => s.id));
+  assert.deepEqual(guidedSteps('window-focus').slice(1,4).map(s => s.id), FEATURE_GUIDED_STEPS.slice(4,7).map(s => s.id));
+  assert.deepEqual(guidedSteps('window-integrations').slice(1,-1).map(s => s.id), FEATURE_GUIDED_STEPS.slice(7,22).map(s => s.id));
+  for (const {id} of LOCAL_LESSONS) {
+    assert.equal(guidedSteps(id)[0].center, true);
+    assert.equal(guidedSteps(id).at(-1)?.done, true);
+    assert.equal(shouldOfferLocalTraining(id, []), true);
+    assert.equal(shouldOfferLocalTraining(id, [localTrainingSeen(id)]), false);
+    assert.equal(shouldOfferLocalTraining(id, [LOCAL_TRAINING_DISABLED]), false);
+  }
+  assert.equal(shouldOfferLocalTraining('window-task', [localTrainingSeen('window-ai')]), true);
 });

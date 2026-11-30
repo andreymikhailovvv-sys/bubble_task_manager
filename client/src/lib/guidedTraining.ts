@@ -1,5 +1,18 @@
 import type { PlanikMode } from '../components/PlanikMascot';
-export type AdvancedLesson = 'ai' | 'features';
+export type LocalLesson = 'window-ai' | 'window-task' | 'window-focus' | 'window-integrations';
+export type AdvancedLesson = 'ai' | 'features' | LocalLesson;
+export const LOCAL_TRAINING_DISABLED = 'window-training-disabled-v1';
+export const localTrainingSeen = (lesson: LocalLesson) => lesson + '-seen-v1';
+export const LOCAL_LESSONS: { id: LocalLesson; title: string; description: string }[] = [
+  { id: 'window-ai', title: 'Общий чат с ИИ', description: 'Быстрые запросы, модели, проекты и чаты.' },
+  { id: 'window-task', title: 'Фокус задачи', description: 'Настройки, календарь, совместная работа и ИИ.' },
+  { id: 'window-focus', title: 'Режим фокуса', description: 'Выбор задач, таймер и концентрация.' },
+  { id: 'window-integrations', title: 'Интеграции', description: 'Telegram, отправка сообщений и почтовый ассистент.' }
+];
+export const isLocalLesson = (lesson: AdvancedLesson): lesson is LocalLesson => LOCAL_LESSONS.some(item => item.id === lesson);
+export const shouldOfferLocalTraining = (lesson: LocalLesson, ids: readonly string[]) =>
+  !ids.includes(LOCAL_TRAINING_DISABLED) && !ids.includes(localTrainingSeen(lesson)) && !ids.includes(lesson) &&
+  !ids.includes(lesson === 'window-ai' || lesson === 'window-task' ? 'ai' : 'features');
 export type PracticeKind = 'quick' | 'recurrence' | 'monitor' | 'optimize' | 'checkup' | 'focus' | 'focus-timer' | 'telegram' | 'skins';
 export type AdvancedTrainingConfig = { id: string; text: string; target?: string; allow?: string; action?: boolean; center?: boolean; practice?: PracticeKind; surface?: string; skin?: string; done?: boolean };
 export const BASIC_OFFER_MARKER = 'basic-onboarding-v1-seen';
@@ -47,7 +60,38 @@ export const FEATURE_GUIDED_STEPS: AdvancedTrainingConfig[] = [
   { id: 'feature-skins-practice', target: '.mascot-wardrobe-dialog[data-guided-wardrobe]', allow: '.mascot-wardrobe-option, .mascot-wardrobe-animations button', text: 'Выбери другой образ в списке и нажми одну из его особых анимаций прямо в гардеробе. Твой сохранённый образ не изменится.', action: true },
   { id: 'feature-done', center: true, done: true, text: 'Готово! Теперь ты знаешь, как концентрироваться, подключать сервисы и менять мой внешний вид. Увидимся в рабочем пространстве!' }
 ];
-export const guidedSteps = (lesson: AdvancedLesson) => lesson === 'ai' ? AI_GUIDED_STEPS : FEATURE_GUIDED_STEPS;
+const intro = (id: string, text: string): AdvancedTrainingConfig => ({ id, center: true, text });
+const done = (id: string): AdvancedTrainingConfig => ({ id, center: true, done: true, text: 'Готово! Теперь ты знаешь основные возможности этого окна. Урок всегда можно повторить в разделе «Обновления и изменения».' });
+const LOCAL_GUIDED_STEPS: Record<LocalLesson, AdvancedTrainingConfig[]> = {
+  'window-ai': [
+    ...AI_GUIDED_STEPS.slice(0, 4),
+    { id: 'window-ai-model', target: '.ai-chat-expanded-model', text: 'Здесь выбирается модель ИИ. Быстрые модели подходят для обычных поручений, более мощные — для сложного анализа. Расход лимитов зависит от модели.' },
+    { id: 'window-ai-projects', target: '.ai-chat-expanded-sidebar', text: 'Проекты разделяют переписку по темам. Нажми плюс рядом с заголовком «Проекты», чтобы создать свой проект.' },
+    { id: 'window-ai-chats', target: '.ai-chat-expanded-sidebar', text: 'Внутри каждого проекта можно создавать отдельные чаты. Плюс рядом с заголовком «Чаты» создаёт новую беседу, а история остаётся в выбранном проекте.' },
+    done('window-ai-done')
+  ],
+  'window-task': [
+    intro('window-task-intro', 'Это фокус задачи: здесь можно управлять задачей, её подзадачами и общаться со мной с учётом её контекста. Покажу основные кнопки.'),
+    { id: 'window-task-settings-open', target: '[aria-label="Открыть настройки задачи"]', allow: '[aria-label="Открыть настройки задачи"]', action: true, text: 'Нажми на шестерёнку, чтобы открыть настройки задачи.' },
+    { id: 'window-task-settings', target: '.focused-task-settings-panel', text: 'В настройках можно изменить сектор, важность, сроки, повторение и уведомления, а также подготовить отчёт о работе над задачей.' },
+    { id: 'window-task-calendar', target: '[aria-label="Добавить задачу в календарь"]', text: 'Кнопка календаря позволяет выгрузить задачу в календарь. Сейчас ничего экспортировать не нужно.' },
+    { id: 'window-task-share', target: '[aria-label="Поделиться задачей"]', text: 'Эта кнопка создаёт ссылку для совместной работы над задачей. Передав её другому пользователю, можно работать вместе. В уроке ссылку не создаём.' },
+    ...AI_GUIDED_STEPS.slice(4, 7),
+    done('window-task-done')
+  ],
+  'window-focus': [
+    intro('window-focus-intro', 'Режим фокуса помогает сосредоточиться на нескольких важных задачах. Попробуем безопасную учебную сессию: настоящие задачи и таймер останутся без изменений.'),
+    ...FEATURE_GUIDED_STEPS.slice(4, 7),
+    done('window-focus-done')
+  ],
+  'window-integrations': [
+    intro('window-integrations-intro', 'В этом окне можно подключить Telegram, отправку сообщений и ИИ-ассистентов Telegram и почты. Покажу их возможности без подключения настоящих аккаунтов.'),
+    ...FEATURE_GUIDED_STEPS.slice(7, 22),
+    done('window-integrations-done')
+  ]
+};
+export const guidedSteps = (lesson: AdvancedLesson): AdvancedTrainingConfig[] =>
+  isLocalLesson(lesson) ? LOCAL_GUIDED_STEPS[lesson] : lesson === 'ai' ? AI_GUIDED_STEPS : FEATURE_GUIDED_STEPS;
 export const nextGuidedStep = (lesson: AdvancedLesson, id: string) => {
   const steps = guidedSteps(lesson);
   const index = steps.findIndex(step => step.id === id);

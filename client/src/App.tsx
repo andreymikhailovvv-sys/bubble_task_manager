@@ -71,7 +71,7 @@ import { completionProgress, type CompletionProgress } from './lib/completionSta
 import { BasicPlanikTraining } from './components/BasicPlanikTraining';
 import { TelegramAiAssistantSettings } from './components/TelegramAiAssistantSettings';
 import { MailAssistantSettings } from './components/MailAssistantSettings';
-import { BASIC_LESSON_ID, BASIC_OFFER_MARKER, trainingOfferKey, guidedSteps, nextGuidedStep, type AdvancedLesson, type AdvancedTrainingConfig } from './lib/guidedTraining';
+import { BASIC_LESSON_ID, BASIC_OFFER_MARKER, trainingOfferKey, guidedSteps, nextGuidedStep, type AdvancedLesson, type AdvancedTrainingConfig, type LocalLesson, isLocalLesson, shouldOfferLocalTraining, LOCAL_TRAINING_DISABLED } from './lib/guidedTraining';
 import { TRAINING_SPHERES, TRAINING_COMPLETE_ID, TRAINING_COMPLETE_TITLE, createTrainingTasks, createCompletionTrainingTask, nextBasicTrainingStep, applyTrainingBubbleAction, type BasicTrainingStep } from './lib/basicTraining';
 import { MascotIdentityContext, useMascotSurface } from './components/MascotPresence';
 import { useMascotWardrobe, MascotWardrobeDialog, MascotWardrobeTrigger } from './components/MascotWardrobe';
@@ -1031,6 +1031,13 @@ export default function App() {
   const [basicStep, setBasicStep] = useState<BasicTrainingStep | null>(null);
   const [advancedTraining, setAdvancedTraining] = useState<{ lesson: AdvancedLesson; step: string } | null>(null);
   const guidedStep = advancedTraining?.step;
+  const autoLocalTrainingRef = useRef<(lesson: LocalLesson) => void>(() => {});
+  const localClaimPending = useRef<string | null>(null);
+  const localSeen = useRef(new Set<string>());
+  const localStartGuard = useRef(false);
+  const localFocusWasOpen = useRef(false);
+  const localAiWasOpen = useRef(false);
+  const localManual = useRef(false);
   const [guidedFocusSelected, setGuidedFocusSelected] = useState<string[]>([]);
   const [guidedFocusMinutes, setGuidedFocusMinutes] = useState(25);
   const [guidedFocusDeadline, setGuidedFocusDeadline] = useState<number | null>(null);
@@ -5114,6 +5121,13 @@ export default function App() {
   }, [currentUser?.id]);
 
 
+  useEffect(() => {
+    if (authLoading || !currentUser || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || basicStep || advancedTraining || activeTourStep || isUpdatesOpen) return;
+    if (isFocusSetupOpen) autoLocalTrainingRef.current('window-focus');
+    else if (focusedTask) autoLocalTrainingRef.current('window-task');
+    else if (quickAiPreviewHovered || isAiChatOpen || fullscreenPanels.some(panel => panel.kind === 'general-ai')) autoLocalTrainingRef.current('window-ai');
+  }, [authLoading, currentUser?.id, initialWorkspaceReady, basicOfferResolvedFor, basicStep, advancedTraining, activeTourStep, isUpdatesOpen, isFocusSetupOpen, focusedTask?.id, quickAiPreviewHovered, isAiChatOpen, fullscreenPanelSlots]);
+
   if (authLoading) {
     return (
       <main className="app-shell flex h-screen items-center justify-center p-4" data-theme={effectiveThemeMode}>
@@ -5725,8 +5739,6 @@ export default function App() {
     }
     setActiveTourStep(WORKSPACE_TOUR_STEPS[0].id);
   };
-  const startAiTour = () => startAdvancedTraining('ai');
-  const startFeatureTour = () => startAdvancedTraining('features');
   const finishTaskTour = () => {
     const restore = tourRestoreStateRef.current;
     setActiveTourStep(null);
@@ -5842,6 +5854,19 @@ export default function App() {
     setBasicStep(next);
   };
   const setAdvancedTrainingStep = (lesson: AdvancedLesson, config: AdvancedTrainingConfig) => {
+    if (isLocalLesson(lesson)) {
+      if (config.id === 'ai-full-chat') {
+        if (!fullscreenPanels.some(panel => panel.kind === 'general-ai')) setIsAiChatOpen(true);
+      }
+      if (config.id === 'window-task-calendar') setIsFocusedSettingsOpen(false);
+      if (config.id === 'feature-focus-setup') {
+        setGuidedFocusSelected([]); setGuidedFocusMinutes(25); setGuidedFocusRemaining(25 * 60); setGuidedFocusDeadline(null); setGuidedFocusIndex(0);
+      }
+      // Monitoring uses the real read-only training expansion already implemented.
+      setActiveTourStep(config.id === 'ai-monitor-button' || config.id === 'ai-monitor-model' ? config.id : null);
+      setAdvancedTraining({ lesson, step: config.id });
+      return;
+    }
     // Reuse the existing read-only tour surfaces, but never run the old
     // focus session starter, send a prompt, or connect an external account.
     setIsAiChatOpen(false);
@@ -5862,25 +5887,77 @@ export default function App() {
     if (config.id === 'feature-done') wardrobe.close();
     setAdvancedTraining({ lesson, step: config.id });
   };
-  const startAdvancedTraining = (lesson: AdvancedLesson) => {
-    if (basicStep || advancedTraining) return;
-    rememberTourWorkspace();
+  const mergeLocalMarkers = (userId: string, markers: string[]) => {
+    setCurrentUser(previous => previous?.id === userId ? { ...previous, completedLessonIds: [...new Set([...(previous.completedLessonIds ?? []), ...markers])] } : previous);
+  };
+  const beginLocalTraining = (lesson: LocalLesson, manual: boolean) => {
+    localManual.current = manual;
+    localFocusWasOpen.current = isFocusSetupOpen;
+    localAiWasOpen.current = isAiChatOpen || fullscreenPanels.some(panel => panel.kind === 'general-ai');
     setIsUpdatesOpen(false);
-    setDisplayMode('bubbles');
-    setFullscreenDisplayModes(['bubbles']);
-    setFullscreenPanelSlots([{ kind: 'mode', mode: 'bubbles' }]);
+    if (lesson === 'window-task' && !focusedTask) {
+      const task = tasks.find(item => !item.parentTaskId && !item.isCollaborative && item.taskType === 'TASK') ?? tasks.find(item => !item.parentTaskId);
+      if (!task) {
+        setTrainingRewardMessage('Для этого обучения сначала создайте задачу.');
+        window.setTimeout(() => setTrainingRewardMessage(null), 4000);
+        return;
+      }
+      setFocusedTaskId(task.id);
+    }
+    if (lesson === 'window-focus' && manual && !isFocusModeOpen) setIsFocusSetupOpen(true);
     setAdvancedTrainingStep(lesson, guidedSteps(lesson)[0]);
+  };
+  const startLocalTraining = (lesson: LocalLesson, manual = false) => {
+    if (basicStep || advancedTraining || activeTourStep || (!manual && (isUpdatesOpen || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || isFocusModeOpen))) return;
+    const userId = currentUser.id;
+    const key = userId + ':' + lesson;
+    if (manual) { beginLocalTraining(lesson, true); void api.claimLocalTrainingOffer(lesson).then(({ markers }) => mergeLocalMarkers(userId, markers)).catch(error => console.error('Failed to mark window training visit', error)); return; }
+    if (localClaimPending.current || localSeen.current.has(key) || localSeen.current.has(userId + ':disabled') || !shouldOfferLocalTraining(lesson, currentUser.completedLessonIds ?? [])) return;
+    localClaimPending.current = key;
+    void api.claimLocalTrainingOffer(lesson).then(({ show, markers }) => {
+      if (trainingAccountRef.current !== userId) return;
+      localSeen.current.add(key);
+      mergeLocalMarkers(userId, markers);
+      if (show && !localStartGuard.current) beginLocalTraining(lesson, false);
+    }).catch(error => console.error('Failed to claim window training', error)).finally(() => {
+      if (localClaimPending.current === key) localClaimPending.current = null;
+    });
+  };
+  localStartGuard.current = Boolean(basicStep || advancedTraining || activeTourStep || isUpdatesOpen);
+  autoLocalTrainingRef.current = lesson => startLocalTraining(lesson);
+  const disableLocalTraining = () => {
+    const userId = currentUser.id;
+    localSeen.current.add(userId + ':disabled');
+    mergeLocalMarkers(userId, [LOCAL_TRAINING_DISABLED]);
+    finishAdvancedTraining();
+    setTrainingRewardMessage('Автозапуск обучений отключён. Все уроки доступны в разделе «Обновления и изменения».');
+    window.setTimeout(() => setTrainingRewardMessage(null), 6500);
+    void api.disableLocalTraining().then(({ markers }) => mergeLocalMarkers(userId, markers)).catch(error => {
+      console.error('Failed to save training opt-out', error);
+      localSeen.current.delete(userId + ':disabled');
+      setCurrentUser(previous => previous?.id === userId ? { ...previous, completedLessonIds: previous.completedLessonIds?.filter(id => id !== LOCAL_TRAINING_DISABLED) } : previous);
+      if (trainingAccountRef.current === userId) setTrainingRewardMessage('Не удалось сохранить отключение обучений. Попробуйте ещё раз.');
+    });
   };
   const finishAdvancedTraining = () => {
     if (guidedWardrobe) wardrobe.close();
     setGuidedFocusSelected([]);
     setGuidedFocusDeadline(null);
     setAdvancedTraining(null);
+    if (advancedTraining && isLocalLesson(advancedTraining.lesson)) {
+      setActiveTourStep(null);
+      if (advancedTraining.lesson === 'window-task') setIsFocusedSettingsOpen(false);
+      if (advancedTraining.lesson === 'window-focus') setIsFocusSetupOpen(localFocusWasOpen.current || localManual.current);
+      return;
+    }
     finishTaskTour();
   };
   const advanceAdvancedTraining = () => {
     if (!advancedTraining) return;
-    const next = nextGuidedStep(advancedTraining.lesson, advancedTraining.step);
+    let next = nextGuidedStep(advancedTraining.lesson, advancedTraining.step);
+    if (advancedTraining.lesson === 'window-ai' && advancedTraining.step === 'ai-intro' && localAiWasOpen.current) {
+      next = guidedSteps('window-ai').find(step => step.id === 'ai-full-chat');
+    }
     if (!next) {
       const lesson = advancedTraining.lesson;
       finishAdvancedTraining();
@@ -5899,9 +5976,9 @@ export default function App() {
   const shownFocusRunning = guidedFocusMode ? guidedFocusDeadline !== null && guidedFocusRemaining > 0 : isFocusTimerRunning;
   const shownFocusAiDialog = guidedFocusMode ? [] : focusTaskAiDialog;
   const isTourAddMenuOpen = basicStep === 'block' || activeTourStep === 'create-task' || activeTourStep === 'create-event' || activeTourStep === 'create-sector';
-  const forceQuickAiPreviewOpen = activeTourStep === 'quick-ai' || activeTourStep === 'ai-quick-chat';
+  const forceQuickAiPreviewOpen = activeTourStep === 'quick-ai' || activeTourStep === 'ai-quick-chat' || guidedStep === 'ai-quick-chat';
   const openGuidedIntegration = guidedStep === 'feature-open-telegram-assistant' ? 'assistant' : guidedStep === 'feature-open-mail-assistant' ? 'email' : null;
-  const integrationTourKind = openGuidedIntegration ?? (advancedTraining && ['feature-telegram-button', 'feature-telegram-qr'].includes(advancedTraining.step) ? 'bot' : basicStep === 'integrations' ? 'bot' : basicStep === 'android' ? 'android' : activeTourStep === 'feature-integration-send' ? 'messages'
+  const integrationTourKind = openGuidedIntegration ?? (advancedTraining && ['window-integrations-intro', 'feature-telegram-button', 'feature-telegram-qr'].includes(advancedTraining.step) ? 'bot' : guidedStep === 'feature-integration-send' ? 'messages' : basicStep === 'integrations' ? 'bot' : basicStep === 'android' ? 'android' : activeTourStep === 'feature-integration-send' ? 'messages'
     : activeTourStep === 'feature-integration-telegram-ai' ? 'assistant'
     : activeTourStep === 'feature-integration-mail' ? 'email' : null);
 
@@ -6881,7 +6958,7 @@ export default function App() {
         </div>,
         document.body
       ) : null}
-      <UpdatesMenu open={isUpdatesOpen} onStartBasicTour={startBasicTraining} onClose={() => setIsUpdatesOpen(false)} trainingOpenSignal={trainingOpenSignal} onStartAiTour={startAiTour} onStartFeatureTour={startFeatureTour} completedLessonIds={currentUser.completedLessonIds ?? []} hasUnreadNews={hasUnreadNews} onNewsViewed={markLatestNewsRead} />
+      <UpdatesMenu open={isUpdatesOpen} onStartBasicTour={startBasicTraining} onClose={() => setIsUpdatesOpen(false)} trainingOpenSignal={trainingOpenSignal} onStartLocalTour={lesson => startLocalTraining(lesson, true)} completedLessonIds={currentUser.completedLessonIds ?? []} hasUnreadNews={hasUnreadNews} onNewsViewed={markLatestNewsRead} />
       {trainingRewardMessage ? <div className="training-reward-toast focus-bonus-message focus-bonus-subtask" role="status">{trainingRewardMessage}</div> : null}
       {basicStep === 'report' && <TaskCompletionReportDialog demo taskId={TRAINING_COMPLETE_ID} taskTitle={TRAINING_COMPLETE_TITLE} onClose={advanceBasicTraining} />}
       {basicStep === 'sector-editor' && <SectorEditor sphere={TRAINING_SPHERES[0]} onCancel={advanceBasicTraining} onSave={async () => {}} />}
@@ -6890,7 +6967,7 @@ export default function App() {
       {guidedAssistant === 'telegram' && <TelegramAiAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
       {guidedAssistant === 'mail' && <MailAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
       {advancedTraining && <BasicPlanikTraining lesson={advancedTraining.lesson} step={advancedTraining.step} theme={effectiveThemeMode} notice={null} actionReady={guidedStep === 'feature-skins-practice' && guidedAnimationPlayed || guidedStep === 'feature-focus-timer' && guidedFocusDeadline !== null && guidedFocusRemaining < guidedFocusMinutes * 60}
-        onNext={advanceAdvancedTraining} onFinish={finishAdvancedTraining} onGrab={() => {}} />}
+        onNext={advanceAdvancedTraining} onFinish={finishAdvancedTraining} onDisableAll={isLocalLesson(advancedTraining.lesson) ? disableLocalTraining : undefined} onGrab={() => {}} />}
       {activeTourStep && !advancedTraining ? <TourOverlay activeStep={activeTourStep} steps={typeof activeTourStep === 'string' && activeTourStep.startsWith('workspace-') ? (tourWorkspaceUsesPrimary ? PRIMARY_WORKSPACE_TOUR_STEPS : WORKSPACE_TOUR_STEPS) : typeof activeTourStep === 'string' && activeTourStep.startsWith('ai-') ? AI_TOUR_STEPS : typeof activeTourStep === 'string' && activeTourStep.startsWith('feature-') ? FEATURE_TOUR_STEPS : TASK_TOUR_STEPS} onNext={advanceTaskTour} onFinish={finishTaskTour} onComplete={completeTaskTour} /> : null}
       {isBubbleFullscreen ? (
         <header data-tour="bubbles-fullscreen-toolbar"
@@ -7003,7 +7080,7 @@ export default function App() {
               {isEfficiencyDetailsOpen ? <div data-tour="feature-rating" className="efficiency-details-popover efficiency-details-popover-modern absolute right-0 top-[calc(100%+8px)] z-40 w-80 rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur"><div className="text-center"><div className="efficiency-score-hero tabular-nums">{formattedEfficiencyScore}/100</div><p className="mt-1 text-sm font-semibold text-primary">{efficiencyGradeMessage}</p></div><div className="mt-4 space-y-2"><div className="efficiency-detail-row"><span>Задачи</span><b>+{formatRatingDelta(efficiencyTaskRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Привычки</span><b>+{formatRatingDelta(efficiencyHabitRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Работа с ИИ <span className="block text-[10px] font-normal text-muted">+0,1 за запрос · +0,3 за ИИ-инструмент</span></span><b>+{formatRatingDelta(efficiencyAiRating)} рейтинга</b></div><div className="efficiency-detail-row efficiency-detail-row-focus"><span>Режим концентрации (х2)</span><b>+{formatRatingDelta(efficiencyFocusRating)} рейтинга</b></div></div></div> : null}
             </div>
             <button type="button" data-tour="feature-focus-button" className="focus-mode-button topbar-action-button inline-flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-white shadow-lg transition hover:-translate-y-0.5 hover:scale-105 focus-visible:ring-2 focus-visible:ring-violet-300" onClick={advancedTraining?.step === 'feature-focus-button' ? advanceAdvancedTraining : openFocusSetup} aria-label="Режим концентрации" title="Режим концентрации"><Bot size={17}/></button>
-        <div data-tour="feature-telegram-button"><TelegramIntegrationsMenu tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} /></div>
+        <div data-tour="feature-telegram-button"><TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} /></div>
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
         <div className="auth-actions" aria-label="Управление аккаунтом">
           {hasAccount ? (
@@ -7073,7 +7150,7 @@ export default function App() {
           onOpenSubtask={(subtask) => setEditorState({ task: subtask })}
           onOpenNote={(id) => setRequestedStandaloneNote({ id, serial: Date.now() })}
         />
-        <TelegramIntegrationsMenu tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} />
+        <TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} />
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
         <div className="auth-actions" aria-label="Управление аккаунтом">
           {hasAccount ? (
@@ -7202,7 +7279,7 @@ export default function App() {
       </section> : null}
 
 
-      {(isFocusSetupOpen || guidedFocusSetup) ? (
+      {((isFocusSetupOpen && !guidedFocusMode) || guidedFocusSetup) ? (
         <div className="modal-backdrop fixed inset-0 z-[135] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setIsFocusSetupOpen(false)}>
           <div data-tour="feature-focus-setup" className="focus-setup-modal dialog-surface flex max-h-[calc(100vh-32px)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
@@ -8814,7 +8891,7 @@ export default function App() {
             <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-36 top-3 z-20 lg:hidden" onClick={() => void closeFocusedTask()} aria-label="Закрыть окно"><X size={16} /></button>
             <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-24 top-3 z-20" onClick={async () => { setTaskShareDialog({ mode: 'create', loading: true }); try { const { token } = await api.createTaskShare(focusedTask.id); setTaskShareDialog({ mode: 'create', url: `${window.location.origin}${window.location.pathname}?joinTask=${encodeURIComponent(token)}` }); await load(); } catch (error) { setTaskShareDialog({ mode: 'create', error: error instanceof Error ? error.message : 'Не удалось создать ссылку' }); } }} aria-label="Поделиться задачей" title="Поделиться задачей"><SendHorizontal size={16} /></button>
             <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-14 top-3 z-20" onClick={() => setIsFocusedCalendarExportOpen(true)} aria-label="Добавить задачу в календарь" title="Добавить в календарь"><CalendarPlus size={16} /></button>
-            <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-5 top-3 z-20" onClick={() => setIsFocusedSettingsOpen((prev) => !prev)} aria-label="Открыть настройки задачи" title="Настройки задачи"><Settings size={16} /></button>
+            <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-5 top-3 z-20" onClick={() => { if (guidedStep === 'window-task-settings-open') { setIsFocusedSettingsOpen(true); advanceAdvancedTraining(); } else setIsFocusedSettingsOpen(prev => !prev); }} aria-label="Открыть настройки задачи" title="Настройки задачи"><Settings size={16} /></button>
             <div className="flex h-full min-h-0 flex-col">
               <div className="focus-main-card flex min-h-0 flex-none flex-col overflow-visible rounded-[2rem] border-0 p-0 shadow-none">
                 <div
