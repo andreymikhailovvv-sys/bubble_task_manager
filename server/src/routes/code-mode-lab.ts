@@ -34,6 +34,6 @@ codeModeLabRouter.post('/run', asyncHandler(async (req, res) => {
     res.status(429).json({ error: budget.busy ? 'Другой тест ещё выполняется.' : 'Тестовый бюджет исчерпан.' }); return;
   }
   const comparisonId = typeof body?.comparisonId === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(body.comparisonId) ? body.comparisonId : undefined;
-  const result = await runCodeModeLab({ userId: req.user!.id, prompt, model, mode, timeZone, apiKey, comparisonId });
+  const result = await runCodeModeLab({ userId: req.user!.id, prompt, model, mode, timeZone, apiKey, comparisonId,includeExtras:body?.includeExtras===true });
   res.json(result);
 }));

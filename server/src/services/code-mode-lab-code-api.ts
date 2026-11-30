@@ -28,12 +28,23 @@ function searchArgs(a:Record<string,unknown>,max:number){
 }
 export function codeApiHelp(code:string){return ({LAB_INVALID_ID:'Передай строковый id или объект {id} из результатов поиска.',LAB_INVALID_SEARCH_TERMS:'queries и keywords должны быть строкой или массивом строк.',LAB_INVALID_LIMIT:'limit должен быть числом.',LAB_SEARCH_QUERY_REQUIRED:'Передай query или непустой queries/keywords.',LAB_INVALID_ARGUMENTS:'Проверь имена полей и типы параметров по описанию API.',LAB_CODE_UNSUPPORTED_SYNTAX:'Используй const, return, if, for-of, разрешённые методы массива; без произвольных функций и присваивания.'} as Record<string,string>)[code]??'Проверь аргументы и ранее полученные данные.';}
 export async function invokeCodeApi(name:CodeApiName,arg:unknown,execute:Existing):Promise<unknown>{
+  if(name==='financeOverview')return execute('read_economic_overview',{});
   if(name==='listSectors')return execute('list_sectors',{});
   if(name==='listHabits')return execute('list_habits',{});
   if(name==='getTask')return execute('get_task',{id:id(arg)});
   if(name==='readNote')return execute('read_note',{id:id(arg)});
   const a=typeof arg==='string'&&['searchTasks','searchNotes','searchWorkspace'].includes(name)?{query:arg}:record(arg);
   switch(name){
+    case 'findFinance':return execute('find_economic_records',a);
+    case 'financeActions':return execute('propose_economic_changes',{actions_json:typeof a.actions_json==='string'?a.actions_json:JSON.stringify(a.actions)});
+    case 'searchMail':return execute('search_mailbox',a);
+    case 'prepareMail':return execute('prepare_mail_send',a);
+    case 'prepareTelegram':return execute('prepare_telegram_send',a);
+    case 'telegramConsent':return execute('request_telegram_chat_read',a);
+    case 'telegramSummary':return execute('lab_telegram_summary',a);
+    case 'listFiles':return execute('lab_list_files',a);
+    case 'createWord':return execute('create_word_document',a);
+    case 'createExcel':return execute('create_excel_workbook',a);
     case 'listTasks':return execute('lab_list_tasks',a);
     case 'groupTasks':return execute('lab_group_tasks',a);
     case 'bulkReschedule':return execute('lab_bulk_reschedule',a);
