@@ -14,6 +14,7 @@ import {
   refundAiCreditReservation,
   reserveAiCreditsMilli,
   reserveAiCreditsMilliUpTo,
+  retainActualAiCreditReservation,
   settleAiCreditReservation,
   type AiCreditReservation
 } from '../src/services/ai-credit-wallet.service.js';
@@ -377,4 +378,82 @@ test('weekly window exhaustion still allows Luna on a new day', async () => {
   const basic=await reserveAiCreditsMilli('user-1', 1000, db as any, 'basic');
   await settleAiCreditReservation(basic,1000,db as any);
   assert.equal(db.state?.aiIncludedCreditsMilli,2249000);
+});
+
+
+test('Terra regression: a maximum-plan multi-round request reuses the unused 65k-token reserve', async () => {
+  const db = wallet({ subscriptionPlan: 'max', subscriptionExpiresAt: new Date(Date.now()+86400000),
+    aiCreditsPeriod: 'subscription:test', aiIncludedCreditsMilli: 13000000, aiCredits: 13000 });
+  const mode = modelCreditWindowMode('gpt-6.1-terra');
+  const previous = await reserveAiCreditsMilli('user-1', 59392, db as any, mode);
+  await settleAiCreditReservation(previous, 59392, db as any);
+  const web = await reserveAiCreditsMilli('user-1', 16667, db as any, 'premium');
+  const first = await reserveAiCreditsMilliUpTo('user-1', 33000, 573941, db as any, mode);
+  assert.equal(first.totalMilli, 573941);
+  await assert.rejects(reserveAiCreditsMilliUpTo('user-1', 33000, 573941, db as any, mode), /Недостаточно/);
+  const held = await retainActualAiCreditReservation(first, 28230, db as any);
+  assert.equal(held.totalMilli, 28230);
+  assert.equal(db.reservations.get(first.id)?.status, 'RESERVED');
+  const second = await reserveAiCreditsMilliUpTo('user-1', 33000, 573941, db as any, mode);
+  assert.equal(second.totalMilli, 545711);
+  const secondHeld = await retainActualAiCreditReservation(second, 40000, db as any);
+  await settleAiCreditReservation(held, 28230, db as any);
+  await settleAiCreditReservation(secondHeld, 40000, db as any);
+  await refundAiCreditReservation(web, db as any);
+  assert.equal(db.state?.aiIncludedCreditsMilli, 13000000 - 59392 - 28230 - 40000);
+  assert.equal(db.reservations.get(first.id)?.chargedMilli, 28230);
+  assert.equal(db.reservations.get(second.id)?.chargedMilli, 40000);
+});
+
+test('all model window modes release unused holds, keep actual usage reserved, and refund failed workflows', async () => {
+  for (const model of ['gpt-6-luna','gpt-5-nano','gpt-6.1-terra','gpt-6.1-sol','gpt-5.4-mini']) {
+    const db = wallet({ subscriptionPlan:'max', subscriptionExpiresAt:new Date(Date.now()+86400000),
+      aiCreditsPeriod:'subscription:test', aiIncludedCreditsMilli:650000, aiCredits:650 });
+    const mode = modelCreditWindowMode(model);
+    const first = await reserveAiCreditsMilliUpTo('user-1', 1000, 650000, db as any, mode);
+    const held = await retainActualAiCreditReservation(first, 10000, db as any);
+    const second = await reserveAiCreditsMilliUpTo('user-1', 1000, 650000, db as any, mode);
+    assert.equal(second.totalMilli, 640000, model);
+    const heldSecond = await retainActualAiCreditReservation(second, 20000, db as any);
+    await assert.rejects(reserveAiCreditsMilli('user-1', 620001, db as any, mode), /Недостаточно/);
+    await Promise.all([refundAiCreditReservation(held, db as any), refundAiCreditReservation(heldSecond, db as any)]);
+    assert.equal(db.state?.aiIncludedCreditsMilli, 650000, model);
+    assert.equal((await refundAiCreditReservation(first, db as any)).applied, false);
+  }
+});
+
+test('shrinking keeps bucket priority, handles retries and cannot grow or double-refund a hold', async () => {
+  const db = wallet({ aiIncludedCreditsMilli: 3000, aiBonusCreditsMilli: 5000, aiPurchasedCreditsMilli: 9000, aiCredits:17 });
+  const original = {...db.state};
+  const first = await reserveAiCreditsMilli('user-1',12000,db as any);
+  const results = await Promise.all([retainActualAiCreditReservation(first,4000,db as any),retainActualAiCreditReservation(first,4000,db as any)]);
+  assert.deepEqual(results[0],results[1]);
+  assert.deepEqual([results[0].includedMilli,results[0].bonusMilli,results[0].purchasedMilli],[3000,1000,0]);
+  assert.deepEqual([db.state?.aiIncludedCreditsMilli,db.state?.aiBonusCreditsMilli,db.state?.aiPurchasedCreditsMilli],[0,4000,9000]);
+  assert.equal((await retainActualAiCreditReservation(first,12000,db as any)).totalMilli,4000);
+  await refundAiCreditReservation(first,db as any);
+  assert.deepEqual(db.state,original);
+  await assert.rejects(retainActualAiCreditReservation(first,4000,db as any),/no longer active/);
+});
+
+test('zero-cost round releases the entire reservation idempotently; later settlement charges zero', async () => {
+  const db = wallet();
+  const first = await reserveAiCreditsMilli('user-1',100000,db as any);
+  const held = await retainActualAiCreditReservation(first,0,db as any);
+  assert.equal(held.totalMilli,0);
+  await retainActualAiCreditReservation(first,0,db as any);
+  assert.equal((await settleAiCreditReservation(held,0,db as any)).chargedMilli,0);
+  assert.equal(db.state?.aiIncludedCreditsMilli,100000);
+});
+
+test('unused old-period included credits expire but bonus and purchased funds are restored', async () => {
+  const db = wallet({ subscriptionPlan:'free',aiIncludedCreditsMilli:4000,aiBonusCreditsMilli:3000,aiPurchasedCreditsMilli:2000,aiCredits:9 });
+  const first = await reserveAiCreditsMilli('user-1',8000,db as any);
+  const saved = db.reservations.get(first.id)!;
+  db.reservations.set(first.id,{...saved,period:'2000-01'});
+  const held = await retainActualAiCreditReservation(first,2000,db as any);
+  assert.equal(held.totalMilli,2000);
+  assert.deepEqual([db.state?.aiIncludedCreditsMilli,db.state?.aiBonusCreditsMilli,db.state?.aiPurchasedCreditsMilli],[0,3000,2000]);
+  await refundAiCreditReservation(held,db as any);
+  assert.equal(db.state?.aiIncludedCreditsMilli,0);
 });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { createTaskChatOpenAiPayload, TASK_CHAT_MAX_OUTPUT_TOKENS } from '../src/services/ai-assistant.service.js';
 import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli } from '../src/services/ai-usage-metering.service.js';
 import { aiAssistantService } from '../src/services/ai-assistant.service.js';
@@ -101,4 +102,18 @@ test('dynamic task chat flag поддерживает default-off и canary allo
     if (previousEnabled === undefined) delete process.env.AI_DYNAMIC_TASK_CHAT_BILLING_ENABLED; else process.env.AI_DYNAMIC_TASK_CHAT_BILLING_ENABLED = previousEnabled;
     if (previousUsers === undefined) delete process.env.AI_DYNAMIC_TASK_CHAT_BILLING_USER_IDS; else process.env.AI_DYNAMIC_TASK_CHAT_BILLING_USER_IDS = previousUsers;
   }
+});
+
+
+test('both dynamic chat billing paths shrink provider reservations before subsequent tools/rounds, without early settlement', async () => {
+  const [task, shared, general] = await Promise.all([
+    readFile(new URL('../src/services/ai-assistant.service.ts', import.meta.url),'utf8'),
+    readFile(new URL('../src/services/dynamic-responses-billing.service.ts', import.meta.url),'utf8'),
+    readFile(new URL('../src/services/ai-chat-tools.service.ts', import.meta.url),'utf8')
+  ]);
+  assert.match(task,/await retainActualAiCreditReservation\(dynamicReservation, usageCost\.estimatedCreditsMilli\);\s*dynamicCalls\.push\(\{ reservation: retainedReservation/);
+  assert.match(shared,/await retainActualAiCreditReservation\(reservation, actualCreditsMilli\);\s*return \{[^\n]*reservation: retainedReservation/);
+  assert.match(general,/dynamicCalls\.push\(call\)/);
+  assert.match(general,/for \(const call of dynamicCalls\) creditsSpentMilli \+= \(await settleDynamicResponsesCall\(call\)\)\.chargedMilli/);
+  assert.match(general,/dynamicCalls\.map\(\(call\) => refundDynamicResponsesCall\(call\)\)/);
 });
