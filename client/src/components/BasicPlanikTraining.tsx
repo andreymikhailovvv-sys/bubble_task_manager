@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PlanikMascot, type PlanikMode } from './PlanikMascot';
 import { TrainingPractice } from './TrainingPractice';
-import { guidedSteps, type AdvancedLesson } from '../lib/guidedTraining';
+import { guidedSteps, isLocalLesson, type AdvancedLesson } from '../lib/guidedTraining';
 import { BASIC_TRAINING_STEPS, type BasicTrainingStep } from '../lib/basicTraining';
 import './BasicPlanikTraining.css';
 
@@ -52,12 +52,14 @@ const readTarget = (selector?: string): Rect | null => {
     bottom: Math.min(innerHeight, Math.floor(clip?.bottom ?? innerHeight), Math.ceil(Math.max(...rects.map(r => r.bottom)) + 5)) };
 };
 
-export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, onNext, onFinish, onGrab, onDisableAll }: {
-  step: BasicTrainingStep | string; lesson?: AdvancedLesson; actionReady?: boolean; theme: 'light' | 'dark'; notice: string | null; onNext: () => void; onFinish: () => void; onGrab: () => void; onDisableAll?: () => void;
+export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, onNext, onFinish, onGrab, onDisableAll, targetOverride }: {
+  step: BasicTrainingStep | string; lesson?: AdvancedLesson; actionReady?: boolean; theme: 'light' | 'dark'; notice: string | null; onNext: () => void; onFinish: () => void; onGrab: () => void; onDisableAll?: () => void; targetOverride?: string;
 }) {
   const steps = lesson ? guidedSteps(lesson) : BASIC_TRAINING_STEPS;
   const config = steps.find(item => item.id === step)!;
-  const localIntro = Boolean(onDisableAll && steps[0]?.id === step);
+  const local = Boolean(lesson && isLocalLesson(lesson));
+  const localIntro = local && steps[0]?.id === step;
+  const selector = targetOverride ?? config.target;
   const practice = 'practice' in config ? config.practice : undefined;
   const scriptedSkin = 'skin' in config ? config.skin : undefined;
   const last = step === 'goodbye' || ('done' in config && config.done);
@@ -79,7 +81,7 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
     let previousHeight = -1;
     const update = () => {
       if (step === 'notes' || step === 'habits' || step === 'integrations' || step === 'android' || Boolean(lesson)) {
-        const node = config.target && document.querySelector(config.target);
+        const node = selector && document.querySelector(selector);
         if (node && node.getBoundingClientRect().width > 0) {
           const height = node.getBoundingClientRect().height;
           // The assistant's accordion and integration cards may expand after
@@ -94,7 +96,7 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
       }
       // Point at one visible training bubble, not the whole cluster. As
       // the real context menu and placement rails open, follow those targets.
-      let rect = readTarget(config.target);
+      let rect = readTarget(selector);
       if (!lesson && step === 'task-window') {
         const placements = readTarget('.workspace-placement-rail .workspace-block-target');
         const menu = readTarget('[data-training-task-window-action]');
@@ -110,7 +112,7 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
     const interval = window.setInterval(update, 100);
     window.addEventListener('resize', update);
     return () => { clearInterval(interval); window.removeEventListener('resize', update); };
-  }, [step, config.target, lesson]);
+  }, [step, selector, lesson]);
 
   useLayoutEffect(() => {
     const node = cardRef.current;
@@ -166,13 +168,18 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
     dialog.style.setProperty('--guided-wardrobe-reserve', Math.max(180, cardHeight + 36) + 'px');
     return () => { dialog.style.removeProperty('--guided-wardrobe-reserve'); };
   }, [step, cardHeight]);
-  const centered = config.center;
+  const centered = !local && config.center;
   const width = Math.min(centered ? 480 : practice ? 390 : 350, viewport.width - 24);
   let left = (viewport.width - width) / 2;
   let top = (viewport.height - cardHeight) / 2;
   if (!centered) {
     const gap = 18;
-    if (target && target.right + width + gap <= viewport.width - 12) {
+    if (localIntro && target && target.right - target.left >= width + 32 && target.bottom - target.top >= cardHeight + 32) {
+      // Keep the initial explanation inside a large opened window; for
+      // compact popovers use the adjacent side so the controls remain visible.
+      left = target.right - width - 16;
+      top = target.bottom - cardHeight - 16;
+    } else if (target && target.right + width + gap <= viewport.width - 12) {
       left = target.right + gap;
       top = (target.top + target.bottom - cardHeight) / 2;
     } else if (target && target.left >= width + gap + 12) {
@@ -200,10 +207,10 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
   const fullyTyped = typed >= config.text.length;
   const isMouseOnly = ['grab', 'move', 'link', 'nest', 'complete', 'two-modes', 'task-window'].includes(step);
   return createPortal(
-    <div data-basic-training-overlay data-training-step={step} data-theme={theme} className={`basic-planik-overlay ${centered ? 'is-centered' : ''}`}>
-      {centered || !target ? <div className="basic-planik-dim" /> : <div className="basic-planik-spotlight" style={{ left: target.left, top: target.top, width: target.right - target.left, height: target.bottom - target.top }} />}
+    <div data-basic-training-overlay data-training-step={step} data-theme={theme} className={`basic-planik-overlay ${centered ? 'is-centered' : ''}`} data-local-training={local ? 'true' : undefined}>
+      {target && !centered ? <div className="basic-planik-spotlight" style={{ left: target.left, top: target.top, width: target.right - target.left, height: target.bottom - target.top }} /> : !local ? <div className="basic-planik-dim" /> : null}
       <div ref={cardRef} className={`basic-planik-card ${centered ? 'basic-planik-card--intro' : ''}`} style={{ width, left, top }}>
-        <div className="basic-planik-character"><PlanikMascot key={lesson ? replay : undefined} variant="planner" skinId={lesson ? skin : "classic"} size="sidekick" trainingPoint={pointingDirection} previewMode={step === 'linked' || step === 'nested' || last ? 'celebrating' : lesson ? animation : 'idle'} /></div>
+        <div className="basic-planik-character"><PlanikMascot key={lesson ? replay : undefined} variant="planner" skinId={lesson ? skin : "classic"} size="sidekick" trainingPoint={pointingDirection} previewMode={step === 'linked' || step === 'nested' || (last && !local) ? 'celebrating' : lesson ? animation : 'idle'} /></div>
         <section className="basic-planik-speech" role="dialog" aria-label="Обучение от Планика">
           <div className="basic-planik-meta"><span>Планик</span><span>{steps.findIndex(item => item.id === step) + 1} / {steps.length}</span></div>
           <div className="basic-planik-text">

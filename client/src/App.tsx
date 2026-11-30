@@ -1037,6 +1037,8 @@ export default function App() {
   const localStartGuard = useRef(false);
   const localFocusWasOpen = useRef(false);
   const localAiWasOpen = useRef(false);
+  const localBeginRef = useRef<(lesson: LocalLesson, manual: boolean) => void>(() => {});
+  const advancedTransitionRef = useRef<string | null>(null);
   const localManual = useRef(false);
   const [guidedFocusSelected, setGuidedFocusSelected] = useState<string[]>([]);
   const [guidedFocusMinutes, setGuidedFocusMinutes] = useState(25);
@@ -5891,6 +5893,7 @@ export default function App() {
     setCurrentUser(previous => previous?.id === userId ? { ...previous, completedLessonIds: [...new Set([...(previous.completedLessonIds ?? []), ...markers])] } : previous);
   };
   const beginLocalTraining = (lesson: LocalLesson, manual: boolean) => {
+    advancedTransitionRef.current = null;
     localManual.current = manual;
     localFocusWasOpen.current = isFocusSetupOpen;
     localAiWasOpen.current = isAiChatOpen || fullscreenPanels.some(panel => panel.kind === 'general-ai');
@@ -5904,9 +5907,10 @@ export default function App() {
       }
       setFocusedTaskId(task.id);
     }
-    if (lesson === 'window-focus' && manual && !isFocusModeOpen) setIsFocusSetupOpen(true);
+    if (lesson === 'window-focus' && !isFocusModeOpen) setIsFocusSetupOpen(true);
     setAdvancedTrainingStep(lesson, guidedSteps(lesson)[0]);
   };
+  localBeginRef.current = beginLocalTraining;
   const startLocalTraining = (lesson: LocalLesson, manual = false) => {
     if (basicStep || advancedTraining || activeTourStep || (!manual && (isUpdatesOpen || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || isFocusModeOpen))) return;
     const userId = currentUser.id;
@@ -5918,7 +5922,7 @@ export default function App() {
       if (trainingAccountRef.current !== userId) return;
       localSeen.current.add(key);
       mergeLocalMarkers(userId, markers);
-      if (show && !localStartGuard.current) beginLocalTraining(lesson, false);
+      if (show && !localStartGuard.current) localBeginRef.current(lesson, false);
     }).catch(error => console.error('Failed to claim window training', error)).finally(() => {
       if (localClaimPending.current === key) localClaimPending.current = null;
     });
@@ -5954,6 +5958,9 @@ export default function App() {
   };
   const advanceAdvancedTraining = () => {
     if (!advancedTraining) return;
+    const transitionKey = advancedTraining.lesson + ':' + advancedTraining.step;
+    if (advancedTransitionRef.current === transitionKey) return;
+    advancedTransitionRef.current = transitionKey;
     let next = nextGuidedStep(advancedTraining.lesson, advancedTraining.step);
     if (advancedTraining.lesson === 'window-ai' && advancedTraining.step === 'ai-intro' && localAiWasOpen.current) {
       next = guidedSteps('window-ai').find(step => step.id === 'ai-full-chat');
@@ -5976,7 +5983,7 @@ export default function App() {
   const shownFocusRunning = guidedFocusMode ? guidedFocusDeadline !== null && guidedFocusRemaining > 0 : isFocusTimerRunning;
   const shownFocusAiDialog = guidedFocusMode ? [] : focusTaskAiDialog;
   const isTourAddMenuOpen = basicStep === 'block' || activeTourStep === 'create-task' || activeTourStep === 'create-event' || activeTourStep === 'create-sector';
-  const forceQuickAiPreviewOpen = activeTourStep === 'quick-ai' || activeTourStep === 'ai-quick-chat' || guidedStep === 'ai-quick-chat';
+  const forceQuickAiPreviewOpen = activeTourStep === 'quick-ai' || activeTourStep === 'ai-quick-chat' || guidedStep === 'ai-quick-chat' || (advancedTraining?.lesson === 'window-ai' && !localAiWasOpen.current && (guidedStep === 'ai-intro' || guidedStep === 'ai-open-chat'));
   const openGuidedIntegration = guidedStep === 'feature-open-telegram-assistant' ? 'assistant' : guidedStep === 'feature-open-mail-assistant' ? 'email' : null;
   const integrationTourKind = openGuidedIntegration ?? (advancedTraining && ['window-integrations-intro', 'feature-telegram-button', 'feature-telegram-qr'].includes(advancedTraining.step) ? 'bot' : guidedStep === 'feature-integration-send' ? 'messages' : basicStep === 'integrations' ? 'bot' : basicStep === 'android' ? 'android' : activeTourStep === 'feature-integration-send' ? 'messages'
     : activeTourStep === 'feature-integration-telegram-ai' ? 'assistant'
@@ -6966,7 +6973,7 @@ export default function App() {
         onNext={advanceBasicTraining} onFinish={finishBasicTraining} onGrab={() => { if (basicStep === 'grab') setBasicStep('move'); }} />}
       {guidedAssistant === 'telegram' && <TelegramAiAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
       {guidedAssistant === 'mail' && <MailAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
-      {advancedTraining && <BasicPlanikTraining lesson={advancedTraining.lesson} step={advancedTraining.step} theme={effectiveThemeMode} notice={null} actionReady={guidedStep === 'feature-skins-practice' && guidedAnimationPlayed || guidedStep === 'feature-focus-timer' && guidedFocusDeadline !== null && guidedFocusRemaining < guidedFocusMinutes * 60}
+      {advancedTraining && <BasicPlanikTraining lesson={advancedTraining.lesson} step={advancedTraining.step} targetOverride={advancedTraining.lesson === 'window-ai' && guidedStep === 'ai-intro' && localAiWasOpen.current ? '[data-tour="ai-full-chat"]' : undefined} theme={effectiveThemeMode} notice={null} actionReady={guidedStep === 'feature-skins-practice' && guidedAnimationPlayed || guidedStep === 'feature-focus-timer' && guidedFocusDeadline !== null && guidedFocusRemaining < guidedFocusMinutes * 60}
         onNext={advanceAdvancedTraining} onFinish={finishAdvancedTraining} onDisableAll={isLocalLesson(advancedTraining.lesson) ? disableLocalTraining : undefined} onGrab={() => {}} />}
       {activeTourStep && !advancedTraining ? <TourOverlay activeStep={activeTourStep} steps={typeof activeTourStep === 'string' && activeTourStep.startsWith('workspace-') ? (tourWorkspaceUsesPrimary ? PRIMARY_WORKSPACE_TOUR_STEPS : WORKSPACE_TOUR_STEPS) : typeof activeTourStep === 'string' && activeTourStep.startsWith('ai-') ? AI_TOUR_STEPS : typeof activeTourStep === 'string' && activeTourStep.startsWith('feature-') ? FEATURE_TOUR_STEPS : TASK_TOUR_STEPS} onNext={advanceTaskTour} onFinish={finishTaskTour} onComplete={completeTaskTour} /> : null}
       {isBubbleFullscreen ? (

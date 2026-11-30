@@ -60,34 +60,35 @@ export const FEATURE_GUIDED_STEPS: AdvancedTrainingConfig[] = [
   { id: 'feature-skins-practice', target: '.mascot-wardrobe-dialog[data-guided-wardrobe]', allow: '.mascot-wardrobe-option, .mascot-wardrobe-animations button', text: 'Выбери другой образ в списке и нажми одну из его особых анимаций прямо в гардеробе. Твой сохранённый образ не изменится.', action: true },
   { id: 'feature-done', center: true, done: true, text: 'Готово! Теперь ты знаешь, как концентрироваться, подключать сервисы и менять мой внешний вид. Увидимся в рабочем пространстве!' }
 ];
-const intro = (id: string, text: string): AdvancedTrainingConfig => ({ id, center: true, text });
-const done = (id: string): AdvancedTrainingConfig => ({ id, center: true, done: true, text: 'Готово! Теперь ты знаешь основные возможности этого окна. Урок всегда можно повторить в разделе «Обновления и изменения».' });
+const intro = (id: string, target: string, text: string): AdvancedTrainingConfig => ({ id, target, text });
+// Finish on the last actual control, not on a separate congratulations screen.
+const lastStep = (step: AdvancedTrainingConfig): AdvancedTrainingConfig => ({ ...step, done: true });
 const LOCAL_GUIDED_STEPS: Record<LocalLesson, AdvancedTrainingConfig[]> = {
   'window-ai': [
-    ...AI_GUIDED_STEPS.slice(0, 4),
+    { ...AI_GUIDED_STEPS[0], center: false, target: '[data-tour="quick-ai"]' },
+    ...AI_GUIDED_STEPS.slice(1, 4),
     { id: 'window-ai-model', target: '.ai-chat-expanded-model', text: 'Здесь выбирается модель ИИ. Быстрые модели подходят для обычных поручений, более мощные — для сложного анализа. Расход лимитов зависит от модели.' },
     { id: 'window-ai-projects', target: '.ai-chat-expanded-sidebar', text: 'Проекты разделяют переписку по темам. Нажми плюс рядом с заголовком «Проекты», чтобы создать свой проект.' },
-    { id: 'window-ai-chats', target: '.ai-chat-expanded-sidebar', text: 'Внутри каждого проекта можно создавать отдельные чаты. Плюс рядом с заголовком «Чаты» создаёт новую беседу, а история остаётся в выбранном проекте.' },
-    done('window-ai-done')
+    { id: 'window-ai-chats', target: '.ai-chat-expanded-sidebar', done: true, text: 'Внутри каждого проекта можно создавать отдельные чаты. Плюс рядом с заголовком «Чаты» создаёт новую беседу, а история остаётся в выбранном проекте.' }
   ],
   'window-task': [
-    intro('window-task-intro', 'Это фокус задачи: здесь можно управлять задачей, её подзадачами и общаться со мной с учётом её контекста. Покажу основные кнопки.'),
+    intro('window-task-intro', '.focused-task-editor-shell', 'Это фокус задачи: здесь можно управлять задачей, её подзадачами и общаться со мной с учётом её контекста. Покажу основные кнопки.'),
     { id: 'window-task-settings-open', target: '[aria-label="Открыть настройки задачи"]', allow: '[aria-label="Открыть настройки задачи"]', action: true, text: 'Нажми на шестерёнку, чтобы открыть настройки задачи.' },
     { id: 'window-task-settings', target: '.focused-task-settings-panel', text: 'В настройках можно изменить сектор, важность, сроки, повторение и уведомления, а также подготовить отчёт о работе над задачей.' },
     { id: 'window-task-calendar', target: '[aria-label="Добавить задачу в календарь"]', text: 'Кнопка календаря позволяет выгрузить задачу в календарь. Сейчас ничего экспортировать не нужно.' },
     { id: 'window-task-share', target: '[aria-label="Поделиться задачей"]', text: 'Эта кнопка создаёт ссылку для совместной работы над задачей. Передав её другому пользователю, можно работать вместе. В уроке ссылку не создаём.' },
-    ...AI_GUIDED_STEPS.slice(4, 7),
-    done('window-task-done')
+    ...AI_GUIDED_STEPS.slice(4, 6),
+    lastStep(AI_GUIDED_STEPS[6])
   ],
   'window-focus': [
-    intro('window-focus-intro', 'Режим фокуса помогает сосредоточиться на нескольких важных задачах. Попробуем безопасную учебную сессию: настоящие задачи и таймер останутся без изменений.'),
-    ...FEATURE_GUIDED_STEPS.slice(4, 7),
-    done('window-focus-done')
+    intro('window-focus-intro', '[data-tour="feature-focus-setup"]', 'Режим фокуса помогает сосредоточиться на нескольких важных задачах. Попробуем безопасную учебную сессию: настоящие задачи и таймер останутся без изменений.'),
+    ...FEATURE_GUIDED_STEPS.slice(4, 6),
+    lastStep(FEATURE_GUIDED_STEPS[6])
   ],
   'window-integrations': [
-    intro('window-integrations-intro', 'В этом окне можно подключить Telegram, отправку сообщений и ИИ-ассистентов Telegram и почты. Покажу их возможности без подключения настоящих аккаунтов.'),
-    ...FEATURE_GUIDED_STEPS.slice(7, 22),
-    done('window-integrations-done')
+    intro('window-integrations-intro', '.integration-menu__popup', 'В этом окне можно подключить Telegram, отправку сообщений и ИИ-ассистентов Telegram и почты. Покажу их возможности без подключения настоящих аккаунтов.'),
+    ...FEATURE_GUIDED_STEPS.slice(7, 21),
+    lastStep(FEATURE_GUIDED_STEPS[21])
   ]
 };
 export const guidedSteps = (lesson: AdvancedLesson): AdvancedTrainingConfig[] =>

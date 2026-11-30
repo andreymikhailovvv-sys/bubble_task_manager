@@ -38,7 +38,12 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
   const popoverId = useId();
 
   useEffect(() => { setMonitorEnabled(enabled); }, [enabled]);
-  useEffect(() => { if (tourStage === 'model') { setLayout(null); setOpen(true); } else if (tourStage === 'button') setOpen(false); }, [tourStage]);
+  const previousTourStage = useRef(tourStage);
+  useEffect(() => {
+    if (tourStage === 'model') { setLayout(null); setOpen(true); }
+    else if (tourStage === 'button' || previousTourStage.current === 'model') setOpen(false);
+    previousTourStage.current = tourStage;
+  }, [tourStage]);
   // Existing disabled tasks can still contain Terra from the old DB default.
   // A fresh first opt-in shows Luna, while previous monitoring model choices stay.
   useEffect(() => {
@@ -92,6 +97,9 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
     reposition();
     const outside = (event: PointerEvent) => {
       const target = event.target as Node | null;
+      // The guide's Next/Done pointerdown must not dismiss its own target
+      // before the click reaches the moving speech card.
+      if (tourStage === 'model' && target instanceof Element && target.closest('[data-basic-training-overlay]')) return;
       if (target && !buttonRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
@@ -107,7 +115,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open, reposition]);
+  }, [open, reposition, tourStage]);
 
   const loadStatuses = useCallback(async () => {
     if (!allowed) return;

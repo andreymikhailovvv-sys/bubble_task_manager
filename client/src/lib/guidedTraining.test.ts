@@ -86,13 +86,24 @@ test('window lessons are independent and reuse only the requested steps', () => 
   assert.deepEqual(LOCAL_LESSONS.map(lesson => lesson.id), ['window-ai','window-task','window-focus','window-integrations']);
   assert.deepEqual(guidedSteps('window-task').slice(5,8).map(s => s.id), AI_GUIDED_STEPS.slice(4,7).map(s => s.id));
   assert.deepEqual(guidedSteps('window-focus').slice(1,4).map(s => s.id), FEATURE_GUIDED_STEPS.slice(4,7).map(s => s.id));
-  assert.deepEqual(guidedSteps('window-integrations').slice(1,-1).map(s => s.id), FEATURE_GUIDED_STEPS.slice(7,22).map(s => s.id));
+  assert.deepEqual(guidedSteps('window-integrations').slice(1).map(s => s.id), FEATURE_GUIDED_STEPS.slice(7,22).map(s => s.id));
   for (const {id} of LOCAL_LESSONS) {
-    assert.equal(guidedSteps(id)[0].center, true);
+    assert.ok(guidedSteps(id).every(step => !step.center && step.target));
+    assert.equal(new Set(guidedSteps(id).map(step => step.id)).size, guidedSteps(id).length);
+    assert.equal(nextGuidedStep(id, guidedSteps(id).at(-1)!.id), undefined);
+    assert.equal(guidedSteps(id).filter(step => step.done).length, 1);
     assert.equal(guidedSteps(id).at(-1)?.done, true);
     assert.equal(shouldOfferLocalTraining(id, []), true);
     assert.equal(shouldOfferLocalTraining(id, [localTrainingSeen(id)]), false);
     assert.equal(shouldOfferLocalTraining(id, [LOCAL_TRAINING_DISABLED]), false);
   }
   assert.equal(shouldOfferLocalTraining('window-task', [localTrainingSeen('window-ai')]), true);
+});
+
+test('local lessons finish on real controls, with no separate end screen', () => {
+  assert.equal(guidedSteps('window-task').length, 8);
+  assert.equal(guidedSteps('window-task').at(-1)?.id, 'ai-monitor-model');
+  assert.equal(guidedSteps('window-ai').at(-1)?.id, 'window-ai-chats');
+  assert.equal(guidedSteps('window-focus').at(-1)?.id, 'feature-focus-task');
+  assert.equal(guidedSteps('window-integrations').at(-1)?.id, 'feature-mail-general');
 });

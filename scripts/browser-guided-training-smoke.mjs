@@ -139,6 +139,12 @@ try {
     await delay(550);
     console.log('[Guided browser] ' + id);
   };
+  const assertContext = async selector => {
+    await page.locator(selector).first().waitFor({state:'visible'});
+    await overlay.locator('.basic-planik-spotlight').waitFor({state:'visible'});
+    assert.equal(await overlay.evaluate(el=>el.classList.contains('is-centered')),false);
+    assert.equal(await overlay.locator('.basic-planik-dim').count(),0);
+  };
   const next = async id => {
     await overlay.getByRole('button',{name:'Далее',exact:true}).click();
     await waitStep(id);
@@ -160,6 +166,7 @@ try {
   // other lessons available, and manual replay bypasses first-visit markers.
   await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
   await waitStep('ai-intro');
+  await assertContext('[data-tour="quick-ai"]');
   await overlay.getByRole('button',{name:'Пропустить',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
   await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
@@ -176,13 +183,13 @@ try {
   await next('window-ai-model');
   await next('window-ai-projects');
   await next('window-ai-chats');
-  await next('window-ai-done');
   await overlay.getByRole('button',{name:'Готово',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Закрыть чат',exact:true}).click();
 
   await page.locator('[data-tour="feature-focus-button"]:visible').first().click();
   await waitStep('window-focus-intro');
+  await assertContext('[data-tour="feature-focus-setup"]');
   await next('feature-focus-setup');
   await page.locator('.focus-task-pick').nth(0).click();
   await page.locator('.focus-task-pick').nth(1).click();
@@ -191,12 +198,12 @@ try {
   await page.locator('[data-guided-focus-play]').click();
   await page.waitForFunction(()=>document.querySelector('[data-tour="feature-focus-timer"] .tabular-nums')?.textContent==='24:59');
   await next('feature-focus-task');
-  await next('window-focus-done');
   await overlay.getByRole('button',{name:'Готово',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
   await page.locator('[data-tour="feature-focus-setup"]').getByRole('button',{name:'Отмена',exact:true}).click();
   await start('Интеграции');
   await waitStep('window-integrations-intro');
+  await assertContext('.integration-menu__popup');
   await next('feature-telegram-button');
   await next('feature-telegram-qr');
   await next('feature-integration-send');
@@ -228,12 +235,12 @@ try {
   await next('feature-mail-tasks');
   await next('feature-mail-summaries');
   await next('feature-mail-general');
-  await next('window-integrations-done');
   await overlay.getByRole('button',{name:'Готово',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
 
   await start('Фокус задачи');
   await waitStep('window-task-intro');
+  await assertContext('.focused-task-editor-shell');
   await next('window-task-settings-open');
   await page.getByRole('button',{name:'Открыть настройки задачи',exact:true}).click();
   await waitStep('window-task-settings');
@@ -242,9 +249,18 @@ try {
   await next('ai-task-help');
   await next('ai-monitor-button');
   await next('ai-monitor-model');
-  await next('window-task-done');
-  await overlay.getByRole('button',{name:'Готово',exact:true}).click();
+  await assertContext('[data-tour="ai-monitor-window"]');
+  assert.match(await overlay.locator('.basic-planik-meta').innerText(),/8\s*\/\s*8/);
+  const doneButton=overlay.getByRole('button',{name:'Готово',exact:true});
+  await doneButton.hover();
+  await page.mouse.down();
+  await delay(300);
+  // Pointerdown on the guide must not close the portal or move its spotlight.
+  assert.equal(await page.locator('[data-tour="ai-monitor-window"]').isVisible(),true);
+  await page.mouse.up();
   await overlay.waitFor({state:'hidden'});
+  await page.locator('[data-tour="ai-monitor-window"]').waitFor({state:'hidden'});
+  assert.equal(await page.locator('.focused-task-editor-shell').isVisible(),true);
   await page.locator('[data-tour="ai-task-help"]').getByRole('button',{name:'Закрыть окно',exact:true}).click();
   // Global opt-out is available even during a manually replayed lesson.
   await page.getByRole('button',{name:'Открыть обновления и обучение'}).click();
