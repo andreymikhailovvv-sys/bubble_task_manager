@@ -6,6 +6,8 @@ import { compactLabList, groupLabTasks, buildLabBulkReschedule, LabInputError } 
 import { interpretLabCode, CodeRuntimeError } from '../src/services/code-mode-runtime.js';
 import { invokeCodeApi } from '../src/services/code-mode-lab-code-api.js';
 import { askAiChatWithTools } from '../src/services/ai-chat-tools.service.js';
+import { assessLabPreview, broadOverdueIntent, labHybridRoute } from '../src/services/code-mode-lab-quality.js';
+import { runAiChatToolLoop } from '../src/services/ai-chat-tools.service.js';
 import { optimizedInitialTools, optimizedLabTools } from '../src/services/code-mode-lab.service.js';
 
 const makeTask=(id:string,due:string|null,type='TASK',status='TODO',parentTaskId:string|null=null):SnapshotTask=>({
@@ -109,4 +111,44 @@ test('actual general loop supports code rollback and snapshot habits without per
   assert.equal(preview.length,3);assert.ok(!preview.some(x=>(x as {title?:string}).title==='rollback'));
   assert.deepEqual(preview.map(x=>(x as {operation:string}).operation),['reschedule','reschedule','complete_habit']);
   assert.ok(seen.some(x=>x.name==='run_code'&&x.status==='LAB_CODE_UNKNOWN_VARIABLE'));
+});
+
+test('soft coverage uses actual overdue snapshot, not count from classic, and ignores qualified requests',()=>{
+  const s=snapshot(),prompt='Перенеси все просроченные задачи на завтра. События и напоминания не переноси. Сохрани время.';
+  assert.equal(broadOverdueIntent(prompt),true);
+  const a=assessLabPreview(s,prompt,[{operation:'reschedule',itemId:'late',dueDate:'2026-12-01T11:00:00Z'}]);
+  assert.equal(a.expectedCount,2);assert.equal(a.missingCount,1);assert.equal(a.matchedCount,1);assert.equal(a.needsReview,true);
+  assert.deepEqual(a.missing.map(x=>x.id),['sub']);
+  assert.equal(assessLabPreview(s,'Перенеси все просроченные задачи проекта А на завтра.',[]).reference,'not_inferred');
+  assert.equal(assessLabPreview(s,'Покажи все просроченные задачи',[]).needsReview,false);
+  const b=assessLabPreview(s,prompt,[{itemId:'late',operation:'reschedule',dueDate:'2026-12-01T11:00:00.000Z',title:null}]);
+  assert.deepEqual(a.targetFingerprints,b.targetFingerprints);assert.deepEqual(a.actionFingerprints,b.actionFingerprints);
+  assert.notDeepEqual(a.actionFingerprints,assessLabPreview(s,prompt,[{operation:'reschedule',itemId:'late',dueDate:'2026-12-02T11:00:00Z'}]).actionFingerprints);
+  assert.notDeepEqual(a.targetFingerprints,assessLabPreview(snapshot(),prompt,[{operation:'reschedule',itemId:'late',dueDate:'2026-12-01T11:00:00Z'}]).targetFingerprints);
+});
+test('hybrid avoids paying for a router, selects code for aggregation and optimized for ordinary lookup/mutation',()=>{
+  assert.equal(labHybridRoute('Сгруппируй просроченные задачи по секторам'),'code');
+  assert.equal(labHybridRoute('Перенеси все просроченные задачи на завтра.'),'optimized');
+  assert.equal(labHybridRoute('Найди информацию о публикации в заметках'),'optimized');
+});
+test('discovery no longer advertises schemas already selected; note drafting intent selects create_note',()=>{
+  const chosen=optimizedInitialTools('Подготовь заметку со списком задач на завтра.');
+  assert.ok(chosen.has('create_note'));
+  const tools=optimizedLabTools(chosen);
+  const discovery=tools.find(t=>t.name==='discover_tools') as {parameters:{properties:{names:{items:{enum:string[]}}}}};
+  assert.ok(!discovery.parameters.properties.names.items.enum.includes('create_note'));
+});
+test('script API accepts common shorthand for read/search and clamps excessive search limit',async()=>{
+  const calls:unknown[]=[];
+  const execute=async(n:string,a:unknown)=>{calls.push([n,a]);return {ok:true};};
+  await invokeCodeApi('getTask',{id:'task'},execute);
+  await invokeCodeApi('searchNotes','hello',execute);
+  await invokeCodeApi('searchWorkspace',{query:'hello',keywords:'world',limit:50},execute);
+  assert.deepEqual(calls,[['get_task',{id:'task'}],['search_notes',{queries:['hello'],keywords:[],limit:8}],['search_workspace',{queries:['hello'],keywords:['world'],limit:10}]]);
+});
+test('review can request a corrective round without replacing or rejecting the earlier result',async()=>{
+  let request=0,review=0;
+  const result=await runAiChatToolLoop({initialInput:[],request:async()=>({output_text:++request===1?'partial':'corrected',output:[]}),
+    executeTool:async()=>({ok:true}),reviewAnswer:()=>++review===1?'Check the remaining records':null});
+  assert.equal(result.answer,'corrected');assert.equal(result.providerCalls,2);
 });

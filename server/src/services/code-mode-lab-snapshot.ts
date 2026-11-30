@@ -3,6 +3,7 @@ import { prisma } from '../db/prisma.js';
 import { plannerTaskAccessWhere, rankPlannerSearchCandidates, type PlannerCandidate, type PlannerListInput, type PlannerSearchInput } from './planner-tools.service.js';
 import { rankPersonalNotes, validateNoteSearchInput, noteHtmlToSearchText } from './personal-notes-tools.service.js';
 import { aiHabitDateKey } from './ai-create-habit.service.js';
+import { captureLabExtras, type LabExtras } from './code-mode-lab-extras.js';
 
 export type SnapshotTask = PlannerCandidate & {
   createdAt: Date; importance: number; urgency: number; notifyBeforeMinutes: number | null; location: string | null;
@@ -15,13 +16,13 @@ export type SnapshotHabit = {
   endDate: string | null; totalRepeatTarget: number | null; reminderTimes: string[]; updatedAt: string;
 };
 export type LabSnapshot = {
-  id: string; userId: string; now: Date; timeZone: string; tasks: SnapshotTask[]; notes: Note[]; spheres: Sphere[]; habits: SnapshotHabit[];
+  id: string; userId: string; now: Date; timeZone: string; tasks: SnapshotTask[]; notes: Note[]; spheres: Sphere[]; habits: SnapshotHabit[]; extras?:LabExtras;
 };
 const MAX_TASKS = 6000, MAX_NOTES = 1000, MAX_SNAPSHOT_BYTES = 12 * 1024 * 1024;
 const TTL = 20 * 60 * 1000;
 const cache = new Map<string, { snapshot: LabSnapshot; fingerprint: string; expires: number }>();
 
-async function capture(userId: string, timeZone: string): Promise<LabSnapshot> {
+async function capture(userId: string, timeZone: string, includeExtras=false): Promise<LabSnapshot> {
   const now = new Date();
   const dateKey = aiHabitDateKey(now, timeZone);
   return prisma.$transaction(async tx => {
@@ -53,23 +54,24 @@ async function capture(userId: string, timeZone: string): Promise<LabSnapshot> {
         .filter((v):v is string=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)))].sort(),
       updatedAt:h.updatedAt.toISOString()
     }));
-    const snapshot: LabSnapshot = {id:randomUUID(),userId,now,timeZone,tasks,notes,spheres,habits};
+    const extras=includeExtras?await captureLabExtras(tx,userId):undefined;
+    const snapshot: LabSnapshot = {id:randomUUID(),userId,now,timeZone,tasks,notes,spheres,habits,extras};
     if (Buffer.byteLength(JSON.stringify(snapshot))>MAX_SNAPSHOT_BYTES) throw new Error('LAB_SNAPSHOT_LIMIT');
     return snapshot;
   },{isolationLevel:'RepeatableRead',maxWait:5000,timeout:15000});
 }
 
 /** Same owner + comparison + prompt/model/zone share a frozen copy, not a long-lived DB transaction. */
-export async function getLabSnapshot(input:{userId:string;comparisonId?:string;prompt:string;model:string;timeZone:string}) {
+export async function getLabSnapshot(input:{userId:string;comparisonId?:string;prompt:string;model:string;timeZone:string;includeExtras?:boolean}) {
   const key = input.userId + ':' + (input.comparisonId ?? randomUUID());
-  const fingerprint = createHash('sha256').update(JSON.stringify([input.prompt,input.model,input.timeZone])).digest('hex');
+  const fingerprint = createHash('sha256').update(JSON.stringify([input.prompt,input.model,input.timeZone,Boolean(input.includeExtras)])).digest('hex');
   const existing = cache.get(key);
   if (existing && existing.expires>Date.now()) {
     if (existing.fingerprint!==fingerprint) throw new Error('LAB_COMPARISON_MISMATCH');
     return existing.snapshot;
   }
   cache.delete(key);
-  const snapshot = await capture(input.userId,input.timeZone);
+  const snapshot = await capture(input.userId,input.timeZone,input.includeExtras);
   for (const [k,v] of cache) if(v.expires<=Date.now()) cache.delete(k);
   while (cache.size>=2) cache.delete(cache.keys().next().value!);
   const entry = {snapshot,fingerprint,expires:Date.now()+TTL};

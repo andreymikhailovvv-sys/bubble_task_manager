@@ -14,7 +14,7 @@ codeModeLabRouter.use(requireAuth, (req, res, next) => {
   next();
 });
 codeModeLabRouter.get('/status', (_req, res) => {
-  res.json({ phase: 2, budget: labBudgetStatus(), catalog: LAB_TOOL_CATALOG, codeExecution: true, modes: LAB_MODES,
+  res.json({ phase: 3, budget: labBudgetStatus(), catalog: LAB_TOOL_CATALOG, codeExecution: true, modes: LAB_MODES,
     configured: Boolean(process.env.CODE_MODE_LAB_OPENAI_API_KEY || process.env.OPENAI_API_KEY) });
 });
 codeModeLabRouter.post('/run', asyncHandler(async (req, res) => {
@@ -34,6 +34,6 @@ codeModeLabRouter.post('/run', asyncHandler(async (req, res) => {
     res.status(429).json({ error: budget.busy ? 'Другой тест ещё выполняется.' : 'Тестовый бюджет исчерпан.' }); return;
   }
   const comparisonId = typeof body?.comparisonId === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(body.comparisonId) ? body.comparisonId : undefined;
-  const result = await runCodeModeLab({ userId: req.user!.id, prompt, model, mode, timeZone, apiKey, comparisonId });
+  const result = await runCodeModeLab({ userId: req.user!.id, prompt, model, mode, timeZone, apiKey, comparisonId,includeExtras:body?.includeExtras===true });
   res.json(result);
 }));

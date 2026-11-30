@@ -259,6 +259,7 @@ type ToolLoopOptions = {
   executeTool: (name: string, argumentsValue: unknown, round: number) => Promise<unknown>;
   consumeAdditionalInput?: () => unknown[];
   finalizeAfterTool?: (name: string, result: unknown) => string | null;
+  reviewAnswer?: (answer:string, providerCalls:number, toolCalls:number)=>string|null;
 };
 
 const outputText = (response: ToolResponse) => {
@@ -355,6 +356,12 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
         }
         throw new Error('Модель не вернула содержательный ответ. Повторите запрос.');
       }
+      const review=providerCalls<MAX_PROVIDER_CALLS-1&&toolCalls<MAX_TOOL_CALLS
+        ? options.reviewAnswer?.(answer,providerCalls,toolCalls):null;
+      if(review){
+        input.push(...output,{role:'system',content:review});
+        continue;
+      }
       return { answer, providerCalls, toolCalls };
     }
     if (providerCalls >= MAX_PROVIDER_CALLS) throw new Error(`Превышен безопасный лимит обращений к модели (${MAX_PROVIDER_CALLS}).`);
@@ -386,6 +393,10 @@ export type CodeModeLabHooks = {
   discover: (value: unknown) => unknown;
   onToolResult: NonNullable<ToolLoopOptions['onToolResult']>;
   onPreview: (actions: unknown[]) => void;
+  reviewAnswer?: (answer:string,actions:unknown[])=>string|null;
+  extraTool?: (name:string,value:unknown)=>Promise<unknown>;
+  isExtraTool?: (name:string)=>boolean;
+  checkpointExtra?: ()=>()=>void;
   planner?: ReturnType<typeof snapshotReaders>['planner'];
   notes?: ReturnType<typeof snapshotReaders>['notes'];
   habits?: SnapshotHabit[];
@@ -479,6 +490,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
       loop = await runAiChatToolLoop({
       initialInput: input.messages,
       onToolResult: input.lab?.onToolResult,
+      reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
       consumeAdditionalInput: () => extraProviderInput.splice(0),
       finalizeAfterTool: (name, result) => name === 'edit_file' && generatedDocument && result && typeof result === 'object' && (result as { ok?: unknown }).ok === true
         ? String((result as { message?: unknown }).message || 'Файл изменён. Новая версия прикреплена к сообщению.') : name === 'generate_image' && generatedDocument && result && typeof result === 'object' && (result as { ok?: unknown }).ok === true
@@ -559,19 +571,21 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
         if (input.lab) {
           if (!nested && input.lab.allowTool && !input.lab.allowTool(name)) return {ok:false,code:'LAB_TOOL_NOT_ADVERTISED'};
           if (name === 'discover_tools' && !nested) return input.lab.discover(value);
+          if(input.lab.isExtraTool?.(name)&&input.lab.extraTool)return input.lab.extraTool(name,value);
           if (input.lab.execute && ['run_code','lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(name)) {
             if(nested && name==='run_code')return {ok:false,code:'LAB_CODE_RECURSION'};
             const before=preparedTaskActions.length, oldNoteCreated=noteCreated, oldHabitCreated=habitCreated;
+            const rollbackExtra=input.lab.checkpointExtra?.();
             const oldEdited=new Set(editedDescriptionIds),oldNotes=new Set(updatedNoteIds),oldHabits=new Set(preparedHabitIds);
             const rollback=()=>{
-              preparedTaskActions.length=before;noteCreated=oldNoteCreated;habitCreated=oldHabitCreated;
+              preparedTaskActions.length=before;noteCreated=oldNoteCreated;habitCreated=oldHabitCreated;rollbackExtra?.();
               editedDescriptionIds.clear();oldEdited.forEach(id=>editedDescriptionIds.add(id));
               updatedNoteIds.clear();oldNotes.forEach(id=>updatedNoteIds.add(id));
               preparedHabitIds.clear();oldHabits.forEach(id=>preparedHabitIds.add(id));
             };
             try{
               const result=await input.lab.execute(name,value,async (inner,args)=>{
-                if(!isCodeModeLabTool(inner)&&!['lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(inner))return {ok:false,code:'LAB_TOOL_DISABLED'};
+                if(!isCodeModeLabTool(inner)&&!input.lab!.isExtraTool?.(inner)&&!['lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(inner))return {ok:false,code:'LAB_TOOL_DISABLED'};
                 const started=Date.now();let result:unknown;
                 try{result=await executeTool(inner,args,round,true);}
                 catch(e){input.lab!.onToolResult(inner,Date.now()-started,null,true,args,true);throw e;}
@@ -585,7 +599,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
                 const a=action as unknown as Record<string,unknown>,id=a.itemId??a.habitId??a.id;
                 if(typeof id!=='string')continue;
                 const k=String(a.operation)+':'+id;
-                if(seen.has(k)){rollback();return {ok:false,code:'LAB_DUPLICATE_ACTION'};}
+                if(seen.has(k)){rollback();return {ok:false,code:'LAB_DUPLICATE_ACTION',message:'Сценарий повторил уже подготовленное изменение. Используй прежнее предложение и добавь только недостающие записи.'};}
                 seen.add(k);
               }
               return result;
