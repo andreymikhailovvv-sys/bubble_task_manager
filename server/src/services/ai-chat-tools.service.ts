@@ -1,5 +1,6 @@
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
+import { summarizeLabHabits } from './code-mode-lab-read-quality.js';
 import { READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL, readAssistantSettings, prepareAssistantSettings } from './assistant-settings-proposal.service.js';
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
@@ -572,7 +573,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           if (!nested && input.lab.allowTool && !input.lab.allowTool(name)) return {ok:false,code:'LAB_TOOL_NOT_ADVERTISED'};
           if (name === 'discover_tools' && !nested) return input.lab.discover(value);
           if(input.lab.isExtraTool?.(name)&&input.lab.extraTool)return input.lab.extraTool(name,value);
-          if (input.lab.execute && ['run_code','lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(name)) {
+          if (input.lab.execute && ['run_code','lab_list_tasks','lab_bulk_reschedule','lab_group_tasks','lab_read_items'].includes(name)) {
             if(nested && name==='run_code')return {ok:false,code:'LAB_CODE_RECURSION'};
             const before=preparedTaskActions.length, oldNoteCreated=noteCreated, oldHabitCreated=habitCreated;
             const rollbackExtra=input.lab.checkpointExtra?.();
@@ -585,7 +586,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
             };
             try{
               const result=await input.lab.execute(name,value,async (inner,args)=>{
-                if(!isCodeModeLabTool(inner)&&!input.lab!.isExtraTool?.(inner)&&!['lab_list_tasks','lab_bulk_reschedule','lab_group_tasks'].includes(inner))return {ok:false,code:'LAB_TOOL_DISABLED'};
+                if(!isCodeModeLabTool(inner)&&!input.lab!.isExtraTool?.(inner)&&!['lab_list_tasks','lab_bulk_reschedule','lab_group_tasks','lab_read_items'].includes(inner))return {ok:false,code:'LAB_TOOL_DISABLED'};
                 const started=Date.now();let result:unknown;
                 try{result=await executeTool(inner,args,round,true);}
                 catch(e){input.lab!.onToolResult(inner,Date.now()-started,null,true,args,true);throw e;}
@@ -817,7 +818,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           const dateKey = aiHabitDateKey(dateResolutionNow, input.userTimeZone);
           if(input.lab?.habits){
             readHabits.clear();
-            return {dateKey,habits:input.lab.habits.map(({updatedAt,...habit})=>{readHabits.set(habit.id,{updatedAt});return habit;})};
+            return {dateKey,summary:summarizeLabHabits(input.lab.habits),habits:input.lab.habits.map(({updatedAt,...habit})=>{readHabits.set(habit.id,{updatedAt});return habit;})};
           }
           const habits = await habitService.list(input.userId);
           readHabits.clear();
@@ -997,7 +998,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, planner.getItem);
           if (invalid) return invalid;
           preparedTaskActions.push(action);
-          return { ok: true, status: 'prepared', message: 'Изменение подготовлено, но ещё не применено. Его покажет карточка подтверждения.' };
+          return { ok: true, status: 'prepared', ...(input.lab?{operation:action.operation,dueDate:action.dueDate,timeZone:input.userTimeZone}:{}), message: 'Изменение подготовлено, но ещё не применено. Его покажет карточка подтверждения.' };
         }
         if (name === 'task_actions') {
           batchToolCalls += 1;
@@ -1020,7 +1021,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           }
           preparedTaskActions.push(...actions);
           batchActionsRequested += actions.length;
-          return { ok: true, status: 'prepared', requestedCount: actions.length, message: 'Пакет подготовлен и ожидает подтверждения.' };
+          return { ok: true, status: 'prepared', requestedCount: actions.length, ...(input.lab?{dueDates:[...new Set(actions.map(a=>a.dueDate))],timeZone:input.userTimeZone}:{}), message: 'Пакет подготовлен и ожидает подтверждения.' };
         }
         if (name === 'read_file' || name === 'edit_file') {
           if (!input.fileTools) return { ok: false, code: 'NO_FILE_CONTEXT' };

@@ -43,7 +43,7 @@ export function labHybridRoute(prompt:string):'optimized'|'code'{
   const q=prompt.toLocaleLowerCase('ru-RU');
   // Semantic ambiguity is handled by the model's normal tools, not by a
   // second paid classification request. Code is reserved for computation.
-  if(/(?:сгруппируй|агрегируй|посчитай|рассчитай|вычисли|сравни|распредели|проанализируй).*(?:по сектор|по дн|по недел|по категор|сумм|процент|статистик|нагрузк|задач|операци)/s.test(q)
-      && !/(?:почт|письм|telegram|телеграм|файл|word|excel|заметк)/.test(q))return 'code';
+  if(/(?:сгруппируй|агрегируй|посчитай|рассчитай|вычисли|сравни|распредели|проанализируй).*(?:по сектор|по дн|по недел|по категор|сумм|процент|статистик|нагрузк|задач|операци|привыч)/s.test(q)
+      && !/(?:почт|письм|telegram|телеграм|файл|word|excel|интернет|веб)/.test(q))return 'code';
   return 'optimized';
 }
