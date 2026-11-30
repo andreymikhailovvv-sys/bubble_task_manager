@@ -48,7 +48,10 @@ export function summarizeLabHabits(habits:SnapshotHabit[]){
 const stop=new Set(['найди','покажи','информация','информацию','приложения','приложение','задачах','задачи','задача','заметках','заметка','заметки','моих','мои','меня','про','что','как','для','или','все','это','есть','который','которые','сведения','данные']);
 const aliases:Record<string,string>={};
 for(const [canonical,words] of [
-  ['market',['play market','google play','гугл плей','плей маркет','playmarket','googleplay','app store','апп стор','appstore','rustore','ру стор','магазин приложений','магазинах приложений']],
+  ['market',['магазин приложений','магазинах приложений']],
+  ['playstore',['play market','google play','гугл плей','плей маркет','playmarket','googleplay']],
+  ['applestore',['app store','апп стор','appstore']],
+  ['rustore',['rustore','ру стор']],
   ['publish',['публикация','публикации','публиковать','опубликовать','опубликуй','размещение','разместить','загрузить','загрузка','выкладка','выложить','релиз','release','publish','publication']],
   ['ios',['айфон','айфоне','iphone','ios']],
   ['android',['андроид','android']]
@@ -81,5 +84,5 @@ export function preparedScheduleFacts(s:LabSnapshot,actions:readonly {itemId?:st
     if(!a.dueDate||!Number.isFinite(Date.parse(a.dueDate)))continue;
     const date=labDateKey(new Date(a.dueDate),s.timeZone);dates.set(date,(dates.get(date)??0)+1);
   }
-  return {count:actions.length,timeZone:s.timeZone,localDates:[...dates].sort(([a],[b])=>a.localeCompare(b)).map(([date,count])=>({date,count})),status:'prepared_not_applied'};
+  return {count:actions.length,timeZone:s.timeZone,localDates:[...dates].sort(([a],[b])=>a.localeCompare(b)).map(([date,count])=>({date,count})),status:'prepared',applied:false};
 }

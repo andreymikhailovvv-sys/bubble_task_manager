@@ -159,7 +159,7 @@ export async function runCodeModeLab(input: {
     const instructions=effectiveMode==='code'
       ? 'Используй run_code: один сценарий может прочитать, отфильтровать, сгруппировать и подготовить изменения без передачи всех записей обратно модели. Не вызывай код для простого разговора. При ошибке исправь сценарий по сообщению; не повторяй успешное изменение. Для массового переноса предпочитай bulkReschedule, а не перечисление ID. Для поиска вызывай searchWorkspace и возвращай только полезные совпадения. Не ограничивай полный список без причины. Массовый перенос только обычных TASK, без событий и напоминаний.'
       : effectiveMode==='optimized'
-      ? 'Используй предложенные инструменты сразу. discover_tools нужен только если не хватает подходящего инструмента. Для списка по датам используй lab_list_tasks с точным календарным фильтром и минимальными полями. Для массового переноса обычных задач предпочтителен lab_bulk_reschedule: он сам выбирает весь набор. Не перечисляй ID вручную, если фильтр уже выражает запрос. При запросе создания заметки сначала собери сведения, затем сразу create_note. Не запрашивай схему уже доступного инструмента. Не включай события и напоминания. Для подсчёта по группам используй lab_group_tasks.'
+      ? 'Используй предложенные инструменты сразу. discover_tools нужен только если не хватает подходящего инструмента. Для чтения нескольких найденных записей используй lab_read_items. Для списка по датам используй lab_list_tasks с точным календарным фильтром и минимальными полями. Для массового переноса обычных задач предпочтителен lab_bulk_reschedule: он сам выбирает весь набор. Не перечисляй ID вручную, если фильтр уже выражает запрос. При запросе создания заметки сначала собери сведения, затем сразу create_note. Не запрашивай схему уже доступного инструмента. Не включай события и напоминания. Для подсчёта по группам используй lab_group_tasks.'
       : 'Если доступен discover_tools, сначала выбери нужные инструменты, затем используй их полные схемы.';
     const result = await askAiChatWithTools({
       userId: input.userId, model: input.model, userTimeZone: input.timeZone, apiKey: input.apiKey, actionRequestId: runId,
@@ -226,7 +226,7 @@ export async function runCodeModeLab(input: {
               const batch=buildLabBulkReschedule(frozen,value);
               if(!batch.actions.length)return {ok:true,status:'no_matching_tasks',count:0,timeZone:frozen.timeZone};
               const result=await executeExisting('task_actions',batch) as {ok?:boolean;code?:unknown};
-              return result?.ok?{ok:true,status:'prepared',expectedCount:batch.actions.length,...preparedScheduleFacts(frozen,batch.actions)}:result;
+              return result?.ok?{ok:true,expectedCount:batch.actions.length,...preparedScheduleFacts(frozen,batch.actions)}:result;
             }
             if(name!=='run_code'||effectiveMode!=='code')return {ok:false,code:'LAB_TOOL_DISABLED'};
             const code=record(value).code;

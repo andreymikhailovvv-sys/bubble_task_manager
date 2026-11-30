@@ -58,6 +58,8 @@ export default function CodeModeLabPage() {
   const prompts=(batch?prompt.split(/\r?\n/):[prompt]).map(p=>p.trim()).filter(Boolean);
   const selectedModes=chosenModes(mode);
   const planned=prompts.length*selectedModes.length;
+  const requiredWeb=prompts.some(p=>labPresets.some(x=>x.prompt===p&&x.web));
+  const requiredExtras=prompts.some(p=>labPresets.some(x=>x.prompt===p&&x.extras));
   const valid=prompts.length>0&&prompts.length<=20&&prompts.every(p=>p.length<=12000);
   const run = async () => {
     if(running.current||!valid||!status?.configured)return;
@@ -122,6 +124,8 @@ export default function CodeModeLabPage() {
       <p>🌐 — требуется разрешить веб-поиск; ↗ — включить дополнительные модули. Пакеты заменяют текст запроса, не меняют разрешения и не запускают тест автоматически.</p>
       <textarea aria-label="Запрос" value={prompt} maxLength={batch?240000:12000} disabled={busy} onChange={e=>setPrompt(e.target.value)} rows={batch?9:5}/>
       <p>Запуски: {planned}. Верхняя оценка бюджета по лимиту на запуск: {usd(planned*status.budget.perRunUsd)} (не прогноз фактических расходов). Порядок режимов циклически меняется. На каждый запрос создаётся один снимок; историей чата режимы не обмениваются.</p>
+      {requiredWeb&&!includeWeb&&<p className="lab-error">В выбранных сценариях требуется веб-поиск. Включите его отдельной галочкой для полноценного теста.</p>}
+      {requiredExtras&&!includeExtras&&<p className="lab-error">В выбранных сценариях нужны дополнительные модули. Включите их отдельной галочкой для полноценного теста.</p>}
       {!valid&&<p className="lab-error">Введите 1–20 запросов, каждый до 12 000 символов.</p>}
       <div className="lab-actions"><button disabled={busy || !valid || !status.configured || status.phase<4} onClick={()=>void run()}>{busy?'Выполняется тест…':'Запустить тест'}</button>
       {busy&&<button onClick={()=>{stop.current=true;setProgress('Остановка после текущего запуска…');}}>Остановить после текущего</button>}</div>

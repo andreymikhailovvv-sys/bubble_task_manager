@@ -3,7 +3,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 
 // This is an interpreter, NOT a JS VM. Only the explicit AST cases below run.
 // No source is evaluated by Node, no function values are exposed to scripts.
-export const CODE_API = ['listTasks','groupTasks','bulkReschedule','searchTasks','getTask','listSectors','searchWorkspace','searchNotes','readNote','createNote','updateNote','action','editDescription','listHabits','createHabit','completeHabit','updateHabit','financeOverview','findFinance','financeActions','searchMail','prepareMail','prepareTelegram','telegramConsent','telegramSummary','listFiles','createWord','createExcel'] as const;
+export const CODE_API = ['listTasks','groupTasks','bulkReschedule','searchTasks','getTask','readItems','listSectors','searchWorkspace','searchNotes','readNote','createNote','updateNote','action','editDescription','listHabits','createHabit','completeHabit','updateHabit','financeOverview','findFinance','financeActions','searchMail','prepareMail','prepareTelegram','telegramConsent','telegramSummary','listFiles','createWord','createExcel'] as const;
 export type CodeApiName=typeof CODE_API[number];
 const apiNames=new Set<string>(CODE_API);
 export class CodeRuntimeError extends Error {readonly code:string;constructor(code:string){super(code);this.code=code;}}
