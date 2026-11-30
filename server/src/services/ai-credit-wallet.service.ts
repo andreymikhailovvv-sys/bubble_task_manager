@@ -217,6 +217,63 @@ export async function reserveAiCreditsMilliUpTo(userId: string, minimumMilli: nu
   });
 }
 
+/**
+ * Release the unused part of a completed provider call without settling the
+ * workflow. The retained amount stays RESERVED (and refundable), so another
+ * worker cannot spend it before the caller decides to commit or roll back.
+ * Use the persisted breakdown, never a possibly stale caller-side snapshot.
+ */
+export async function retainActualAiCreditReservation(
+  reservation: AiCreditReservation, actualCreditsMilli: number, db: WalletDatabase = prisma
+): Promise<AiCreditReservation> {
+  if (!Number.isSafeInteger(actualCreditsMilli) || actualCreditsMilli < 0) {
+    throw new TypeError('actualCreditsMilli must be a non-negative safe integer');
+  }
+  // The ledger requires positive totalMilli. A zero-cost response has no
+  // amount left to hold, so use the existing idempotent refund transition.
+  if (actualCreditsMilli === 0) {
+    await refundAiCreditReservation(reservation, db);
+    return { ...reservation, includedMilli: 0, bonusMilli: 0, purchasedMilli: 0, totalMilli: 0 };
+  }
+  return db.$transaction(async tx => {
+    const row = await selectWalletForUpdate(tx, reservation.userId);
+    if (!row) throw new Error('User not found');
+    const wallet = await refreshLockedWallet(tx, row, currentAiCreditsPeriod());
+    const saved = await tx.aiCreditReservationRecord.findUnique({ where: { id: reservation.id } });
+    if (!saved || saved.userId !== reservation.userId) throw new Error('AI credit reservation not found');
+    if (saved.status !== 'RESERVED') throw new Error('AI credit reservation is no longer active');
+    // Preserve the existing settlement cap; shrinking can never increase a hold.
+    const retained = calculateDebitBreakdown({
+      aiIncludedCreditsMilli: saved.includedMilli,
+      aiBonusCreditsMilli: saved.bonusMilli,
+      aiPurchasedCreditsMilli: saved.purchasedMilli
+    }, Math.min(actualCreditsMilli, saved.totalMilli))!;
+    const result = { id: saved.id, userId: saved.userId, period: saved.period, ...retained };
+    if (retained.totalMilli === saved.totalMilli) return result;
+    const unusedIncluded = saved.includedMilli - retained.includedMilli;
+    const expiredIncludedMilli = saved.period === wallet.aiCreditsPeriod ? 0 : unusedIncluded;
+    const creditedIncluded = unusedIncluded - expiredIncludedMilli;
+    const unusedBonus = saved.bonusMilli - retained.bonusMilli;
+    const unusedPurchased = saved.purchasedMilli - retained.purchasedMilli;
+    const next = {
+      aiIncludedCreditsMilli: wallet.aiIncludedCreditsMilli + creditedIncluded,
+      aiBonusCreditsMilli: wallet.aiBonusCreditsMilli + unusedBonus,
+      aiPurchasedCreditsMilli: wallet.aiPurchasedCreditsMilli + unusedPurchased
+    };
+    await updateWallet(tx, reservation.userId, next, wallet.aiCreditsPeriod);
+    // Keep the original reservation identity and creation time. Window limits
+    // and pending-usage accounting already read the current RESERVED buckets.
+    await tx.aiCreditReservationRecord.update({ where: { id: saved.id }, data: retained });
+    console.info('[AI wallet] unused reservation released', {
+      userId: reservation.userId, reservationId: saved.id,
+      previousTotalMilli: saved.totalMilli, retainedMilli: retained.totalMilli,
+      refundedMilli: creditedIncluded + unusedBonus + unusedPurchased,
+      expiredIncludedMilli, totalAfterMilli: getTotalAiCreditsMilli(next)
+    });
+    return result;
+  });
+}
+
 export const debitAiCreditsMilli = reserveAiCreditsMilli;
 
 // Lock order is User row first, then this user's reservation. Every competing

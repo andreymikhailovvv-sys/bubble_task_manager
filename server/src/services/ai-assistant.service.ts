@@ -48,6 +48,7 @@ import {
   reserveAiCreditsMilli,
   modelCreditWindowMode,
   reserveAiCreditsMilliUpTo,
+  retainActualAiCreditReservation,
   settleAiCreditReservation,
   type AiCreditReservation as WalletReservation
 } from './ai-credit-wallet.service.js';
@@ -2439,7 +2440,10 @@ export const aiAssistantService = {
           if (dynamicReservation) {
             const usageCost = calculateOpenAiUsageCost(model, responseJson.usage ?? {});
             if (usageCost.estimatedCreditsMilli === null) { await refundWalletReservation(dynamicReservation); pendingDynamicReservation = null; throw new Error(`Unknown OpenAI pricing for model "${model}"`); }
-            dynamicCalls.push({ reservation: dynamicReservation, actualCreditsMilli: usageCost.estimatedCreditsMilli, usageCost, providerCallIndex });
+            // The next tool/provider call must see the real remaining budget,
+            // not the previous round's maximum 65k-token output reservation.
+            const retainedReservation = await retainActualAiCreditReservation(dynamicReservation, usageCost.estimatedCreditsMilli);
+            dynamicCalls.push({ reservation: retainedReservation, actualCreditsMilli: usageCost.estimatedCreditsMilli, usageCost, providerCallIndex });
             pendingDynamicReservation = null;
           }
           const output = Array.isArray(responseJson.output) ? responseJson.output : [];
@@ -2917,7 +2921,10 @@ export const aiAssistantService = {
         if (pendingDynamicReservation) await refundWalletReservation(pendingDynamicReservation).catch(() => undefined);
         await Promise.all(dynamicCalls.map((call) => refundWalletReservation(call.reservation).catch(() => undefined)));
         const normalizedError = error instanceof Error ? error : new Error('Unknown OpenAI error');
-        if (normalizedError.message.startsWith('AI_DYNAMIC_PREFLIGHT_FAILED:')) throw normalizedError;
+        if (normalizedError.message.startsWith('AI_DYNAMIC_PREFLIGHT_FAILED:')) {
+          if (webReservation) await refundWalletReservation(webReservation);
+          throw normalizedError;
+        }
         lastError = normalizedError;
         modelAttemptErrors.push({
           model,
@@ -2953,6 +2960,7 @@ export const aiAssistantService = {
       const attemptsSummary = modelAttemptErrors
         .map((attempt) => `${attempt.model} [${attempt.status}]: ${attempt.message}`)
         .join(' | ');
+      if (webReservation) await refundWalletReservation(webReservation);
       if (creditReservation) await refundAiCreditReservation(input.userId, creditReservation, requestId);
       throw new Error(`Smart mode failed for all model attempts: ${attemptsSummary}`);
     }

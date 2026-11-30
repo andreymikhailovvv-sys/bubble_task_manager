@@ -1,6 +1,6 @@
 import { openAiFetch } from '../lib/openai-fetch.js';
 import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordAiCreditCharge, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
-import { refundAiCreditReservation, reserveAiCreditsMilliUpTo, modelCreditWindowMode, settleAiCreditReservation, type AiCreditReservation } from './ai-credit-wallet.service.js';
+import { refundAiCreditReservation, reserveAiCreditsMilliUpTo, retainActualAiCreditReservation, modelCreditWindowMode, settleAiCreditReservation, type AiCreditReservation } from './ai-credit-wallet.service.js';
 import { readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
 
 export type DynamicTextFeature = 'ai_chat' | 'ai_chat_planner' | 'general_assistant' | 'recurrence' | 'generate_subtasks' | 'generate_task' | 'optimize_timeline' | 'overdue_postpone' | 'notes_quick_rewrite' | 'telegram_quick_rewrite' | 'mail_quick_rewrite' | 'daily_checkup';
@@ -185,7 +185,8 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
     const actualCreditsMilli = calculateOpenAiUsageCost(model, responseJson.usage ?? {}).estimatedCreditsMilli;
     if (actualCreditsMilli === null) throw new Error(`Unknown OpenAI pricing for model "${model}"`);
     const webSearchCreditsMilliProvider = Number((extraProviderCostNanoUsd + 599n) / 600n);
-    return { userId: input.userId, actionId: input.actionId, providerCallIndex: input.providerCallIndex, feature: input.feature, model, responseJson, reservation, actualCreditsMilli, webSearchCallsActual, webSearchSearchItemsRaw: webSearchAnalysis.searchActionsRaw, webSearchDuplicateItems: webSearchAnalysis.duplicateSearchItems, webSearchCallsWithoutId: webSearchAnalysis.searchCallsWithoutId, webSearchActionTypes: webSearchAnalysis.actionTypes, webSearchCreditsMilliProvider, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliProvider };
+    const retainedReservation = await retainActualAiCreditReservation(reservation, actualCreditsMilli);
+    return { userId: input.userId, actionId: input.actionId, providerCallIndex: input.providerCallIndex, feature: input.feature, model, responseJson, reservation: retainedReservation, actualCreditsMilli, webSearchCallsActual, webSearchSearchItemsRaw: webSearchAnalysis.searchActionsRaw, webSearchDuplicateItems: webSearchAnalysis.duplicateSearchItems, webSearchCallsWithoutId: webSearchAnalysis.searchCallsWithoutId, webSearchActionTypes: webSearchAnalysis.actionTypes, webSearchCreditsMilliProvider, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliProvider };
   } catch (error) {
     await refundAiCreditReservation(reservation);
     throw error;
