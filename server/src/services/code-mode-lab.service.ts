@@ -22,7 +22,7 @@ const discoveryTool = {
   parameters: { type: 'object', additionalProperties: false, required: ['names'],
     properties: { names: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'string', enum: Object.keys(LAB_TOOL_CATALOG) } } } }
 };
-function extraSchemas(){return [...AI_CHAT_OPENAI_TOOLS.filter(t=>Object.prototype.hasOwnProperty.call(LAB_EXTRA_CATALOG,t.name)),...LAB_EXTRA_TOOLS];}
+function extraSchemas(){return [...AI_CHAT_OPENAI_TOOLS.filter(t=>Object.prototype.hasOwnProperty.call(LAB_EXTRA_CATALOG,t.name)).map(t=>({...t,description:LAB_EXTRA_CATALOG[t.name as keyof typeof LAB_EXTRA_CATALOG]+'. Только предварительный режим лаборатории. '+(t.name==='search_mailbox'?'Возвращает только сохранённые анализы, не живые письма. ':t.name==='request_telegram_chat_read'?'Не создаёт реального согласия и не читает историю. ':'')+t.description})),...LAB_EXTRA_TOOLS];}
 function extendedDiscovery(base:typeof discoveryTool,withExtras:boolean){
   if(!withExtras)return base;
   return {...base,description:base.description+'; '+Object.entries(LAB_EXTRA_CATALOG).map(([n,d])=>n+': '+d).join('; '),
@@ -241,7 +241,12 @@ export async function runCodeModeLab(input: {
             if(input.mode==='catalog')payload.tools=labCatalogTools(selected,!!extraAdapter);
             else if(effectiveMode==='optimized')payload.tools=optimizedLabTools(selected,!!extraAdapter);
             else if(effectiveMode==='code')payload.tools=[extraAdapter?{...LAB_RUN_CODE_TOOL,description:LAB_RUN_CODE_TOOL.description+'\nДополнительный API: financeOverview(), findFinance({entity,query}), financeActions({actions:[{entity,action,targetId,payload}]}), searchMail({account,query,folder,limit}), prepareMail({account,recipient,subject,text}), prepareTelegram({recipient,text}), telegramConsent({chat}), telegramSummary({chat}), listFiles({query}), createWord(spec), createExcel(spec). Только снимок и предварительные карточки.'}:LAB_RUN_CODE_TOOL];
-            else if(extraAdapter&&Array.isArray(payload.tools))payload.tools=[...payload.tools,...LAB_EXTRA_TOOLS];
+            else if(extraAdapter&&Array.isArray(payload.tools)){
+              const extras=extraSchemas();payload.tools=[...payload.tools.map(t=>extras.find(x=>x.name===(t as {name?:string}).name)??t),...LAB_EXTRA_TOOLS];
+            }
+          }
+          if(input.mode==='hybrid'&&/^(?:привет|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро|спасибо|благодарю)[!. ]*$/i.test(input.prompt.trim())){
+            delete payload.tools;delete payload.parallel_tool_calls;payload.tool_choice='none';
           }
           // Preserve the last tool schema in the final round, with execution
           // disabled. This tests whether the cache prefix can be reused.
