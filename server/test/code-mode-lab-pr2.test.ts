@@ -47,6 +47,7 @@ test('bulk reschedule excludes events/reminders/done, preserves local clock, val
   assert.throws(()=>buildLabBulkReschedule(s,{filter:{day:'overdue',types:['EVENT']},date:'tomorrow'}),/LAB_BULK_TASKS_ONLY/);
   assert.throws(()=>buildLabBulkReschedule(s,{filter:{},date:'tomorrow'}),/LAB_BULK_FILTER_REQUIRED/);
   assert.throws(()=>buildLabBulkReschedule(s,{filter:{ids:['foreign']},date:'tomorrow'}),/ITEM_NOT_RESOLVED/);
+  assert.throws(()=>buildLabBulkReschedule(s,{filter:{ids:['event']},date:'tomorrow'}),/LAB_BULK_TASKS_ONLY/);
   s.tasks=Array.from({length:101},(_,i)=>makeTask('late'+i,'2026-11-29T11:00:00Z'));
   assert.throws(()=>buildLabBulkReschedule(s,{filter:{day:'overdue'},date:'tomorrow'}),/LAB_BATCH_LIMIT/);
 });

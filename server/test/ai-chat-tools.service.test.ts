@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_TOOL_CALLS, runAiChatToolLoop } from '../src/services/ai-chat-tools.service.js';
+import { MAX_TOOL_CALLS, MAX_PROVIDER_CALLS, runAiChatToolLoop } from '../src/services/ai-chat-tools.service.js';
 
 test('tool loop выполняет search, action один раз и возвращает финальный текст', async () => {
   const responses = [
@@ -23,7 +23,13 @@ test('обычный вопрос завершается без tools', async ()
 });
 
 test('tool loop безопасно останавливается после пяти tool calls', async () => {
-  await assert.rejects(() => runAiChatToolLoop({ initialInput: [], request: async () => ({ output: [{ type: 'function_call', call_id: 'loop', name: 'search_planner_items', arguments: '{}' }] }), executeTool: async () => ({ ok: true }) }), new RegExp(String(MAX_TOOL_CALLS)));
+  let executions = 0, requests = 0;
+  await assert.rejects(() => runAiChatToolLoop({ initialInput: [],
+    request: async () => { requests++; return { output: [{ type: 'function_call', call_id: 'loop', name: 'search_planner_items', arguments: '{}' }] }; },
+    executeTool: async () => { executions++; return { ok: true }; }
+  }), /Превышен безопасный лимит/);
+  assert.equal(executions, MAX_TOOL_CALLS, 'must not execute the sixth tool call');
+  assert.equal(requests, MAX_PROVIDER_CALLS, 'must not request an extra provider round');
 });
 
 

@@ -47,6 +47,7 @@ export function selectLabTasks(snapshot:LabSnapshot,raw:unknown,bulk=false):Snap
   const ids=stringArray(f.ids,1000), idSet=new Set(ids);
   if(f.sphereId!==null&&f.sphereId!==undefined&&(typeof f.sphereId!=='string'||!snapshot.spheres.some(x=>x.id===f.sphereId)))throw new LabInputError('LAB_UNKNOWN_SECTOR');
   if(ids.some(id=>!snapshot.tasks.some(t=>t.id===id)))throw new LabInputError('ITEM_NOT_RESOLVED');
+  if(bulk&&ids.some(id=>snapshot.tasks.find(t=>t.id===id)?.taskType!=='TASK'))throw new LabInputError('LAB_BULK_TASKS_ONLY');
   if(bulk&&day==='all'&&!ids.length&&!f.sphereId)throw new LabInputError('LAB_BULK_FILTER_REQUIRED');
   let from=-Infinity,to=Infinity,needsDue=false;
   if(day==='overdue'){needsDue=true;to=snapshot.now.getTime();}

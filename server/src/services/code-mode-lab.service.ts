@@ -40,8 +40,15 @@ export function optimizedInitialTools(prompt:string):Set<string>{
   if(habits){chosen.add('list_habits');if(change)for(const n of ['create_habit','complete_habit','update_habit'])chosen.add(n);}
   return chosen;
 }
+const optimizedDiscoveryTool={...discoveryTool,
+  description:'Запрашивай дополнительные схемы только если подходящего инструмента ещё нет. '+
+    Object.entries(LAB_TOOL_CATALOG).filter(([name])=>name!=='list_tasks').map(([name,description])=>name+': '+description).join('; ')+
+    '; lab_list_tasks: компактный список по календарю/типу; lab_group_tasks: подсчёт по группам; lab_bulk_reschedule: массовый перенос обычных задач.',
+  parameters:{type:'object',additionalProperties:false,required:['names'],properties:{names:{type:'array',minItems:1,maxItems:19,
+    items:{type:'string',enum:[...Object.keys(LAB_TOOL_CATALOG).filter(name=>name!=='list_tasks'),...LAB_COMPACT_TOOLS.map(t=>t.name)]}}}}
+};
 export function optimizedLabTools(selected:ReadonlySet<string>){
-  return [discoveryTool,...AI_CHAT_OPENAI_TOOLS.filter(t=>isCodeModeLabTool(t.name)&&selected.has(t.name)&&t.name!=='list_tasks'),
+  return [optimizedDiscoveryTool,...AI_CHAT_OPENAI_TOOLS.filter(t=>isCodeModeLabTool(t.name)&&selected.has(t.name)&&t.name!=='list_tasks'),
     ...LAB_COMPACT_TOOLS.filter(t=>selected.has(t.name)||(t.name==='lab_list_tasks'&&selected.has('list_tasks')))];
 }
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8');
@@ -130,7 +137,11 @@ export async function runCodeModeLab(input: {
         allowTool:name=>offeredNames.has(name),
         discover(value) {
           if (input.mode !== 'catalog' && input.mode !== 'optimized') return { ok: false, code: 'LAB_DISCOVERY_DISABLED' };
-          const names = parseLabDiscovery(value);
+          const raw=(value as {names?:unknown}|null)?.names;
+          const allowed=new Set(optimizedDiscoveryTool.parameters.properties.names.items.enum);
+          const names=input.mode==='optimized'
+            ? Array.isArray(raw)&&raw.length>0&&raw.length<=19&&raw.every(n=>typeof n==='string'&&allowed.has(n))?[...new Set(raw as string[])]:null
+            : parseLabDiscovery(value);
           if (!names) return { ok: false, code: 'LAB_INVALID_DISCOVERY' };
           names.forEach(name => selected.add(name));
           return { ok: true, selected: [...selected], message: 'Полные схемы выбранных инструментов будут доступны в следующем раунде.' };

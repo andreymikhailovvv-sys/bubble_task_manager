@@ -400,7 +400,9 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
   }
   const rank = input.lab ? 0 : await getSubscriptionRank(input.userId);
   const planner = input.lab?.planner ?? plannerToolsService;
-  const notesReader = input.lab?.notes ?? personalNotesToolsService;
+  // The production calls remain explicit; only a lab request may substitute the frozen readers.
+  const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : plannerToolsService.search(input.userId,value);
+  const searchNotes = (value:unknown) => input.lab?.notes ? input.lab.notes.search(input.userId,value) : personalNotesToolsService.search(input.userId,value);
   const requestId = input.actionRequestId; const startedAt = Date.now();
   // Freeze relative dates when the user's request starts, not on later approval.
   const dateResolutionNow = input.lab?.now ?? new Date(startedAt);
@@ -902,11 +904,11 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           try {
             const searchInput = validateNoteSearchInput(value);
             const [tasks, notes] = await Promise.all([
-              planner.search(input.userId, {
+              searchPlanner({
                 queries: searchInput.queries, keywords: searchInput.keywords, sphereHints: [],
                 itemType: 'any', statusScope: 'all', dueFrom: null, dueTo: null, limit: searchInput.limit
               }),
-              notesReader.search(input.userId, searchInput)
+              searchNotes(searchInput)
             ]);
             tasks.results.forEach((item) => resolvedItemIds.add(item.id));
             notes.results.forEach((note) => resolvedNoteIds.add(note.id));
@@ -921,7 +923,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
         }
         if (name === 'search_notes') {
           try {
-            const result = await notesReader.search(input.userId, value);
+            const result = await searchNotes(value);
             result.results.forEach((note) => resolvedNoteIds.add(note.id));
             emitProgress('analyzing_retrieved_context');
             return result;
@@ -933,7 +935,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           const noteId = (value as { id?: unknown }).id;
           if (typeof noteId !== 'string' || !resolvedNoteIds.has(noteId))
             return { ok: false, code: 'NOTE_NOT_RESOLVED', message: 'Сначала найдите заметку через search_notes или search_workspace.' };
-          const note = await notesReader.read(input.userId, noteId);
+          const note = input.lab?.notes ? await input.lab.notes.read(input.userId,noteId) : await personalNotesToolsService.read(input.userId, noteId);
           if (!note) return { ok: false, code: 'NOTE_NOT_FOUND', message: 'Заметка не найдена или недоступна.' };
           // A successful, owner-scoped read authorizes an explicit edit of this
           // same note during this request. Without this marker every update_note
@@ -944,7 +946,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId
           return { ok: true, note };
         }
         if (name === 'search_tasks') {
-          const result = await planner.search(input.userId, value as PlannerSearchInput);
+          const result = await searchPlanner(value as PlannerSearchInput);
           result.results.forEach((item) => resolvedItemIds.add(item.id));
           console.info('[AI tools] search complete', { requestId, candidateCount: result.totalCandidates, returnedCount: result.results.length, ambiguous: result.ambiguous });
           return result;
