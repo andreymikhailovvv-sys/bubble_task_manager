@@ -1325,6 +1325,7 @@ export default function App() {
   const [isAiSubtasksPromptOpen, setIsAiSubtasksPromptOpen] = useState(false);
   const [aiSubtasksPrompt, setAiSubtasksPrompt] = useState('');
   const [aiPendingFiles, setAiPendingFiles] = useState<File[]>([]);
+  const taskComposerDraftsRef = useRef(new Map<string, { text: string; files: File[]; reply: AiReplyTarget | null }>());
   const [taskAiUploadProgress, setTaskAiUploadProgress] = useState<number | null>(null);
   const [isFocusedAiDragActive, setIsFocusedAiDragActive] = useState(false);
   const [focusedTaskAttachments, setFocusedTaskAttachments] = useState<TaskAttachment[]>([]);
@@ -1561,6 +1562,7 @@ export default function App() {
   const overduePopoverRef = useRef<HTMLDivElement | null>(null);
   const focusedAutosaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusedAutosaveSignatureRef = useRef<string | null>(null);
+  const focusedAutosaveTaskIdRef = useRef<string | null>(null);
   const overdueNudgeAttemptAtByTaskRef = useRef<Record<string, number>>({});
   const loadedAiHistoryTaskIdsRef = useRef<Set<string>>(new Set());
   const taskAiClearRevisionRef = useRef<Record<string, number>>({});
@@ -1813,6 +1815,7 @@ export default function App() {
     setPoppingTaskId(null);
     setClosingTaskIds([]);
     setFocusedTaskId(null);
+    taskComposerDraftsRef.current.clear();
     setFocusedDraft(null);
     setIsAddingFocusedSubtask(false);
     setFocusedSubtaskTitle('');
@@ -2460,6 +2463,7 @@ export default function App() {
     messages.map((message, index) => ({ id: `${index}-${message.role}-${message.content}`, ...message }));
 
   useEffect(() => {
+    focusedAutosaveTaskIdRef.current = focusedTask?.id ?? null;
     if (!focusedTask) {
       setFocusedSaveError(null);
       setFocusedDraft(null);
@@ -2541,17 +2545,17 @@ export default function App() {
       void api.updateTask(focusedTask.id, { ...patch, ...(priorityChanged ? { priorityScore: score } : {}) }).then((savedTask) => {
         const latestBaseline = focusedAutosaveSignatureRef.current
           ? JSON.parse(focusedAutosaveSignatureRef.current) as typeof snapshot : snapshot;
-        focusedAutosaveSignatureRef.current = JSON.stringify({ ...latestBaseline, ...patch });
+        if (focusedAutosaveTaskIdRef.current === focusedTask.id) focusedAutosaveSignatureRef.current = JSON.stringify({ ...latestBaseline, ...patch });
         // Only server-confirmed values may enter the task list. An optimistic
         // setTasks here is mistaken for a remote update by draft reconciliation
         // and marks the sphere change as saved before the PATCH is sent.
         setTasks((current) => current.map((task) => (
           task.id === savedTask.id ? { ...task, ...savedTask } : task
         )));
-        setFocusedSaveError(null);
+        if (focusedAutosaveTaskIdRef.current === focusedTask.id) setFocusedSaveError(null);
       }).catch((error) => {
         console.error('[Task] focused autosave failed', error);
-        setFocusedSaveError(error instanceof Error ? error.message : 'Не удалось сохранить изменения задачи');
+        if (focusedAutosaveTaskIdRef.current === focusedTask.id) setFocusedSaveError(error instanceof Error ? error.message : 'Не удалось сохранить изменения задачи');
       });
     }, 700);
     return () => {
@@ -2576,11 +2580,12 @@ export default function App() {
     if (Object.keys(patch).length === 0) return true;
     const priorityChanged = patch.importance !== undefined || patch.urgency !== undefined;
     try {
-      await api.updateTask(focusedTask.id, {
+      const savedTask = await api.updateTask(focusedTask.id, {
         ...patch,
         ...(priorityChanged ? { priorityScore: calcScore(snapshot.importance, snapshot.urgency) } : {})
       });
       focusedAutosaveSignatureRef.current = JSON.stringify({ ...baseline, ...patch });
+      setTasks(current => current.map(task => task.id === savedTask.id ? { ...task, ...savedTask } : task));
       setFocusedSaveError(null);
       return true;
     } catch (error) {
@@ -2590,12 +2595,23 @@ export default function App() {
     }
   };
 
+  const restoreTaskComposer = (taskId: string | null) => {
+    const draft = taskId ? taskComposerDraftsRef.current.get(taskId) : undefined;
+    setAiDraft(draft?.text ?? '');
+    setAiPendingFiles(draft?.files ?? []);
+    setReplyToAiTask(draft?.reply ?? null);
+    setAiError(null);
+    setFocusedAiSearchQuery('');
+    setIsFocusedAiSearchOpen(false);
+  };
   // A central modal is temporary; the workspace slot retains its own task ID.
   const returnToPinnedFocus = (closingId: string | null) => {
     const pinned = isBubbleFullscreen ? fullscreenPanels.find(panel => panel.kind === 'task-ai') : undefined;
     if (pinned?.kind === 'task-ai' && pinned.taskId !== closingId && rootTasks.some(task => task.id === pinned.taskId && task.status !== 'DONE')) {
       setFocusedTaskId(pinned.taskId);
+      restoreTaskComposer(pinned.taskId);
     } else {
+      restoreTaskComposer(null);
       setFocusedTaskId(null);
       if (pinned?.kind === 'task-ai') {
         const remaining = fullscreenPanels.filter(panel => panel.kind !== 'task-ai');
@@ -2604,26 +2620,21 @@ export default function App() {
         setFullscreenDisplayModes(slots.flatMap(panel => panel.kind === 'mode' ? [panel.mode] : []));
       }
     }
-    setAiDraft('');
-    setAiPendingFiles([]);
-    setAiError(null);
-    setReplyToAiTask(null);
+    if (closingId) taskComposerDraftsRef.current.delete(closingId);
     setIsAiExpanded(false);
   };
   const closeFocusedTask = async () => {
-    if (focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
+    if (focusedTask && focusedDraft) {
+      if (!(await flushFocusedTaskSave())) return;
+    }
     returnToPinnedFocus(focusedTaskId);
     await load();
   };
   const openFocusedTaskOverWorkspace = async (taskId: string, expandAi = false) => {
     if (focusedTaskId !== taskId && focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
     if (focusedTaskId !== taskId) {
-      setAiDraft('');
-      setAiPendingFiles([]);
-      setAiError(null);
-      setReplyToAiTask(null);
-      setFocusedAiSearchQuery('');
-      setIsFocusedAiSearchOpen(false);
+      if (focusedTaskId) taskComposerDraftsRef.current.set(focusedTaskId, { text: aiDraft, files: aiPendingFiles, reply: replyToAiTask });
+      restoreTaskComposer(taskId);
     }
     setFocusedTaskId(taskId);
     setIsAiExpanded(expandAi);
@@ -9889,14 +9900,14 @@ export default function App() {
               {quickAiChatTimeline.slice(-30).map((item) => item.kind === 'notification' ? (
                 <div key={`notification-${item.notification.id}`} className="system-notification-message ai-system-notification-spacing mr-6 rounded-2xl border px-3 py-2 shadow-sm">
                   <b className="system-notification-label mb-0.5 block text-[10px] uppercase tracking-wide">⚙️ Системное уведомление</b>
-                  <SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { setIsAiChatOpen(false); setFocusedTaskId(task.id); setIsAiExpanded(true); }} />
+                  <SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { setIsAiChatOpen(false); void openFocusedTaskOverWorkspace(task.id, true); }} />
                 </div>
               ) : (
                 <div key={`message-${item.message.id}`} className={`ai-message-forward-group w-fit max-w-[calc(100%-2rem)] ${item.message.role === 'user' ? 'ml-auto' : 'mr-auto'}`}><div className={`quick-ai-chat-message w-full rounded-2xl px-3 py-2 shadow-sm ${item.message.role === 'user' ? 'quick-ai-chat-message-user' : 'quick-ai-chat-message-assistant'}`}>
                   <b>{item.message.role === 'user' ? 'Вы' : 'ИИ'}:</b> {item.message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={item.message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(item.message.content, item.message.attachmentPreviews, item.message.id)}</CollapsibleUserMessage>}
                   {item.message.monitoringTaskId && aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId) ? (
                     <button type="button" className={`task-monitor-chat-link mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId && task.status === 'DONE') ? 'ai-task-ref-chip--completed' : ''}`}
-                      onClick={() => { setIsAiChatOpen(false); setFocusedTaskId(item.message.monitoringTaskId!); setIsAiExpanded(true); }}>
+                      onClick={() => { setIsAiChatOpen(false); void openFocusedTaskOverWorkspace(item.message.monitoringTaskId!, true); }}>
                       <ArrowUpRight size={12} /> <span className="ai-task-ref-chip__title">Ответить в чате задачи</span>
                     </button>
                   ) : null}
@@ -10088,9 +10099,9 @@ export default function App() {
           onLiveMessage={event => activeAiChatProject && activeAiChat && appendLiveProjectMessage(activeAiChatProject.id, activeAiChat.id, event)}
           onLiveToolResult={event => activeAiChatProject && activeAiChat && applyLiveProjectTool(activeAiChatProject.id, activeAiChat.id, event)}
           onLiveStatus={status => activeAiChatProject && activeAiChat && updateLiveChatStatus(activeAiChatProject.id, activeAiChat.id, status)}
-          messages={(activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatTimeline : (activeAiChat?.messages ?? []).map((message, index) => ({ kind: 'message' as const, timestamp: index, message }))).map((item) => item.kind === 'notification' ? <div key={`notification-${item.notification.id}`} className="ai-system-notification-spacing flex justify-start"><div className="system-notification-message max-w-[86%] rounded-3xl rounded-bl-lg border px-4 py-3"><p className="system-notification-label mb-1 text-[11px] font-semibold uppercase tracking-wide">⚙️ Системное уведомление</p><div className="text-sm leading-relaxed"><SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { setFocusedTaskId(task.id); setIsAiExpanded(true); }} /></div></div></div> : <div key={`message-${item.message.id}`} className={`flex ${item.message.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className="ai-message-forward-group w-fit max-w-[86%]"><div className={`ai-chat-message-bubble w-full rounded-3xl px-4 py-3 ${item.message.role === 'user' ? 'ai-chat-message-user rounded-br-lg' : 'ai-chat-message-assistant rounded-bl-lg'}`}><div className="mb-1 flex items-center justify-between gap-3"><p className={`text-[11px] font-semibold uppercase tracking-wide ${item.message.role === 'user' ? 'ai-chat-message-label-user' : 'ai-chat-message-label-assistant'}`}>{item.message.role === 'assistant' ? 'ИИ' : 'Вы'}</p>{item.message.role === 'assistant' ? <button type="button" onClick={() => copyAiMessage(`ai-chat-${item.message.id}`, item.message.content)} className="chat-message-copy rounded-full p-1 hover:bg-violet-100" title="Копировать ответ">{copiedAiMessageKey === `ai-chat-${item.message.id}` ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}</button> : null}</div><div className="text-sm leading-relaxed">{item.message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={item.message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(item.message.content, item.message.attachmentPreviews, item.message.id)}</CollapsibleUserMessage>}</div>{activeAiChat?.id === QUICK_AI_CHAT_ID && item.message.monitoringTaskId && aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId) ? (
+          messages={(activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatTimeline : (activeAiChat?.messages ?? []).map((message, index) => ({ kind: 'message' as const, timestamp: index, message }))).map((item) => item.kind === 'notification' ? <div key={`notification-${item.notification.id}`} className="ai-system-notification-spacing flex justify-start"><div className="system-notification-message max-w-[86%] rounded-3xl rounded-bl-lg border px-4 py-3"><p className="system-notification-label mb-1 text-[11px] font-semibold uppercase tracking-wide">⚙️ Системное уведомление</p><div className="text-sm leading-relaxed"><SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { void openFocusedTaskOverWorkspace(task.id, true); }} /></div></div></div> : <div key={`message-${item.message.id}`} className={`flex ${item.message.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className="ai-message-forward-group w-fit max-w-[86%]"><div className={`ai-chat-message-bubble w-full rounded-3xl px-4 py-3 ${item.message.role === 'user' ? 'ai-chat-message-user rounded-br-lg' : 'ai-chat-message-assistant rounded-bl-lg'}`}><div className="mb-1 flex items-center justify-between gap-3"><p className={`text-[11px] font-semibold uppercase tracking-wide ${item.message.role === 'user' ? 'ai-chat-message-label-user' : 'ai-chat-message-label-assistant'}`}>{item.message.role === 'assistant' ? 'ИИ' : 'Вы'}</p>{item.message.role === 'assistant' ? <button type="button" onClick={() => copyAiMessage(`ai-chat-${item.message.id}`, item.message.content)} className="chat-message-copy rounded-full p-1 hover:bg-violet-100" title="Копировать ответ">{copiedAiMessageKey === `ai-chat-${item.message.id}` ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}</button> : null}</div><div className="text-sm leading-relaxed">{item.message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={item.message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(item.message.content, item.message.attachmentPreviews, item.message.id)}</CollapsibleUserMessage>}</div>{activeAiChat?.id === QUICK_AI_CHAT_ID && item.message.monitoringTaskId && aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId) ? (
             <button type="button" className={`task-monitor-chat-link mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId && task.status === 'DONE') ? 'ai-task-ref-chip--completed' : ''}`}
-              onClick={() => { setIsAiChatOpen(false); setFocusedTaskId(item.message.monitoringTaskId!); setIsAiExpanded(true); }}>
+              onClick={() => { setIsAiChatOpen(false); void openFocusedTaskOverWorkspace(item.message.monitoringTaskId!, true); }}>
               <ArrowUpRight size={12} /> <span className="ai-task-ref-chip__title">Ответить в чате задачи</span>
             </button>
           ) : null}{item.message.role === 'assistant' && !item.message.taskProposal && item.message.taskSuggestions?.length && activeAiChat?.id.startsWith(TELEGRAM_AI_MANAGED_CHAT_PREFIX) ? (
