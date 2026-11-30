@@ -260,11 +260,15 @@ type ToolLoopOptions = {
 
 const outputText = (response: ToolResponse) => {
   if (typeof response.output_text === 'string' && response.output_text.trim()) return response.output_text.trim();
+  const texts: string[] = [];
   for (const item of response.output ?? []) {
     const content = Array.isArray(item.content) ? item.content : [];
-    for (const part of content) if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') return ((part as { text: string }).text).trim();
+    for (const part of content) if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
+      const text = (part as { text: string }).text.trim();
+      if (text) texts.push(text);
+    }
   }
-  return '';
+  return texts.join('\n\n');
 };
 
 type BatchFailure = { index: number; itemId: string; operation: string; code: string; message: string };
@@ -319,7 +323,9 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
   let providerCalls = 0;
   let toolCalls = 0;
   let emptyResponses = 0;
-  while (providerCalls < MAX_PROVIDER_CALLS) {
+  let finalRecoveryPending = false;
+  while (providerCalls < MAX_PROVIDER_CALLS || finalRecoveryPending) {
+    finalRecoveryPending = false;
     const response = await options.request(input);
     providerCalls += 1;
     const output = Array.isArray(response.output) ? response.output : [];
@@ -337,14 +343,18 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
         });
         // An occasional completed response contains only reasoning, with no
         // assistant message. Give the provider exactly one chance to recover.
-        if (emptyResponses === 1 && providerCalls < MAX_PROVIDER_CALLS) {
-          input.push({ role: 'system', content: 'Предыдущий ответ не содержал текста или вызова инструмента. Верни полноценный ответ пользователю либо вызови подходящий инструмент. Не отвечай пустым сообщением.' });
+        if (emptyResponses === 1) {
+          finalRecoveryPending = providerCalls === MAX_PROVIDER_CALLS;
+          input.push({ role: 'system', content: finalRecoveryPending
+            ? 'Предыдущий финальный ответ был пуст. Дай содержательный ответ на исходный запрос на основе уже полученных результатов инструментов. Не вызывай инструменты повторно. Если данных не хватает, честно укажи это.'
+            : 'Предыдущий ответ не содержал текста или вызова инструмента. Верни полноценный ответ пользователю либо вызови подходящий инструмент. Не отвечай пустым сообщением.' });
           continue;
         }
         throw new Error('Модель не вернула содержательный ответ. Повторите запрос.');
       }
       return { answer, providerCalls, toolCalls };
     }
+    if (providerCalls >= MAX_PROVIDER_CALLS) throw new Error(`Превышен безопасный лимит обращений к модели (${MAX_PROVIDER_CALLS}).`);
     input.push(...output);
     for (const call of calls) {
       if (toolCalls >= MAX_TOOL_CALLS) throw new Error(`Превышен безопасный лимит вызовов инструментов (${MAX_TOOL_CALLS}).`);
@@ -448,7 +458,7 @@ export async function askAiChatWithTools(input: { userId: string; model: string;
       request: async (requestInput) => {
         if (hasPreviewText) { input.onTextReset?.(); hasPreviewText = false; }
         const providerCallIndex = providerCallCount + 1;
-        const isForcedFinalRound = providerCallIndex === MAX_PROVIDER_CALLS;
+        const isForcedFinalRound = providerCallIndex >= MAX_PROVIDER_CALLS;
         if (isForcedFinalRound) emitProgress('forming_answer');
         // An explicit personal-data retrieval request must not be answered from
         // chat history without even checking the database. Require exactly one
@@ -461,7 +471,8 @@ export async function askAiChatWithTools(input: { userId: string; model: string;
         const toolChoice = requiredLookup
           ? { type: 'function' as const, name: requiredLookup }
           : 'auto' as const;
-        const providerPayload = { model: input.model, input: requestInput, ...(input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
+        const finalInput = isForcedFinalRound ? [...requestInput, { role: 'system', content: 'Заверши запрос содержательным текстом для пользователя на основе собранных данных. Инструменты больше недоступны; не обещай выполнить действия позже и не выдумывай результаты.' }] : requestInput;
+        const providerPayload = { model: input.model, input: finalInput, ...(input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
         if (input.dynamicBilling) {
           let call: DynamicResponsesCall;
           try { call = await runDynamicResponsesCall({ userId: input.userId, actionId: requestId, providerCallIndex, feature: 'ai_chat', apiKey: input.apiKey, payload: providerPayload, stream: true, onProviderEvent: observeProviderEvent }); }

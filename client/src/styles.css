@@ -17280,3 +17280,32 @@ body[data-defer-training-notices] .cookie-banner { display:none!important; }
 .notes-editor-backdrop.notes-editor-inline{display:block!important;position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:hidden!important}
 .notes-editor-inline .notes-editor-panel{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;min-width:0;min-height:0;margin:0!important;box-sizing:border-box;overflow:hidden}
 .notes-editor-inline .notes-editor-content{width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere}
+
+/* Solo task slots must clip their nested editor and chat to one frame. */
+.fullscreen-workspace-single-content:has(> .fullscreen-embedded-focus) {
+  border-radius: 24px;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.fullscreen-workspace-single-content > .fullscreen-embedded-focus {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.fullscreen-workspace-single-content .focused-task-modal-backdrop.fullscreen-task-embedded {
+  padding: 0 !important;
+  border-radius: inherit;
+  overflow: hidden !important;
+}
+.fullscreen-workspace-single-content .fullscreen-task-embedded .focused-task-modal-layout {
+  border-radius: inherit;
+  overflow: hidden;
+}
+.fullscreen-workspace-single-content .fullscreen-task-embedded :is(.focused-task-editor-shell, .focused-task-ai-panel) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}

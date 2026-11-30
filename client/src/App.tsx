@@ -2519,7 +2519,7 @@ export default function App() {
   }, [focusedTask]);
 
   useEffect(() => {
-    if (!focusedTask || !focusedDraft) return;
+    if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return;
     const normalized = {
       ...focusedDraft,
       importance: focusedDraft.importance ?? 3,
@@ -2562,7 +2562,7 @@ export default function App() {
   }, [focusedTask?.id, focusedDraft, isAiNotificationsDefaultEnabled]);
 
   const flushFocusedTaskSave = async () => {
-    if (!focusedTask || !focusedDraft) return false;
+    if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return false;
     if (focusedAutosaveTimeoutRef.current) {
       clearTimeout(focusedAutosaveTimeoutRef.current);
       focusedAutosaveTimeoutRef.current = null;
@@ -2590,14 +2590,43 @@ export default function App() {
     }
   };
 
-  const closeFocusedTask = async () => {
-    if (!focusedTask || !focusedDraft) {
+  // A central modal is temporary; the workspace slot retains its own task ID.
+  const returnToPinnedFocus = (closingId: string | null) => {
+    const pinned = isBubbleFullscreen ? fullscreenPanels.find(panel => panel.kind === 'task-ai') : undefined;
+    if (pinned?.kind === 'task-ai' && pinned.taskId !== closingId && rootTasks.some(task => task.id === pinned.taskId && task.status !== 'DONE')) {
+      setFocusedTaskId(pinned.taskId);
+    } else {
       setFocusedTaskId(null);
-      return;
+      if (pinned?.kind === 'task-ai') {
+        const remaining = fullscreenPanels.filter(panel => panel.kind !== 'task-ai');
+        const slots: FullscreenWorkspacePanel[] = remaining.length ? remaining : [{ kind: 'mode', mode: 'bubbles' }];
+        setFullscreenPanelSlots(slots);
+        setFullscreenDisplayModes(slots.flatMap(panel => panel.kind === 'mode' ? [panel.mode] : []));
+      }
     }
-    if (!(await flushFocusedTaskSave())) return;
-    setFocusedTaskId(null);
+    setAiDraft('');
+    setAiPendingFiles([]);
+    setAiError(null);
+    setReplyToAiTask(null);
+    setIsAiExpanded(false);
+  };
+  const closeFocusedTask = async () => {
+    if (focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
+    returnToPinnedFocus(focusedTaskId);
     await load();
+  };
+  const openFocusedTaskOverWorkspace = async (taskId: string, expandAi = false) => {
+    if (focusedTaskId !== taskId && focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
+    if (focusedTaskId !== taskId) {
+      setAiDraft('');
+      setAiPendingFiles([]);
+      setAiError(null);
+      setReplyToAiTask(null);
+      setFocusedAiSearchQuery('');
+      setIsFocusedAiSearchOpen(false);
+    }
+    setFocusedTaskId(taskId);
+    setIsAiExpanded(expandAi);
   };
 
   const applyFocusedRecurrence = async () => {
@@ -3088,7 +3117,7 @@ export default function App() {
       return;
     }
     if (task.taskType === 'EVENT' || task.parentTaskId) setEditorState({ task });
-    else setFocusedTaskId(task.id);
+    else void openFocusedTaskOverWorkspace(task.id);
   };
 
   const renderLinkedTaskBadge = (task: Task, compact = false) => {
@@ -3162,7 +3191,7 @@ export default function App() {
       setEditorState({ task });
       return;
     }
-    setFocusedTaskId(task.id);
+    void openFocusedTaskOverWorkspace(task.id);
   };
 
   const persistEfficiencyBonus = async (delta: number, bucket: 'task' | 'habit' | 'ai' | 'focus') => {
@@ -3424,8 +3453,7 @@ export default function App() {
       const target = tasks.find(task => task.id === notification.taskId);
       if (target) {
         setIsAiChatOpen(false);
-        setFocusedTaskId(target.id);
-        setIsAiExpanded(true);
+        void openFocusedTaskOverWorkspace(target.id, true);
         return;
       }
     }
@@ -4586,7 +4614,7 @@ export default function App() {
       void persistEfficiencyBonus(EFFICIENCY_BONUSES.doneTask, 'task');
       if (isFocusBonusEligible(task.id)) pushFocusBonusMessage('task', EFFICIENCY_BONUSES.doneTask * (FOCUS_BONUS_MULTIPLIERS.task - 1));
       setEditorState((current) => current?.task?.id === task.id ? null : current);
-      setFocusedTaskId((current) => current === task.id ? null : current);
+      if (focusedTaskId === task.id) returnToPinnedFocus(task.id);
       await load();
       maybeOfferTaskCompletionReport(task);
     } finally {
@@ -4680,7 +4708,7 @@ export default function App() {
             ?? (await api.getTasks()).find(task => task.id === subtask.parentTaskId);
           if (completedParent) { celebrateCompletedTask(completedParent); maybeOfferTaskCompletionReport(completedParent); }
           if (focusedTaskId === subtask.parentTaskId) {
-            setFocusedTaskId(null);
+            returnToPinnedFocus(subtask.parentTaskId);
             setFocusedDraft(null);
           }
         }
@@ -6727,8 +6755,10 @@ export default function App() {
       ? remaining
       : [{ kind: 'mode', mode: 'bubbles' }];
     if (removed?.kind === 'task-ai' && !nextSlots.some(panel => panel.kind === 'task-ai')) {
-      setFocusedTaskId(null);
-      setIsAiExpanded(false);
+      if (focusedTaskId === removed.taskId) {
+        setFocusedTaskId(null);
+        setIsAiExpanded(false);
+      }
     }
     setFullscreenDisplayModes(nextSlots.flatMap(panel => panel.kind === 'mode' ? [panel.mode] : []));
     setFullscreenPanelSlots(nextSlots);
@@ -6761,7 +6791,7 @@ export default function App() {
     const replacing = fullscreenPanels[index];
     const nextSlots = replaceFullscreenPanel(fullscreenPanels, index, next);
     if (replacing?.kind === 'task-ai' && next.kind !== 'task-ai'
-      && !nextSlots.some(panel => panel.kind === 'task-ai')) setFocusedTaskId(null);
+      && !nextSlots.some(panel => panel.kind === 'task-ai') && focusedTaskId === replacing.taskId) setFocusedTaskId(null);
     if (next.kind === 'task-ai' && !basicStep) {
       setFocusedTaskId(next.taskId);
       setIsAiExpanded(false);
@@ -6790,8 +6820,15 @@ export default function App() {
     if (panel.kind === 'task-ai') return (
       <div ref={setFullscreenFocusTarget} className="fullscreen-embedded-focus relative h-full min-h-0 w-full">
         {!focusedTask || focusedTask.id !== panel.taskId ? (
-          <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted">
-            Выберите задачу через «Добавить» → «Добавить блок».
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted">
+            <span>{rootTasks.find(task => task.id === panel.taskId)?.title ?? 'Задача недоступна'}</span>
+            <div className="flex flex-wrap justify-center gap-2">
+              {rootTasks.some(task => task.id === panel.taskId && task.status !== 'DONE') && <button type="button" className="secondary-button rounded-xl px-3 py-2" onClick={() => void openFocusedTaskOverWorkspace(panel.taskId)}>Открыть задачу</button>}
+              <button type="button" className="secondary-button rounded-xl px-3 py-2" onClick={() => {
+                const index = fullscreenPanels.findIndex(item => item === panel);
+                if (index >= 0) closeFullscreenPanel(index as 0 | 1);
+              }}>Убрать окно задачи</button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -7613,7 +7650,7 @@ export default function App() {
                   setFocusDistractionTaskId(null);
                   if (!task) return;
                   if (task.parentTaskId) setEditorState({ task });
-                  else setFocusedTaskId(task.id);
+                  else void openFocusedTaskOverWorkspace(task.id);
                 }}
               >
                 Мне это нужно
@@ -8489,7 +8526,7 @@ export default function App() {
            monitoringParent={editorState.task?.parentTaskId ? taskById.get(editorState.task.parentTaskId)?.aiMonitoringEnabled === true : false}
           onOpenParentTask={editorState.task?.parentTaskId ? () => {
             setEditorState(null);
-            setFocusedTaskId(editorState.task!.parentTaskId!);
+            void openFocusedTaskOverWorkspace(editorState.task!.parentTaskId!);
           } : undefined}
           onPrepareReport={editorState.task?.id && !editorState.task.parentTaskId ? () => setReportPromptTask(editorState.task!) : undefined}
           onComplete={editorState.task?.id ? async () => {
@@ -8524,7 +8561,7 @@ export default function App() {
         timelineTasks={timelinePickerTasks}
       /> : null}
 
-      {focusedTask && focusedDraft && !(isFocusModeOpen && isFocusedNotesEditorOpen) ? (
+      {focusedTask && focusedDraft && focusedDraft.id === focusedTask.id && !(isFocusModeOpen && isFocusedNotesEditorOpen) ? (
         <FocusedTaskWindowFrame aiChatOpen={isAiChatOpen} focusModeOpen={isFocusModeOpen}
           embedded={embeddedFocusActive} inlineTarget={embeddedFocusActive ? fullscreenFocusTarget : null}>
 
@@ -8941,7 +8978,7 @@ export default function App() {
                       />
                     </div>
                     <div className="ml-auto flex shrink-0 items-center gap-2">
-                      <button className="danger-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={async () => { if (focusedTask.isCollaborative && focusedTask.collaborationOwner) { setCollaborationAction({ task: focusedTask, action: 'delete' }); return; } await api.deleteTask(focusedTask.id, 'me'); setFocusedTaskId(null); await load(); }}>Удалить</button>
+                      <button className="danger-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={async () => { if (focusedTask.isCollaborative && focusedTask.collaborationOwner) { setCollaborationAction({ task: focusedTask, action: 'delete' }); return; } await api.deleteTask(focusedTask.id, 'me'); returnToPinnedFocus(focusedTask.id); await load(); }}>Удалить</button>
                       <button className="success-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={() => completeTask(focusedTask)}>Выполнить</button>
                     </div>
                   </div>
@@ -9915,7 +9952,7 @@ export default function App() {
         <div className="modal-backdrop fixed inset-0 z-[176] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setCollaborationAction(null)}>
           <section className="dialog-surface w-full max-w-md rounded-[2rem] border p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-500">Совместная задача</p><h2 className="mt-2 text-2xl font-bold text-primary">{collaborationAction.action === 'delete' ? 'Удалить задачу?' : 'Выполнить задачу?'}</h2><p className="mt-3 text-sm leading-relaxed text-muted">Выберите, применить действие только для вашего списка или сразу для всех участников.</p>
-            <div className="mt-6 grid gap-2"><button className="secondary-button rounded-xl px-4 py-3 text-sm font-semibold" onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'me'); else { await api.deleteTask(task.id, 'me'); setFocusedTaskId(null); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить только у меня' : 'Выполнить только у меня'}</button><button className={collaborationAction.action === 'delete' ? 'danger-button rounded-xl px-4 py-3 text-sm font-semibold' : 'success-button rounded-xl px-4 py-3 text-sm font-semibold'} onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'all'); else { await api.deleteTask(task.id, 'all'); setFocusedTaskId(null); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить у всех' : 'Выполнить у всех'}</button><button className="mt-1 px-4 py-2 text-sm text-muted" onClick={() => setCollaborationAction(null)}>Отмена</button></div>
+            <div className="mt-6 grid gap-2"><button className="secondary-button rounded-xl px-4 py-3 text-sm font-semibold" onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'me'); else { await api.deleteTask(task.id, 'me'); returnToPinnedFocus(task.id); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить только у меня' : 'Выполнить только у меня'}</button><button className={collaborationAction.action === 'delete' ? 'danger-button rounded-xl px-4 py-3 text-sm font-semibold' : 'success-button rounded-xl px-4 py-3 text-sm font-semibold'} onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'all'); else { await api.deleteTask(task.id, 'all'); returnToPinnedFocus(task.id); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить у всех' : 'Выполнить у всех'}</button><button className="mt-1 px-4 py-2 text-sm text-muted" onClick={() => setCollaborationAction(null)}>Отмена</button></div>
           </section>
         </div>
       ) : null}
