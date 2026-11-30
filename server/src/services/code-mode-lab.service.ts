@@ -138,7 +138,7 @@ export async function runCodeModeLab(input: {
         onPreview(actions) { preview = actions; },
         onToolResult(name, durationMs, result, failed, args, nested=false) {
           const value = result as { ok?: unknown; code?: unknown } | null;
-          tools.push({ name, durationMs, argumentBytes:bytes(args), resultBytes: bytes(result), nested, status: failed ? 'EXCEPTION' : value?.ok === false ? safeCode(value.code, 'TOOL_ERROR') : 'OK' });
+          tools.push({ name: /^[a-z_]{1,80}$/.test(name)?name:'unknown', durationMs, argumentBytes:bytes(args), resultBytes: bytes(result), nested, status: failed ? 'EXCEPTION' : value?.ok === false ? safeCode(value.code, 'TOOL_ERROR') : 'OK' });
           // Raw arguments/results stay in this authenticated response, NEVER in logs.
           // The client includes them in an export only with explicit opt-in.
           if(privateBytes<1000000){
@@ -268,7 +268,7 @@ export async function runCodeModeLab(input: {
   const functionalStatus=outcome==='error'?'technical_error':toolErrors||duplicateActions?'review_tool_errors':
     preview.length?'preview_ready':mutationRequested(input.prompt)?'review_no_preview':'review_answer';
   const report = {
-    version: 2, runId, comparisonId: input.comparisonId ?? null, mode: input.mode, model: input.model,
+    version: 2, architectureVersion:'lab-pr2-v1', runId, comparisonId: input.comparisonId ?? null, mode: input.mode, model: input.model,
     revision: process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? null, pricingVersion: OPENAI_PRICING_VERSION,
     startedAt: new Date(started).toISOString(), timeZone: input.timeZone, outcome, error,
     dataMode: 'snapshot-read-only-preview', snapshotId:snapshot?.id??null,snapshotCapturedAt:snapshot?.now.toISOString()??null,snapshotMs,
