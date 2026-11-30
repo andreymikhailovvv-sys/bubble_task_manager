@@ -170,3 +170,14 @@ test('display-mode close is available only in a split and collapses to the remai
   assert.match(css, /\.notes-editor-backdrop\.notes-editor-inline\{display:block!important;position:absolute!important;inset:0!important/);
   assert.match(css, /\.notes-editor-inline \.notes-editor-panel\{position:absolute!important;inset:0!important;width:auto!important;height:auto!important/);
 });
+
+
+test('closing a transient Focus task restores the pinned slot and solo task corners are clipped', async () => {
+  const [app,css] = await Promise.all([load('../../client/src/App.tsx'),load('../../client/src/styles.css')]);
+  assert.match(app,/pinned\.taskId !== closingId[\s\S]*?setFocusedTaskId\(pinned\.taskId\)/);
+  assert.match(app,/returnToPinnedFocus\(focusedTaskId\);/);
+  assert.match(app,/const openFocusedTaskOverWorkspace[\s\S]*?await flushFocusedTaskSave\(\)/);
+  assert.match(app,/focusedDraft\.id === focusedTask\.id/);
+  assert.match(css,/\.fullscreen-workspace-single-content:has\(> \.fullscreen-embedded-focus\)\s*\{/);
+  assert.match(css,/\.fullscreen-workspace-single-content \.fullscreen-task-embedded :is\(\.focused-task-editor-shell, \.focused-task-ai-panel\)/);
+});

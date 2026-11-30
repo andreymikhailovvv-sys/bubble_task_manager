@@ -1325,6 +1325,7 @@ export default function App() {
   const [isAiSubtasksPromptOpen, setIsAiSubtasksPromptOpen] = useState(false);
   const [aiSubtasksPrompt, setAiSubtasksPrompt] = useState('');
   const [aiPendingFiles, setAiPendingFiles] = useState<File[]>([]);
+  const taskComposerDraftsRef = useRef(new Map<string, { text: string; files: File[]; reply: AiReplyTarget | null }>());
   const [taskAiUploadProgress, setTaskAiUploadProgress] = useState<number | null>(null);
   const [isFocusedAiDragActive, setIsFocusedAiDragActive] = useState(false);
   const [focusedTaskAttachments, setFocusedTaskAttachments] = useState<TaskAttachment[]>([]);
@@ -1561,6 +1562,7 @@ export default function App() {
   const overduePopoverRef = useRef<HTMLDivElement | null>(null);
   const focusedAutosaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusedAutosaveSignatureRef = useRef<string | null>(null);
+  const focusedAutosaveTaskIdRef = useRef<string | null>(null);
   const overdueNudgeAttemptAtByTaskRef = useRef<Record<string, number>>({});
   const loadedAiHistoryTaskIdsRef = useRef<Set<string>>(new Set());
   const taskAiClearRevisionRef = useRef<Record<string, number>>({});
@@ -1813,6 +1815,7 @@ export default function App() {
     setPoppingTaskId(null);
     setClosingTaskIds([]);
     setFocusedTaskId(null);
+    taskComposerDraftsRef.current.clear();
     setFocusedDraft(null);
     setIsAddingFocusedSubtask(false);
     setFocusedSubtaskTitle('');
@@ -2460,6 +2463,7 @@ export default function App() {
     messages.map((message, index) => ({ id: `${index}-${message.role}-${message.content}`, ...message }));
 
   useEffect(() => {
+    focusedAutosaveTaskIdRef.current = focusedTask?.id ?? null;
     if (!focusedTask) {
       setFocusedSaveError(null);
       setFocusedDraft(null);
@@ -2519,7 +2523,7 @@ export default function App() {
   }, [focusedTask]);
 
   useEffect(() => {
-    if (!focusedTask || !focusedDraft) return;
+    if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return;
     const normalized = {
       ...focusedDraft,
       importance: focusedDraft.importance ?? 3,
@@ -2541,17 +2545,17 @@ export default function App() {
       void api.updateTask(focusedTask.id, { ...patch, ...(priorityChanged ? { priorityScore: score } : {}) }).then((savedTask) => {
         const latestBaseline = focusedAutosaveSignatureRef.current
           ? JSON.parse(focusedAutosaveSignatureRef.current) as typeof snapshot : snapshot;
-        focusedAutosaveSignatureRef.current = JSON.stringify({ ...latestBaseline, ...patch });
+        if (focusedAutosaveTaskIdRef.current === focusedTask.id) focusedAutosaveSignatureRef.current = JSON.stringify({ ...latestBaseline, ...patch });
         // Only server-confirmed values may enter the task list. An optimistic
         // setTasks here is mistaken for a remote update by draft reconciliation
         // and marks the sphere change as saved before the PATCH is sent.
         setTasks((current) => current.map((task) => (
           task.id === savedTask.id ? { ...task, ...savedTask } : task
         )));
-        setFocusedSaveError(null);
+        if (focusedAutosaveTaskIdRef.current === focusedTask.id) setFocusedSaveError(null);
       }).catch((error) => {
         console.error('[Task] focused autosave failed', error);
-        setFocusedSaveError(error instanceof Error ? error.message : 'Не удалось сохранить изменения задачи');
+        if (focusedAutosaveTaskIdRef.current === focusedTask.id) setFocusedSaveError(error instanceof Error ? error.message : 'Не удалось сохранить изменения задачи');
       });
     }, 700);
     return () => {
@@ -2562,7 +2566,7 @@ export default function App() {
   }, [focusedTask?.id, focusedDraft, isAiNotificationsDefaultEnabled]);
 
   const flushFocusedTaskSave = async () => {
-    if (!focusedTask || !focusedDraft) return false;
+    if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return false;
     if (focusedAutosaveTimeoutRef.current) {
       clearTimeout(focusedAutosaveTimeoutRef.current);
       focusedAutosaveTimeoutRef.current = null;
@@ -2576,11 +2580,12 @@ export default function App() {
     if (Object.keys(patch).length === 0) return true;
     const priorityChanged = patch.importance !== undefined || patch.urgency !== undefined;
     try {
-      await api.updateTask(focusedTask.id, {
+      const savedTask = await api.updateTask(focusedTask.id, {
         ...patch,
         ...(priorityChanged ? { priorityScore: calcScore(snapshot.importance, snapshot.urgency) } : {})
       });
       focusedAutosaveSignatureRef.current = JSON.stringify({ ...baseline, ...patch });
+      setTasks(current => current.map(task => task.id === savedTask.id ? { ...task, ...savedTask } : task));
       setFocusedSaveError(null);
       return true;
     } catch (error) {
@@ -2590,14 +2595,50 @@ export default function App() {
     }
   };
 
-  const closeFocusedTask = async () => {
-    if (!focusedTask || !focusedDraft) {
+  const restoreTaskComposer = (taskId: string | null) => {
+    const draft = taskId ? taskComposerDraftsRef.current.get(taskId) : undefined;
+    setAiDraft(draft?.text ?? '');
+    setAiPendingFiles(draft?.files ?? []);
+    setReplyToAiTask(draft?.reply ?? null);
+    setAiError(null);
+    setFocusedAiSearchQuery('');
+    setIsFocusedAiSearchOpen(false);
+  };
+  // A central modal is temporary; the workspace slot retains its own task ID.
+  const returnToPinnedFocus = (closingId: string | null) => {
+    const pinned = isBubbleFullscreen ? fullscreenPanels.find(panel => panel.kind === 'task-ai') : undefined;
+    if (pinned?.kind === 'task-ai' && pinned.taskId !== closingId && rootTasks.some(task => task.id === pinned.taskId && task.status !== 'DONE')) {
+      setFocusedTaskId(pinned.taskId);
+      restoreTaskComposer(pinned.taskId);
+    } else {
+      restoreTaskComposer(null);
       setFocusedTaskId(null);
-      return;
+      if (pinned?.kind === 'task-ai') {
+        const remaining = fullscreenPanels.filter(panel => panel.kind !== 'task-ai');
+        const slots: FullscreenWorkspacePanel[] = remaining.length ? remaining : [{ kind: 'mode', mode: 'bubbles' }];
+        setFullscreenPanelSlots(slots);
+        setFullscreenDisplayModes(slots.flatMap(panel => panel.kind === 'mode' ? [panel.mode] : []));
+      }
     }
-    if (!(await flushFocusedTaskSave())) return;
-    setFocusedTaskId(null);
+    if (closingId) taskComposerDraftsRef.current.delete(closingId);
+    setIsAiExpanded(false);
+  };
+  const closeFocusedTask = async () => {
+    if (focusedTask && focusedDraft) {
+      if (!(await flushFocusedTaskSave())) return;
+    }
+    returnToPinnedFocus(focusedTaskId);
     await load();
+  };
+  const openFocusedTaskOverWorkspace = async (taskId: string | null, expandAi = false) => {
+    if (!taskId) return;
+    if (focusedTaskId !== taskId && focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
+    if (focusedTaskId !== taskId) {
+      if (focusedTaskId) taskComposerDraftsRef.current.set(focusedTaskId, { text: aiDraft, files: aiPendingFiles, reply: replyToAiTask });
+      restoreTaskComposer(taskId);
+    }
+    setFocusedTaskId(taskId);
+    setIsAiExpanded(expandAi);
   };
 
   const applyFocusedRecurrence = async () => {
@@ -3088,7 +3129,7 @@ export default function App() {
       return;
     }
     if (task.taskType === 'EVENT' || task.parentTaskId) setEditorState({ task });
-    else setFocusedTaskId(task.id);
+    else void openFocusedTaskOverWorkspace(task.id);
   };
 
   const renderLinkedTaskBadge = (task: Task, compact = false) => {
@@ -3162,7 +3203,7 @@ export default function App() {
       setEditorState({ task });
       return;
     }
-    setFocusedTaskId(task.id);
+    void openFocusedTaskOverWorkspace(task.id);
   };
 
   const persistEfficiencyBonus = async (delta: number, bucket: 'task' | 'habit' | 'ai' | 'focus') => {
@@ -3424,8 +3465,7 @@ export default function App() {
       const target = tasks.find(task => task.id === notification.taskId);
       if (target) {
         setIsAiChatOpen(false);
-        setFocusedTaskId(target.id);
-        setIsAiExpanded(true);
+        void openFocusedTaskOverWorkspace(target.id, true);
         return;
       }
     }
@@ -4586,7 +4626,7 @@ export default function App() {
       void persistEfficiencyBonus(EFFICIENCY_BONUSES.doneTask, 'task');
       if (isFocusBonusEligible(task.id)) pushFocusBonusMessage('task', EFFICIENCY_BONUSES.doneTask * (FOCUS_BONUS_MULTIPLIERS.task - 1));
       setEditorState((current) => current?.task?.id === task.id ? null : current);
-      setFocusedTaskId((current) => current === task.id ? null : current);
+      if (focusedTaskId === task.id) returnToPinnedFocus(task.id);
       await load();
       maybeOfferTaskCompletionReport(task);
     } finally {
@@ -4680,7 +4720,7 @@ export default function App() {
             ?? (await api.getTasks()).find(task => task.id === subtask.parentTaskId);
           if (completedParent) { celebrateCompletedTask(completedParent); maybeOfferTaskCompletionReport(completedParent); }
           if (focusedTaskId === subtask.parentTaskId) {
-            setFocusedTaskId(null);
+            returnToPinnedFocus(subtask.parentTaskId);
             setFocusedDraft(null);
           }
         }
@@ -6727,8 +6767,10 @@ export default function App() {
       ? remaining
       : [{ kind: 'mode', mode: 'bubbles' }];
     if (removed?.kind === 'task-ai' && !nextSlots.some(panel => panel.kind === 'task-ai')) {
-      setFocusedTaskId(null);
-      setIsAiExpanded(false);
+      if (focusedTaskId === removed.taskId) {
+        setFocusedTaskId(null);
+        setIsAiExpanded(false);
+      }
     }
     setFullscreenDisplayModes(nextSlots.flatMap(panel => panel.kind === 'mode' ? [panel.mode] : []));
     setFullscreenPanelSlots(nextSlots);
@@ -6761,7 +6803,7 @@ export default function App() {
     const replacing = fullscreenPanels[index];
     const nextSlots = replaceFullscreenPanel(fullscreenPanels, index, next);
     if (replacing?.kind === 'task-ai' && next.kind !== 'task-ai'
-      && !nextSlots.some(panel => panel.kind === 'task-ai')) setFocusedTaskId(null);
+      && !nextSlots.some(panel => panel.kind === 'task-ai') && focusedTaskId === replacing.taskId) setFocusedTaskId(null);
     if (next.kind === 'task-ai' && !basicStep) {
       setFocusedTaskId(next.taskId);
       setIsAiExpanded(false);
@@ -6790,8 +6832,15 @@ export default function App() {
     if (panel.kind === 'task-ai') return (
       <div ref={setFullscreenFocusTarget} className="fullscreen-embedded-focus relative h-full min-h-0 w-full">
         {!focusedTask || focusedTask.id !== panel.taskId ? (
-          <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted">
-            Выберите задачу через «Добавить» → «Добавить блок».
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted">
+            <span>{rootTasks.find(task => task.id === panel.taskId)?.title ?? 'Задача недоступна'}</span>
+            <div className="flex flex-wrap justify-center gap-2">
+              {rootTasks.some(task => task.id === panel.taskId && task.status !== 'DONE') && <button type="button" className="secondary-button rounded-xl px-3 py-2" onClick={() => void openFocusedTaskOverWorkspace(panel.taskId)}>Открыть задачу</button>}
+              <button type="button" className="secondary-button rounded-xl px-3 py-2" onClick={() => {
+                const index = fullscreenPanels.findIndex(item => item === panel);
+                if (index >= 0) closeFullscreenPanel(index as 0 | 1);
+              }}>Убрать окно задачи</button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -7613,7 +7662,7 @@ export default function App() {
                   setFocusDistractionTaskId(null);
                   if (!task) return;
                   if (task.parentTaskId) setEditorState({ task });
-                  else setFocusedTaskId(task.id);
+                  else void openFocusedTaskOverWorkspace(task.id);
                 }}
               >
                 Мне это нужно
@@ -8489,7 +8538,7 @@ export default function App() {
            monitoringParent={editorState.task?.parentTaskId ? taskById.get(editorState.task.parentTaskId)?.aiMonitoringEnabled === true : false}
           onOpenParentTask={editorState.task?.parentTaskId ? () => {
             setEditorState(null);
-            setFocusedTaskId(editorState.task!.parentTaskId!);
+            void openFocusedTaskOverWorkspace(editorState.task!.parentTaskId!);
           } : undefined}
           onPrepareReport={editorState.task?.id && !editorState.task.parentTaskId ? () => setReportPromptTask(editorState.task!) : undefined}
           onComplete={editorState.task?.id ? async () => {
@@ -8524,7 +8573,7 @@ export default function App() {
         timelineTasks={timelinePickerTasks}
       /> : null}
 
-      {focusedTask && focusedDraft && !(isFocusModeOpen && isFocusedNotesEditorOpen) ? (
+      {focusedTask && focusedDraft && focusedDraft.id === focusedTask.id && !(isFocusModeOpen && isFocusedNotesEditorOpen) ? (
         <FocusedTaskWindowFrame aiChatOpen={isAiChatOpen} focusModeOpen={isFocusModeOpen}
           embedded={embeddedFocusActive} inlineTarget={embeddedFocusActive ? fullscreenFocusTarget : null}>
 
@@ -8941,7 +8990,7 @@ export default function App() {
                       />
                     </div>
                     <div className="ml-auto flex shrink-0 items-center gap-2">
-                      <button className="danger-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={async () => { if (focusedTask.isCollaborative && focusedTask.collaborationOwner) { setCollaborationAction({ task: focusedTask, action: 'delete' }); return; } await api.deleteTask(focusedTask.id, 'me'); setFocusedTaskId(null); await load(); }}>Удалить</button>
+                      <button className="danger-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={async () => { if (focusedTask.isCollaborative && focusedTask.collaborationOwner) { setCollaborationAction({ task: focusedTask, action: 'delete' }); return; } await api.deleteTask(focusedTask.id, 'me'); returnToPinnedFocus(focusedTask.id); await load(); }}>Удалить</button>
                       <button className="success-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={() => completeTask(focusedTask)}>Выполнить</button>
                     </div>
                   </div>
@@ -9852,14 +9901,14 @@ export default function App() {
               {quickAiChatTimeline.slice(-30).map((item) => item.kind === 'notification' ? (
                 <div key={`notification-${item.notification.id}`} className="system-notification-message ai-system-notification-spacing mr-6 rounded-2xl border px-3 py-2 shadow-sm">
                   <b className="system-notification-label mb-0.5 block text-[10px] uppercase tracking-wide">⚙️ Системное уведомление</b>
-                  <SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { setIsAiChatOpen(false); setFocusedTaskId(task.id); setIsAiExpanded(true); }} />
+                  <SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { setIsAiChatOpen(false); void openFocusedTaskOverWorkspace(task.id, true); }} />
                 </div>
               ) : (
                 <div key={`message-${item.message.id}`} className={`ai-message-forward-group w-fit max-w-[calc(100%-2rem)] ${item.message.role === 'user' ? 'ml-auto' : 'mr-auto'}`}><div className={`quick-ai-chat-message w-full rounded-2xl px-3 py-2 shadow-sm ${item.message.role === 'user' ? 'quick-ai-chat-message-user' : 'quick-ai-chat-message-assistant'}`}>
                   <b>{item.message.role === 'user' ? 'Вы' : 'ИИ'}:</b> {item.message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={item.message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(item.message.content, item.message.attachmentPreviews, item.message.id)}</CollapsibleUserMessage>}
                   {item.message.monitoringTaskId && aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId) ? (
                     <button type="button" className={`task-monitor-chat-link mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId && task.status === 'DONE') ? 'ai-task-ref-chip--completed' : ''}`}
-                      onClick={() => { setIsAiChatOpen(false); setFocusedTaskId(item.message.monitoringTaskId!); setIsAiExpanded(true); }}>
+                      onClick={() => { setIsAiChatOpen(false); void openFocusedTaskOverWorkspace(item.message.monitoringTaskId!, true); }}>
                       <ArrowUpRight size={12} /> <span className="ai-task-ref-chip__title">Ответить в чате задачи</span>
                     </button>
                   ) : null}
@@ -9915,7 +9964,7 @@ export default function App() {
         <div className="modal-backdrop fixed inset-0 z-[176] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setCollaborationAction(null)}>
           <section className="dialog-surface w-full max-w-md rounded-[2rem] border p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-500">Совместная задача</p><h2 className="mt-2 text-2xl font-bold text-primary">{collaborationAction.action === 'delete' ? 'Удалить задачу?' : 'Выполнить задачу?'}</h2><p className="mt-3 text-sm leading-relaxed text-muted">Выберите, применить действие только для вашего списка или сразу для всех участников.</p>
-            <div className="mt-6 grid gap-2"><button className="secondary-button rounded-xl px-4 py-3 text-sm font-semibold" onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'me'); else { await api.deleteTask(task.id, 'me'); setFocusedTaskId(null); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить только у меня' : 'Выполнить только у меня'}</button><button className={collaborationAction.action === 'delete' ? 'danger-button rounded-xl px-4 py-3 text-sm font-semibold' : 'success-button rounded-xl px-4 py-3 text-sm font-semibold'} onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'all'); else { await api.deleteTask(task.id, 'all'); setFocusedTaskId(null); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить у всех' : 'Выполнить у всех'}</button><button className="mt-1 px-4 py-2 text-sm text-muted" onClick={() => setCollaborationAction(null)}>Отмена</button></div>
+            <div className="mt-6 grid gap-2"><button className="secondary-button rounded-xl px-4 py-3 text-sm font-semibold" onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'me'); else { await api.deleteTask(task.id, 'me'); returnToPinnedFocus(task.id); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить только у меня' : 'Выполнить только у меня'}</button><button className={collaborationAction.action === 'delete' ? 'danger-button rounded-xl px-4 py-3 text-sm font-semibold' : 'success-button rounded-xl px-4 py-3 text-sm font-semibold'} onClick={async () => { const { task, action } = collaborationAction; setCollaborationAction(null); if (action === 'complete') await completeTask(task, 'all'); else { await api.deleteTask(task.id, 'all'); returnToPinnedFocus(task.id); await load(); } }}>{collaborationAction.action === 'delete' ? 'Удалить у всех' : 'Выполнить у всех'}</button><button className="mt-1 px-4 py-2 text-sm text-muted" onClick={() => setCollaborationAction(null)}>Отмена</button></div>
           </section>
         </div>
       ) : null}
@@ -10051,9 +10100,9 @@ export default function App() {
           onLiveMessage={event => activeAiChatProject && activeAiChat && appendLiveProjectMessage(activeAiChatProject.id, activeAiChat.id, event)}
           onLiveToolResult={event => activeAiChatProject && activeAiChat && applyLiveProjectTool(activeAiChatProject.id, activeAiChat.id, event)}
           onLiveStatus={status => activeAiChatProject && activeAiChat && updateLiveChatStatus(activeAiChatProject.id, activeAiChat.id, status)}
-          messages={(activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatTimeline : (activeAiChat?.messages ?? []).map((message, index) => ({ kind: 'message' as const, timestamp: index, message }))).map((item) => item.kind === 'notification' ? <div key={`notification-${item.notification.id}`} className="ai-system-notification-spacing flex justify-start"><div className="system-notification-message max-w-[86%] rounded-3xl rounded-bl-lg border px-4 py-3"><p className="system-notification-label mb-1 text-[11px] font-semibold uppercase tracking-wide">⚙️ Системное уведомление</p><div className="text-sm leading-relaxed"><SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { setFocusedTaskId(task.id); setIsAiExpanded(true); }} /></div></div></div> : <div key={`message-${item.message.id}`} className={`flex ${item.message.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className="ai-message-forward-group w-fit max-w-[86%]"><div className={`ai-chat-message-bubble w-full rounded-3xl px-4 py-3 ${item.message.role === 'user' ? 'ai-chat-message-user rounded-br-lg' : 'ai-chat-message-assistant rounded-bl-lg'}`}><div className="mb-1 flex items-center justify-between gap-3"><p className={`text-[11px] font-semibold uppercase tracking-wide ${item.message.role === 'user' ? 'ai-chat-message-label-user' : 'ai-chat-message-label-assistant'}`}>{item.message.role === 'assistant' ? 'ИИ' : 'Вы'}</p>{item.message.role === 'assistant' ? <button type="button" onClick={() => copyAiMessage(`ai-chat-${item.message.id}`, item.message.content)} className="chat-message-copy rounded-full p-1 hover:bg-violet-100" title="Копировать ответ">{copiedAiMessageKey === `ai-chat-${item.message.id}` ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}</button> : null}</div><div className="text-sm leading-relaxed">{item.message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={item.message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(item.message.content, item.message.attachmentPreviews, item.message.id)}</CollapsibleUserMessage>}</div>{activeAiChat?.id === QUICK_AI_CHAT_ID && item.message.monitoringTaskId && aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId) ? (
+          messages={(activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatTimeline : (activeAiChat?.messages ?? []).map((message, index) => ({ kind: 'message' as const, timestamp: index, message }))).map((item) => item.kind === 'notification' ? <div key={`notification-${item.notification.id}`} className="ai-system-notification-spacing flex justify-start"><div className="system-notification-message max-w-[86%] rounded-3xl rounded-bl-lg border px-4 py-3"><p className="system-notification-label mb-1 text-[11px] font-semibold uppercase tracking-wide">⚙️ Системное уведомление</p><div className="text-sm leading-relaxed"><SystemNotificationContent notification={item.notification} tasks={aiTaskReferenceTasks} onOpenTask={openTaskReferenceFromAi} onOpenTaskAi={(task) => { void openFocusedTaskOverWorkspace(task.id, true); }} /></div></div></div> : <div key={`message-${item.message.id}`} className={`flex ${item.message.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className="ai-message-forward-group w-fit max-w-[86%]"><div className={`ai-chat-message-bubble w-full rounded-3xl px-4 py-3 ${item.message.role === 'user' ? 'ai-chat-message-user rounded-br-lg' : 'ai-chat-message-assistant rounded-bl-lg'}`}><div className="mb-1 flex items-center justify-between gap-3"><p className={`text-[11px] font-semibold uppercase tracking-wide ${item.message.role === 'user' ? 'ai-chat-message-label-user' : 'ai-chat-message-label-assistant'}`}>{item.message.role === 'assistant' ? 'ИИ' : 'Вы'}</p>{item.message.role === 'assistant' ? <button type="button" onClick={() => copyAiMessage(`ai-chat-${item.message.id}`, item.message.content)} className="chat-message-copy rounded-full p-1 hover:bg-violet-100" title="Копировать ответ">{copiedAiMessageKey === `ai-chat-${item.message.id}` ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}</button> : null}</div><div className="text-sm leading-relaxed">{item.message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={item.message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(item.message.content, item.message.attachmentPreviews, item.message.id)}</CollapsibleUserMessage>}</div>{activeAiChat?.id === QUICK_AI_CHAT_ID && item.message.monitoringTaskId && aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId) ? (
             <button type="button" className={`task-monitor-chat-link mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${aiTaskReferenceTasks.some(task => task.id === item.message.monitoringTaskId && task.status === 'DONE') ? 'ai-task-ref-chip--completed' : ''}`}
-              onClick={() => { setIsAiChatOpen(false); setFocusedTaskId(item.message.monitoringTaskId!); setIsAiExpanded(true); }}>
+              onClick={() => { setIsAiChatOpen(false); void openFocusedTaskOverWorkspace(item.message.monitoringTaskId!, true); }}>
               <ArrowUpRight size={12} /> <span className="ai-task-ref-chip__title">Ответить в чате задачи</span>
             </button>
           ) : null}{item.message.role === 'assistant' && !item.message.taskProposal && item.message.taskSuggestions?.length && activeAiChat?.id.startsWith(TELEGRAM_AI_MANAGED_CHAT_PREFIX) ? (

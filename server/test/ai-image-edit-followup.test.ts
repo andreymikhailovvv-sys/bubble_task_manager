@@ -79,3 +79,38 @@ test('previous-image IDs are no longer inferred or sent by clients; ownership re
   assert.doesNotMatch(directEditor, /findFirst\(|previousId|input\.sourceImageId/);
   assert.doesNotMatch(documentEditor, /aiGeneratedDocument\.findFirst|input\.sourceDocumentId/);
 });
+
+
+test('empty final round after five tools gets exactly one recovery without replaying tools', async () => {
+  let requests = 0, executions = 0;
+  const result = await runAiChatToolLoop({
+    initialInput: [{ role: 'user', content: 'Найди данные' }],
+    request: async (input) => {
+      requests++;
+      if (requests <= 5) return { output: [{ type: 'function_call', name: 'get_task', call_id: 'call-' + requests, arguments: '{}' }] };
+      if (requests === 6) return { status: 'completed', output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: '' }] }] };
+      assert.equal(input.filter(part => (part as {type?:string}).type === 'function_call_output').length, 5);
+      return { output: [{ type: 'message', content: [{ type: 'output_text', text: '' }, { type: 'output_text', text: 'Найденные данные' }] }] };
+    },
+    executeTool: async () => { executions++; return { ok: true }; }
+  });
+  assert.equal(result.answer, 'Найденные данные');
+  assert.equal(result.providerCalls, 7);
+  assert.equal(executions, 5);
+});
+test('final recovery is bounded if provider returns no answer again or tries to call a tool', async () => {
+  for (const unexpectedTool of [false, true]) {
+    let calls = 0, executions = 0;
+    await assert.rejects(runAiChatToolLoop({
+      initialInput: [],
+      request: async () => {
+        calls++;
+        if (calls <= 5 || (calls === 7 && unexpectedTool)) return { output: [{ type:'function_call', name:'get_task', call_id:'id-' + calls, arguments:'{}' }] };
+        return { output: [{ type:'reasoning' }] };
+      },
+      executeTool: async () => { executions++; return { ok:true }; }
+    }), /содержательный ответ|безопасный лимит/);
+    assert.equal(calls, 7);
+    assert.equal(executions, 5);
+  }
+});
