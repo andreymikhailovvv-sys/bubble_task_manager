@@ -92,3 +92,5 @@ export function buildLabBulkReschedule(snapshot:LabSnapshot,raw:unknown):Planner
     return {operation:'reschedule',itemId:t.id,dueDate:localIso(day,time,snapshot),importance:null,urgency:null,notifyBeforeMinutes:null,sphereId:null};
   })};
 }
+
+export const LAB_BATCH_READ_TOOL={type:'function',name:'lab_read_items',strict:true,description:'Прочитать несколько найденных задач и заметок за один вызов. Передавай только реальные ID из поиска. Возвращает результат по каждой записи, ошибки не отменяют остальные.',parameters:{type:'object',additionalProperties:false,required:['taskIds','noteIds'],properties:{taskIds:{type:'array',items:{type:'string'},maxItems:8},noteIds:{type:'array',items:{type:'string'},maxItems:8}}}};
