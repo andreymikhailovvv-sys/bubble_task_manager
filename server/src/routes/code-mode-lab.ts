@@ -14,7 +14,7 @@ codeModeLabRouter.use(requireAuth, (req, res, next) => {
   next();
 });
 codeModeLabRouter.get('/status', (_req, res) => {
-  res.json({ phase: 2, budget: labBudgetStatus(), catalog: LAB_TOOL_CATALOG, codeExecution: true, modes: LAB_MODES,
+  res.json({ phase: 3, budget: labBudgetStatus(), catalog: LAB_TOOL_CATALOG, codeExecution: true, modes: LAB_MODES,
     configured: Boolean(process.env.CODE_MODE_LAB_OPENAI_API_KEY || process.env.OPENAI_API_KEY) });
 });
 codeModeLabRouter.post('/run', asyncHandler(async (req, res) => {

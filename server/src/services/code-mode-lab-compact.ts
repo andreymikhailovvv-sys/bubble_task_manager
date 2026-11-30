@@ -20,7 +20,7 @@ export const LAB_COMPACT_LIST_TOOL={type:'function',name:'lab_list_tasks',strict
   parameters:{type:'object',additionalProperties:false,required:['filter','fields','offset','limit'],properties:{filter:filterSchema,
     fields:{type:'array',items:{type:'string',enum:fields}},offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:300}}}};
 export const LAB_BULK_RESCHEDULE_TOOL={type:'function',name:'lab_bulk_reschedule',strict:true,
-  description:'Подготовить массовый перенос обычных задач и подзадач без генерации ID и отдельных операций. ТОЛЬКО TASK; события и напоминания исключены. Только active. filter.day=overdue для просрочки. date=today/tomorrow/YYYY-MM-DD. preserveTime=true сохраняет локальное время, false ставит конец дня, time=HH:mm переопределяет время. Не более 100 изменений, ничего не сохраняется.',
+  description:'ПРЕДПОЧТИТЕЛЬНЫЙ инструмент для переноса всех задач по фильтру: не нужно предварительно получать список или генерировать ID. Подготовить массовый перенос обычных задач и подзадач без генерации ID и отдельных операций. ТОЛЬКО TASK; события и напоминания исключены. Только active. filter.day=overdue для просрочки. date=today/tomorrow/YYYY-MM-DD. preserveTime=true сохраняет локальное время, false ставит конец дня, time=HH:mm переопределяет время. Не более 100 изменений, ничего не сохраняется.',
   parameters:{type:'object',additionalProperties:false,required:['filter','date','preserveTime','time'],properties:{filter:filterSchema,date:{type:'string'},preserveTime:{type:'boolean'},time:strOrNull}}};
 export const LAB_GROUP_TASKS_TOOL={type:'function',name:'lab_group_tasks',strict:true,
   description:'Посчитать записи по секторам, типам или статусу на сервере без передачи всех записей.',
