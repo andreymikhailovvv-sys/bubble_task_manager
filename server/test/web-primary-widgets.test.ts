@@ -107,7 +107,10 @@ test('habit ring strip follows the Mini App: completion badge, daily rings, offd
   assert.ok(widget.includes('primary-widget-habit-circle'));
   assert.ok(widget.includes('primary-widget-habit-divider'));
   assert.ok(widget.includes('primary-widget-habit-day-badge'));
-  assert.ok(widget.includes('primary-widget-habit-add-circle'));
+  assert.ok(widget.includes('className="primary-widget-habit-add"'));
+  assert.ok(!widget.includes('className="primary-widget-habit-add-circle"'));
+  assert.match(css, /\.primary-widget-habit-strip\s*\{[^}]*flex-wrap: wrap/);
+  assert.match(widget, /headingExtra=\{id === 'habits' \?[\s\S]*?primary-widget-habit-add/);
   assert.ok(widget.includes("setSelectedHabitId(habit.id)"));
   assert.ok(!widget.includes('primary-widget-habit-summary'));
   assert.ok(css.includes('conic-gradient(var(--habit-color) var(--habit-progress)'));
