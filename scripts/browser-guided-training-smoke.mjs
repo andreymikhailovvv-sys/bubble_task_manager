@@ -167,6 +167,17 @@ try {
   await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
   await waitStep('ai-intro');
   await assertContext('[data-tour="quick-ai"]');
+  // Local intro actions must retain their hierarchy and alignment on every card.
+  const introLayout = await overlay.locator('.basic-planik-actions--local-intro').evaluate(el => {
+    const [skip,next,disable] = [...el.querySelectorAll('button')];
+    const a=skip.getBoundingClientRect(),b=next.getBoundingClientRect(),c=disable.getBoundingClientRect();
+    return {aligned:Math.abs(a.top-b.top)<1 && Math.abs(a.height-b.height)<1,
+      equalWidth:Math.abs(a.width-b.width)<1,right:b.left>=a.right,
+      optOutBelow:c.top>=Math.max(a.bottom,b.bottom),
+      optOutFullWidth:Math.abs(c.left-a.left)<1 && Math.abs(c.right-b.right)<1,
+      distinctColor:getComputedStyle(skip).color!==getComputedStyle(disable).color};
+  });
+  assert.deepEqual(introLayout,{aligned:true,equalWidth:true,right:true,optOutBelow:true,optOutFullWidth:true,distinctColor:true});
   await overlay.getByRole('button',{name:'Пропустить',exact:true}).click();
   await overlay.waitFor({state:'hidden'});
   await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
