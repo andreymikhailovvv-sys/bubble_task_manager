@@ -6,6 +6,7 @@ const AndroidMascot = React.lazy(() => import('./components/AndroidMascotSurface
 const App = React.lazy(() => import('./App'));
 const MiniApp = React.lazy(() => import('./MiniApp'));
 const AdminPage = React.lazy(() => import('./AdminPage'));
+const CodeModeLabPage = React.lazy(() => import('./CodeModeLabPage'));
 const BusinessApp = React.lazy(() => import('./BusinessApp'));
 const EconomicApp = React.lazy(() => import('./EconomicApp'));
 const TestPage = React.lazy(() => import('./TestPage'));
@@ -117,6 +118,7 @@ if (isAndroidPlanikRoute) {
 const isTelegramAuthRoute = window.location.pathname === '/telegram-auth';
 const isAccountEmailRoute = window.location.pathname === '/auth/email';
 const isAdminRoute = window.location.pathname === '/admin556215';
+const isCodeModeLabRoute = /^\/code-mode\/?$/.test(window.location.pathname);
 const isPublicRoute = window.location.pathname === '/android'
   || window.location.pathname === '/about'
   || window.location.pathname === '/legal/privacy'
@@ -129,7 +131,7 @@ const isCompactWorkspaceViewport = window.matchMedia('(max-width: 1024px)').matc
 // Small, opt-in-free production diagnostics for UI stalls, aggregated and
 // reported only when interactions are measurably slow.
 if (!isAndroidMascotRoute && !isBusinessRoute && !isPublicRoute && !isAdminRoute &&
-    !isTelegramAuthRoute && !isAccountEmailRoute && !isEconomicRoute && !isTestPageRoute && !isTestMainPageRoute) {
+    !isTelegramAuthRoute && !isAccountEmailRoute && !isEconomicRoute && !isTestPageRoute && !isTestMainPageRoute && !isCodeModeLabRoute) {
   startUiPerformanceDiagnostics(
     isAndroidPlanikRoute ? 'android-web'
       : isMiniAppRoute ? 'telegram'
@@ -147,6 +149,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <React.Suspense fallback={<main className="app-shell flex min-h-screen items-center justify-center bg-slate-950 p-4 text-slate-200">Загружаем интерфейс…</main>}>
       {isAndroidMascotRoute ? <AndroidMascot /> : isBusinessRoute
         ? <React.Suspense fallback={<main className="min-h-screen bg-slate-950 p-8 text-slate-200">Загружаем Планировыч Work…</main>}><BusinessApp /></React.Suspense>
+        : isCodeModeLabRoute
+          ? <CodeModeLabPage />
         : isAdminRoute
           ? <AdminPage />
         : isTelegramAuthRoute
@@ -170,7 +174,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               ? <MiniApp runtime="web" />
               : <App />}
       </React.Suspense>
-      {!isAndroidMascotRoute && !isBusinessRoute && !isMiniAppRoute && !isAndroidPlanikRoute && !isTelegramAuthRoute && !isAdminRoute ? <CookieBanner /> : null}
+      {!isAndroidMascotRoute && !isBusinessRoute && !isMiniAppRoute && !isAndroidPlanikRoute && !isTelegramAuthRoute && !isAdminRoute && !isCodeModeLabRoute ? <CookieBanner /> : null}
     </AppErrorBoundary>
   </React.StrictMode>
 );

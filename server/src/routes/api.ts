@@ -89,7 +89,10 @@ import { emailAddress } from '../services/mail-smtp.service.js';
 import { accountEmailService, normalizeEmail, accountMailConfigurationIssues, accountMailFailureDiagnostic } from '../services/account-email.service.js';
 
 
+import { codeModeLabRouter } from './code-mode-lab.js';
+
 export const apiRouter = Router();
+apiRouter.use('/code-mode', codeModeLabRouter);
 // Personal finance workspace shares login but not planner or Work data.
 apiRouter.use('/economic', economicRouter);
 

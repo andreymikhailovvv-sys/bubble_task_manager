@@ -1,3 +1,4 @@
+import { isCodeModeLabTool } from './code-mode-lab-policy.js';
 import { READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL, readAssistantSettings, prepareAssistantSettings } from './assistant-settings-proposal.service.js';
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
@@ -251,6 +252,7 @@ type ToolResponse = { id?: unknown; usage?: OpenAiUsage; output?: OpenAiOutputIt
 export type WebSource = { title: string; url: string };
 export type WebCitation = { startIndex: number; endIndex: number; sourceIndex: number };
 type ToolLoopOptions = {
+  onToolResult?: (name: string, durationMs: number, result: unknown, failed: boolean) => void;
   initialInput: unknown[];
   request: (input: unknown[]) => Promise<ToolResponse>;
   executeTool: (name: string, argumentsValue: unknown, round: number) => Promise<unknown>;
@@ -363,7 +365,11 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
       const name = typeof call.name === 'string' ? call.name : '';
       let args: unknown = {};
       try { args = JSON.parse(typeof call.arguments === 'string' ? call.arguments : '{}'); } catch { args = { parseError: true }; }
-      const result = await options.executeTool(name, args, toolCalls);
+      const toolStartedAt = Date.now();
+      let result: unknown;
+      try { result = await options.executeTool(name, args, toolCalls); }
+      catch (error) { options.onToolResult?.(name, Date.now() - toolStartedAt, null, true); throw error; }
+      options.onToolResult?.(name, Date.now() - toolStartedAt, result, false);
       input.push({ type: 'function_call_output', call_id: callId, output: JSON.stringify(result) });
       if (options.consumeAdditionalInput) input.push(...options.consumeAdditionalInput());
       const completedAnswer = options.finalizeAfterTool?.(name, result);
@@ -373,7 +379,18 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
   throw new Error(`Превышен безопасный лимит обращений к модели (${MAX_PROVIDER_CALLS}).`);
 }
 
-export async function askAiChatWithTools(input: { userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+/** Server-only experimental hooks; never accepted from a production HTTP body. */
+export type CodeModeLabHooks = {
+  request: (payload: Record<string, unknown>, providerCallIndex: number) => Promise<ToolResponse>;
+  discover: (value: unknown) => unknown;
+  onToolResult: NonNullable<ToolLoopOptions['onToolResult']>;
+  onPreview: (actions: unknown[]) => void;
+};
+
+export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+  if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
+    throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
+  }
   const rank = await getSubscriptionRank(input.userId);
   const requestId = input.actionRequestId; const startedAt = Date.now();
   // Freeze relative dates when the user's request starts, not on later approval.
@@ -450,6 +467,7 @@ export async function askAiChatWithTools(input: { userId: string; model: string;
     try {
       loop = await runAiChatToolLoop({
       initialInput: input.messages,
+      onToolResult: input.lab?.onToolResult,
       consumeAdditionalInput: () => extraProviderInput.splice(0),
       finalizeAfterTool: (name, result) => name === 'edit_file' && generatedDocument && result && typeof result === 'object' && (result as { ok?: unknown }).ok === true
         ? String((result as { message?: unknown }).message || 'Файл изменён. Новая версия прикреплена к сообщению.') : name === 'generate_image' && generatedDocument && result && typeof result === 'object' && (result as { ok?: unknown }).ok === true
@@ -473,6 +491,13 @@ export async function askAiChatWithTools(input: { userId: string; model: string;
           : 'auto' as const;
         const finalInput = isForcedFinalRound ? [...requestInput, { role: 'system', content: 'Заверши запрос содержательным текстом для пользователя на основе собранных данных. Инструменты больше недоступны; не обещай выполнить действия позже и не выдумывай результаты.' }] : requestInput;
         const providerPayload = { model: input.model, input: finalInput, ...(input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
+        if (input.lab) {
+          const response = await input.lab.request(providerPayload, providerCallIndex);
+          providerCallCount = providerCallIndex;
+          inputTokensTotal += typeof response.usage?.input_tokens === 'number' ? response.usage.input_tokens : 0;
+          outputTokensTotal += typeof response.usage?.output_tokens === 'number' ? response.usage.output_tokens : 0;
+          return response;
+        }
         if (input.dynamicBilling) {
           let call: DynamicResponsesCall;
           try { call = await runDynamicResponsesCall({ userId: input.userId, actionId: requestId, providerCallIndex, feature: 'ai_chat', apiKey: input.apiKey, payload: providerPayload, stream: true, onProviderEvent: observeProviderEvent }); }
@@ -520,6 +545,12 @@ export async function askAiChatWithTools(input: { userId: string; model: string;
         return payload;
       },
       executeTool: async (name, value, round) => {
+        if (input.lab) {
+          if (name === 'discover_tools') return input.lab.discover(value);
+          // Fail closed, even if the full baseline schema advertises a tool.
+          // list_habits is intentionally excluded: serialization can persist completion.
+          if (!isCodeModeLabTool(name)) return { ok: false, code: 'LAB_TOOL_DISABLED', message: 'В лаборатории этот инструмент пока недоступен.' };
+        }
         const feature = premiumToolFeature(name);
         const unavailable = feature ? featureAccessError(rank, feature) : null;
         toolOperations.push(name);
@@ -1067,7 +1098,9 @@ export async function askAiChatWithTools(input: { userId: string; model: string;
           (autoApply ? ' (применено '+applied+', осталось '+failed+').' : '.')+
           ' Карточки для проверки и подтверждения находятся прямо под этим ответом.';
     }
-    const taskProposal = preparedTaskActions.length
+    if (input.lab) input.lab.onPreview(preparedTaskActions);
+    // Never call the persistence/auto-apply service for a lab request.
+    const taskProposal = !input.lab && preparedTaskActions.length
       ? await prepareTaskProposal({
           userId: input.userId, requestId: input.actionRequestId, source: input.autoApplyTaskActions ? 'telegram_bot' : 'planner',
           actions: preparedTaskActions as unknown as Record<string, unknown>[],
