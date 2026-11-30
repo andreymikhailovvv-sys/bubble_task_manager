@@ -22,7 +22,11 @@ export function broadOverdueIntent(prompt:string){
 export function assessLabPreview(snapshot:LabSnapshot,prompt:string,preview:unknown[]){
   const rows=preview.filter((v):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v));
   const targets=rows.flatMap(a=>{const id=a.itemId??a.habitId??a.id??a.targetId;return typeof id==='string'?[digest(snapshot,[a.operation,id])]:[];}).sort();
-  const actionFingerprints=rows.map(a=>digest(snapshot,canonical(a))).sort();
+  const actionFingerprints=rows.map(a=>{
+    const normalized=Object.fromEntries(Object.entries(a).filter(([,v])=>v!==null&&v!==undefined));
+    if(typeof normalized.dueDate==='string'&&Number.isFinite(Date.parse(normalized.dueDate)))normalized.dueDate=new Date(normalized.dueDate).toISOString();
+    return digest(snapshot,canonical(normalized));
+  }).sort();
   const reference=broadOverdueIntent(prompt)?selectLabTasks(snapshot,{day:'overdue',types:['TASK']}):null;
   const actual=new Set(rows.filter(a=>a.operation==='reschedule'&&typeof a.itemId==='string').map(a=>a.itemId as string));
   const expected=reference?new Set(reference.map(t=>t.id)):null;

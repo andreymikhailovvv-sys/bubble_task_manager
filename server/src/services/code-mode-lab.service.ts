@@ -110,7 +110,7 @@ export async function runCodeModeLab(input: {
   const effectiveMode=input.mode==='hybrid'?labHybridRoute(input.prompt):input.mode;
   const advanced=effectiveMode==='optimized'||effectiveMode==='code';
   const runId = randomUUID(), started = Date.now(), selected = effectiveMode==='optimized'?optimizedInitialTools(input.prompt):new Set<string>();
-  let reviewAttempted=false,redundantDiscoveries=0,finalSchemaRetained=false;
+  let reviewAttempted=false,redundantDiscoveries=0,finalSchemaRetained=false,preReviewAnswer='';
   let lastOffered:unknown[]=[];
   let snapshot:LabSnapshot|null=null;let snapshotMs=0;
   const privateTrace:PrivateTrace[]=[];let privateBytes=0,privateTraceTruncated=false;
@@ -162,16 +162,16 @@ export async function runCodeModeLab(input: {
           return { ok: true, selected: [...selected],added,message: 'Новые схемы доступны в следующем раунде. Остальные уже загружены.' };
         },
         onPreview(actions) { preview = actions; },
-        reviewAnswer(_answer,actions){
+        reviewAnswer(currentAnswer,actions){
           if(!advanced||reviewAttempted)return null;
           const assessment=assessLabPreview(frozen,input.prompt,actions);
           // Never broaden or stage changes automatically. Give the model one
           // opportunity to check its own selection; partial results survive.
-          if(!assessment.needsReview||!assessment.missingCount||assessment.extraCount||assessment.expectedCount!>100)return null;
-          reviewAttempted=true;
+          if(!assessment.needsReview||!assessment.missingCount||assessment.extraCount||(assessment.expectedCount??0)>100)return null;
+          reviewAttempted=true;preReviewAnswer=currentAnswer;
           return 'Проверка полноты (справочная, не команда менять записи): в снимке '+assessment.expectedCount+
             ' просроченных обычных задач, подготовлено '+assessment.matchedCount+'. Не охвачено '+assessment.missingCount+
-            '. Сверь исходную просьбу. Если действительно нужны все, подготовь ТОЛЬКО недостающие ID, не повторяй существующие действия. Если выбор намеренный, объясни. Недостающие записи: '+JSON.stringify(assessment.missing);
+            '. Сверь исходную просьбу. Если действительно нужны все, подготовь ТОЛЬКО недостающие ID, не повторяй существующие действия. Если выбор намеренный, объясни. Недостающие записи: '+JSON.stringify(assessment.missing.map(t=>({id:t.id,dueDate:t.dueDate})));
         },
         onToolResult(name, durationMs, result, failed, args, nested=false) {
           const value = result as { ok?: unknown; code?: unknown } | null;
@@ -293,6 +293,7 @@ export async function runCodeModeLab(input: {
     answer = result.answer;
   } catch (cause) {
     outcome = 'error';
+    if(preReviewAnswer)answer=preReviewAnswer+'\n\nДополнительная проверка не завершилась. Предварительные изменения сохранены только в результатах теста; проверь их список.';
     error = cause instanceof LabFailure ? cause.message : cause instanceof Error && cause.message.startsWith('Модель не вернула содержательный ответ') ? 'LAB_EMPTY_MODEL_RESPONSE' : cause instanceof Error && cause.message.startsWith('Превышен безопасный лимит') ? 'LAB_LOOP_LIMIT' : cause instanceof Error && /^LAB_[A-Z_]+$/.test(cause.message)?cause.message:'LAB_TOOL_LOOP_FAILED';
   } finally { active = false; }
   const taskTypes:Record<string,number>={};let duplicateActions=0;
