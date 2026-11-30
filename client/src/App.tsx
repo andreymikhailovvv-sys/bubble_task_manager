@@ -2630,7 +2630,8 @@ export default function App() {
     returnToPinnedFocus(focusedTaskId);
     await load();
   };
-  const openFocusedTaskOverWorkspace = async (taskId: string, expandAi = false) => {
+  const openFocusedTaskOverWorkspace = async (taskId: string | null, expandAi = false) => {
+    if (!taskId) return;
     if (focusedTaskId !== taskId && focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
     if (focusedTaskId !== taskId) {
       if (focusedTaskId) taskComposerDraftsRef.current.set(focusedTaskId, { text: aiDraft, files: aiPendingFiles, reply: replyToAiTask });
