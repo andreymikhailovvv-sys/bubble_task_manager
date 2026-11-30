@@ -222,10 +222,10 @@ export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, 
           {notice && <p className="basic-planik-notice" role="status">{notice}</p>}
           {config.action && !actionReady && !notice && !practice && <p className="basic-planik-hint">Ожидаю твоего действия…</p>}
           {isMouseOnly && <p className="basic-planik-touch-hint">Для этого упражнения нужна мышь. На сенсорном устройстве обучение можно завершить и пройти позже.</p>}
-          <div className="basic-planik-actions">
+          <div className={`basic-planik-actions${localIntro ? ' basic-planik-actions--local-intro' : ''}`}>
             <button type="button" className="basic-planik-exit" onClick={onFinish}>{localIntro ? 'Пропустить' : centered && !last ? 'Пройти обучение позже' : 'Закончить обучение'}</button>
-            {localIntro && <button type="button" className="basic-planik-exit" onClick={onDisableAll}>Отключить все обучения</button>}
             {(!config.action || actionReady || (onDisableAll && !target)) && <button type="button" className="basic-planik-next" onClick={onNext}>{step === 'intro-next' ? 'Следовать за Плаником' : last ? 'Готово' : 'Далее'}</button>}
+            {localIntro && <button type="button" className="basic-planik-disable" onClick={onDisableAll}>Отключить все обучения</button>}
           </div>
         </section>
       </div>

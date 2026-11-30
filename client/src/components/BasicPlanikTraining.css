@@ -27,6 +27,15 @@
 .basic-planik-exit:hover{background:rgba(127,153,178,.14);color:var(--training-text)}
 .basic-planik-next{color:#fff;background:#167d89;box-shadow:0 4px 12px rgba(12,116,132,.22)}
 .basic-planik-next:hover{background:#126773}
+/* Local intros: the primary decision stays in one balanced row at any card width. */
+.basic-planik-actions--local-intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px;--training-opt-out:#f0a5b6}
+.basic-planik-overlay[data-theme="light"] .basic-planik-actions--local-intro{--training-opt-out:#a13e5b}
+.basic-planik-actions--local-intro button{min-width:0;min-height:36px;text-align:center;line-height:1.35;transition:background .18s ease,color .18s ease,border-color .18s ease}
+.basic-planik-actions--local-intro .basic-planik-exit{grid-column:1;grid-row:1;border:1px solid var(--training-border);background:color-mix(in srgb,var(--training-muted) 9%,transparent);color:var(--training-muted)}
+.basic-planik-actions--local-intro .basic-planik-exit:hover{background:color-mix(in srgb,var(--training-muted) 17%,transparent);color:var(--training-text)}
+.basic-planik-actions--local-intro .basic-planik-next{grid-column:2;grid-row:1}
+.basic-planik-actions--local-intro .basic-planik-disable{grid-column:1/-1;grid-row:2;border:1px solid color-mix(in srgb,var(--training-opt-out) 25%,transparent);background:color-mix(in srgb,var(--training-opt-out) 6%,transparent);color:var(--training-opt-out)}
+.basic-planik-actions--local-intro .basic-planik-disable:hover{background:color-mix(in srgb,var(--training-opt-out) 13%,transparent);border-color:color-mix(in srgb,var(--training-opt-out) 45%,transparent)}
 .basic-planik-actions button:focus-visible{outline:2px solid var(--training-accent);outline-offset:3px}
 .basic-planik-notice,.basic-planik-hint,.basic-planik-touch-hint{margin:8px 0 0;color:var(--training-muted);font-size:12px;line-height:1.4}
 .basic-planik-notice{color:var(--training-accent)}
