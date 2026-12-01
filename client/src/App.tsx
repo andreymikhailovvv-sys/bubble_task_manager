@@ -6946,7 +6946,7 @@ export default function App() {
     );
     if (panel.kind === 'event') {
       const eventTask = tasks.find(task => task.id === panel.eventId);
-      return <div ref={setFullscreenEventTarget} className="relative flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">
+      return <div ref={setFullscreenEventTarget} className="fullscreen-embedded-event relative flex h-full min-h-0 w-full flex-col items-center justify-center gap-3 overflow-hidden">
         {!embeddedEventEditor && <>
           <span className="text-sm text-muted">{eventTask?.title ?? 'Событие недоступно'}</span>
           {eventTask && <button type="button" className="secondary-button rounded-xl px-3 py-2" onClick={() => setEditorState({ task: eventTask })}>Открыть событие</button>}

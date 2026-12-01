@@ -17326,3 +17326,23 @@ body[data-defer-training-notices] .cookie-banner { display:none!important; }
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+/* Event search results mount the shared editor inside their own pane, rather
+   than letting the default fixed modal cover the companion workspace. */
+.fullscreen-embedded-event > .task-editor-inline-backdrop {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100%;
+  height: 100%;
+  z-index: 220 !important;
+  padding: 0 !important;
+  backdrop-filter: none;
+}
+.fullscreen-embedded-event > .task-editor-inline-backdrop > .task-edit-shell {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+}
+.fullscreen-embedded-event > .notes-editor-backdrop.notes-editor-inline { z-index: 240 !important; }

@@ -119,7 +119,8 @@ test('single timeline stays visible, embedded chat stays pinned and subtask edit
   assert.ok(app.includes('Math.abs(nextScrollTop - autoScrollTarget) <= 2'));
   assert.ok(css.includes('.fullscreen-workspace-single--open .fullscreen-workspace-single-content .timeline-toolbar'));
   assert.ok(!css.includes('opacity: 1 !important;\n  transform: none !important;\n  pointer-events: auto !important;\n}\n\n/* Full AI chat'));
-  assert.ok(app.includes("editorState.task?.parentTaskId === focusedTask?.id ? fullscreenFocusTarget : null"));
+  assert.ok(app.includes("const embeddedSubtaskEditor = embeddedFocusActive && !!editorState?.task?.parentTaskId && editorState.task.parentTaskId === focusedTask?.id;"));
+  assert.ok(app.includes("inlineTarget={embeddedEventEditor ? fullscreenEventTarget : embeddedSubtaskEditor ? fullscreenFocusTarget : null}"));
   assert.ok(editor.includes('inlineTarget={inlineTarget}'));
   assert.ok(frame.includes('inlineTarget ? createPortal(surface, inlineTarget) : surface'));
   assert.ok(css.includes('.fullscreen-embedded-focus > .task-editor-inline-backdrop'));
@@ -159,7 +160,8 @@ test('embedded Focus subtask modal stays centered and smaller than its host pane
   assert.ok(css.includes('width: min(88%, 540px) !important'));
   assert.ok(css.includes('height: min(78%, 520px) !important'));
   assert.ok(css.includes('margin: auto'));
-  assert.ok(app.includes('editorState.task?.parentTaskId === focusedTask?.id ? fullscreenFocusTarget : null'));
+  assert.ok(app.includes("const embeddedSubtaskEditor = embeddedFocusActive && !!editorState?.task?.parentTaskId && editorState.task.parentTaskId === focusedTask?.id;"));
+  assert.ok(app.includes("inlineTarget={embeddedEventEditor ? fullscreenEventTarget : embeddedSubtaskEditor ? fullscreenFocusTarget : null}"));
   assert.ok(frame.includes('inlineTarget ? createPortal(surface, inlineTarget) : surface'));
 });
 
@@ -180,4 +182,13 @@ test('closing a transient Focus task restores the pinned slot and solo task corn
   assert.match(app,/focusedDraft\.id === focusedTask\.id/);
   assert.match(css,/\.fullscreen-workspace-single-content:has\(> \.fullscreen-embedded-focus\)\s*\{/);
   assert.match(css,/\.fullscreen-workspace-single-content \.fullscreen-task-embedded :is\(\.focused-task-editor-shell, \.focused-task-ai-panel\)/);
+});
+
+test('search event editor stays inside its own workspace pane', async () => {
+  const [app, css] = await Promise.all([load('../../client/src/App.tsx'), load('../../client/src/styles.css')]);
+  assert.ok(app.includes("const embeddedEventEditor = isBubbleFullscreen && eventPane?.kind === 'event' && editorState?.task?.id === eventPane.eventId;"));
+  assert.ok(app.includes("inlineTarget={embeddedEventEditor ? fullscreenEventTarget : embeddedSubtaskEditor ? fullscreenFocusTarget : null}"));
+  assert.ok(app.includes('ref={setFullscreenEventTarget}'));
+  assert.ok(css.includes('.fullscreen-embedded-event > .task-editor-inline-backdrop'));
+  assert.ok(app.includes('if (embeddedEventEditor && eventPane) closeFullscreenPanel'));
 });
