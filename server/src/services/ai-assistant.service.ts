@@ -280,7 +280,7 @@ export function createTaskChatOpenAiPayload(model: string, messages: TaskChatPro
   const allowWebSearch = allowTools && options?.allowWebSearch === true;
   const original=taskChatFunctionTools(options);
   const eligible=options?.pilotSelected?[...original,...(options.codeFallback?[]:[TASK_RUN_CODE_TOOL])]:original;
-  const functions=options?.pilotSelected&&!options.pilotExpanded?pilotToolSelection(eligible,options.pilotSelected):eligible;
+  const functions=options?.pilotSelected&&!options.pilotExpanded?pilotToolSelection(eligible,options.pilotSelected,{run_code:'код для нескольких связанных операций с задачами и заметками, выборок, сравнения и расчётов; для одиночных действий обычные инструменты'}):eligible;
   return {
     model,
     input: messages.map((message) => {

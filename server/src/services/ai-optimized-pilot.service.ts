@@ -125,9 +125,9 @@ const PILOT_TOOL_CATALOG:Record<string,string>={
  create_word_document:'создание Word-файла',create_excel_workbook:'создание Excel-файла',read_file:'чтение файла',edit_file:'изменение файла',generate_image:'генерация изображения',
  prepare_assistant_reply:'карточка ответа в текущем чате ассистента',read_assistant_settings:'настройки текущего ассистента',propose_assistant_settings:'карточка изменения настроек ассистента'
 };
-export function pilotToolSelection<T extends NamedTool>(all:readonly T[],selected:Set<string>){
+export function pilotToolSelection<T extends NamedTool>(all:readonly T[],selected:Set<string>,catalogOverrides:Record<string,string>={}){
   const missing=all.filter(t=>!selected.has(t.name));
-  const discovery={type:'function',name:'expand_tools',strict:true,description:'Каталог отсутствующих инструментов. Если запрос требует данных или действий, а подходящего инструмента нет, выбери все нужные названия одним вызовом. Не выдумывай данные и не обещай выполнить действие без инструмента. '+missing.map(t=>t.name+': '+(PILOT_TOOL_CATALOG[t.name]??t.description.split('. ')[0].slice(0,120))).join('; '),parameters:{type:'object',additionalProperties:false,required:['names'],properties:{names:{type:'array',items:{type:'string',enum:missing.map(t=>t.name)}}}}};
+  const discovery={type:'function',name:'expand_tools',strict:true,description:'Каталог отсутствующих инструментов. Если запрос требует данных или действий, а подходящего инструмента нет, выбери все нужные названия одним вызовом. Не выдумывай данные и не обещай выполнить действие без инструмента. '+missing.map(t=>t.name+': '+(catalogOverrides[t.name]??PILOT_TOOL_CATALOG[t.name]??t.description.split('. ')[0].slice(0,120))).join('; '),parameters:{type:'object',additionalProperties:false,required:['names'],properties:{names:{type:'array',items:{type:'string',enum:missing.map(t=>t.name)}}}}};
   return [...all.filter(t=>selected.has(t.name)),...(missing.length?[discovery]:[])];
 }
 export function expandPilotTools(all:readonly NamedTool[],selected:Set<string>,value:unknown){

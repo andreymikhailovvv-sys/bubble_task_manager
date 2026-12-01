@@ -22,7 +22,7 @@ const MAX_ACTIONS = 100;
  */
 export function createTaskChatWorkspaceTools(input: {
   userId: string; taskId: string; userTimeZone: string;
-  autonomousMonitoring: boolean; now?: Date; optimized?:boolean; onProgress?:(status:import('./ai-chat-progress.js').AiChatProgressStatus)=>void;
+  autonomousMonitoring: boolean; now?: Date; optimized?:boolean; onProgress?:(status:import('./task-ai-progress.js').TaskAiProgressStatus)=>void;
 }) {
   const resolvedNoteIds = new Set<string>();
   const readNoteVersions = new Map<string, string>();
@@ -42,7 +42,7 @@ export function createTaskChatWorkspaceTools(input: {
       const rollback=()=>{actions.length=before;noteUpdates.clear();oldNotes.forEach(id=>noteUpdates.add(id));editedDescriptions.clear();oldEdits.forEach(id=>editedDescriptions.add(id));};
       const start=Date.now();let rpcCalls=0;
       const result=await runProductionCode(value,{scope:'task',userId:input.userId,zone:input.userTimeZone,now,
-        execute:(inner,args)=>execute(inner,args),onResolved:ids=>ids.forEach(id=>resolvedItemIds.add(id)),onRead:()=>input.onProgress?.('listing_tasks')
+        execute:(inner,args)=>execute(inner,args),onResolved:ids=>ids.forEach(id=>resolvedItemIds.add(id)),onRead:()=>input.onProgress?.('analyzing_subtasks')
       },rollback,()=>{rpcCalls++;});
       console.info('[AI task code mode] completed',{taskId:input.taskId,ok:result.ok,durationMs:Date.now()-start,rpcCalls,stagedCount:actions.length-before,...(!result.ok?{code:result.code}:{})});
       return result.ok?{...result,preparedCount:actions.length-before}:result;
@@ -52,7 +52,7 @@ export function createTaskChatWorkspaceTools(input: {
     const args = value as Record<string, unknown>;
     try {
       if(input.optimized){
-        const statuses:Record<string,import('./ai-chat-progress.js').AiChatProgressStatus>={search_workspace:'searching_workspace',search_notes:'searching_notes',read_note:'reading_note',search_tasks:'searching_tasks',list_tasks:'listing_tasks',get_task:'reading_task',list_sectors:'checking_sectors',task_action:'applying_changes',task_actions:'applying_changes',create_note:'applying_changes',update_note:'applying_changes',edit_task_description:'applying_changes'};
+        const statuses:Record<string,import('./task-ai-progress.js').TaskAiProgressStatus>={search_workspace:'searching_subtasks',search_notes:'searching_files',read_note:'analyzing_retrieved_context',search_tasks:'searching_subtasks',list_tasks:'analyzing_subtasks',get_task:'reading_subtask',list_sectors:'analyzing_retrieved_context',task_action:'applying_changes',task_actions:'applying_changes',create_note:'applying_changes',update_note:'applying_changes',edit_task_description:'applying_changes'};
         if(statuses[name])input.onProgress?.(statuses[name]);
       }
       if (name === 'search_workspace' || name === 'search_notes') {

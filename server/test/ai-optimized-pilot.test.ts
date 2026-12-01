@@ -132,3 +132,20 @@ test('task chat optimized schemas keep context and exclude general finance/habit
  const fallback=createTaskChatOpenAiPayload('gpt-6-luna',[],undefined,{pilotSelected:new Set(['run_code']),pilotExpanded:true,codeFallback:true});
  assert.ok(!names(fallback).includes('run_code'));
 });
+
+test('live voice delegation keeps both optimized chat routes and original status/card delivery',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const live=await readFile(new URL('../../client/src/components/LiveVoiceDialog.tsx',import.meta.url),'utf8');
+ const server=await readFile(new URL('../src/services/ai-assistant.service.ts',import.meta.url),'utf8');
+ const android=await readFile(new URL('../../android-app/app/src/main/java/ru/planirovych/app/planik/PlanikLiveActivity.kt',import.meta.url),'utf8');
+ const ios=await readFile(new URL('../../ios-app/Planirovych/PlanikShortcutSheet.swift',import.meta.url),'utf8');
+ assert.match(live,/api\.askTaskAssistantStreaming\(scope\.taskId/);
+ assert.match(live,/api\.askAiChatStreaming\(/);
+ assert.match(live,/onStatus: status => reportStatus\(status\)/);
+ assert.match(live,/hasPlanikActionSurface\(result\)/);
+ assert.match(live,/type: 'tool_result', callId, answer: speechSafeVoiceToolAnswer\(result.answer\)/);
+ assert.match(server,/askAiChatWithTools\(\{ userId: input\.userId/);
+ assert.match(server,/optimizedPilotAccess\(input\.userId\)&&!autonomousMonitoring/);
+ assert.match(android,/val view = WebView\(this\)/);
+ assert.match(ios,/func makeUIView\(context: Context\) -> WKWebView/);
+});
