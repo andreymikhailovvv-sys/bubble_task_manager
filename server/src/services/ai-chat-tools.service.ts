@@ -1,6 +1,6 @@
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
-import { optimizedPilotAccess,selectPilotTools,pilotToolSelection,expandPilotTools,PILOT_SUMMARY_TOOL,PILOT_BULK_TOOL,pilotDateFilters,pilotBulkActions,isBroadPilotReschedule } from './ai-optimized-pilot.service.js';
+import { optimizedPilotAccess,selectPilotTools,usePilotPlannerReads,pilotToolSelection,expandPilotTools,PILOT_SUMMARY_TOOL,PILOT_BULK_TOOL,pilotDateFilters,pilotBulkActions,isBroadPilotReschedule } from './ai-optimized-pilot.service.js';
 import { habitScheduledOnLocalDay } from '../lib/habit-notification-schedule.js';
 import { labDateKey, preparedScheduleFacts, summarizeLabHabits } from './code-mode-lab-read-quality.js';
 import { READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL, readAssistantSettings, prepareAssistantSettings } from './assistant-settings-proposal.service.js';
@@ -263,6 +263,8 @@ type ToolLoopOptions = {
   consumeAdditionalInput?: () => unknown[];
   finalizeAfterTool?: (name: string, result: unknown) => string | null;
   reviewAnswer?: (answer:string, providerCalls:number, toolCalls:number)=>string|null;
+  /** One schema-only expansion may add a round without using a business-tool slot. */
+  discoveryToolName?: string;
 };
 
 const outputText = (response: ToolResponse) => {
@@ -329,9 +331,11 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
   const input = [...options.initialInput];
   let providerCalls = 0;
   let toolCalls = 0;
+  let discoveryAllowanceUsed = 0;
+  const providerLimit=()=>MAX_PROVIDER_CALLS+discoveryAllowanceUsed;
   let emptyResponses = 0;
   let finalRecoveryPending = false;
-  while (providerCalls < MAX_PROVIDER_CALLS || finalRecoveryPending) {
+  while (providerCalls < providerLimit() || finalRecoveryPending) {
     finalRecoveryPending = false;
     const response = await options.request(input);
     providerCalls += 1;
@@ -351,7 +355,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
         // An occasional completed response contains only reasoning, with no
         // assistant message. Give the provider exactly one chance to recover.
         if (emptyResponses === 1) {
-          finalRecoveryPending = providerCalls === MAX_PROVIDER_CALLS;
+          finalRecoveryPending = providerCalls === providerLimit();
           input.push({ role: 'system', content: finalRecoveryPending
             ? 'Предыдущий финальный ответ был пуст. Дай содержательный ответ на исходный запрос на основе уже полученных результатов инструментов. Не вызывай инструменты повторно. Если данных не хватает, честно укажи это.'
             : 'Предыдущий ответ не содержал текста или вызова инструмента. Верни полноценный ответ пользователю либо вызови подходящий инструмент. Не отвечай пустым сообщением.' });
@@ -359,7 +363,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
         }
         throw new Error('Модель не вернула содержательный ответ. Повторите запрос.');
       }
-      const review=providerCalls<MAX_PROVIDER_CALLS-1&&toolCalls<MAX_TOOL_CALLS
+      const review=providerCalls<providerLimit()-1&&toolCalls-discoveryAllowanceUsed<MAX_TOOL_CALLS
         ? options.reviewAnswer?.(answer,providerCalls,toolCalls):null;
       if(review){
         input.push(...output,{role:'system',content:review});
@@ -367,13 +371,15 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
       }
       return { answer, providerCalls, toolCalls };
     }
-    if (providerCalls >= MAX_PROVIDER_CALLS) throw new Error(`Превышен безопасный лимит обращений к модели (${MAX_PROVIDER_CALLS}).`);
+    if (providerCalls >= providerLimit()) throw new Error(`Превышен безопасный лимит обращений к модели (${providerLimit()}).`);
     input.push(...output);
     for (const call of calls) {
-      if (toolCalls >= MAX_TOOL_CALLS) throw new Error(`Превышен безопасный лимит вызовов инструментов (${MAX_TOOL_CALLS}).`);
+      const name = typeof call.name === 'string' ? call.name : '';
+      const schemaOnly=!!options.discoveryToolName&&name===options.discoveryToolName&&discoveryAllowanceUsed===0;
+      if (!schemaOnly&&toolCalls-discoveryAllowanceUsed>=MAX_TOOL_CALLS) throw new Error(`Превышен безопасный лимит вызовов инструментов (${MAX_TOOL_CALLS}).`);
+      if(schemaOnly)discoveryAllowanceUsed=1;
       toolCalls += 1;
       const callId = typeof call.call_id === 'string' ? call.call_id : '';
-      const name = typeof call.name === 'string' ? call.name : '';
       let args: unknown = {};
       try { args = JSON.parse(typeof call.arguments === 'string' ? call.arguments : '{}'); } catch { args = { parseError: true }; }
       const toolStartedAt = Date.now();
@@ -387,7 +393,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
       if (completedAnswer) return { answer: completedAnswer, providerCalls, toolCalls };
     }
   }
-  throw new Error(`Превышен безопасный лимит обращений к модели (${MAX_PROVIDER_CALLS}).`);
+  throw new Error(`Превышен безопасный лимит обращений к модели (${providerLimit()}).`);
 }
 
 /** Server-only experimental hooks; never accepted from a production HTTP body. */
@@ -408,20 +414,26 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQuestion?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
   const rank = input.lab ? 0 : await getSubscriptionRank(input.userId);
   const planner = input.lab?.planner ?? plannerToolsService;
-  const pilotSelected=!input.lab&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&optimizedPilotAccess(input.userId)?selectPilotTools(input.pilotQuestion,input.requiredLookupTool):null;
+  const assistantReplyTools = input.assistantReplyContext ? [PREPARE_ASSISTANT_REPLY_TOOL, READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL] : [];
+  const pilotSelected=!input.lab&&optimizedPilotAccess(input.userId)?selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
+    recentText:input.pilotRecentText,assistantKind:input.assistantReplyContext?.kind,hasUploads:!!input.fileTools?.uploads?.length,
+    hasReferencedFiles:!!input.fileTools?.catalog.items.length&&/файл|вложени|документ|картин|изображени|скриншот|(?:этот|эту|его|её|ее)\s+(?:измени|исправь)|\[\[file/i.test(input.pilotQuestion??'')
+  }):null;
   const pilot=pilotSelected!==null;
-  const pilotTools=[...AI_CHAT_OPENAI_TOOLS,PILOT_SUMMARY_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
+  const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
+  const pilotTools=[...AI_CHAT_OPENAI_TOOLS,...assistantReplyTools,PILOT_SUMMARY_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
   let pilotExpanded=false;
-  const pilotCompact=pilot&&!/описани|содержим|подробн|текст|прочитай/i.test(input.pilotQuestion??'');
+  let pilotDiscoveryCalls=0;
+  const pilotCompact=pilotPlannerReads&&!/описани|содержим|подробн|текст|прочитай/i.test(input.pilotQuestion??'');
   // The production calls remain explicit; only a lab request may substitute the frozen readers.
-  const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : pilot ? plannerToolsService.search(input.userId,pilotDateFilters(value,input.userTimeZone,dateResolutionNow),true) : plannerToolsService.search(input.userId,value);
-  const searchNotes = (value:unknown) => input.lab?.notes ? input.lab.notes.search(input.userId,value) : pilot ? personalNotesToolsService.search(input.userId,value,true) : personalNotesToolsService.search(input.userId,value);
+  const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : pilotPlannerReads ? plannerToolsService.search(input.userId,pilotDateFilters(value,input.userTimeZone,dateResolutionNow),true) : plannerToolsService.search(input.userId,value);
+  const searchNotes = (value:unknown) => input.lab?.notes ? input.lab.notes.search(input.userId,value) : pilotPlannerReads ? personalNotesToolsService.search(input.userId,value,true) : personalNotesToolsService.search(input.userId,value);
   const requestId = input.actionRequestId; const startedAt = Date.now();
   // Freeze relative dates when the user's request starts, not on later approval.
   const dateResolutionNow = input.lab?.now ?? new Date(startedAt);
@@ -496,7 +508,8 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
     const hasGeneratedPng = () => generatedDocument !== null;
     try {
       loop = await runAiChatToolLoop({
-      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: используй доступные инструменты напрямую, expand_tools только если нужный отсутствует. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены.'}]:input.messages,
+      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены.'}]:input.messages,
+      discoveryToolName:pilot?'expand_tools':undefined,
       onToolResult: input.lab?.onToolResult,
       reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
       consumeAdditionalInput: () => extraProviderInput.splice(0),
@@ -507,7 +520,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
       request: async (requestInput) => {
         if (hasPreviewText) { input.onTextReset?.(); hasPreviewText = false; }
         const providerCallIndex = providerCallCount + 1;
-        const isForcedFinalRound = providerCallIndex >= MAX_PROVIDER_CALLS;
+        const isForcedFinalRound = providerCallIndex >= MAX_PROVIDER_CALLS+(pilotDiscoveryCalls>0?1:0);
         if (isForcedFinalRound) emitProgress('forming_answer');
         // An explicit personal-data retrieval request must not be answered from
         // chat history without even checking the database. Require exactly one
@@ -515,7 +528,6 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         const requiredLookup = providerCallIndex === 1 && input.requiredLookupTool && !isForcedFinalRound
           ? input.requiredLookupTool : null;
         const includeWebSearch = !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
-        const assistantReplyTools = input.assistantReplyContext ? [PREPARE_ASSISTANT_REPLY_TOOL, READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL] : [];
         const originalTools = [...AI_CHAT_OPENAI_TOOLS, ...assistantReplyTools];
         const functionTools = pilotSelected ? (pilotExpanded ? pilotTools : pilotToolSelection(pilotTools,pilotSelected)) : originalTools;
         const tools = includeWebSearch ? [...functionTools, AI_CHAT_WEB_SEARCH_TOOL] : functionTools;
@@ -620,7 +632,15 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
           if (!isCodeModeLabTool(name)||(isLabHabitTool(name)&&!input.lab.habits)) return { ok: false, code: 'LAB_TOOL_DISABLED', message: 'В лаборатории этот инструмент пока недоступен.' };
         }
         if(pilotSelected&&name==='expand_tools'){
+          pilotDiscoveryCalls++;
           const result=expandPilotTools(pilotTools,pilotSelected,value);
+          // Repeated or ineffective discovery is a signal to expose the
+          // complete original catalog in this SAME loop, never replay actions.
+          if(pilotDiscoveryCalls>1||!result.ok||!result.added?.length){
+            pilotExpanded=true;
+            emitProgress('analyzing_request');toolOperations.push(name);
+            return {ok:true,available:pilotTools.map(t=>t.name),message:'Все доступные инструменты открыты в следующем раунде. Продолжи с уже полученными результатами.'};
+          }
           emitProgress('analyzing_request');toolOperations.push(name);
           return result;
         }
@@ -1010,7 +1030,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         }
         if (name === 'list_tasks') {
           let result:Awaited<ReturnType<typeof plannerToolsService.list>>;
-          try {result=pilot?await plannerToolsService.list(input.userId,pilotDateFilters(value as PlannerListInput,input.userTimeZone,dateResolutionNow),{compact:pilotCompact}):await planner.list(input.userId, value as PlannerListInput);}
+          try {result=pilotPlannerReads?await plannerToolsService.list(input.userId,pilotDateFilters(value as PlannerListInput,input.userTimeZone,dateResolutionNow),{compact:pilotCompact}):await planner.list(input.userId, value as PlannerListInput);}
           catch(error){if(!pilot)throw error;pilotExpanded=true;return {ok:false,code:'INVALID_DATE_FILTER',message:error instanceof Error?error.message:'Проверь календарные даты.'};}
           result.items.forEach((item: { id: string }) => resolvedItemIds.add(item.id));
           const listInput = value as PlannerListInput;
@@ -1222,7 +1242,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         : taskProposal.status === 'PENDING'
           ? 'Подготовил изменения. Просмотрите карточку и нажмите «Принять».'
           : 'Изменения не применены: ' + (taskProposal.error || 'Не удалось выполнить операцию.') + ' Задача не создана, повторно подтверждать нечего.')
-      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
+      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
   } catch (error) {
     if(input.lab)input.lab.onPreview([...preparedTaskActions]);
     await Promise.all(dynamicCalls.map((call) => refundDynamicResponsesCall(call)));
