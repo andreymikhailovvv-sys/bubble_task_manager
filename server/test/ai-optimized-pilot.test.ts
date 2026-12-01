@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { optimizedPilotAccess, selectPilotTools, usePilotPlannerReads, pilotDateFilters, pilotBulkActions, pilotToolSelection, expandPilotTools } from '../src/services/ai-optimized-pilot.service.js';
+import { optimizedPilotAccess, selectPilotTools, shouldOfferPilotCode, usePilotPlannerReads, pilotDateFilters, pilotBulkActions, pilotToolSelection, expandPilotTools } from '../src/services/ai-optimized-pilot.service.js';
 test('pilot fails closed and only admits exact single configured owner',()=>{
  assert.equal(optimizedPilotAccess('owner','true','owner'),true);
  for(const id of ['other','own','owner2',''])assert.equal(optimizedPilotAccess(id,'true','owner'),false);
@@ -63,4 +63,40 @@ test('discovery only exposes tools in the existing server-side context',()=>{
  assert.equal(selected.size,0);
  assert.equal(expandPilotTools(all,selected,{names:['read_file']}).ok,true);
  assert.ok(pilotToolSelection(all,selected).some(tool=>tool.name==='read_file'));
+});
+
+test('code offered for plural inflections and two distinct planner domains, not isolated single operations',()=>{
+ for(const q of ['Какие задачи на завтра?','Покажи список задач','Разбери подзадачи','Пройдись по заметкам','Сравни привычки','Список привычек','Свяжи задачу с заметкой','Создай привычку по заметке','Создай задачу и привычку','Сколько задач по секторам?','Перенеси все просроченные задачи на завтра']){
+  assert.ok(shouldOfferPilotCode(q),q);assert.ok(selectPilotTools(q)?.has('run_code'),q);
+ }
+ for(const q of ['Создай задачу','Создай привычку','Создай заметку','Привет','Запиши расход на кофе'])assert.equal(shouldOfferPilotCode(q),false,q);
+ assert.ok(selectPilotTools('А теперь сравни их',undefined,{recentText:'Покажи задачи и привычки'})?.has('run_code'));
+});
+test('short discovery describes when run_code is useful, direct schemas remain available',async()=>{
+ const {PRODUCTION_RUN_CODE_TOOL}=await import('../src/services/ai-production-code-mode.service.js');
+ const all=[PRODUCTION_RUN_CODE_TOOL,{type:'function',name:'task_action',description:'write'}];
+ const schemas=pilotToolSelection(all,new Set(['task_action']));
+ const desc=schemas.find(x=>x.name==='expand_tools')?.description??'';
+ assert.match(desc,/группировки и расчётов/);assert.match(desc,/одной операции/);
+});
+test('production code filters calendar and types before pagination and never broaden invalid dates',async()=>{
+ const {productionCodeFilter}=await import('../src/services/ai-production-code-mode.service.js');
+ const now=new Date('2026-11-30T21:15:00Z');
+ const r=productionCodeFilter({filter:{day:'tomorrow',types:['TASK'],kind:'any'},limit:300},'Europe/Moscow',now);
+ assert.equal(r.input.dueFrom,'2026-12-01T21:00:00.000Z');assert.equal(r.input.dueTo,'2026-12-02T20:59:59.999Z');
+ assert.deepEqual(r.options.types,['TASK']);assert.equal(r.input.limit,300);
+ assert.throws(()=>productionCodeFilter({filter:{day:'wrong'}},'Europe/Moscow',now));
+ assert.throws(()=>productionCodeFilter({filter:{day:'all'}},'Europe/Moscow',now,true));
+});
+test('production code uses existing handlers; forbidden integration cannot execute; failed script rolls back only its staged changes',async()=>{
+ const {runProductionCode,invokeProductionCodeApi}=await import('../src/services/ai-production-code-mode.service.js');
+ const staged=['previous'];const calls:string[]=[];
+ const ctx={userId:'owner',zone:'Europe/Moscow',now:new Date('2026-12-01T00:00:00Z'),onResolved:()=>{},onRead:()=>{},
+ execute:async(name:string,args:unknown)=>{calls.push(name);if(name==='create_note'){staged.push('new');return {ok:true,status:'prepared'};}if(name==='create_habit')return {ok:false,code:'INVALID_HABIT',message:'Укажи weekdays'};return {ok:true};}};
+ await assert.rejects(()=>invokeProductionCodeApi('prepareMail',{},ctx),/CODE_FORBIDDEN_CALL/);
+ assert.equal(calls.length,0);
+ const result=await runProductionCode({code:'await planner.createNote({title:"A",content:"B"}); return await planner.createHabit({name:"H",recurrenceType:"WEEKDAYS"});'},ctx,()=>{staged.length=1;},()=>{});
+ assert.equal(result.ok,false);assert.deepEqual(staged,['previous']);assert.deepEqual(calls,['create_note','create_habit']);
+ const good=await runProductionCode({code:'return await planner.createNote({title:"A",content:"B"});'},ctx,()=>{staged.length=1;},()=>{});
+ assert.equal(good.ok,true);assert.deepEqual(staged,['previous','new']);
 });

@@ -1,5 +1,6 @@
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
+import { PRODUCTION_RUN_CODE_TOOL,runProductionCode } from './ai-production-code-mode.service.js';
 import { optimizedPilotAccess,selectPilotTools,usePilotPlannerReads,pilotToolSelection,expandPilotTools,PILOT_SUMMARY_TOOL,PILOT_BULK_TOOL,pilotDateFilters,pilotBulkActions,isBroadPilotReschedule } from './ai-optimized-pilot.service.js';
 import { habitScheduledOnLocalDay } from '../lib/habit-notification-schedule.js';
 import { labDateKey, preparedScheduleFacts, summarizeLabHabits } from './code-mode-lab-read-quality.js';
@@ -427,9 +428,12 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
   }):null;
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
-  const pilotTools=[...AI_CHAT_OPENAI_TOOLS,...assistantReplyTools,PILOT_SUMMARY_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
+  const pilotTools=[...AI_CHAT_OPENAI_TOOLS,...assistantReplyTools,PILOT_SUMMARY_TOOL,PRODUCTION_RUN_CODE_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
   let pilotExpanded=false;
   let pilotDiscoveryCalls=0;
+  let codeCalls=0,codeSucceeded=0,codeFailed=0,codeRpcCalls=0,codeDurationMs=0;
+  let codeFallback=false;
+  let codeInProgress=false;
   const pilotCompact=pilotPlannerReads&&!/описани|содержим|подробн|текст|прочитай/i.test(input.pilotQuestion??'');
   // The production calls remain explicit; only a lab request may substitute the frozen readers.
   const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : pilotPlannerReads ? plannerToolsService.search(input.userId,pilotDateFilters(value,input.userTimeZone,dateResolutionNow),true) : plannerToolsService.search(input.userId,value);
@@ -508,7 +512,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
     const hasGeneratedPng = () => generatedDocument !== null;
     try {
       loop = await runAiChatToolLoop({
-      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены.'}]:input.messages,
+      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками и для вычислений над списками. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия.'}]:input.messages,
       discoveryToolName:pilot?'expand_tools':undefined,
       onToolResult: input.lab?.onToolResult,
       reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
@@ -529,7 +533,8 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
           ? input.requiredLookupTool : null;
         const includeWebSearch = !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
         const originalTools = [...AI_CHAT_OPENAI_TOOLS, ...assistantReplyTools];
-        const functionTools = pilotSelected ? (pilotExpanded ? pilotTools : pilotToolSelection(pilotTools,pilotSelected)) : originalTools;
+        const eligiblePilotTools=codeFallback?pilotTools.filter(t=>t.name!=='run_code'):pilotTools;
+        const functionTools = pilotSelected ? (pilotExpanded ? eligiblePilotTools : pilotToolSelection(eligiblePilotTools,pilotSelected)) : originalTools;
         const tools = includeWebSearch ? [...functionTools, AI_CHAT_WEB_SEARCH_TOOL] : functionTools;
         const toolChoice = requiredLookup
           ? { type: 'function' as const, name: requiredLookup }
@@ -633,16 +638,43 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         }
         if(pilotSelected&&name==='expand_tools'){
           pilotDiscoveryCalls++;
-          const result=expandPilotTools(pilotTools,pilotSelected,value);
+          const available=codeFallback?pilotTools.filter(t=>t.name!=='run_code'):pilotTools;
+          const result=expandPilotTools(available,pilotSelected,value);
           // Repeated or ineffective discovery is a signal to expose the
           // complete original catalog in this SAME loop, never replay actions.
           if(pilotDiscoveryCalls>1||!result.ok||!result.added?.length){
             pilotExpanded=true;
             emitProgress('analyzing_request');toolOperations.push(name);
-            return {ok:true,available:pilotTools.map(t=>t.name),message:'Все доступные инструменты открыты в следующем раунде. Продолжи с уже полученными результатами.'};
+            return {ok:true,available:available.map(t=>t.name),message:'Все доступные инструменты открыты в следующем раунде. Продолжи с уже полученными результатами.'};
           }
           emitProgress('analyzing_request');toolOperations.push(name);
           return result;
+        }
+        if(!input.lab&&name==='run_code'){
+          if(!pilot||nested||codeFallback||(!pilotExpanded&&!pilotSelected?.has('run_code')))return {ok:false,code:'CODE_NOT_AVAILABLE',message:'Используй доступные обычные инструменты.'};
+          codeCalls++;toolOperations.push(name);emitProgress('analyzing_request');
+          const start=Date.now(),before=preparedTaskActions.length,oldNoteCreated=noteCreated,oldHabitCreated=habitCreated;
+          const oldEdited=new Set(editedDescriptionIds),oldNotes=new Set(updatedNoteIds),oldHabits=new Set(preparedHabitIds);
+          const oldBatchCalls=batchToolCalls,oldBatchRequested=batchActionsRequested;
+          const rollback=()=>{
+            preparedTaskActions.length=before;noteCreated=oldNoteCreated;habitCreated=oldHabitCreated;
+            editedDescriptionIds.clear();oldEdited.forEach(id=>editedDescriptionIds.add(id));
+            updatedNoteIds.clear();oldNotes.forEach(id=>updatedNoteIds.add(id));
+            preparedHabitIds.clear();oldHabits.forEach(id=>preparedHabitIds.add(id));
+            batchToolCalls=oldBatchCalls;batchActionsRequested=oldBatchRequested;
+          };
+          codeInProgress=true;
+          try{
+            const result=await runProductionCode(value,{userId:input.userId,zone:input.userTimeZone,now:dateResolutionNow,
+              execute:(inner,args)=>executeTool(inner,args,round,true),
+              onResolved:ids=>ids.forEach(id=>resolvedItemIds.add(id)),
+              onRead:()=>emitProgress('listing_tasks')
+            },rollback,()=>{codeRpcCalls++;});
+            if(result.ok){codeSucceeded++;emitProgress('analyzing_retrieved_context');}
+            else{codeFailed++;codeFallback=true;pilotExpanded=true;}
+            console.info('[AI code mode] completed',{requestId,model:input.model,ok:result.ok,durationMs:Date.now()-start,stagedCount:preparedTaskActions.length-before,rpcCalls:codeRpcCalls,...(!result.ok?{code:result.code}:{})});
+            return result.ok?{...result,preparedCount:preparedTaskActions.length-before}:result;
+          }finally{codeInProgress=false;codeDurationMs+=Date.now()-start;}
         }
         if(pilot&&name==='get_task_summary'){
           emitProgress('reading_task');toolOperations.push(name);
@@ -1061,6 +1093,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
           if (action.operation === 'set_description') return { ok:false, code:'USE_DESCRIPTION_EDITOR', message:'Для описания используй get_task и edit_task_description, чтобы не потерять существующий текст.' };
           const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, pilot?plannerToolsService.getSummary:planner.getItem);
           if (invalid) return invalid;
+          if(pilot&&(codeInProgress||codeSucceeded>0)&&action.itemId&&preparedTaskActions.some(a=>a.operation===action.operation&&JSON.stringify(a)===JSON.stringify(action)))return {ok:true,status:'already_prepared',operation:action.operation,dueDate:action.dueDate,message:'Это изменение уже подготовлено.'};
           preparedTaskActions.push(action);
           return { ok: true, status: 'prepared', ...(input.lab||pilot?{operation:action.operation,dueDate:action.dueDate,timeZone:input.userTimeZone}:{}), message: 'Изменение подготовлено, но ещё не применено. Его покажет карточка подтверждения.' };
         }
@@ -1083,8 +1116,9 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
             const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, pilot?plannerToolsService.getSummary:planner.getItem);
             if (invalid) return invalid;
           }
-          preparedTaskActions.push(...actions);
-          batchActionsRequested += actions.length;
+          const pending=pilot&&(codeInProgress||codeSucceeded>0)?actions.filter((action,index)=>![...preparedTaskActions,...actions.slice(0,index)].some(a=>a.operation===action.operation&&JSON.stringify(a)===JSON.stringify(action))):actions;
+          preparedTaskActions.push(...pending);
+          batchActionsRequested += pending.length;
           return { ok: true, status: 'prepared', requestedCount: actions.length, ...(input.lab||pilot?{dueDates:[...new Set(actions.map(a=>a.dueDate))],...preparedScheduleFacts({now:dateResolutionNow,timeZone:input.userTimeZone} as import('./code-mode-lab-snapshot.js').LabSnapshot,actions)}:{}), message: 'Пакет подготовлен и ожидает подтверждения.' };
         }
         if (name === 'read_file' || name === 'edit_file') {
@@ -1242,7 +1276,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         : taskProposal.status === 'PENDING'
           ? 'Подготовил изменения. Просмотрите карточку и нажмите «Принять».'
           : 'Изменения не применены: ' + (taskProposal.error || 'Не удалось выполнить операцию.') + ' Задача не создана, повторно подтверждать нечего.')
-      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
+      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls,codeCalls,codeSucceeded,codeFailed,codeRpcCalls,codeDurationMs,codeFallback, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
   } catch (error) {
     if(input.lab)input.lab.onPreview([...preparedTaskActions]);
     await Promise.all(dynamicCalls.map((call) => refundDynamicResponsesCall(call)));

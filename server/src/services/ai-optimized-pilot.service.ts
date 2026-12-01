@@ -23,6 +23,18 @@ const settingsPattern=/настройк|инструкци|правил|пост
 const followupPattern=/^(?:а\s+)?(?:теперь|тогда|ещ[её]|также|давай|сделай так|повтори|продолжи|и\s)|(?:^|\s)(?:их|его|ее|её|эти|те же|ту же|этот|эту|это)(?:\s|[,.!?]|$)|\b(?:it|them|those)\b/i;
 const lookupPattern=/найд|поищ|ищи|отыщ|покаж|прочит|где я|что я|что у меня|проанализ|сводк|подведи итог|план на|распорядок/i;
 const changePattern=/созда|добав|перенес|переноси|измен|обнов|удал|заверш|выпол|отмет|постав|исправ|переимен|сохрани|сдела|запиш|подготов|оформ|сформируй|перемести|отложи|закрой/i;
+/** Russian inflections (including ambiguous genitive singular forms) are
+ * hints, not a compulsory execution route. Two distinct domain tags also
+ * qualify, even when both words are singular. */
+export function shouldOfferPilotCode(question:string,scope=question){
+  const words=scope.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').match(/[\p{L}\p{N}]+/gu)??[];
+  const task=words.some(w=>/^(?:под)?задач(?:а|у|е|ей|и|ам|ами|ах|)?$|^tasks?$/.test(w));
+  const note=words.some(w=>/^замет(?:к(?:а|у|е|ой|ою|и|ам|ами|ах)|ок)$|^notes?$/.test(w));
+  const habit=words.some(w=>/^привыч(?:к(?:а|у|е|ой|ою|и|ам|ами|ах)|ек)$|^habits?$/.test(w));
+  const plural=words.some(w=>/^(?:под)?задач(?:и|ам|ами|ах)?$|^замет(?:ок|к(?:и|ам|ами|ах))$|^привыч(?:ек|к(?:и|ам|ами|ах))$|^(?:tasks|notes|habits)$/.test(w));
+  const complex=/проанализ|сравни|сопостав|посчитай|подсчитай|рассчитай|процент|статистик|сгрупп|распредел|сводк|сводный|за неделю|за месяц|по секторам|свободн.*(?:время|промежут)|распорядок|план на неделю/i.test(question);
+  return plural||Number(task)+Number(note)+Number(habit)>=2||((task||note||habit)&&complex);
+}
 /** The deeper data transformations validated by the first pilot remain scoped
  * to those requests. All other general-chat scenarios use schema selection
  * only, retaining the original integration/read implementations. */
@@ -75,6 +87,7 @@ export function selectPilotTools(question:string|undefined,required?:string,cont
     if(required)add(required);
   }
   if(task&&!note&&/созда|добав/.test(q)&&/подзадач/.test(q)&&!/описани|прочитай|проанализ|содержим|перечисли/.test(q)){selected.delete('get_task');selected.delete('edit_task_description');}
+  if(shouldOfferPilotCode(q,scope))add('run_code');
   // An empty selection is intentional: ordinary conversation still gets the
   // concise discovery catalog and the existing native web search if available.
   return selected;
@@ -100,6 +113,7 @@ export function pilotBulkActions(rows:readonly {id:string;dueDate:string|null}[]
 }
 type NamedTool={type:string;name:string;description:string};
 const PILOT_TOOL_CATALOG:Record<string,string>={
+ run_code:'код для нескольких связанных действий с задачами, заметками и привычками, выборки, сравнения, группировки и расчётов без передачи больших списков модели; для одной операции или готового массового инструмента лучше обычный вызов',
  search_workspace:'поиск задач и заметок вместе',search_notes:'поиск заметок',read_note:'полный текст найденной заметки',create_note:'карточка создания заметки',update_note:'карточка изменения заметки',
  search_tasks:'поиск задач и подзадач',list_tasks:'полный список по фильтрам и датам',get_task:'полная задача с описаниями',get_task_summary:'краткая карточка задачи',list_sectors:'секторы пользователя',task_action:'карточка изменения или создания задачи, события, напоминания, подзадачи',task_actions:'пакет изменений задач',edit_task_description:'редактирование описания задачи',bulk_reschedule_tasks:'перенос всех просроченных обычных задач',
  list_habits:'расписание и прогресс привычек',create_habit:'карточка новой привычки',complete_habit:'отметка выполнения привычки',update_habit:'изменение привычки',
