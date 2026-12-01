@@ -49,6 +49,7 @@ class FakeWalletDatabase {
   private queue = Promise.resolve();
   public reservations = new Map<string, ReservationRow>();
   public notifications = new Map<string, string>();
+  public chargeEvents: Record<string, unknown>[] = [];
   constructor(public state: State | null) {}
 
   $transaction<T>(callback: (tx: any) => Promise<T>): Promise<T> {
@@ -61,6 +62,7 @@ class FakeWalletDatabase {
           return { ...this.state };
         }
       },
+      aiUsageEvent: { create: async ({ data }: { data: Record<string, unknown> }) => { this.chargeEvents.push(data); return data; } },
       systemNotification: {
         createMany: async ({ data }: { data: { eventKey: string; content: string }[] }) => {
           for (const n of data) if (!this.notifications.has(n.eventKey)) this.notifications.set(n.eventKey, n.content);
@@ -456,4 +458,34 @@ test('unused old-period included credits expire but bonus and purchased funds ar
   assert.deepEqual([db.state?.aiIncludedCreditsMilli,db.state?.aiBonusCreditsMilli,db.state?.aiPurchasedCreditsMilli],[0,3000,2000]);
   await refundAiCreditReservation(held,db as any);
   assert.equal(db.state?.aiIncludedCreditsMilli,0);
+});
+
+test('daily availability distinguishes settled spend, reservations and weekly constraint', async () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  const db = { aiCreditReservationRecord: { findMany: async () => [
+    { createdAt: now, status:'SETTLED', includedMilli:75000, chargedMilli:30000 },
+    { createdAt: now, status:'RESERVED', includedMilli:115500, chargedMilli:0 }
+  ] } } as any;
+  const limit = await getSubscriptionWindowLimits(db, { id:'user', subscriptionPlan:'start', subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2800000 }, now);
+  assert.equal(limit?.daily.remainingPercent,3);
+  assert.equal(limit?.daily.settledRemainingPercent,80);
+  assert.equal(limit?.daily.usedMilli,30000);
+  assert.equal(limit?.daily.reservedMilli,115500);
+  assert.equal(limit?.daily.ownRemainingMilli,4500);
+  assert.equal(limit?.calculatedAt,now.toISOString());
+});
+
+test('tracked settlement writes the actual charge once, even on a replay', async () => {
+  const db = wallet({ aiIncludedCreditsMilli: 100000 });
+  const held = await reserveAiCreditsMilli('user-1', 20000, db as any);
+  const tracking = { requestId: 'test-charge', feature: 'web_search', model: 'openai-web-search' };
+  const settled = await settleAiCreditReservation(held, 4500, db as any, tracking);
+  assert.equal(settled.chargedMilli, 4500);
+  assert.equal(db.reservations.get(held.id)?.status, 'SETTLED');
+  assert.equal(db.state?.aiIncludedCreditsMilli, 95500);
+  assert.equal(db.chargeEvents.length, 1);
+  assert.equal(db.chargeEvents[0].estimatedCreditsMilli, 4500);
+  assert.equal(db.chargeEvents[0].billingMode, 'CHARGE');
+  await settleAiCreditReservation(held, 4500, db as any, tracking);
+  assert.equal(db.chargeEvents.length, 1);
 });

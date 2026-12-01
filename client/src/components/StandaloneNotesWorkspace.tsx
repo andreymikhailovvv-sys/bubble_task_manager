@@ -8,14 +8,14 @@ import { PlanikMascot } from './PlanikMascot';
 import { useMascotIdentity } from './MascotPresence';
 import { StandaloneNoteGroupManager, noteGroupStyle } from './StandaloneNoteGroupManager';
 
-type Props = { userId: string; requestedNote?: { id: string; serial: number } | null; mode?: 'widget' | 'mobile' | 'inline'; editorOutsideInline?: boolean; onClose?: () => void; mobileSafeAreaTop?: number; mobileSafeAreaBottom?: number; telegramMiniApp?: boolean; compactWidget?: boolean };
+type Props = { userId: string; requestedNote?: { id: string; serial: number } | null; mode?: 'widget' | 'mobile' | 'inline'; editorOutsideInline?: boolean; onClose?: () => void; onRequestedNoteDismissed?: () => void; mobileSafeAreaTop?: number; mobileSafeAreaBottom?: number; telegramMiniApp?: boolean; compactWidget?: boolean };
 const sortNotes = (items: StandaloneNote[]) =>
   [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
 const titleOf = (note: StandaloneNote) => note.title.trim() || 'Без названия';
 const summaryOf = (note: StandaloneNote) => noteHtmlToPlainText(note.content).replace(/\s+/g, ' ').trim();
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Не удалось сохранить заметку.';
 
-export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget', editorOutsideInline = false, onClose, mobileSafeAreaTop = 0, mobileSafeAreaBottom = 0, telegramMiniApp = false, compactWidget = false }: Props) {
+export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget', editorOutsideInline = false, onClose, onRequestedNoteDismissed, mobileSafeAreaTop = 0, mobileSafeAreaBottom = 0, telegramMiniApp = false, compactWidget = false }: Props) {
   const managedMascot = useMascotIdentity();
   const [notes, setNotes] = useState<StandaloneNote[]>([]);
   const [groups, setGroups] = useState<StandaloneNoteGroup[]>([]);
@@ -158,6 +158,8 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
     if (!userId) return;
     void reload();
     return () => {
+      ++openVersion.current;
+      ++loadVersion.current;
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, [userId, reload, mode]);
@@ -292,6 +294,8 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
   const closeEditor = async () => {
     try {
       await saveChanges();
+      ++openVersion.current;
+      onRequestedNoteDismissed?.();
       draftRef.current = null;
       dirtyRef.current = false;
       setEditing(null);
@@ -425,6 +429,8 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
   const pickerNoteGroupId = groupPicker ? notes.find(note => note.id === groupPicker.noteId)?.groupId ?? null : null;
   const closeBoard = () => {
     if (editing) return;
+    ++openVersion.current;
+    onRequestedNoteDismissed?.();
     setGroupPicker(null);
     setMobileFiltersOpen(false);
     setBoardOpen(false);

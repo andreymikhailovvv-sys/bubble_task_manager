@@ -17346,3 +17346,17 @@ body[data-defer-training-notices] .cookie-banner { display:none!important; }
   margin: 0 !important;
 }
 .fullscreen-embedded-event > .notes-editor-backdrop.notes-editor-inline { z-index: 240 !important; }
+
+.timeline-day-quarter-slot.timeline-drop-target-active {
+  background: color-mix(in srgb, var(--accent-soft) 78%, var(--timeline-today-bg));
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+.timeline-day-quarter-slot.timeline-drop-target-active .timeline-day-quarter-label { opacity: .76; }
+.timeline-canvas[data-timeline-dragging="true"] { scroll-behavior: auto !important; overscroll-behavior: contain; }
+.timeline-canvas[data-timeline-dragging="true"] .timeline-day-quarter-slot { transition: none !important; }
+.timeline-canvas[data-timeline-dragging="true"] .timeline-day-quarter-slot-drag-ready { outline: none; background: none; }
+.timeline-canvas[data-timeline-dragging="true"] .timeline-day-quarter-slot.timeline-drop-target-active {
+  background: color-mix(in srgb, var(--accent-soft) 78%, var(--timeline-today-bg));
+  outline: 1px solid var(--accent);
+}

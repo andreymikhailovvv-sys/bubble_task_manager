@@ -902,6 +902,13 @@ export default function App() {
     setFullscreenPaneFilters(prev => ({ ...prev, [mode]: next }));
   const [search, setSearch] = useState('');
   const [requestedStandaloneNote, setRequestedStandaloneNote] = useState<{ id: string; serial: number } | null>(null);
+  const [sidebarRequestedNote, setSidebarRequestedNote] = useState<{ id: string; serial: number } | null>(null);
+  const hasNotesWindow = fullscreenPanels.some(panel => panel.kind === 'notes');
+  const openSearchedNote = (id: string) => {
+    const request = { id, serial: Date.now() };
+    if (hasNotesWindow) { setSidebarRequestedNote(null); setRequestedStandaloneNote(request); }
+    else { setRequestedStandaloneNote(null); setSidebarRequestedNote(request); }
+  };
   const [selectedSphereIds, setSelectedSphereIds] = useState<string[]>([]);
   const [isSphereFilterOpen, setIsSphereFilterOpen] = useState(false);
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'tomorrow' | 'week' | 'month' | 'focus'>('all');
@@ -1096,7 +1103,7 @@ export default function App() {
     focusedTaskId: string | null;
   } | null>(null);
   const [draggedTimelineTaskId, setDraggedTimelineTaskId] = useState<string | null>(null);
-  const [activeTimelineDropSlot, setActiveTimelineDropSlot] = useState<{ hour: number; minute: number } | null>(null);
+  const [timelineReminderMenu, setTimelineReminderMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [isTimelineOptimizeModalOpen, setIsTimelineOptimizeModalOpen] = useState(false);
   const [timelineOptimizeNote, setTimelineOptimizeNote] = useState('');
   const [timelineOptimizeLoading, setTimelineOptimizeLoading] = useState(false);
@@ -1104,6 +1111,15 @@ export default function App() {
   const timelineHoverTimer = useRef<number | null>(null);
   const timelineLastScrollAt = useRef(0);
   const timelineDropTarget = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!timelineReminderMenu) return;
+    const close = () => setTimelineReminderMenu(null);
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('keydown', escape);
+    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', escape); };
+  }, [timelineReminderMenu]);
   const cancelTimelineHover = () => {
     if (timelineHoverTimer.current !== null) window.clearTimeout(timelineHoverTimer.current);
     timelineHoverTimer.current = null;
@@ -4170,6 +4186,10 @@ export default function App() {
 
     const handleTimelineScroll = () => {
       timelineLastScrollAt.current = performance.now();
+      if (container.dataset.timelineDragging === 'true') {
+        timelineLastScrollTopRef.current = container.scrollTop;
+        return;
+      }
       if (timelineHoverTimer.current !== null) {
         window.clearTimeout(timelineHoverTimer.current);
         timelineHoverTimer.current = null;
@@ -4186,10 +4206,6 @@ export default function App() {
         }
       }
 
-      if (container.dataset.timelineDragging === 'true') {
-        timelineLastScrollTopRef.current = nextScrollTop;
-        return;
-      }
       if (isTimelineOverdueModalOpen) {
         timelineLastScrollTopRef.current = nextScrollTop;
         setIsTimelineToolbarHidden(false);
@@ -4266,8 +4282,14 @@ export default function App() {
     let lastClientX: number | null = null;
     let rafId: number | null = null;
     let rect = container.getBoundingClientRect();
-    const resize = new ResizeObserver(() => { rect = container.getBoundingClientRect(); });
+    let maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    let lastHitTest = 0;
+    const resize = new ResizeObserver(() => {
+      rect = container.getBoundingClientRect();
+      maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    });
     resize.observe(container);
+    if (container.firstElementChild) resize.observe(container.firstElementChild);
 
     const tick = () => {
       if (lastClientY === null) {
@@ -4292,12 +4314,16 @@ export default function App() {
       }
 
       if (delta !== 0) {
-        const maxScrollTop = container.scrollHeight - container.clientHeight;
-        const next = Math.max(0, Math.min(maxScrollTop, container.scrollTop + delta));
-        if (next !== container.scrollTop) {
+        const current = container.scrollTop;
+        const next = Math.max(0, Math.min(maxScrollTop, current + delta));
+        if (next !== current) {
           container.scrollTop = next;
-          const slot = document.elementFromPoint(lastClientX, Math.max(rect.top + 1, Math.min(rect.bottom - 1, lastClientY)))?.closest<HTMLElement>('[data-timeline-drop-slot]');
-          highlightTimelineDropTarget(slot && container.contains(slot) ? slot : null);
+          const now = performance.now();
+          if (now - lastHitTest >= 80) {
+            lastHitTest = now;
+            const slot = document.elementFromPoint(lastClientX, Math.max(rect.top + 1, Math.min(rect.bottom - 1, lastClientY)))?.closest<HTMLElement>('[data-timeline-drop-slot]');
+            highlightTimelineDropTarget(slot && container.contains(slot) ? slot : null);
+          }
           rafId = window.requestAnimationFrame(tick);
           return;
         }
@@ -4306,6 +4332,7 @@ export default function App() {
     };
 
     const handleDragOver = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('text/task-id')) return;
       lastClientY = event.clientY;
       lastClientX = event.clientX;
       if (rafId === null) rafId = window.requestAnimationFrame(tick);
@@ -5459,7 +5486,6 @@ export default function App() {
         onDragEndCapture={() => {
           highlightTimelineDropTarget(null);
           setDraggedTimelineTaskId(null);
-          setActiveTimelineDropSlot(null);
         }}
         onMouseEnter={(event) => {
           if (draggedTimelineTaskId !== null || options?.disableHoverCard || isReminderChip) return;
@@ -5499,9 +5525,15 @@ export default function App() {
           openTaskWithFocusGuard(taskById.get(task.id) ?? task);
         }}
         onContextMenu={(event) => {
-          if (isReminderChip || task.aiMonitoringEnabled) { event.preventDefault(); return; }
           event.preventDefault();
           event.stopPropagation();
+          if (isReminderChip) {
+            cancelTimelineHover();
+            setTimelineCreateMenu(null);
+            setTimelineReminderMenu({ id: task.id, ...getViewportSafeContextMenuPosition(event.clientX, event.clientY, { height: 54 }) });
+            return;
+          }
+          if (task.aiMonitoringEnabled) return;
           setTimelineHoverCard((prev) => (prev?.taskId === task.id ? null : prev));
           setTimelineCreateMenu({ ...getViewportSafeContextMenuPosition(event.clientX, event.clientY, { submenu: true, height: isBubbleFullscreen ? 205 : 188 }), date: task.dueDate ? new Date(task.dueDate) : new Date(), hour: null, taskId: task.id, sourcePaneIndex: sourceFullscreenPaneIndex(event.currentTarget) });
           setTimelinePostponeSubmenuOpen(false);
@@ -6739,23 +6771,19 @@ export default function App() {
                           <div
                             key={`${hourGroup.hour}-${quarter.minute}`}
                             data-tour={hourGroup.hour === 10 && quarter.minute === 0 ? 'timeline-context-slot' : undefined}
-                            className={`timeline-day-quarter-slot group relative px-2 transition-colors ${quarter.tasks.length > 0 ? 'timeline-day-quarter-slot-filled py-1.5' : 'timeline-day-quarter-slot-empty'} ${isTimelineDragging ? 'timeline-drop-target timeline-day-quarter-slot-drag-ready' : ''} ${activeTimelineDropSlot?.hour === hourGroup.hour && activeTimelineDropSlot.minute === quarter.minute ? 'timeline-day-quarter-slot-drag-active' : ''}`}
+                            className={`timeline-day-quarter-slot group relative px-2 transition-colors ${quarter.tasks.length > 0 ? 'timeline-day-quarter-slot-filled py-1.5' : 'timeline-day-quarter-slot-empty'} ${isTimelineDragging ? 'timeline-drop-target timeline-day-quarter-slot-drag-ready' : ''} `}
                             title={`Слот ${String(hourGroup.hour).padStart(2, '0')}:${String(quarter.minute).padStart(2, '0')}`}
                             aria-label={`Слот ${String(hourGroup.hour).padStart(2, '0')}:${String(quarter.minute).padStart(2, '0')}`}
-                            onDragEnter={(event) => {
-                              event.preventDefault();
-                              if (isTimelineDragging) setActiveTimelineDropSlot(current => current?.hour === hourGroup.hour && current.minute === quarter.minute ? current : { hour: hourGroup.hour, minute: quarter.minute });
-                            }}
+                            data-timeline-drop-slot="day"
                             onDragOver={(event) => {
+                              if (!event.dataTransfer.types.includes('text/task-id')) return;
                               event.preventDefault();
                               event.dataTransfer.dropEffect = 'move';
-                              if (isTimelineDragging) setActiveTimelineDropSlot(current => current?.hour === hourGroup.hour && current.minute === quarter.minute ? current : { hour: hourGroup.hour, minute: quarter.minute });
+                              highlightTimelineDropTarget(event.currentTarget);
                             }}
                             onDragLeave={(event) => {
                               if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-                              setActiveTimelineDropSlot((current) => (
-                                current?.hour === hourGroup.hour && current.minute === quarter.minute ? null : current
-                              ));
+                              if (timelineDropTarget.current === event.currentTarget) highlightTimelineDropTarget(null);
                             }}
                             onContextMenu={(event) => {
                               event.preventDefault();
@@ -6764,14 +6792,16 @@ export default function App() {
                               setTimelineCreateMenu({ ...getViewportSafeContextMenuPosition(event.clientX, event.clientY), date: dayDate, hour: hourGroup.hour, minute: quarter.minute });
                             }}
                             onDrop={async (event) => {
+                              if (!event.dataTransfer.types.includes('text/task-id')) return;
                               event.preventDefault();
+                              highlightTimelineDropTarget(null);
                               const taskId = draggedTimelineTaskId ?? event.dataTransfer.getData('text/task-id');
                               setDraggedTimelineTaskId(taskId || null);
                               const dayDate = new Date(timelineAnchorDate);
                               dayDate.setHours(0, 0, 0, 0);
                               await handleTimelineTaskDrop({ date: dayDate, hour: hourGroup.hour, minute: quarter.minute }, taskId || null);
                               setDraggedTimelineTaskId(null);
-                              setActiveTimelineDropSlot(null);
+                              highlightTimelineDropTarget(null);
                             }}
                           >
                             <span className="timeline-day-quarter-label pointer-events-none absolute right-2 top-1 text-[10px]">:{String(quarter.minute).padStart(2, '0')}</span>
@@ -6831,6 +6861,7 @@ export default function App() {
    * to the normal bubble workspace so the user always has a usable canvas. */
   const closeFullscreenPanel = (index: 0 | 1) => {
     const removed = fullscreenPanels[index];
+    if (removed?.kind === 'notes') { setRequestedStandaloneNote(null); setSidebarRequestedNote(null); }
     if (removed?.kind === 'event' && editorState?.task?.id === removed.eventId) setEditorState(null);
     if (removed?.kind === 'task-ai' && editorState?.task?.parentTaskId === removed.taskId) setEditorState(null);
     const remaining = fullscreenPanels.filter((_, position) => position !== index);
@@ -6865,6 +6896,7 @@ export default function App() {
     searchWindowHitRef.current = null;
     if (!hit) return;
     if (next.kind === 'notes' && hit.kind === 'note') {
+      setSidebarRequestedNote(null);
       setRequestedStandaloneNote({ id: hit.id, serial: Date.now() });
     } else if (next.kind === 'event' || (next.kind === 'task-ai' && hit.kind === 'subtask')) {
       const task = tasks.find(item => item.id === hit.id) ?? subtasks.find(item => item.id === hit.id);
@@ -6897,6 +6929,7 @@ export default function App() {
     if (fullscreenPanels.some((panel, position) => position !== index && (JSON.stringify(panel) === JSON.stringify(next) || (panel.kind === 'task-ai' && next.kind === 'task-ai') || (panel.kind === 'event' && next.kind === 'event')))) { setWorkspaceBlockNotice(Date.now()); return; }
     if (fullscreenPanels.length === 1 && index === 0 && requiresCompanionPanel(next)) return;
     const replacing = fullscreenPanels[index];
+    if (replacing?.kind === 'notes') { setRequestedStandaloneNote(null); setSidebarRequestedNote(null); }
     if (replacing?.kind === 'event' && editorState?.task?.id === replacing.eventId) setEditorState(null);
     if (replacing?.kind === 'task-ai' && embeddedSubtaskEditor) setEditorState(null);
     const nextSlots = replaceFullscreenPanel(fullscreenPanels, index, next);
@@ -6957,6 +6990,7 @@ export default function App() {
     if (panel.kind === 'notes') return (
       <StandaloneNotesWorkspace key={currentUser.id + ':fullscreen-notes'} userId={currentUser.id}
         mode="inline" requestedNote={requestedStandaloneNote}
+        onRequestedNoteDismissed={() => setRequestedStandaloneNote(null)}
         onClose={() => {
           const index = fullscreenPanels.findIndex(item => item === panel);
           if (index >= 0) closeFullscreenPanel(index as 0 | 1);
@@ -6999,6 +7033,18 @@ export default function App() {
         : 'app-shell flex h-screen flex-col overflow-y-auto p-4 lg:p-6'}
       data-theme={effectiveThemeMode}
     >
+      {timelineReminderMenu && createPortal(
+        <div className="surface-popover fixed z-[2147483647] rounded-xl border p-2 shadow-2xl" style={{ left: timelineReminderMenu.x, top: timelineReminderMenu.y }}
+          onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} role="menu" aria-label="Действия с напоминанием">
+          <button type="button" role="menuitem" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-rose-500 hover:bg-rose-500/10"
+            onClick={async () => {
+              const reminder = tasks.find(item => item.id === timelineReminderMenu.id && item.taskType === 'REMINDER');
+              setTimelineReminderMenu(null);
+              if (!reminder || !window.confirm('Удалить напоминание «' + reminder.title + '»?')) return;
+              try { await api.deleteTask(reminder.id, 'me'); await load(); }
+              catch (cause) { window.alert(cause instanceof Error ? cause.message : 'Не удалось удалить напоминание'); }
+            }}><Trash2 size={15}/>Удалить напоминание</button>
+        </div>, document.body)}
       {!(focusedTask && !embeddedFocusActive) && !isFocusModeOpen && <ModuleRail active="planner" />}
       {reportPromptTask ? (
         <TaskCompletionReportDialog
@@ -7157,7 +7203,7 @@ export default function App() {
           subtasks={subtasks}
           onOpenTask={openTaskWithFocusGuard}
           onOpenSubtask={(subtask) => setEditorState({ task: subtask })}
-          onOpenNote={(id) => setRequestedStandaloneNote({ id, serial: Date.now() })}
+          onOpenNote={openSearchedNote}
           onWindowDragStart={startSearchWindowDrag}
           onWindowDragEnd={endSearchWindowDrag}
         />
@@ -7315,7 +7361,7 @@ export default function App() {
           subtasks={subtasks}
           onOpenTask={openTaskWithFocusGuard}
           onOpenSubtask={(subtask) => setEditorState({ task: subtask })}
-          onOpenNote={(id) => setRequestedStandaloneNote({ id, serial: Date.now() })}
+          onOpenNote={openSearchedNote}
         />
         <TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} />
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
@@ -8145,7 +8191,8 @@ export default function App() {
               hideToggle={Boolean((focusedTask && !embeddedFocusActive) || isFocusModeOpen)}
               userId={currentUser?.id ?? 'anonymous'}
               forceOpen={basicStep === 'notes' || basicStep === 'habits'} windowCount={fullscreenPanels.length} tasks={tasks} habits={habits} spheres={spheres}
-              timeZone={userTimeZone} requestedNote={fullscreenPanels.some(panel => panel.kind === 'notes') ? null : requestedStandaloneNote}
+              timeZone={userTimeZone} requestedNote={hasNotesWindow ? null : sidebarRequestedNote}
+              onRequestedNoteDismissed={() => setSidebarRequestedNote(null)}
               onOpenUpcoming={() => setIsUpcomingSubtasksModalOpen(true)}
               onOpenTask={task => {
                 if (task.parentTaskId || task.taskType === 'EVENT') setEditorState({ task });

@@ -253,3 +253,13 @@ test('confirmed Telegram status changes trigger the gesture without replaying in
  assert.ok(card.includes('initiatedSend.current && result.sentCount > 0'));
  assert.ok(card.includes("announcePlanikSend('telegram-send', result.id)"));
 });
+
+test('ninja notification animation uses an independent hand path and spinning projectile',()=>{
+  const rig=read('../../client/src/components/PlanikMascot.tsx');
+  const css=read('../../client/src/components/PlanikMascot.css');
+  assert.match(rig,/ninja-notification-throw/);
+  assert.match(rig,/150 224;125 113;125 113;155 179;197 184;197 184;68 151/);
+  assert.match(rig,/values="0;0;-1440"/);
+  assert.match(rig,/animation\.beginElement\(\)/);
+  assert.match(css,/ninja-notification-release/);
+});

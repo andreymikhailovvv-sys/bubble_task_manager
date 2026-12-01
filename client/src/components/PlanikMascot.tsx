@@ -226,7 +226,13 @@ export const PlanikMascot = memo(function PlanikMascot({
     else if (mode === 'typing') gaze(0, 7);
     else if (mode === 'painting') gaze(-6, 4);
     else if (mode === 'celebrating' && showCompletion) gaze(5, -9);
-    else if (mode === 'clearing') gaze(ninja ? -10 : -5, ninja ? -2 : 1);
+    else if (mode === 'clearing' && ninja) {
+      gaze(-5, 6);
+      svgRef.current?.querySelectorAll<SVGAnimationElement>('.ninja-notification-throw animate, .ninja-notification-throw animateTransform').forEach(animation => animation.beginElement());
+      const turn = window.setTimeout(() => gaze(-10, -2), 835);
+      return () => window.clearTimeout(turn);
+    }
+    else if (mode === 'clearing') gaze(-5, 1);
     else if (mode === 'idle' && zoomer) gaze(0, 7);
     else if (mode !== 'hover' || previewMode) gaze(0, 0);
   }, [mode, gaze, zoomer, previewMode, pirate, space, ninja, showCompletion]);
@@ -327,6 +333,36 @@ export const PlanikMascot = memo(function PlanikMascot({
           <text x="130" y="101.5" textAnchor="middle" fill="#fff" fontFamily="Inter,Arial,sans-serif"
             fontWeight="800" fontSize={badgeNumber > 99 ? 15 : badgeNumber > 9 ? 19 : 22}>{badgeText}</text>
         </g>
+        {ninja && mode === 'clearing' && <g className="ninja-notification-throw" pointerEvents="none">
+          {[{ color: '#9693d5', width: 20 }, { color: '#35394f', width: 16 }].map(({color, width}) =>
+            <path key={width} d="M132 190 Q135 219 150 224" stroke={color} strokeWidth={width} strokeLinecap="round" fill="none">
+              <animate attributeName="d" begin="indefinite" dur="1.66s" fill="freeze"
+                keyTimes="0;0.12;0.30;0.40;0.55;0.62;0.68;0.78;1"
+                values="M132 190 Q135 219 150 224;M132 190 Q104 160 125 113;M132 190 Q104 160 125 113;M132 190 Q118 188 155 179;M132 190 Q158 214 197 184;M132 190 Q158 214 197 184;M132 190 Q96 179 68 151;M132 190 Q93 180 72 165;M132 190 Q135 219 150 224" />
+            </path>)}
+          <g>
+            <animateTransform attributeName="transform" type="translate" begin="indefinite" dur="1.66s" fill="freeze"
+              keyTimes="0;0.12;0.30;0.40;0.55;0.62;0.68;0.78;1"
+              values="150 224;125 113;125 113;155 179;197 184;197 184;68 151;72 165;150 224" />
+            <circle r="10" fill="#454963" stroke="#292c42" strokeWidth="1.5"/>
+            <g className="ninja-notification-held" transform="translate(5 -19)">
+              <circle r="21" fill="#f43f5e" stroke="#fff" strokeWidth="3.5"/>
+              <text y="7.5" textAnchor="middle" fill="#fff" fontWeight="800" fontSize={badgeNumber > 99 ? 15 : badgeNumber > 9 ? 19 : 22}>{badgeText}</text>
+            </g>
+          </g>
+          <g className="ninja-notification-projectile">
+            <g>
+              <animateTransform attributeName="transform" type="translate" begin="indefinite" dur="1.66s" fill="freeze"
+                keyTimes="0;0.68;0.80;1" values="73 132;73 132;15 116;-145 79"/>
+              <g>
+                <animateTransform attributeName="transform" type="rotate" begin="indefinite" dur="1.66s" fill="freeze"
+                  keyTimes="0;0.68;1" values="0;0;-1440"/>
+                <circle r="21" fill="#f43f5e" stroke="#fff" strokeWidth="3.5"/>
+                <text y="7.5" textAnchor="middle" fill="#fff" fontWeight="800" fontSize={badgeNumber > 99 ? 15 : badgeNumber > 9 ? 19 : 22}>{badgeText}</text>
+              </g>
+            </g>
+          </g>
+        </g>}
         <g className="planik-notif-take-arm">
           {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : <path d="M133 190Q106 178 106 151Q107 126 125 113" fill="none" stroke="#7576b9"
             strokeWidth="18" strokeLinecap="round" strokeLinejoin="round" />}

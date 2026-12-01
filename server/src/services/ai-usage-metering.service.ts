@@ -236,7 +236,8 @@ export async function recordAiCreditCharge(
     model: string;
     creditsSpentMilli: number;
   },
-  repository: UsageEventRepository = prisma.aiUsageEvent
+  repository: UsageEventRepository = prisma.aiUsageEvent,
+  strict = false
 ): Promise<void> {
   if (!Number.isSafeInteger(input.creditsSpentMilli) || input.creditsSpentMilli <= 0) return;
   try {
@@ -262,6 +263,7 @@ export async function recordAiCreditCharge(
       }
     });
   } catch (error) {
+    if (strict) throw error;
     console.warn('[AI credit charge] recording failed', {
       userId: input.userId,
       actionId: input.actionId ?? null,

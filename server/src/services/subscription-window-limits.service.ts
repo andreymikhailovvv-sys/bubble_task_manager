@@ -32,20 +32,34 @@ export async function getSubscriptionWindowLimits(
     where: { userId: wallet.id, period: wallet.aiCreditsPeriod, createdAt: { gte: weekStart }, status: { in: ['RESERVED', 'SETTLED'] } },
     select: { createdAt: true, status: true, includedMilli: true, chargedMilli: true }
   });
-  let dailyUsed = 0, weeklyUsed = 0;
+  let dailyUsed = 0, weeklyUsed = 0, dailyReserved = 0, weeklyReserved = 0;
   for (const record of records) {
-    const used = record.status === 'RESERVED' ? record.includedMilli : Math.min(record.includedMilli, record.chargedMilli);
-    weeklyUsed += used;
-    if (record.createdAt >= dayStart) dailyUsed += used;
+    if (record.status === 'RESERVED') {
+      weeklyReserved += record.includedMilli;
+      if (record.createdAt >= dayStart) dailyReserved += record.includedMilli;
+    } else {
+      const used = Math.min(record.includedMilli, record.chargedMilli);
+      weeklyUsed += used;
+      if (record.createdAt >= dayStart) dailyUsed += used;
+    }
   }
   const weeklyCap = Math.floor(plan.creditsAmount * 1000 / 4);
   const dailyCap = Math.floor(plan.creditsAmount * 1000 / 20);
   const monthlyRemaining = Math.max(0, wallet.aiIncludedCreditsMilli ?? 0);
-  const weeklyRemaining = Math.max(0, Math.min(weeklyCap - weeklyUsed, monthlyRemaining));
-  const dailyRemaining = Math.max(0, Math.min(dailyCap - dailyUsed, weeklyRemaining));
-  const window = (capMilli: number, remainingMilli: number, resetsAt: Date) => ({
+  const weeklyOwnRemaining = Math.max(0, weeklyCap - weeklyUsed - weeklyReserved);
+  const dailyOwnRemaining = Math.max(0, dailyCap - dailyUsed - dailyReserved);
+  const weeklyRemaining = Math.min(weeklyOwnRemaining, monthlyRemaining);
+  const dailyRemaining = Math.min(dailyOwnRemaining, weeklyRemaining);
+  const window = (capMilli: number, remainingMilli: number, usedMilli: number, reservedMilli: number, ownRemainingMilli: number, resetsAt: Date) => ({
     capMilli, remainingMilli, remainingPercent: Math.ceil(remainingMilli * 100 / capMilli),
+    usedMilli, reservedMilli, ownRemainingMilli,
+    settledRemainingPercent: Math.ceil(Math.max(0, capMilli - usedMilli) * 100 / capMilli),
     resetsAt: new Date(Math.min(resetsAt.getTime(), wallet.subscriptionExpiresAt!.getTime())).toISOString()
   });
-  return { daily: window(dailyCap, dailyRemaining, dayEnd), weekly: window(weeklyCap, weeklyRemaining, weekEnd) };
+  return {
+    daily: window(dailyCap, dailyRemaining, dailyUsed, dailyReserved, dailyOwnRemaining, dayEnd),
+    weekly: window(weeklyCap, weeklyRemaining, weeklyUsed, weeklyReserved, weeklyOwnRemaining, weekEnd),
+    monthlyRemainingMilli: monthlyRemaining,
+    calculatedAt: now.toISOString()
+  };
 }

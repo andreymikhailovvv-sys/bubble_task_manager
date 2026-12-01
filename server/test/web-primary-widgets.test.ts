@@ -65,7 +65,8 @@ test('classic sidebar notes are embedded without a second card, and the rail ani
   const widget = await source('client/src/components/PrimaryWorkspaceSidebar.tsx');
   const notes = await source('client/src/components/StandaloneNotesWorkspace.tsx');
   const css = await source('client/src/components/PrimaryWorkspaceSidebar.css');
-  assert.match(widget, /<StandaloneNotesWorkspace userId=\{userId\} requestedNote=\{requestedNote\} compactWidget\/>/);
+  assert.match(widget, /<StandaloneNotesWorkspace userId=\{userId\} requestedNote=\{requestedNote\} compactWidget onRequestedNoteDismissed=\{onRequestedNoteDismissed\}\/>/);
+  assert.match(widget, /<SidebarNotes userId=\{userId\} requestedNote=\{requestedNote\} onRequestedNoteDismissed=\{props\.onRequestedNoteDismissed\}\/>/);
   assert.match(notes, /standalone-notes-widget--embedded/);
   assert.match(notes, /compactWidget \? <span/);
   assert.match(widget, /<Reorder\.Group[\s\S]+?<\/Reorder\.Group>\s*<div className="primary-workspace-sidebar-toggle-slot" hidden=\{props\.hideToggle\}/);
