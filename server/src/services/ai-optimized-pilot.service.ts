@@ -33,7 +33,10 @@ export function shouldOfferPilotCode(question:string,scope=question){
   const habit=words.some(w=>/^привыч(?:к(?:а|у|е|ой|ою|и|ам|ами|ах)|ек)$|^habits?$/.test(w));
   const plural=words.some(w=>/^(?:под)?задач(?:и|ам|ами|ах)?$|^замет(?:ок|к(?:и|ам|ами|ах))$|^привыч(?:ек|к(?:и|ам|ами|ах))$|^(?:tasks|notes|habits)$/.test(w));
   const complex=/проанализ|сравни|сопостав|посчитай|подсчитай|рассчитай|процент|статистик|сгрупп|распредел|сводк|сводный|за неделю|за месяц|по секторам|свободн.*(?:время|промежут)|распорядок|план на неделю/i.test(question);
-  return plural||Number(task)+Number(note)+Number(habit)>=2||((task||note||habit)&&complex);
+  const finance=financePattern.test(scope),mail=mailPattern.test(scope),telegram=telegramPattern.test(scope),file=filePattern.test(scope);
+  const domains=Number(task)+Number(note)+Number(habit)+Number(finance)+Number(mail)+Number(telegram)+Number(file);
+  const integrationPlural=/(?:^|[^а-я])(?:операци[ий]|операциям|расход[ыов]|доход[ыов]|счет[аов]|долг[иов]|кредит[ыов]|письм[ао]|писем|сообщени[йя])(?:$|[^а-я])/i.test(scope);
+  return plural||domains>=2||integrationPlural||((task||note||habit||finance||mail||telegram||file)&&complex);
 }
 /** The deeper data transformations validated by the first pilot remain scoped
  * to those requests. All other general-chat scenarios use schema selection
@@ -113,7 +116,7 @@ export function pilotBulkActions(rows:readonly {id:string;dueDate:string|null}[]
 }
 type NamedTool={type:string;name:string;description:string};
 const PILOT_TOOL_CATALOG:Record<string,string>={
- run_code:'код для нескольких связанных действий с задачами, заметками и привычками, выборки, сравнения, группировки и расчётов без передачи больших списков модели; для одной операции или готового массового инструмента лучше обычный вызов',
+ run_code:'код для нескольких связанных действий с задачами, заметками, привычками, финансами, почтой и документами, выборки, сравнения, группировки и расчётов без передачи больших списков модели; для одной операции или готового массового инструмента лучше обычный вызов',
  search_workspace:'поиск задач и заметок вместе',search_notes:'поиск заметок',read_note:'полный текст найденной заметки',create_note:'карточка создания заметки',update_note:'карточка изменения заметки',
  search_tasks:'поиск задач и подзадач',list_tasks:'полный список по фильтрам и датам',get_task:'полная задача с описаниями',get_task_summary:'краткая карточка задачи',list_sectors:'секторы пользователя',task_action:'карточка изменения или создания задачи, события, напоминания, подзадачи',task_actions:'пакет изменений задач',edit_task_description:'редактирование описания задачи',bulk_reschedule_tasks:'перенос всех просроченных обычных задач',
  list_habits:'расписание и прогресс привычек',create_habit:'карточка новой привычки',complete_habit:'отметка выполнения привычки',update_habit:'изменение привычки',
@@ -122,9 +125,9 @@ const PILOT_TOOL_CATALOG:Record<string,string>={
  create_word_document:'создание Word-файла',create_excel_workbook:'создание Excel-файла',read_file:'чтение файла',edit_file:'изменение файла',generate_image:'генерация изображения',
  prepare_assistant_reply:'карточка ответа в текущем чате ассистента',read_assistant_settings:'настройки текущего ассистента',propose_assistant_settings:'карточка изменения настроек ассистента'
 };
-export function pilotToolSelection<T extends NamedTool>(all:readonly T[],selected:Set<string>){
+export function pilotToolSelection<T extends NamedTool>(all:readonly T[],selected:Set<string>,catalogOverrides:Record<string,string>={}){
   const missing=all.filter(t=>!selected.has(t.name));
-  const discovery={type:'function',name:'expand_tools',strict:true,description:'Каталог отсутствующих инструментов. Если запрос требует данных или действий, а подходящего инструмента нет, выбери все нужные названия одним вызовом. Не выдумывай данные и не обещай выполнить действие без инструмента. '+missing.map(t=>t.name+': '+(PILOT_TOOL_CATALOG[t.name]??t.description.split('. ')[0].slice(0,120))).join('; '),parameters:{type:'object',additionalProperties:false,required:['names'],properties:{names:{type:'array',items:{type:'string',enum:missing.map(t=>t.name)}}}}};
+  const discovery={type:'function',name:'expand_tools',strict:true,description:'Каталог отсутствующих инструментов. Если запрос требует данных или действий, а подходящего инструмента нет, выбери все нужные названия одним вызовом. Не выдумывай данные и не обещай выполнить действие без инструмента. '+missing.map(t=>t.name+': '+(catalogOverrides[t.name]??PILOT_TOOL_CATALOG[t.name]??t.description.split('. ')[0].slice(0,120))).join('; '),parameters:{type:'object',additionalProperties:false,required:['names'],properties:{names:{type:'array',items:{type:'string',enum:missing.map(t=>t.name)}}}}};
   return [...all.filter(t=>selected.has(t.name)),...(missing.length?[discovery]:[])];
 }
 export function expandPilotTools(all:readonly NamedTool[],selected:Set<string>,value:unknown){

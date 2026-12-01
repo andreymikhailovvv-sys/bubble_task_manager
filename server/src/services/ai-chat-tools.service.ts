@@ -512,7 +512,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
     const hasGeneratedPng = () => generatedDocument !== null;
     try {
       loop = await runAiChatToolLoop({
-      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками и для вычислений над списками. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия. Если требуется создать заметку по задачам или привычкам, сначала получи фактические данные, затем подготовь заметку с их содержимым; не создавай пустой шаблон и не заменяй создание обещанием.'}]:input.messages,
+      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками, финансами, почтой и документами и для вычислений над списками. Для Telegram/почтовых черновиков/документов код может отложить только один финальный штатный вызов; сам код не отправляет сообщения. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия. Если требуется создать заметку по задачам или привычкам, сначала получи фактические данные, затем подготовь заметку с их содержимым; не создавай пустой шаблон и не заменяй создание обещанием.'}]:input.messages,
       discoveryToolName:pilot?'expand_tools':undefined,
       onToolResult: input.lab?.onToolResult,
       reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
@@ -658,13 +658,13 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
           codeCalls++;toolOperations.push(name);emitProgress('analyzing_request');
           const start=Date.now(),before=preparedTaskActions.length,oldNoteCreated=noteCreated,oldHabitCreated=habitCreated;
           const oldEdited=new Set(editedDescriptionIds),oldNotes=new Set(updatedNoteIds),oldHabits=new Set(preparedHabitIds);
-          const oldBatchCalls=batchToolCalls,oldBatchRequested=batchActionsRequested;
+          const oldBatchCalls=batchToolCalls,oldBatchRequested=batchActionsRequested,oldFinance=preparedFinancialActions;
           const rollback=()=>{
             preparedTaskActions.length=before;noteCreated=oldNoteCreated;habitCreated=oldHabitCreated;
             editedDescriptionIds.clear();oldEdited.forEach(id=>editedDescriptionIds.add(id));
             updatedNoteIds.clear();oldNotes.forEach(id=>updatedNoteIds.add(id));
             preparedHabitIds.clear();oldHabits.forEach(id=>preparedHabitIds.add(id));
-            batchToolCalls=oldBatchCalls;batchActionsRequested=oldBatchRequested;
+            batchToolCalls=oldBatchCalls;batchActionsRequested=oldBatchRequested;preparedFinancialActions=oldFinance;
           };
           codeInProgress=true;
           try{

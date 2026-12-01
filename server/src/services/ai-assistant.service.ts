@@ -17,6 +17,8 @@ import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type Telegram
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
 import { requiresNoteCreation } from './ai-create-note.service.js';
+import { optimizedPilotAccess,selectPilotTools,pilotToolSelection,expandPilotTools } from './ai-optimized-pilot.service.js';
+import { TASK_RUN_CODE_TOOL } from './ai-production-code-mode.service.js';
 import { createTaskChatWorkspaceTools, TASK_CHAT_WORKSPACE_TOOL_NAMES } from './task-chat-workspace-tools.service.js';
 import { selectRequiredPersonalLookup } from './ai-personal-search-intent.js';
 import type { AiChatProgressStatus } from './ai-chat-progress.js';
@@ -270,9 +272,15 @@ export function shouldRetryTaskChatWebSearch(answer: string): boolean {
     || /(?:веб[- ]?поиск|поиск\s+в\s+интернете)[^.!?\n]{0,75}(?:недоступен|отключ[её]н|не предусмотрен)/iu.test(answer);
 }
 
-export function createTaskChatOpenAiPayload(model: string, messages: TaskChatProviderInput[], maxOutputTokens?: number, options?: { reasoningEffort?: string; allowTools?: boolean; allowWebSearch?: boolean; monitoringTools?: boolean; followupTools?: boolean; forceWebSearch?: boolean }) {
+function taskChatFunctionTools(options?:{monitoringTools?:boolean;followupTools?:boolean}){
+  return [TASK_CONTEXT_LOOKUP_TOOL, ...AI_CHAT_OPENAI_TOOLS.filter(tool => tool.name !== 'create_habit' && !['list_habits','complete_habit','update_habit','read_economic_overview','find_economic_records','propose_economic_changes'].includes(tool.name)), TASK_CHAT_HISTORY_LOOKUP_TOOL, ...(options?.followupTools || options?.monitoringTools ? [TASK_MONITOR_FOLLOWUP_TOOL, TASK_MONITOR_CANCEL_FOLLOWUP_TOOL] : []), ...(options?.monitoringTools ? TASK_MONITOR_ACTION_TOOLS : [])];
+}
+export function createTaskChatOpenAiPayload(model: string, messages: TaskChatProviderInput[], maxOutputTokens?: number, options?: { reasoningEffort?: string; allowTools?: boolean; allowWebSearch?: boolean; monitoringTools?: boolean; followupTools?: boolean; forceWebSearch?: boolean; pilotSelected?:Set<string>; pilotExpanded?:boolean; codeFallback?:boolean }) {
   const allowTools = options?.allowTools !== false;
   const allowWebSearch = allowTools && options?.allowWebSearch === true;
+  const original=taskChatFunctionTools(options);
+  const eligible=options?.pilotSelected?[...original,...(options.codeFallback?[]:[TASK_RUN_CODE_TOOL])]:original;
+  const functions=options?.pilotSelected&&!options.pilotExpanded?pilotToolSelection(eligible,options.pilotSelected,{run_code:'код для нескольких связанных операций с задачами и заметками, выборок, сравнения и расчётов; для одиночных действий обычные инструменты'}):eligible;
   return {
     model,
     input: messages.map((message) => {
@@ -282,7 +290,7 @@ export function createTaskChatOpenAiPayload(model: string, messages: TaskChatPro
       return { type: message.type, call_id: message.call_id, output: message.output };
     }),
     text: { format: TASK_ASSISTANT_RESPONSE_FORMAT },
-    ...(allowTools ? { tools: [TASK_CONTEXT_LOOKUP_TOOL, ...AI_CHAT_OPENAI_TOOLS.filter(tool => tool.name !== 'create_habit' && !['list_habits','complete_habit','update_habit','read_economic_overview','find_economic_records','propose_economic_changes'].includes(tool.name)), TASK_CHAT_HISTORY_LOOKUP_TOOL, ...(options?.followupTools || options?.monitoringTools ? [TASK_MONITOR_FOLLOWUP_TOOL, TASK_MONITOR_CANCEL_FOLLOWUP_TOOL] : []), ...(options?.monitoringTools ? TASK_MONITOR_ACTION_TOOLS : []), ...(allowWebSearch ? [AI_CHAT_WEB_SEARCH_TOOL] : [])], tool_choice: options?.forceWebSearch && allowWebSearch ? { type: 'web_search' as const } : 'auto', parallel_tool_calls: false, ...(allowWebSearch ? { max_tool_calls: 1 } : {}) } : { tool_choice: 'none' }),
+    ...(allowTools ? { tools: [...functions,...(allowWebSearch ? [AI_CHAT_WEB_SEARCH_TOOL] : [])], tool_choice: options?.forceWebSearch && allowWebSearch ? { type: 'web_search' as const } : 'auto', parallel_tool_calls: false, ...(allowWebSearch ? { max_tool_calls: 1 } : {}) } : { tool_choice: 'none' }),
     ...(options?.reasoningEffort ? { reasoning: { effort: options.reasoningEffort } } : {}),
     ...(maxOutputTokens === undefined ? {} : { max_output_tokens: maxOutputTokens })
   };
@@ -2358,8 +2366,18 @@ export const aiAssistantService = {
             ? 'Для ЭТОГО запроса сервер предоставил инструмент web_search. Можешь использовать его, если нужны актуальные внешние факты; поиск НЕ обязателен. Не говори, что у тебя нет доступа к интернету. Поиск оплачивается только при реальном вызове.'
             : 'В ЭТОМ запросе веб-поиск недоступен из-за отсутствия резерва кредитов. Не утверждай, что весь сервис лишён интернета; уточни, что поиск в этом запросе не удалось оплатить.' }
         ];
+        const taskPilot=optimizedPilotAccess(input.userId)&&!autonomousMonitoring&&input.billingFeature!=='task_monitoring';
+        const taskSelected=taskPilot?selectPilotTools(question,undefined,{recentText:trimmedHistory.slice(-4).map(item=>String(item.content??'').slice(-1000)).join('\n'),hasUploads:hasAttachments})??new Set<string>():undefined;
+        if(taskSelected){
+          ['task_context_lookup','task_history_lookup','search_tasks','get_task','task_action','task_actions','edit_task_description','list_sectors'].forEach(name=>taskSelected.add(name));
+          // The current task and its history/context remain accessible even when
+          // a follow-up contains no task noun. Keep original monitoring tools.
+          taskChatFunctionTools({monitoringTools:monitoringEnabled,followupTools:followupToolsEnabled}).filter(tool=>!AI_CHAT_OPENAI_TOOLS.some(t=>t.name===tool.name)).forEach(tool=>taskSelected.add(tool.name));
+          providerInput.push({role:'system',content:'Optimized: используй доступные инструменты; при необходимости expand_tools. run_code — для связанных задач и заметок, группировки, расчётов; для одиночных действий обычные инструменты. Сохраняй JSON-формат ответа и прежние правила карточек. При ошибке кода продолжи обычными инструментами.'});
+        }
+        let taskPilotExpanded=false,taskCodeFallback=false,taskDiscovery=0;
         const workspaceTools = createTaskChatWorkspaceTools({ userId: input.userId, taskId: input.taskId,
-          userTimeZone, autonomousMonitoring, now });
+          userTimeZone, autonomousMonitoring, now,optimized:taskPilot,onProgress:input.onProgress });
         let forcedWebSearchRetry = false;
         let correctedSearchDenial = false;
         let telegramSendDraft: TelegramInlineSendDraft | null = null;
@@ -2372,7 +2390,7 @@ export const aiAssistantService = {
         let hasPreviewText = false;
         let toolCallsExecuted = 0;
       let monitoringActionsExecuted = 0;
-        for (let modelProviderCallIndex = 0; modelProviderCallIndex < TASK_CHAT_CONTEXT_MAX_PROVIDER_CALLS && providerCallIndex < TASK_CHAT_CONTEXT_MAX_PROVIDER_CALLS; modelProviderCallIndex += 1) {
+        for (let modelProviderCallIndex = 0; modelProviderCallIndex < TASK_CHAT_CONTEXT_MAX_PROVIDER_CALLS+(taskDiscovery>0?1:0) && providerCallIndex < TASK_CHAT_CONTEXT_MAX_PROVIDER_CALLS+(taskDiscovery>0?1:0); modelProviderCallIndex += 1) {
           providerCallIndex += 1;
           if (hasPreviewText) { input.onTextReset?.(); hasPreviewText = false; }
           const partialAnswer = new IncrementalJsonAnswer();
@@ -2384,7 +2402,7 @@ export const aiAssistantService = {
           }
           const startedAt = Date.now();
           const reasoning = supportsReasoningEffort(model) ? reasoningEffort : undefined;
-          const preflightPayload = createTaskChatOpenAiPayload(model, providerInput, undefined, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch });
+          const preflightPayload = createTaskChatOpenAiPayload(model, providerInput, undefined, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           let maxOutputTokens: number | undefined;
           let dynamicReservation: WalletReservation | null = null;
           if (dynamicBilling && !input.skipCreditsCharge) {
@@ -2411,7 +2429,7 @@ export const aiAssistantService = {
             maxOutputTokens = Math.min(TASK_CHAT_MAX_OUTPUT_TOKENS, calculateAffordableOutputTokens(model, inputTokens, dynamicReservation.totalMilli - desired.inputCreditsMilli));
             if (maxOutputTokens < TASK_CHAT_MIN_OUTPUT_TOKENS) throw new Error('Недостаточно AI кредитов');
           }
-          const payload = createTaskChatOpenAiPayload(model, providerInput, maxOutputTokens, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch });
+          const payload = createTaskChatOpenAiPayload(model, providerInput, maxOutputTokens, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           console.info('[AI] Sending OpenAI request', { requestId, providerCallIndex, mode: input.mode ?? 'fast', model, taskId: input.taskId, userId: input.userId, maxOutputTokens: maxOutputTokens ?? null, billingMode: dynamicBilling ? 'dynamic' : 'legacy' });
           const openAiResponse = await openAiFetch('https://api.openai.com/v1/responses', {
             method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ ...payload, ...(allowWebSearch ? { include: ['web_search_call.action.sources'] } : {}), stream: true })
@@ -2518,6 +2536,23 @@ export const aiAssistantService = {
             try { args = JSON.parse(call.arguments) as TaskContextLookupArguments; } catch {
               providerInput.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify({ ok: false, code: 'INVALID_ARGUMENTS' }) });
               console.info('[AI task chat round] completed', { requestId, taskId: input.taskId, userId: input.userId, providerCallIndex, toolCallsExecuted, hadToolCall: true, toolOperation: null, inputTokens: usage?.input_tokens ?? null, outputTokens: usage?.output_tokens ?? null, actualCreditsMilli: roundCost, isForcedFinalRound });
+              continue;
+            }
+            if(call.name==='expand_tools'&&taskSelected){
+              taskDiscovery++;
+              const all=[...taskChatFunctionTools({monitoringTools:monitoringEnabled,followupTools:followupToolsEnabled}),...(taskCodeFallback?[]:[TASK_RUN_CODE_TOOL])];
+              const result=expandPilotTools(all,taskSelected,args);
+              if(taskDiscovery>1||!result.ok||!result.added?.length)taskPilotExpanded=true;
+              if(taskDiscovery>1)toolCallsExecuted++;
+              providerInput.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(taskPilotExpanded?{ok:true,available:all.map(tool=>tool.name),message:'Все штатные инструменты доступны.'}:result)});
+              continue;
+            }
+            if(call.name==='run_code'&&taskSelected&&!taskCodeFallback&&(taskPilotExpanded||taskSelected.has('run_code'))){
+              toolCallsExecuted++;
+              const result=await workspaceTools.execute(call.name,args);
+              if((result as {ok?:unknown}|null)?.ok===false){taskCodeFallback=true;taskPilotExpanded=true;}
+              providerInput.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
+              input.onProgress?.('forming_answer');
               continue;
             }
             if (call.name === 'task_history_lookup') {
