@@ -3,6 +3,8 @@ import { personalNotesToolsService, mergeTaskAndNoteSearchResults, validateNoteS
 import { validateAiCreateNoteArgs, validateAiUpdateNoteArgs } from './ai-create-note.service.js';
 import { normalizePlannerDueDate } from './planner-due-date.service.js';
 import { editTaskDescription } from './ai-task-description.service.js';
+import { runProductionCode,samePreparedCodeAction } from './ai-production-code-mode.service.js';
+import { pilotDateFilters } from './ai-optimized-pilot.service.js';
 import { requireMonitoredTask } from './task-monitoring.service.js';
 
 export const TASK_CHAT_WORKSPACE_TOOL_NAMES = [
@@ -20,7 +22,7 @@ const MAX_ACTIONS = 100;
  */
 export function createTaskChatWorkspaceTools(input: {
   userId: string; taskId: string; userTimeZone: string;
-  autonomousMonitoring: boolean; now?: Date;
+  autonomousMonitoring: boolean; now?: Date; optimized?:boolean; onProgress?:(status:import('./ai-chat-progress.js').AiChatProgressStatus)=>void;
 }) {
   const resolvedNoteIds = new Set<string>();
   const readNoteVersions = new Map<string, string>();
@@ -34,10 +36,25 @@ export function createTaskChatWorkspaceTools(input: {
   const now = input.now ?? new Date();
 
   const execute = async (name: string, value: unknown): Promise<unknown> => {
+    if(name==='run_code'){
+      if(!input.optimized||input.autonomousMonitoring)return {ok:false,code:'CODE_NOT_AVAILABLE'};
+      const before=actions.length,oldNotes=new Set(noteUpdates),oldEdits=new Set(editedDescriptions);
+      const rollback=()=>{actions.length=before;noteUpdates.clear();oldNotes.forEach(id=>noteUpdates.add(id));editedDescriptions.clear();oldEdits.forEach(id=>editedDescriptions.add(id));};
+      const start=Date.now();let rpcCalls=0;
+      const result=await runProductionCode(value,{scope:'task',userId:input.userId,zone:input.userTimeZone,now,
+        execute:(inner,args)=>execute(inner,args),onResolved:ids=>ids.forEach(id=>resolvedItemIds.add(id)),onRead:()=>input.onProgress?.('listing_tasks')
+      },rollback,()=>{rpcCalls++;});
+      console.info('[AI task code mode] completed',{taskId:input.taskId,ok:result.ok,durationMs:Date.now()-start,rpcCalls,stagedCount:actions.length-before,...(!result.ok?{code:result.code}:{})});
+      return result.ok?{...result,preparedCount:actions.length-before}:result;
+    }
     if (!value || typeof value !== 'object' || Array.isArray(value))
       return { ok: false, code: 'INVALID_ARGUMENTS' };
     const args = value as Record<string, unknown>;
     try {
+      if(input.optimized){
+        const statuses:Record<string,import('./ai-chat-progress.js').AiChatProgressStatus>={search_workspace:'searching_workspace',search_notes:'searching_notes',read_note:'reading_note',search_tasks:'searching_tasks',list_tasks:'listing_tasks',get_task:'reading_task',list_sectors:'checking_sectors',task_action:'applying_changes',task_actions:'applying_changes',create_note:'applying_changes',update_note:'applying_changes',edit_task_description:'applying_changes'};
+        if(statuses[name])input.onProgress?.(statuses[name]);
+      }
       if (name === 'search_workspace' || name === 'search_notes') {
         const query = validateNoteSearchInput(args);
         const notes = await personalNotesToolsService.search(input.userId, query);
@@ -79,12 +96,12 @@ export function createTaskChatWorkspaceTools(input: {
           : 'Изменение подготовлено, будет показано в карточке подтверждения.' };
       }
       if (name === 'search_tasks') {
-        const found = await plannerToolsService.search(input.userId, args as PlannerSearchInput);
+        const found = input.optimized?await plannerToolsService.search(input.userId,pilotDateFilters(args as PlannerSearchInput,input.userTimeZone,now),true):await plannerToolsService.search(input.userId, args as PlannerSearchInput);
         found.results.forEach(item => resolvedItemIds.add(item.id));
         return found;
       }
       if (name === 'list_tasks') {
-        const result = await plannerToolsService.list(input.userId, args as PlannerListInput);
+        const result = input.optimized?await plannerToolsService.list(input.userId,pilotDateFilters(args as PlannerListInput,input.userTimeZone,now),{compact:true}):await plannerToolsService.list(input.userId, args as PlannerListInput);
         result.items.forEach((item: { id: string }) => resolvedItemIds.add(item.id));
         return result;
       }
@@ -138,7 +155,8 @@ export function createTaskChatWorkspaceTools(input: {
           const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, plannerToolsService.getItem);
           if (invalid) return invalid;
         }
-        actions.push(...batch.map(action => ({ ...action })));
+        const pending=input.optimized?(batch.filter((action,index)=>![...actions,...batch.slice(0,index)].some(previous=>samePreparedCodeAction(previous,action)))):batch;
+        actions.push(...pending.map(action => ({ ...action })));
         return { ok: true, status: 'prepared', requestedCount: batch.length, message: input.autonomousMonitoring
           ? 'Операция подготовлена к автоприменению с проверкой прав и актуальности данных.'
           : 'Операция будет показана для подтверждения.' };

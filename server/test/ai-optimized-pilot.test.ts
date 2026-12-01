@@ -93,7 +93,7 @@ test('production code uses existing handlers; forbidden integration cannot execu
  const staged=['previous'];const calls:string[]=[];
  const ctx={userId:'owner',zone:'Europe/Moscow',now:new Date('2026-12-01T00:00:00Z'),onResolved:()=>{},onRead:()=>{},
  execute:async(name:string,args:unknown)=>{calls.push(name);if(name==='create_note'){staged.push('new');return {ok:true,status:'prepared'};}if(name==='create_habit')return {ok:false,code:'INVALID_HABIT',message:'Укажи weekdays'};return {ok:true};}};
- await assert.rejects(()=>invokeProductionCodeApi('prepareMail',{},ctx),/CODE_FORBIDDEN_CALL/);
+ await assert.rejects(()=>invokeProductionCodeApi('prepareMail',{},{...ctx,scope:'task'}),/CODE_FORBIDDEN_CALL/);
  assert.equal(calls.length,0);
  const result=await runProductionCode({code:'await planner.createNote({title:"A",content:"B"}); return await planner.createHabit({name:"H",recurrenceType:"WEEKDAYS"});'},ctx,()=>{staged.length=1;},()=>{});
  assert.equal(result.ok,false);assert.deepEqual(staged,['previous']);assert.deepEqual(calls,['create_note','create_habit']);
@@ -106,4 +106,29 @@ test('direct and code batch actions deduplicate by semantic fields, not insertio
  assert.ok(samePreparedCodeAction({itemId:'id',operation:'reschedule',dueDate:'2026-12-02T00:00:00Z'},{dueDate:'2026-12-02T00:00:00Z',operation:'reschedule',itemId:'id',title:null}));
  assert.equal(samePreparedCodeAction({itemId:'id',operation:'reschedule',dueDate:'2026-12-02T00:00:00Z'},{itemId:'id',operation:'reschedule',dueDate:'2026-12-03T00:00:00Z'}),false);
  assert.equal(samePreparedCodeAction({operation:'create_task',title:'A'},{operation:'create_task',title:'A'}),false);
+});
+
+test('general code permits finance and defers one terminal operation until successful return',async()=>{
+ const {runProductionCode}=await import('../src/services/ai-production-code-mode.service.js');
+ const calls:string[]=[];let rollbacks=0;
+ const ctx={userId:'owner',zone:'Europe/Moscow',now:new Date(),onResolved:()=>{},onRead:()=>{},execute:async(name:string,args:unknown)=>{calls.push(name);return {ok:true};}};
+ const result=await runProductionCode({code:'await planner.financeOverview(); await planner.financeActions({actions:[]}); return await planner.createWord({fileName:"report"});'},ctx,()=>{rollbacks++;},()=>{});
+ assert.equal(result.ok,true);assert.deepEqual(calls,['read_economic_overview','propose_economic_changes','create_word_document']);
+ calls.length=0;
+ const bad=await runProductionCode({code:'await planner.prepareMail({recipient:"a@example.com"}); return await planner.financeOverview();'},ctx,()=>{rollbacks++;},()=>{});
+ assert.equal(bad.ok,false);assert.equal(calls.length,0);assert.equal(rollbacks,1);
+ const task=await runProductionCode({code:'return await planner.financeOverview();'},{...ctx,scope:'task'},()=>{rollbacks++;},()=>{});
+ assert.equal(task.ok,false);assert.equal(calls.length,0);
+});
+test('task chat optimized schemas keep context and exclude general finance/habit authority',async()=>{
+ const {createTaskChatOpenAiPayload}=await import('../src/services/ai-assistant.service.js');
+ const classic=createTaskChatOpenAiPayload('gpt-6-luna',[]);
+ const optimized=createTaskChatOpenAiPayload('gpt-6-luna',[],undefined,{pilotSelected:new Set(['run_code','search_tasks','task_history_lookup'])});
+ const names=(x:typeof classic)=>('tools' in x?x.tools??[]:[]).map(tool=>('name' in tool?tool.name:tool.type));
+ assert.ok(!names(classic).includes('run_code'));
+ assert.ok(names(optimized).includes('run_code'));
+ assert.ok(names(optimized).includes('expand_tools'));
+ assert.ok(!names(optimized).includes('propose_economic_changes'));
+ const fallback=createTaskChatOpenAiPayload('gpt-6-luna',[],undefined,{pilotSelected:new Set(['run_code']),pilotExpanded:true,codeFallback:true});
+ assert.ok(!names(fallback).includes('run_code'));
 });
