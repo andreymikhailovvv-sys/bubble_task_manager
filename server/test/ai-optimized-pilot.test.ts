@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { optimizedPilotAccess, selectPilotTools, pilotDateFilters, pilotBulkActions, pilotToolSelection, expandPilotTools } from '../src/services/ai-optimized-pilot.service.js';
+import { optimizedPilotAccess, selectPilotTools, usePilotPlannerReads, pilotDateFilters, pilotBulkActions, pilotToolSelection, expandPilotTools } from '../src/services/ai-optimized-pilot.service.js';
 test('pilot fails closed and only admits exact single configured owner',()=>{
  assert.equal(optimizedPilotAccess('owner','true','owner'),true);
  for(const id of ['other','own','owner2',''])assert.equal(optimizedPilotAccess(id,'true','owner'),false);
@@ -8,11 +8,24 @@ test('pilot fails closed and only admits exact single configured owner',()=>{
  assert.equal(optimizedPilotAccess('owner','true','owner,other'),false);
  assert.equal(optimizedPilotAccess('owner','true','*'),false);
 });
-test('pilot routing retains required lookups and avoids ambiguous/integration paths',()=>{
+test('pilot selects modules for combinations and keeps original deeper reads scoped',()=>{
  assert.ok(selectPilotTools('Какие задачи на завтра?','search_workspace')?.has('search_workspace'));
- assert.equal(selectPilotTools('А теперь перенеси их на пятницу'),null);
- assert.equal(selectPilotTools('Создай Word с задачами'),null);
- assert.equal(selectPilotTools('Проверь почту и создай задачу'),null);
+ const follow=selectPilotTools('А теперь перенеси их на пятницу',undefined,{recentText:'Какие задачи у меня на завтра?'});
+ assert.ok(follow?.has('task_actions'));
+ const word=selectPilotTools('Создай Word с задачами');
+ assert.ok(word?.has('create_word_document'));assert.ok(word?.has('list_tasks'));
+ const mail=selectPilotTools('Проверь почту и создай задачу');
+ assert.ok(mail?.has('search_mailbox'));assert.ok(mail?.has('task_action'));
+ assert.ok(selectPilotTools('Потратил 500 рублей на кофе')?.has('propose_economic_changes'));
+ assert.ok(selectPilotTools('Отправь сообщение в Telegram')?.has('prepare_telegram_send'));
+ assert.ok(selectPilotTools('Ответь ему',undefined,{assistantKind:'mail'})?.has('prepare_assistant_reply'));
+ assert.ok(selectPilotTools('Что в этом?',undefined,{hasUploads:true})?.has('read_file'));
+ assert.ok(selectPilotTools('Составь распорядок дня с задачами и привычками')?.has('list_habits'));
+ assert.equal(selectPilotTools('Привет')?.size,0);
+ assert.equal(selectPilotTools('Найди в интернете погоду')?.size,0);
+ assert.equal(usePilotPlannerReads('Создай Word с задачами'),false);
+ assert.equal(usePilotPlannerReads('Проверь почту и создай задачу'),false);
+ assert.equal(usePilotPlannerReads('Какие задачи на завтра?'),true);
  assert.ok(selectPilotTools('Перенеси все просроченные задачи на завтра. Сохрани время.')?.has('bulk_reschedule_tasks'));
  assert.ok(!selectPilotTools('Перенеси все просроченные задачи проекта А на завтра')?.has('bulk_reschedule_tasks'));
  assert.ok(!selectPilotTools('Добавь подзадачу к Планировычу')?.has('get_task'));
@@ -28,4 +41,26 @@ test('discovery expands the same request without replaying prior operations',()=
  assert.deepEqual(pilotToolSelection(all,selected).map(t=>t.name),['a','expand_tools']);
  assert.equal(expandPilotTools(all,selected,{names:['b']}).ok,true);
  assert.deepEqual(pilotToolSelection(all,selected).map(t=>t.name),['a','b']);
+});
+
+test('schema discovery preserves the five ordinary tool slots and does not replay operations',async()=>{
+ const {runAiChatToolLoop,MAX_TOOL_CALLS,MAX_PROVIDER_CALLS}=await import('../src/services/ai-chat-tools.service.js');
+ const names=['expand_tools',...Array.from({length:MAX_TOOL_CALLS},(_,i)=>'business_'+i)];
+ const executed:string[]=[];let requests=0;
+ const result=await runAiChatToolLoop({initialInput:[],discoveryToolName:'expand_tools',
+  request:async()=>{const name=names[requests++];return name?{output:[{type:'function_call',name,call_id:String(requests),arguments:'{}'}]}:{output_text:'Готово'};},
+  executeTool:async name=>{executed.push(name);return {ok:true};}
+ });
+ assert.equal(result.providerCalls,MAX_PROVIDER_CALLS+1);assert.equal(result.toolCalls,MAX_TOOL_CALLS+1);
+ assert.deepEqual(executed,names);
+});
+test('discovery only exposes tools in the existing server-side context',()=>{
+ const all=[{type:'function',name:'read_file',description:'Read file'},{type:'function',name:'create_word_document',description:'Create Word'}];
+ const selected=new Set<string>();
+ const schemas=pilotToolSelection(all,selected);
+ assert.equal(schemas.length,1);assert.equal(schemas[0].name,'expand_tools');
+ assert.equal(expandPilotTools(all,selected,{names:['prepare_assistant_reply']}).ok,false);
+ assert.equal(selected.size,0);
+ assert.equal(expandPilotTools(all,selected,{names:['read_file']}).ok,true);
+ assert.ok(pilotToolSelection(all,selected).some(tool=>tool.name==='read_file'));
 });
