@@ -6,6 +6,7 @@ final class NativeWorkspaceSession: ObservableObject {
     @Published private(set) var tasks: [RemoteTask] = []
     @Published private(set) var spheres: [RemoteSphere] = []
     @Published private(set) var habits: [RemoteHabit] = []
+    @Published var chatModel: String = "gpt-6-luna"
     @Published private(set) var chatMessages: [RemoteChatMessage] = []
     @Published private(set) var chatProjects: [NativeChatProject] = []
     @Published private(set) var selectedProjectID: String?
@@ -45,7 +46,7 @@ final class NativeWorkspaceSession: ObservableObject {
             account = try await api.logIn(login: login, password: password)
             try await loadWorkspace()
         } catch {
-            errorMessage = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorMessage = error.localizedDescription }
         }
     }
 
@@ -308,24 +309,26 @@ final class NativeWorkspaceSession: ObservableObject {
                 selectedProjectID = project?.id
                 selectedThreadID = project?.chats.first(where: { $0.id == "quick-ai-requests" })?.id
                     ?? project?.chats.first?.id
+                chatModel = selectedChatThread?.model ?? "gpt-6-luna"
             }
             if let pid = selectedProjectID, let cid = selectedThreadID {
                 chatMessages = try await api.loadChat(projectId: pid, chatId: cid)
             } else { chatMessages = [] }
             chatError = nil
-        } catch { chatError = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription } }
     }
 
     func selectChat(projectId: String, chatId: String) async {
         guard !isSendingChat, !isLoadingChat, account != nil else { return }
         selectedProjectID = projectId
         selectedThreadID = chatId
+        chatModel = selectedChatThread?.model ?? "gpt-6-luna"
         isLoadingChat = true
         defer { isLoadingChat = false }
         do {
             chatMessages = try await api.loadChat(projectId: projectId, chatId: chatId)
             chatError = nil
-        } catch { chatError = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription } }
     }
 
     /// Quick-add always targets the account's quick AI conversation, never
@@ -349,7 +352,12 @@ final class NativeWorkspaceSession: ObservableObject {
         return await sendChat(question)
     }
 
-    func sendChat(_ question: String) async -> Bool {
+    func continueTelegramRead(_ approval: [String: Any]) async -> Bool {
+        await sendChat("Продолжи предыдущий запрос по разрешённой Telegram-переписке.",
+                       telegramRead: approval)
+    }
+
+    func sendChat(_ question: String, attachments: [NativeChatAttachment] = [], telegramRead: [String: Any]? = nil) async -> Bool {
         guard account != nil, !isSendingChat, !isLoadingChat,
               let project = selectedChatProject, let thread = selectedChatThread else { return false }
         let cleaned = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -359,7 +367,9 @@ final class NativeWorkspaceSession: ObservableObject {
         chatStreamText = ""
         chatProgressStatus = "analyzing_request"
         chatError = nil
-        chatMessages.append(RemoteChatMessage(id: UUID().uuidString, role: "user", content: cleaned))
+        if telegramRead == nil {
+            chatMessages.append(RemoteChatMessage(id: UUID().uuidString, role: "user", content: NativeChatAttachment.display(cleaned, attachments)))
+        }
         defer {
             isSendingChat = false
             chatProgressStatus = nil
@@ -368,7 +378,8 @@ final class NativeWorkspaceSession: ObservableObject {
         var receivedFirstDelta = false
         do {
             let reply = try await api.sendChat(question: cleaned, history: history,
-                                               project: project, thread: thread) { [weak self] event in
+                                               project: project, thread: thread,
+                                               model: chatModel, attachments: attachments, telegramRead: telegramRead) { [weak self] event in
                 guard let self else { return }
                 switch event {
                 case .delta(let delta):
@@ -387,10 +398,14 @@ final class NativeWorkspaceSession: ObservableObject {
                                                   content: reply.answer, taskProposal: reply.taskProposal,
                                                   economicProposals: reply.economicProposals,
                                                   generatedDocument: reply.generatedDocument,
-                                                  assistantSettingsProposalId: reply.raw["assistantSettingsProposalId"] as? String))
+                                                  assistantSettingsProposalId: reply.raw["assistantSettingsProposalId"] as? String,
+                                                  telegramSendDraft: reply.telegramSendDraft,
+                                                  telegramReadDraft: reply.telegramReadDraft,
+                                                  mailSendDraft: reply.mailSendDraft))
             do {
                 try await api.persistChatReply(projectId: project.id, chatId: thread.id,
-                                               question: cleaned, reply: reply)
+                                               question: NativeChatAttachment.display(cleaned, attachments), reply: reply,
+                                               includeUserMessage: telegramRead == nil)
                 chatMessages = try await api.loadChat(projectId: project.id, chatId: thread.id)
             } catch {
                 chatError = "Ответ получен, но история пока не синхронизирована: \(error.localizedDescription)"
@@ -398,7 +413,7 @@ final class NativeWorkspaceSession: ObservableObject {
             await refresh()
             return true
         } catch {
-            chatError = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription }
             return false
         }
     }
@@ -416,7 +431,7 @@ final class NativeWorkspaceSession: ObservableObject {
             chatError = nil
             return true
         } catch {
-            chatError = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { chatError = error.localizedDescription }
             return false
         }
     }
@@ -468,6 +483,7 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     private func handle(_ error: Error) {
+        if NativeCancellation.isExpected(error) { return }
         errorMessage = error.localizedDescription
         if (error as? NativeAPIError)?.isUnauthorized == true {
             // Credentials are no longer valid; never display cached account data.

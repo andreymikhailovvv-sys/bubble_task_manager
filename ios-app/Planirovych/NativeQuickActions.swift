@@ -4,6 +4,7 @@ enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
     case task = "Задача"
     case reminder = "Напоминание"
     case event = "Событие"
+    case note = "Заметка"
 
     var id: String { rawValue }
     var serverType: String {
@@ -11,6 +12,7 @@ enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
         case .task: return "TASK"
         case .reminder: return "REMINDER"
         case .event: return "EVENT"
+        case .note: return "NOTE"
         }
     }
     var symbol: String {
@@ -18,6 +20,7 @@ enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
         case .task: return "checkmark.circle"
         case .reminder: return "bell"
         case .event: return "calendar.badge.plus"
+        case .note: return "note.text"
         }
     }
 }
@@ -46,6 +49,7 @@ struct NativeQuickCreateSheet: View {
                                    displayedComponents: [.date, .hourAndMinute])
                     }
                 }
+                if kind != .reminder {
                 Section("Сектор") {
                     Picker("Сектор", selection: $selectedSphereID) {
                         Text("Без сектора").tag("")
@@ -53,6 +57,7 @@ struct NativeQuickCreateSheet: View {
                             Text(sphere.name).tag(sphere.id)
                         }
                     }
+                }
                 }
                 if let error = session.errorMessage {
                     Section {
@@ -73,7 +78,7 @@ struct NativeQuickCreateSheet: View {
                             let okay = await session.addPlannerEntry(
                                 title: title, type: kind.serverType,
                                 dueDate: kind == .reminder || hasDate ? selectedDate : nil,
-                                sphereId: selectedSphereID.isEmpty ? nil : selectedSphereID
+                                sphereId: kind == .reminder || selectedSphereID.isEmpty ? nil : selectedSphereID
                             )
                             if okay { dismiss() }
                         }
@@ -91,18 +96,30 @@ struct NativeQuickVoiceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var recorder = ChatVoiceRecorder()
     @ObservedObject var session: NativeWorkspaceSession
+    let economic: Bool
     let onSubmitted: (Data, TimeInterval) -> Void
 
      @State private var errorText: String?
-    private let purple = Color(red: 0.55, green: 0.43, blue: 0.91)
+    private var purple: Color {
+        economic ? Color(red: 0.87, green: 0.58, blue: 0.23)
+                 : Color(red: 0.55, green: 0.43, blue: 0.91)
+    }
 
-    private let samples = [
-        "Добавь задачу позвонить клиенту завтра",
-        "Напомни оплатить счёт в пятницу",
-        "Перенеси встречу на понедельник",
-        "Запиши расход 1200 рублей на такси",
-        "Найди просроченные задачи"
-    ]
+    private var samples: [String] {
+        economic ? [
+            "Запиши расход 1200 рублей на такси",
+            "Добавь доход 50 000 рублей зарплата",
+            "Переведи 3000 рублей с карты на накопления",
+            "Сколько потратил на рестораны за месяц?",
+            "Создай долг Ивану на 10 000 рублей"
+        ] : [
+            "Добавь задачу позвонить клиенту завтра",
+            "Напомни оплатить счёт в пятницу",
+            "Перенеси встречу на понедельник",
+            "Запиши расход 1200 рублей на такси",
+            "Найди просроченные задачи"
+        ]
+    }
 
     var body: some View {
         NavigationStack {
