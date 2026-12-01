@@ -284,7 +284,7 @@ struct NativeAIChipEditorSheet: View {
             }
             errorText = nil
         } catch {
-            errorText = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
         }
     }
 

@@ -28,7 +28,7 @@ struct NativeTaskSettingsSheet: View {
     @State private var deadlineEnabled: Bool
     @State private var deadline: Date
     @State private var importance: Int
-    @State private var urgency: Int
+    private let urgency: Int
     @State private var sphereID: String
     @State private var repeating: Bool
     @State private var recurrenceMethod: String
@@ -53,7 +53,7 @@ struct NativeTaskSettingsSheet: View {
         _deadlineEnabled = State(initialValue: due != nil)
         _deadline = State(initialValue: due ?? Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
         _importance = State(initialValue: max(1, min(5, task.importance ?? 3)))
-        _urgency = State(initialValue: max(1, min(5, task.urgency ?? 3)))
+        urgency = max(1, min(5, task.urgency ?? 3))
         _sphereID = State(initialValue: task.sphereId ?? "")
 
         let rule = task.recurrenceJson
@@ -100,16 +100,6 @@ struct NativeTaskSettingsSheet: View {
                         }
                         Slider(value: Binding(get: { Double(importance) },
                                               set: { importance = Int($0.rounded()) }),
-                               in: 1...5, step: 1)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Срочность")
-                            Spacer()
-                            Text("\(urgency)/5").foregroundStyle(.secondary)
-                        }
-                        Slider(value: Binding(get: { Double(urgency) },
-                                              set: { urgency = Int($0.rounded()) }),
                                in: 1...5, step: 1)
                     }
                 }
