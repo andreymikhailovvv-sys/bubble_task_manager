@@ -75,7 +75,8 @@ test('split Focus descriptions mount in the selected slot while modal editors re
     read('../../client/src/styles.css')
   ]);
   assert.match(app, /<NotesEditor\s+value=\{focusedDraft\.description \?\? ''\}\s+inlineTarget=\{embeddedFocusActive \? fullscreenFocusTarget : null\}/);
-  assert.match(app, /notesInlineTarget=\{embeddedFocusActive && editorState\.task\?\.parentTaskId === focusedTask\?\.id \? fullscreenFocusTarget : null\}/);
+  assert.match(app, /const embeddedSubtaskEditor = embeddedFocusActive && !!editorState\?\.task\?\.parentTaskId && editorState\.task\.parentTaskId === focusedTask\?\.id;/);
+  assert.match(app, /notesInlineTarget=\{embeddedEventEditor \? fullscreenEventTarget : embeddedSubtaskEditor \? fullscreenFocusTarget : null\}/);
   assert.match(editor, /<TaskNotesEditor\s+value=\{descriptionValue\}\s+inlineTarget=\{notesInlineTarget\}/);
   assert.match(css, /\.fullscreen-embedded-focus > \.notes-editor-backdrop\.notes-editor-inline\s*\{[^}]*z-index: 240 !important/);
 });

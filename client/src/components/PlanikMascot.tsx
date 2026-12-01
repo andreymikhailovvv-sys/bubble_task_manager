@@ -207,7 +207,7 @@ export const PlanikMascot = memo(function PlanikMascot({
   const shirtSkin=zoomer?'zoomer':banker?'banker':null;
   const adventure:AdventureSkin|null=variant==='planner'&&(skinId==='ninja'||skinId==='pirate'||skinId==='space')?skinId:null;
   const ninja=adventure==='ninja',pirate=adventure==='pirate',space=adventure==='space';
-  const squint=ninja&&(mode==='idle'||mode==='hover');
+  const squint=ninja&&(mode==='idle'||mode==='hover'||mode==='clearing');
   const badgeText = badgeNumber > 99 ? '99+' : String(badgeNumber);
 
   const gaze = useCallback((x: number, y: number) => {
@@ -226,7 +226,7 @@ export const PlanikMascot = memo(function PlanikMascot({
     else if (mode === 'typing') gaze(0, 7);
     else if (mode === 'painting') gaze(-6, 4);
     else if (mode === 'celebrating' && showCompletion) gaze(5, -9);
-    else if (mode === 'clearing') gaze(-5, 1);
+    else if (mode === 'clearing') gaze(ninja ? -10 : -5, ninja ? -2 : 1);
     else if (mode === 'idle' && zoomer) gaze(0, 7);
     else if (mode !== 'hover' || previewMode) gaze(0, 0);
   }, [mode, gaze, zoomer, previewMode, pirate, space, ninja, showCompletion]);
@@ -330,7 +330,7 @@ export const PlanikMascot = memo(function PlanikMascot({
         <g className="planik-notif-take-arm">
           {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : <path d="M133 190Q106 178 106 151Q107 126 125 113" fill="none" stroke="#7576b9"
             strokeWidth="18" strokeLinecap="round" strokeLinejoin="round" />}
-          {north ? <Mitten x={125} y={113} dx={18} dy={-13} suffix={gradientSuffix}/> : !wizard && <><circle cx="126" cy="112" r="10" fill="#aca6ef" />
+          {ninja ? <circle cx="125" cy="113" r="10" fill="#454963" stroke="#292c42" strokeWidth="1.5"/> : north ? <Mitten x={125} y={113} dx={18} dy={-13} suffix={gradientSuffix}/> : !wizard && <><circle cx="126" cy="112" r="10" fill="#aca6ef" />
           <path d="M120 109L117 102M129 107L134 101" stroke="#d4ceff"
             strokeWidth="3.5" fill="none" strokeLinecap="round" /></>}
           <g className="planik-notif-held">

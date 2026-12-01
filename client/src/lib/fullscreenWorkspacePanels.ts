@@ -1,3 +1,6 @@
+import type { Task } from './types';
+import type { WorkspaceSearchHit } from './workspaceSearch';
+
 /**
  * Fullscreen panels describe *what* lives in a split slot, separately from
  * *how* that content is rendered. Real chat/notes widgets can be registered
@@ -10,6 +13,7 @@ export type FullscreenAuxiliaryPanel =
   | { kind: 'general-ai' }
   | { kind: 'task-ai'; taskId: string | null }
   | { kind: 'notes' }
+  | { kind: 'event'; eventId: string }
   | { kind: 'upcoming-tasks' };
 
 export type FullscreenWorkspacePanel =
@@ -35,6 +39,7 @@ const VIEW_TITLES: Record<FullscreenViewMode, string> = {
 
 export function fullscreenPanelTitle(panel: FullscreenWorkspacePanel): string {
   if (panel.kind === 'mode') return VIEW_TITLES[panel.mode];
+  if (panel.kind === 'event') return 'Событие';
   return FULLSCREEN_AUXILIARY_OPTIONS.find(option => option.kind === panel.kind)?.title ?? panel.kind;
 }
 
@@ -66,4 +71,15 @@ export function replaceFullscreenPanel(
   return panels.length === 2
     ? [panels[0], panels[1]]
     : [panels[0]];
+}
+
+/** A search result selects its existing workspace container, not a duplicate task. */
+export function resolveSearchWindowPanel(
+  hit: Pick<WorkspaceSearchHit, 'kind' | 'id'>,
+  task?: Pick<Task, 'id' | 'taskType' | 'parentTaskId'>
+): FullscreenWorkspacePanel | null {
+  if (hit.kind === 'note') return { kind: 'notes' };
+  if (!task || task.id !== hit.id || task.taskType === 'REMINDER') return null;
+  if (task.taskType === 'EVENT' && !task.parentTaskId) return { kind: 'event', eventId: task.id };
+  return { kind: 'task-ai', taskId: task.parentTaskId ?? task.id };
 }

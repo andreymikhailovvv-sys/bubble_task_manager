@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronUp, FileText, ListChecks, LoaderCircle, Search, StickyNote, X } from 'lucide-react';
+import { ChevronUp, FileText, GripVertical, ListChecks, LoaderCircle, Search, StickyNote, X } from 'lucide-react';
 import { api, type StandaloneNote } from '../lib/api';
 import type { Task } from '../lib/types';
 import { searchWorkspace, noteSearchText, type WorkspaceSearchHit, type WorkspaceSearchKind } from '../lib/workspaceSearch';
@@ -16,6 +16,8 @@ type Props = {
   onOpenNote: (id: string) => void;
   mobile?: boolean;
   onOpenChange?: (open: boolean) => void;
+  onWindowDragStart?: (item: WorkspaceSearchHit) => boolean;
+  onWindowDragEnd?: () => void;
 };
 const sections: Array<{kind:WorkspaceSearchKind; label:string}> = [
   {kind:'task',label:'Задачи'},
@@ -25,7 +27,7 @@ const sections: Array<{kind:WorkspaceSearchKind; label:string}> = [
 
 export function WorkspaceGlobalSearch({
   userId, value, onChange, tasks, subtasks, onOpenTask, onOpenSubtask, onOpenNote,
-  mobile = false, onOpenChange
+  mobile = false, onOpenChange, onWindowDragStart, onWindowDragEnd
 }: Props) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -151,6 +153,25 @@ export function WorkspaceGlobalSearch({
     }
   };
 
+  const canDrag = (item: WorkspaceSearchHit) => {
+    if (mobile || !onWindowDragStart) return false;
+    if (item.kind === 'note') return true;
+    const task = tasks.find(task => task.id === item.id) ?? subtasks.find(task => task.id === item.id);
+    return Boolean(task && task.taskType !== 'REMINDER');
+  };
+  const dragProps = (item: WorkspaceSearchHit) => ({
+    draggable: canDrag(item),
+    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
+      if (!canDrag(item) || !onWindowDragStart?.(item)) { event.preventDefault(); return; }
+      event.dataTransfer.effectAllowed = 'copy';
+      event.dataTransfer.setData('application/x-planirovych-block', 'workspace-block');
+    },
+    onDragEnd: (event: DragEvent<HTMLButtonElement>) => {
+      onWindowDragEnd?.();
+      if (event.dataTransfer.dropEffect === 'copy') setOpen(false);
+    }
+  });
+  const resultTitle = (item: WorkspaceSearchHit) => <span className="flex w-full min-w-0 items-center gap-2"><span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">{item.title}</span>{canDrag(item) && <GripVertical size={16} className="shrink-0 cursor-grab text-muted" aria-label="Можно перетащить в окно"/>}</span>;
   let runningIndex = -1;
   return (
     <div className={'workspace-global-search-anchor relative flex-1 ' + (mobile ? 'min-w-0' : 'min-w-52')} ref={anchorRef}>
@@ -193,10 +214,11 @@ export function WorkspaceGlobalSearch({
                     const index = ++runningIndex;
                     return <button key={item.kind + item.id} type="button" role="option"
                       aria-selected={focusedIndex === index}
+                      {...dragProps(item)}
                       className={'workspace-global-search-hit flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left '+(focusedIndex === index ? 'workspace-global-search-hit-active' : '')}
                       onMouseEnter={() => setFocusedIndex(index)}
                       onClick={() => selectResult(item)}>
-                      <span className="truncate text-sm font-semibold text-primary">{item.title}</span>
+                      {resultTitle(item)}
                       {item.context ? <span className="truncate text-[11px] text-muted">В задаче: {item.context}</span> : null}
                       {item.preview ? <span className="workspace-global-search-preview text-xs text-muted">{item.preview}</span> : null}
                     </button>;
@@ -213,10 +235,11 @@ export function WorkspaceGlobalSearch({
                   const index = entries.length - results.closed.length + offset;
                   return <button key={item.kind + item.id} type="button" role="option"
                     aria-selected={focusedIndex === index}
+                      {...dragProps(item)}
                     className={'workspace-global-search-hit flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left opacity-75 ' + (focusedIndex === index ? 'workspace-global-search-hit-active' : '')}
                     onMouseEnter={() => setFocusedIndex(index)}
                     onClick={() => selectResult(item)}>
-                    <span className="truncate text-sm font-semibold text-primary">{item.title}</span>
+                    {resultTitle(item)}
                     {item.context ? <span className="truncate text-[11px] text-muted">В задаче: {item.context}</span> : null}
                     {item.preview ? <span className="workspace-global-search-preview text-xs text-muted">{item.preview}</span> : null}
                   </button>;

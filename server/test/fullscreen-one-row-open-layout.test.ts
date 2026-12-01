@@ -69,7 +69,8 @@ test('opened modals mask workspace pluses and filters, but not inline task panes
   assert.ok(app.includes("'fullscreen-overlay-active'"));
   assert.ok(css.includes('.bubble-fullscreen-shell.fullscreen-overlay-active .fullscreen-workspace-divider > .fullscreen-add-window'));
   assert.ok(css.includes('.bubble-fullscreen-shell.fullscreen-overlay-active .fullscreen-pane-filters-anchor'));
-  assert.ok(app.includes("embeddedTaskFocus={embeddedFocusActive && fullscreenPanels[1]?.kind === 'task-ai' && !hasGeneralAiPane}"));
+  assert.ok(app.includes("embeddedTaskFocus={embeddedFocusActive && (fullscreenPanels.length === 1 || fullscreenPanels[1]?.kind === 'task-ai') && !hasGeneralAiPane}"));
+  assert.ok(app.includes("taskOpen={Boolean(focusedTask) && (!embeddedFocusActive || fullscreenPanels.length === 1 || fullscreenPanels[1]?.kind === 'task-ai')}"));
   assert.ok(launcher.includes("embeddedTaskFocus?'ai-chat-launcher-task-embedded':''"));
   assert.ok(css.includes('.ai-chat-launcher.bubble-ai-fullscreen.ai-chat-launcher-task-embedded'));
 });

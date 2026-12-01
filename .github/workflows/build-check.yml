@@ -340,7 +340,7 @@ jobs:
         run: node --import tsx --test server/test/bubble-layout-worker.test.ts
       - name: Verify fullscreen panel slots, toolbar and mode switching
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/fullscreen-dual-workspace.test.ts server/test/fullscreen-one-row-open-layout.test.ts server/test/fullscreen-toolbar-polish.test.ts server/test/fullscreen-view-filters.test.ts server/test/fullscreen-future-panels.test.ts
+        run: node --import tsx --test server/test/fullscreen-dual-workspace.test.ts server/test/fullscreen-one-row-open-layout.test.ts server/test/fullscreen-toolbar-polish.test.ts server/test/fullscreen-view-filters.test.ts server/test/fullscreen-future-panels.test.ts client/src/lib/searchWindowPanels.test.ts
       - name: Verify primary desktop right widgets, reorder, collapse and habit actions
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test server/test/web-primary-widgets.test.ts
