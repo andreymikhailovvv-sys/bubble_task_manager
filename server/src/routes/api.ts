@@ -1,5 +1,4 @@
 import { getAssistantSettingsProposal, applyAssistantSettingsProposal } from '../services/assistant-settings-proposal.service.js';
-import { getSubscriptionWindowLimits } from '../services/subscription-window-limits.service.js';
 import { getMascotWardrobe, equipMascotSkin } from '../services/mascot-wardrobe.service.js';
 import { requireSubscriptionFeature, SubscriptionAccessError, type PremiumFeature } from '../services/subscription-access.service.js';
 import { setAdminSubscription, AdminSubscriptionError } from '../services/admin-subscription.service.js';
@@ -48,7 +47,7 @@ import { asyncHandler } from '../middleware/async-handler.js';
 import { calendarExportController } from '../controllers/calendar-export.controller.js';
 import { AccountRegistrationError, PERSONAL_DATA_CONSENT_VERSION, accountRegistrationService, normalizeAccountLogin, validatePersonalDataConsent } from '../services/account-registration.service.js';
 import { deductEfficiencyPenalty, EFFICIENCY_BUCKET_ORDER, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
-import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
+import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, getSubscriptionWindowSnapshot, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
 import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
@@ -346,13 +345,16 @@ const toAuthUser = async (user: {
   passwordHash?: string | null;
   telegramChatId?: string | null;
 }) => {
+  const snapshot = user.subscriptionExpiresAt && user.subscriptionExpiresAt.getTime() > Date.now() && !isGuestAccount(user)
+    ? await getSubscriptionWindowSnapshot(user.id) : null;
+  if (snapshot) user = { ...user, ...snapshot.wallet };
   const aiCreditsMilli = isGuestAccount(user) ? 0 : (user.aiIncludedCreditsMilli ?? creditsToMilli(user.aiCredits ?? 100))
     + (user.aiBonusCreditsMilli ?? 0)
     + (user.aiPurchasedCreditsMilli ?? 0);
   const plan = getLimitPlan(user.subscriptionPlan ?? 'free');
   const active = plan && user.subscriptionExpiresAt && user.subscriptionExpiresAt.getTime() > Date.now() && !isGuestAccount(user);
   const allowanceMilli = user.subscriptionAllowanceMilli || (plan?.creditsAmount ?? 0) * 1000;
-  const windows = active ? await getSubscriptionWindowLimits(prisma, user) : null;
+  const windows = active ? snapshot?.windows ?? null : null;
   const subscriptionLimit = active && plan && user.subscriptionExpiresAt && user.aiIncludedCreditsMilli != null ? {
     usedPercent: Math.max(0, Math.min(100, Math.floor((1 - user.aiIncludedCreditsMilli / allowanceMilli) * 100 + 1e-9))),
     expiresAt: user.subscriptionExpiresAt.toISOString(), planName: plan.name, allowanceMilli, ...windows,
@@ -1595,6 +1597,7 @@ apiRouter.post('/training/lessons/:lessonId/complete', requireAuth, async (req, 
 });
 
 apiRouter.get('/auth/me', async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   if (req.user?.id) {
     await persistEfficiencyDelta(req.user.id, 0);
     await getAiCreditWallet(req.user.id);

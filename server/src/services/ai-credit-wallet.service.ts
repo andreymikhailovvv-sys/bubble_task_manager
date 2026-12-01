@@ -118,6 +118,24 @@ export async function getAiCreditWallet(userId: string, db: WalletDatabase = pri
 
 export const refreshIncludedCreditsPeriod = getAiCreditWallet;
 
+// Snapshot balances and reservation rows while holding the same wallet lock
+// used by reserve/settle. A concurrent settlement cannot mix two moments.
+export async function getSubscriptionWindowSnapshot(userId: string, db: WalletDatabase = prisma) {
+  return db.$transaction(async tx => {
+    const row = await selectWalletForUpdate(tx, userId);
+    if (!row) return null;
+    const wallet = await refreshLockedWallet(tx, row, currentAiCreditsPeriod());
+    const windows = isGuestAccount(wallet) ? null : await getSubscriptionWindowLimits(tx, wallet);
+    if (windows && windows.daily.remainingPercent <= 10 && windows.daily.settledRemainingPercent > 10) {
+      console.info('[AI wallet] daily availability constrained', {
+        userId, period: wallet.aiCreditsPeriod, calculatedAt: windows.calculatedAt,
+        daily: windows.daily, weekly: windows.weekly, monthlyRemainingMilli: windows.monthlyRemainingMilli
+      });
+    }
+    return { wallet, windows };
+  });
+}
+
 // The real wallet is never truncated: only the included amount eligible for
 // this reservation is limited. Bonus and purchased credits remain available.
 export type AiCreditWindowMode = 'standard' | 'basic' | 'premium';

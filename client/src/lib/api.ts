@@ -1,4 +1,4 @@
-export type SubscriptionWindow = { capMilli: number; remainingMilli: number; remainingPercent: number; resetsAt: string };
+export type SubscriptionWindow = { capMilli: number; remainingMilli: number; remainingPercent: number; resetsAt: string; usedMilli?: number; reservedMilli?: number; ownRemainingMilli?: number; settledRemainingPercent?: number };
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, ChatMode, GeneratedDocument, Habit, Sphere, Task, TaskAttachment, TaskComment, WebCitation, WebSource, TelegramInlineSendDraft, TelegramReadDraft, TelegramReadApproval } from './types';
 
 export type TaskMonitoringStatus = { id: string; label: string; detail?: string | null; createdAt: string };
@@ -302,7 +302,7 @@ export type CurrentUser = {
   aiCreditsPeriod?: string;
   subscriptionPlan?: 'free' | SubscriptionPlanKey;
   subscriptionExpiresAt?: string | null;
-  subscriptionLimit?: { usedPercent: number; expiresAt: string; planName: string; allowanceMilli?: number; daily?: SubscriptionWindow; weekly?: SubscriptionWindow } | null;
+  subscriptionLimit?: { usedPercent: number; expiresAt: string; planName: string; allowanceMilli?: number; daily?: SubscriptionWindow; weekly?: SubscriptionWindow; monthlyRemainingMilli?: number; calculatedAt?: string } | null;
   aiEfficiencyCreditsSpent?: number;
   aiEfficiencyCreditsPeriod?: string;
   timeZone?: string | null;
@@ -668,7 +668,7 @@ export const api = {
   getWorkInviteSession: () => request<{ registered: boolean }>('/api/business/invitations/session'),
   previewWorkInvitation: (token: string) => request<{ invitation: WorkInvitePreview }>(`/api/business/invitations/${encodeURIComponent(token)}`),
   acceptWorkInvitation: (token: string) => request<{ organizationId: string }>(`/api/business/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body: JSON.stringify({}) }),
-  getMe: () => request<{ user: CurrentUser }>('/api/auth/me'),
+  getMe: () => request<{ user: CurrentUser }>('/api/auth/me', { cache: 'no-store' }),
   getAiChatProjects: <T>() => request<{ projects: T[] | null }>('/api/ai-chat/projects'),
   getAiChatThreadMessages: (projectId: string, chatId: string) => request<{ messages: ChatMessage[]; projectsOutline: import('./ai-chat-reconciliation').AiChatProjectOutline[] }>(`/api/ai-chat/projects/${encodeURIComponent(projectId)}/chats/${encodeURIComponent(chatId)}/messages`),
   getAiGeneratedDocumentDownloadUrl: (id: string) => `/api/ai-documents/${encodeURIComponent(id)}/download`,

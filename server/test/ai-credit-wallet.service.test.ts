@@ -457,3 +457,18 @@ test('unused old-period included credits expire but bonus and purchased funds ar
   await refundAiCreditReservation(held,db as any);
   assert.equal(db.state?.aiIncludedCreditsMilli,0);
 });
+
+test('daily availability distinguishes settled spend, reservations and weekly constraint', async () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  const db = { aiCreditReservationRecord: { findMany: async () => [
+    { createdAt: now, status:'SETTLED', includedMilli:75000, chargedMilli:30000 },
+    { createdAt: now, status:'RESERVED', includedMilli:115500, chargedMilli:0 }
+  ] } } as any;
+  const limit = await getSubscriptionWindowLimits(db, { id:'user', subscriptionPlan:'start', subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2800000 }, now);
+  assert.equal(limit?.daily.remainingPercent,3);
+  assert.equal(limit?.daily.settledRemainingPercent,80);
+  assert.equal(limit?.daily.usedMilli,30000);
+  assert.equal(limit?.daily.reservedMilli,115500);
+  assert.equal(limit?.daily.ownRemainingMilli,4500);
+  assert.equal(limit?.calculatedAt,now.toISOString());
+});
