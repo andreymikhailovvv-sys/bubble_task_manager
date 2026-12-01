@@ -100,3 +100,10 @@ test('production code uses existing handlers; forbidden integration cannot execu
  const good=await runProductionCode({code:'return await planner.createNote({title:"A",content:"B"});'},ctx,()=>{staged.length=1;},()=>{});
  assert.equal(good.ok,true);assert.deepEqual(staged,['previous','new']);
 });
+
+test('direct and code batch actions deduplicate by semantic fields, not insertion order',async()=>{
+ const {samePreparedCodeAction}=await import('../src/services/ai-production-code-mode.service.js');
+ assert.ok(samePreparedCodeAction({itemId:'id',operation:'reschedule',dueDate:'2026-12-02T00:00:00Z'},{dueDate:'2026-12-02T00:00:00Z',operation:'reschedule',itemId:'id',title:null}));
+ assert.equal(samePreparedCodeAction({itemId:'id',operation:'reschedule',dueDate:'2026-12-02T00:00:00Z'},{itemId:'id',operation:'reschedule',dueDate:'2026-12-03T00:00:00Z'}),false);
+ assert.equal(samePreparedCodeAction({operation:'create_task',title:'A'},{operation:'create_task',title:'A'}),false);
+});

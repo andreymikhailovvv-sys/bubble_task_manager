@@ -1,6 +1,6 @@
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
-import { PRODUCTION_RUN_CODE_TOOL,runProductionCode } from './ai-production-code-mode.service.js';
+import { PRODUCTION_RUN_CODE_TOOL,runProductionCode,samePreparedCodeAction } from './ai-production-code-mode.service.js';
 import { optimizedPilotAccess,selectPilotTools,usePilotPlannerReads,pilotToolSelection,expandPilotTools,PILOT_SUMMARY_TOOL,PILOT_BULK_TOOL,pilotDateFilters,pilotBulkActions,isBroadPilotReschedule } from './ai-optimized-pilot.service.js';
 import { habitScheduledOnLocalDay } from '../lib/habit-notification-schedule.js';
 import { labDateKey, preparedScheduleFacts, summarizeLabHabits } from './code-mode-lab-read-quality.js';
@@ -436,8 +436,8 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
   let codeInProgress=false;
   const pilotCompact=pilotPlannerReads&&!/описани|содержим|подробн|текст|прочитай/i.test(input.pilotQuestion??'');
   // The production calls remain explicit; only a lab request may substitute the frozen readers.
-  const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : pilotPlannerReads ? plannerToolsService.search(input.userId,pilotDateFilters(value,input.userTimeZone,dateResolutionNow),true) : plannerToolsService.search(input.userId,value);
-  const searchNotes = (value:unknown) => input.lab?.notes ? input.lab.notes.search(input.userId,value) : pilotPlannerReads ? personalNotesToolsService.search(input.userId,value,true) : personalNotesToolsService.search(input.userId,value);
+  const searchPlanner = (value:PlannerSearchInput) => input.lab?.planner ? input.lab.planner.search(input.userId,value) : (pilotPlannerReads||codeInProgress) ? plannerToolsService.search(input.userId,pilotDateFilters(value,input.userTimeZone,dateResolutionNow),true) : plannerToolsService.search(input.userId,value);
+  const searchNotes = (value:unknown) => input.lab?.notes ? input.lab.notes.search(input.userId,value) : (pilotPlannerReads||codeInProgress) ? personalNotesToolsService.search(input.userId,value,true) : personalNotesToolsService.search(input.userId,value);
   const requestId = input.actionRequestId; const startedAt = Date.now();
   // Freeze relative dates when the user's request starts, not on later approval.
   const dateResolutionNow = input.lab?.now ?? new Date(startedAt);
@@ -512,7 +512,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
     const hasGeneratedPng = () => generatedDocument !== null;
     try {
       loop = await runAiChatToolLoop({
-      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками и для вычислений над списками. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия.'}]:input.messages,
+      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками и для вычислений над списками. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия. Если требуется создать заметку по задачам или привычкам, сначала получи фактические данные, затем подготовь заметку с их содержимым; не создавай пустой шаблон и не заменяй создание обещанием.'}]:input.messages,
       discoveryToolName:pilot?'expand_tools':undefined,
       onToolResult: input.lab?.onToolResult,
       reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
@@ -530,6 +530,9 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         // chat history without even checking the database. Require exactly one
         // read-only lookup on round one; subsequent rounds are automatic.
         const requiredLookup = providerCallIndex === 1 && input.requiredLookupTool && !isForcedFinalRound
+          // A compound note request must retrieve its data before staging the note.
+          // Keep the existing forced read-only lookup and single-note guard.
+          && !(pilotSelected?.has('run_code')&&input.requiredLookupTool==='create_note')
           ? input.requiredLookupTool : null;
         const includeWebSearch = !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
         const originalTools = [...AI_CHAT_OPENAI_TOOLS, ...assistantReplyTools];
@@ -1093,7 +1096,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
           if (action.operation === 'set_description') return { ok:false, code:'USE_DESCRIPTION_EDITOR', message:'Для описания используй get_task и edit_task_description, чтобы не потерять существующий текст.' };
           const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, pilot?plannerToolsService.getSummary:planner.getItem);
           if (invalid) return invalid;
-          if(pilot&&(codeInProgress||codeSucceeded>0)&&action.itemId&&preparedTaskActions.some(a=>a.operation===action.operation&&JSON.stringify(a)===JSON.stringify(action)))return {ok:true,status:'already_prepared',operation:action.operation,dueDate:action.dueDate,message:'Это изменение уже подготовлено.'};
+          if(pilot&&(codeInProgress||codeSucceeded>0)&&action.itemId&&preparedTaskActions.some(a=>samePreparedCodeAction(a,action)))return {ok:true,status:'already_prepared',operation:action.operation,dueDate:action.dueDate,message:'Это изменение уже подготовлено.'};
           preparedTaskActions.push(action);
           return { ok: true, status: 'prepared', ...(input.lab||pilot?{operation:action.operation,dueDate:action.dueDate,timeZone:input.userTimeZone}:{}), message: 'Изменение подготовлено, но ещё не применено. Его покажет карточка подтверждения.' };
         }
@@ -1116,10 +1119,10 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
             const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, pilot?plannerToolsService.getSummary:planner.getItem);
             if (invalid) return invalid;
           }
-          const pending=pilot&&(codeInProgress||codeSucceeded>0)?actions.filter((action,index)=>![...preparedTaskActions,...actions.slice(0,index)].some(a=>a.operation===action.operation&&JSON.stringify(a)===JSON.stringify(action))):actions;
+          const pending=pilot&&(codeInProgress||codeSucceeded>0)?actions.filter((action,index)=>![...preparedTaskActions,...actions.slice(0,index)].some(a=>samePreparedCodeAction(a,action))):actions;
           preparedTaskActions.push(...pending);
           batchActionsRequested += pending.length;
-          return { ok: true, status: 'prepared', requestedCount: actions.length, ...(input.lab||pilot?{dueDates:[...new Set(actions.map(a=>a.dueDate))],...preparedScheduleFacts({now:dateResolutionNow,timeZone:input.userTimeZone} as import('./code-mode-lab-snapshot.js').LabSnapshot,actions)}:{}), message: 'Пакет подготовлен и ожидает подтверждения.' };
+          return { ok: true, status: 'prepared', requestedCount: actions.length, ...(pilot?{newlyPreparedCount:pending.length,alreadyPreparedCount:actions.length-pending.length}:{}), ...(input.lab||pilot?{dueDates:[...new Set(actions.map(a=>a.dueDate))],...preparedScheduleFacts({now:dateResolutionNow,timeZone:input.userTimeZone} as import('./code-mode-lab-snapshot.js').LabSnapshot,actions)}:{}), message: 'Пакет подготовлен и ожидает подтверждения.' };
         }
         if (name === 'read_file' || name === 'edit_file') {
           if (!input.fileTools) return { ok: false, code: 'NO_FILE_CONTEXT' };

@@ -113,3 +113,13 @@ export async function runProductionCode(value:unknown,ctx:Context,rollback:()=>v
    return {ok:false,code,message:'Сценарий не завершён, только его новые предложения отменены. Продолжи обычными инструментами без повторения ранее подготовленных действий. '+(nestedFailure?.message??codeApiHelp(code))};
  }
 }
+
+/** Compare existing-item operations independent of JSON property order. Do not
+ * deduplicate creations: explicitly requested identical new tasks may be valid. */
+export function samePreparedCodeAction(left:unknown,right:unknown){
+ if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+ const a=left as Record<string,unknown>,b=right as Record<string,unknown>;
+ if(typeof a.itemId!=='string'||a.itemId!==b.itemId||a.operation!==b.operation)return false;
+ const fields=['operation','itemId','parentTaskId','title','description','dueDate','importance','urgency','notifyBeforeMinutes','sphereId','location','expectedDescription'];
+ return fields.every(k=>(a[k]??null)===(b[k]??null));
+}
