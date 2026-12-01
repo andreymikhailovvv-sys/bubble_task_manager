@@ -22,10 +22,10 @@ import type { NoteProposalAction, CreateNoteProposalAction } from './ai-task-pro
 import { validateAiCreateHabitArgs, validateAiHabitDuration, validateAiHabitCompletion, aiHabitDateKey, type CreateHabitProposalAction, type ExistingHabitProposalAction } from './ai-create-habit.service.js';
 import { habitService } from './habit.service.js';
 import { editTaskDescription, DESCRIPTION_FORMAT_GUIDE } from './ai-task-description.service.js';
-import { providerNanoUsdToMilliCredits, recordAiCreditCharge, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
+import { providerNanoUsdToMilliCredits, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
 import { refundDynamicResponsesCall, runDynamicResponsesCall, settleDynamicResponsesCall, type DynamicResponsesCall } from './dynamic-responses-billing.service.js';
 import { OPENAI_WEB_SEARCH_COST_NANO_USD } from '../config/openai-pricing.js';
-import { refundAiCreditReservation, reserveAiCreditsMilli, type AiCreditReservation } from './ai-credit-wallet.service.js';
+import { refundAiCreditReservation, reserveAiCreditsMilli, settleAiCreditReservation, type AiCreditReservation } from './ai-credit-wallet.service.js';
 import { getWebSearchProgressStatus, readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
 import { wordDocumentService, type GeneratedDocumentMeta } from './word-document.service.js';
 import { excelWorkbookService } from './excel-workbook.service.js';
@@ -1205,15 +1205,14 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
     creditsSpentMilli += imageCreditsSpentMilli + fileEditCreditsSpentMilli;
     if (webReservation) {
       if (webSearchUsed) {
-        creditsSpentMilli += webReservation.totalMilli;
-        await recordAiCreditCharge({
-          userId: input.userId,
+        const settledWeb = await settleAiCreditReservation(webReservation, webReservation.totalMilli, undefined, {
           actionId: requestId,
           requestId: `${requestId}:web-search-charge`,
           feature: 'web_search',
-          model: 'openai-web-search',
-          creditsSpentMilli: webReservation.totalMilli
+          model: 'openai-web-search'
         });
+        creditsSpentMilli += settledWeb.chargedMilli;
+        webReservation = null;
       } else {
         await refundAiCreditReservation(webReservation);
         webReservation = null;

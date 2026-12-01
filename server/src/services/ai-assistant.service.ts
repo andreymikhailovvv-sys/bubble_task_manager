@@ -1719,16 +1719,19 @@ export const aiAssistantService = {
       throw new Error(`Неизвестна стоимость модели расшифровки "${model}"`);
     }
     if (metering.estimatedCreditsMilli > 0) {
-      await reserveAiCreditsMilli(input.userId, metering.estimatedCreditsMilli, undefined, 'basic');
-      await recordAiCreditCharge({
-        userId: input.userId,
-        actionId: requestId,
-        requestId: `${requestId}:charge`,
-        providerCallIndex: 1,
-        feature: 'audio_transcription',
-        model,
-        creditsSpentMilli: metering.estimatedCreditsMilli
-      });
+      const reservation = await reserveAiCreditsMilli(input.userId, metering.estimatedCreditsMilli, undefined, 'basic');
+      try {
+        await settleAiCreditReservation(reservation, metering.estimatedCreditsMilli, undefined, {
+          actionId: requestId,
+          requestId: `${requestId}:charge`,
+          providerCallIndex: 1,
+          feature: 'audio_transcription',
+          model
+        });
+      } catch (error) {
+        await refundWalletReservation(reservation);
+        throw error;
+      }
     }
 
     console.info('[AI transcription billing] charged', {
@@ -2926,27 +2929,24 @@ export const aiAssistantService = {
         if (dynamicBilling && dynamicCalls.length > 0) {
           creditsSpentMilli = (generatedImage?.creditsSpentMilli ?? 0) + editedFileCreditsMilli;
           for (const call of dynamicCalls) {
-            const settlement = await settleAiCreditReservation(call.reservation, call.actualCreditsMilli);
-            creditsSpentMilli += settlement.chargedMilli;
-            await recordAiCreditCharge({
-              userId: input.userId,
+            const settlement = await settleAiCreditReservation(call.reservation, call.actualCreditsMilli, undefined, {
               actionId: requestId,
               requestId: `${requestId}:charge:${call.providerCallIndex}`,
               providerCallIndex: call.providerCallIndex,
               feature: input.billingFeature ?? 'task_chat',
-              model,
-              creditsSpentMilli: settlement.chargedMilli
+              model
             });
+            creditsSpentMilli += settlement.chargedMilli;
           }
           console.info('[AI dynamic billing] workflow settled', { userId: input.userId, taskId: input.taskId, requestId, model, providerCalls: dynamicCalls.length, chargedMilli: creditsSpentMilli });
         }
         if (webReservation) {
           if (webSearchUsed) {
-            const charged = await settleAiCreditReservation(webReservation, WEB_SEARCH_CALL_CREDITS_MILLI);
+            const charged = await settleAiCreditReservation(webReservation, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, {
+              actionId: requestId, requestId: requestId + ':web-search-charge',
+              feature: 'web_search', model: 'openai-web-search'
+            });
             creditsSpentMilli += charged.chargedMilli;
-            await recordAiCreditCharge({ userId: input.userId, actionId: requestId,
-              requestId: requestId + ':web-search-charge', feature: 'web_search',
-              model: 'openai-web-search', creditsSpentMilli: charged.chargedMilli });
           } else await refundWalletReservation(webReservation);
           webReservation = null;
         }

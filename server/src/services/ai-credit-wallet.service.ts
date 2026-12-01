@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { getSubscriptionWindowLimits } from './subscription-window-limits.service.js';
+import { recordAiCreditCharge } from './ai-usage-metering.service.js';
+type ChargeTracking = Omit<Parameters<typeof recordAiCreditCharge>[0], 'userId' | 'creditsSpentMilli'>;
 import { getSubscriptionPlanByKey } from '../config/subscription-plans.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
@@ -308,7 +310,8 @@ async function finalizeAiCreditReservation(
   reservation: AiCreditReservation,
   requestedChargeMilli: number,
   status: 'REFUNDED' | 'SETTLED',
-  db: WalletDatabase = prisma
+  db: WalletDatabase = prisma,
+  tracking?: ChargeTracking
 ): Promise<Finalization> {
   if (!Number.isSafeInteger(requestedChargeMilli) || requestedChargeMilli < 0) {
     throw new TypeError('requestedChargeMilli must be a non-negative safe integer');
@@ -356,6 +359,12 @@ async function finalizeAiCreditReservation(
       data: { status, chargedMilli, refundedMilli, expiredIncludedMilli, settledAt: new Date() }
     });
 
+    // A confirmed charge and its export/statistics row commit together.
+    // Retry of an already finalized reservation returns before this write.
+    if (status === 'SETTLED' && tracking && chargedMilli > 0) {
+      await recordAiCreditCharge({ ...tracking, userId: reservation.userId, creditsSpentMilli: chargedMilli }, tx.aiUsageEvent, true);
+    }
+
     // Count only finalized usage, excluding reservations still in flight.
     // The user lock serializes threshold checks and the unique event key
     // prevents replays from generating duplicate system notifications.
@@ -394,8 +403,8 @@ export async function refundAiCreditReservation(reservation: AiCreditReservation
   return finalizeAiCreditReservation(reservation, 0, 'REFUNDED', db);
 }
 
-export async function settleAiCreditReservation(reservation: AiCreditReservation, actualCreditsMilli: number, db: WalletDatabase = prisma) {
-  return finalizeAiCreditReservation(reservation, actualCreditsMilli, 'SETTLED', db);
+export async function settleAiCreditReservation(reservation: AiCreditReservation, actualCreditsMilli: number, db: WalletDatabase = prisma, tracking?: ChargeTracking) {
+  return finalizeAiCreditReservation(reservation, actualCreditsMilli, 'SETTLED', db, tracking);
 }
 
 async function grantCreditsMilli(userId: string, amountMilli: number, bucket: 'bonus' | 'purchased', db: WalletDatabase = prisma) {

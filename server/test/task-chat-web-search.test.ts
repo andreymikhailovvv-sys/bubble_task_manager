@@ -48,7 +48,7 @@ test('task web search uses reserved credits with separate usage event and source
   assert.match(source, /const webSearchAnalysis = analyzeWebSearchCalls\(responseJson\)/);
   assert.match(source, /!webSearchUsed && !isForcedFinalRound/);
   assert.doesNotMatch(source, /!isForcedFinalRound && modelProviderCallIndex === 0/);
-  assert.match(source, /settleAiCreditReservation\(webReservation, WEB_SEARCH_CALL_CREDITS_MILLI\)/);
+  assert.match(source, /settleAiCreditReservation\(webReservation, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, \{/);
   assert.match(source, /feature: 'web_search'/);
   assert.match(source, /refundWalletReservation\(webReservation\)/);
   assert.match(source, /webSources: sources, webCitations/);

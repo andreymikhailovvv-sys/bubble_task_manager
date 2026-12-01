@@ -1,5 +1,5 @@
 import { openAiFetch } from '../lib/openai-fetch.js';
-import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordAiCreditCharge, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
+import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
 import { refundAiCreditReservation, reserveAiCreditsMilliUpTo, retainActualAiCreditReservation, modelCreditWindowMode, settleAiCreditReservation, type AiCreditReservation } from './ai-credit-wallet.service.js';
 import { readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
 
@@ -194,18 +194,12 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
 }
 
 export async function settleDynamicResponsesCall(call: DynamicResponsesCall) {
-  const settlement = await settleAiCreditReservation(call.reservation, call.actualCreditsMilli);
-  if (settlement.chargedMilli > 0) {
-    await recordAiCreditCharge({
-      userId: call.userId,
-      actionId: call.actionId,
-      requestId: `${call.actionId}:charge:${call.providerCallIndex}`,
-      providerCallIndex: call.providerCallIndex,
-      feature: call.feature,
-      model: call.model,
-      creditsSpentMilli: settlement.chargedMilli
-    });
-  }
-  return settlement;
+  return settleAiCreditReservation(call.reservation, call.actualCreditsMilli, undefined, {
+    actionId: call.actionId,
+    requestId: `${call.actionId}:charge:${call.providerCallIndex}`,
+    providerCallIndex: call.providerCallIndex,
+    feature: call.feature,
+    model: call.model
+  });
 }
 export const refundDynamicResponsesCall = (call: DynamicResponsesCall) => refundAiCreditReservation(call.reservation);
