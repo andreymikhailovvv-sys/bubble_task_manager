@@ -45,7 +45,27 @@ test('general chat, task chat and focus path use the same image tool and downloa
   assert.match(tools, /AI_IMAGE_TOOL/);
   assert.match(tools, /await generateAiImage/);
   assert.match(tools, /imageCreditsSpentMilli/);
-  assert.ok(assistant.includes('tools: [TASK_CONTEXT_LOOKUP_TOOL, ...AI_CHAT_OPENAI_TOOLS'), 'Task chat imports all shared AI tools, including image generation');
+  // Inspect the actual provider payload rather than the spelling of an array
+  // literal: Optimized now builds the same shared tools through a helper.
+  const { createTaskChatOpenAiPayload } = await import('../src/services/ai-assistant.service.js');
+  const { AI_CHAT_OPENAI_TOOLS } = await import('../src/services/ai-chat-tools.service.js');
+  const { selectPilotTools } = await import('../src/services/ai-optimized-pilot.service.js');
+  const sharedImage = AI_CHAT_OPENAI_TOOLS.find(tool => tool.name === 'generate_image');
+  assert.deepEqual(sharedImage, AI_IMAGE_TOOL);
+  const classic = createTaskChatOpenAiPayload('gpt-6-luna', []);
+  const selected = selectPilotTools('Нарисуй изображение космоса')!;
+  const optimized = createTaskChatOpenAiPayload('gpt-6-luna', [], undefined, { pilotSelected: selected });
+  const expanded = createTaskChatOpenAiPayload('gpt-6-luna', [], undefined, {
+    pilotSelected: new Set(['search_tasks']), pilotExpanded: true, codeFallback: true
+  });
+  for (const payload of [classic, optimized, expanded]) {
+    assert.deepEqual(payload.tools?.find(tool => 'name' in tool && tool.name === 'generate_image'), AI_IMAGE_TOOL,
+      'Task chat must expose the same image-generation schema in Classic, Optimized image requests and fallback');
+  }
+  const compact = createTaskChatOpenAiPayload('gpt-6-luna', [], undefined, { pilotSelected: new Set(['search_tasks']) });
+  const discovery = compact.tools?.find(tool => 'name' in tool && tool.name === 'expand_tools');
+  assert.ok(discovery && 'description' in discovery && discovery.description.includes('generate_image'),
+    'Image generation remains discoverable when not initially selected');
   assert.match(assistant, /await generateAiImage/);
   assert.match(assistant, /generatedDocument = generatedImage\?\.document \?\? editedFileDocument/);
   assert.match(assistant, /creditsSpentMilli = \(generatedImage\?\.creditsSpentMilli \?\? 0\) \+ editedFileCreditsMilli/);
