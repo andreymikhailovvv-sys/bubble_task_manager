@@ -153,7 +153,12 @@ export function WorkspaceGlobalSearch({
     }
   };
 
-  const canDrag = (item: WorkspaceSearchHit) => !mobile && Boolean(onWindowDragStart) && (item.kind === 'note' || (tasks.find(task => task.id === item.id) ?? subtasks.find(task => task.id === item.id))?.taskType !== 'REMINDER');
+  const canDrag = (item: WorkspaceSearchHit) => {
+    if (mobile || !onWindowDragStart) return false;
+    if (item.kind === 'note') return true;
+    const task = tasks.find(task => task.id === item.id) ?? subtasks.find(task => task.id === item.id);
+    return Boolean(task && task.taskType !== 'REMINDER');
+  };
   const dragProps = (item: WorkspaceSearchHit) => ({
     draggable: canDrag(item),
     onDragStart: (event: DragEvent<HTMLButtonElement>) => {

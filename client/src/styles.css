@@ -17320,3 +17320,9 @@ body[data-defer-training-notices] .cookie-banner { display:none!important; }
   background: color-mix(in srgb, var(--timeline-today-bg) 65%, var(--accent-soft));
   box-shadow: inset 0 0 0 2px var(--accent, #22d3ee);
 }
+
+.timeline-canvas[data-timeline-dragging="true"],
+.timeline-canvas[data-timeline-dragging="true"] .timeline-toolbar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

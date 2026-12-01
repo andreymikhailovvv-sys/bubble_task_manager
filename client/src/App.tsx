@@ -12,7 +12,7 @@ import { ArrowUpRight, Bot, BriefcaseBusiness, CalendarDays, CalendarPlus, Check
 import { motion, Reorder } from 'framer-motion';
 import { BubbleField } from './components/BubbleField';
 import { FullscreenBlockMenu, FullscreenModePicker, FullscreenWorkspaceSingle, FullscreenWorkspaceSplit } from './components/FullscreenWorkspaceLayout';
-import { replaceFullscreenPanel, resolveFullscreenPanels, requiresCompanionPanel, type FullscreenWorkspacePanel } from './lib/fullscreenWorkspacePanels';
+import { replaceFullscreenPanel, resolveFullscreenPanels, requiresCompanionPanel, resolveSearchWindowPanel, type FullscreenWorkspacePanel } from './lib/fullscreenWorkspacePanels';
 import { FullscreenUpcomingTasksPanel } from './components/FullscreenUpcomingTasksPanel';
 import { PrimaryWorkspaceSidebar } from './components/PrimaryWorkspaceSidebar';
 import { FullscreenPaneFilters, createDefaultWorkspacePaneFilter, type WorkspacePaneFilter } from './components/FullscreenPaneFilters';
@@ -5769,11 +5769,10 @@ export default function App() {
     } finally { setTimelineOptimizeLoading(false); }
   };
 
-  const handleTimelineTaskDrop = async (target: { date: Date; hour?: number; minute?: number; keepOriginalTime?: boolean }) => {
-    const taskId = draggedTimelineTaskId;
+  const handleTimelineTaskDrop = async (target: { date: Date; hour?: number; minute?: number; keepOriginalTime?: boolean }, taskId = draggedTimelineTaskId) => {
     if (!taskId) return;
     const task = tasks.find((item) => item.id === taskId);
-    if (!task) return;
+    if (!task || task.status === 'DONE' || task.aiMonitoringEnabled) return;
     const previousDueDate = task.dueDate ?? null;
     const currentDueDate = task.dueDate ? new Date(task.dueDate) : new Date();
     if (Number.isNaN(currentDueDate.getTime())) return;
@@ -6591,7 +6590,7 @@ export default function App() {
                           highlightTimelineDropTarget(null);
                           const taskId = draggedTimelineTaskId ?? event.dataTransfer.getData('text/task-id');
                           setDraggedTimelineTaskId(taskId || null);
-                          await handleTimelineTaskDrop({ date: cell.date, keepOriginalTime: true });
+                          await handleTimelineTaskDrop({ date: cell.date, keepOriginalTime: true }, taskId || null);
                           setDraggedTimelineTaskId(null);
                         }}
                       >
@@ -6696,7 +6695,7 @@ export default function App() {
                                 highlightTimelineDropTarget(null);
                                 const taskId = draggedTimelineTaskId ?? event.dataTransfer.getData('text/task-id');
                                 setDraggedTimelineTaskId(taskId || null);
-                                await handleTimelineTaskDrop({ date: day.date, hour });
+                                await handleTimelineTaskDrop({ date: day.date, hour }, taskId || null);
                                 setDraggedTimelineTaskId(null);
                               }}
                             >
@@ -6770,7 +6769,7 @@ export default function App() {
                               setDraggedTimelineTaskId(taskId || null);
                               const dayDate = new Date(timelineAnchorDate);
                               dayDate.setHours(0, 0, 0, 0);
-                              await handleTimelineTaskDrop({ date: dayDate, hour: hourGroup.hour, minute: quarter.minute });
+                              await handleTimelineTaskDrop({ date: dayDate, hour: hourGroup.hour, minute: quarter.minute }, taskId || null);
                               setDraggedTimelineTaskId(null);
                               setActiveTimelineDropSlot(null);
                             }}
@@ -6822,7 +6821,7 @@ export default function App() {
   const embeddedEventEditor = isBubbleFullscreen && eventPane?.kind === 'event' && editorState?.task?.id === eventPane.eventId;
   const embeddedSubtaskEditor = embeddedFocusActive && !!editorState?.task?.parentTaskId && editorState.task.parentTaskId === focusedTask?.id;
   const workspaceOverlayActive = Boolean(
-    (editorState && !embeddedSubtaskEditor && !embeddedEventEditor) || (focusedTask && !embeddedFocusActive) || isAiExpanded ||
+    editorState || (focusedTask && !embeddedFocusActive) || isAiExpanded ||
     isAiChatOpen || isSettingsOpen || isProfileModalOpen || isUpdatesOpen || isFocusSetupOpen ||
     isFocusModeOpen || isSubscriptionModalOpen || isUpcomingSubtasksModalOpen ||
     sectorEditorSphere
@@ -6832,6 +6831,8 @@ export default function App() {
    * to the normal bubble workspace so the user always has a usable canvas. */
   const closeFullscreenPanel = (index: 0 | 1) => {
     const removed = fullscreenPanels[index];
+    if (removed?.kind === 'event' && editorState?.task?.id === removed.eventId) setEditorState(null);
+    if (removed?.kind === 'task-ai' && editorState?.task?.parentTaskId === removed.taskId) setEditorState(null);
     const remaining = fullscreenPanels.filter((_, position) => position !== index);
     const nextSlots: FullscreenWorkspacePanel[] = remaining.length
       ? remaining
@@ -6847,14 +6848,8 @@ export default function App() {
   };
   const blockAlreadyPresent = (next: FullscreenWorkspacePanel) => fullscreenPanels.some(panel => JSON.stringify(panel) === JSON.stringify(next) || (panel.kind === 'task-ai' && next.kind === 'task-ai'));
   const startSearchWindowDrag = (hit: WorkspaceSearchHit) => {
-    let next: FullscreenWorkspacePanel;
-    if (hit.kind === 'note') next = { kind: 'notes' };
-    else {
-      const task = tasks.find(item => item.id === hit.id) ?? subtasks.find(item => item.id === hit.id);
-      if (!task || task.taskType === 'REMINDER') return false;
-      if (task.taskType === 'EVENT' && !task.parentTaskId) next = { kind: 'event', eventId: task.id };
-      else next = { kind: 'task-ai', taskId: task.parentTaskId ?? task.id };
-    }
+    const next = resolveSearchWindowPanel(hit, tasks.find(item => item.id === hit.id) ?? subtasks.find(item => item.id === hit.id));
+    if (!next || basicStep || workspaceOverlayActive) return false;
     searchWindowHitRef.current = hit;
     blockDragRef.current = true;
     setPendingWorkspaceBlock(next);
@@ -6880,7 +6875,7 @@ export default function App() {
     blockDragRef.current = false;
     setPendingWorkspaceBlock(null);
     setIsAddMenuOpen(false);
-    if (JSON.stringify(next) === JSON.stringify(fullscreenPanels[0]) || (next.kind === 'task-ai' && fullscreenPanels[0].kind === 'task-ai')) { setWorkspaceBlockNotice(Date.now()); return; }
+    if (JSON.stringify(next) === JSON.stringify(fullscreenPanels[0]) || (next.kind === 'task-ai' && fullscreenPanels[0].kind === 'task-ai') || (next.kind === 'event' && fullscreenPanels[0].kind === 'event')) { setWorkspaceBlockNotice(Date.now()); return; }
     if (next.kind === 'task-ai' && !basicStep) {
       setFocusedTaskId(next.taskId);
       setIsAiExpanded(false);
@@ -6899,9 +6894,11 @@ export default function App() {
     blockDragRef.current = false;
     setPendingWorkspaceBlock(null);
     setIsAddMenuOpen(false);
-    if (fullscreenPanels.some((panel, position) => position !== index && (JSON.stringify(panel) === JSON.stringify(next) || (panel.kind === 'task-ai' && next.kind === 'task-ai')))) { setWorkspaceBlockNotice(Date.now()); return; }
+    if (fullscreenPanels.some((panel, position) => position !== index && (JSON.stringify(panel) === JSON.stringify(next) || (panel.kind === 'task-ai' && next.kind === 'task-ai') || (panel.kind === 'event' && next.kind === 'event')))) { setWorkspaceBlockNotice(Date.now()); return; }
     if (fullscreenPanels.length === 1 && index === 0 && requiresCompanionPanel(next)) return;
     const replacing = fullscreenPanels[index];
+    if (replacing?.kind === 'event' && editorState?.task?.id === replacing.eventId) setEditorState(null);
+    if (replacing?.kind === 'task-ai' && embeddedSubtaskEditor) setEditorState(null);
     const nextSlots = replaceFullscreenPanel(fullscreenPanels, index, next);
     if (replacing?.kind === 'task-ai' && next.kind !== 'task-ai'
       && !nextSlots.some(panel => panel.kind === 'task-ai') && focusedTaskId === replacing.taskId) setFocusedTaskId(null);

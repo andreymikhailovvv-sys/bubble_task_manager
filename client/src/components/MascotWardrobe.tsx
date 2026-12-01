@@ -165,6 +165,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
     : ['wizard','pirate','space','ninja','northern','zoomer'].includes(selected)
       ? ['idle','hover','thinking','telegram-send','mail-send']
       : ['idle','thinking','telegram-send','mail-send'];
+  if (variant === 'planner' && selected === 'ninja') specialModes.push('clearing');
   const isEquipped=selected===wardrobe.selected(variant);
   const equip=async()=>{
     if(training||!allowed||isEquipped||saving)return;
@@ -200,7 +201,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
           {specialModes.length>0&&<div className="mascot-wardrobe-animations" aria-label="Особые анимации">
             <span>Особые анимации:</span>
             <div>{specialModes.map(mode=>{
-              return <button key={mode} type="button" aria-pressed={previewMode===mode} disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode(mode);setReplay(v=>v+1);training?.onAnimation();}}>{mode==='idle'?'Ожидание':mode==='hover'?'Наведение курсора':mode==='typing'?'Формирует ответ':mode==='income'?'Запись дохода':mode==='expense'?'Запись расхода':mode==='telegram-send'?'Отправка в Telegram':mode==='mail-send'?'Отправка письма':'Думает'}</button>;
+              return <button key={mode} type="button" aria-pressed={previewMode===mode} disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode(mode);setReplay(v=>v+1);training?.onAnimation();}}>{mode==='idle'?'Ожидание':mode==='hover'?'Наведение курсора':mode==='typing'?'Формирует ответ':mode==='income'?'Запись дохода':mode==='expense'?'Запись расхода':mode==='telegram-send'?'Отправка в Telegram':mode==='mail-send'?'Отправка письма':mode==='clearing'?'Прочтение уведомления':'Думает'}</button>;
             })}</div>
           </div>}
           <div className="mascot-wardrobe-actions">
