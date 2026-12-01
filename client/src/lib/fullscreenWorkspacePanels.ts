@@ -10,6 +10,7 @@ export type FullscreenAuxiliaryPanel =
   | { kind: 'general-ai' }
   | { kind: 'task-ai'; taskId: string | null }
   | { kind: 'notes' }
+  | { kind: 'event'; eventId: string }
   | { kind: 'upcoming-tasks' };
 
 export type FullscreenWorkspacePanel =
@@ -35,6 +36,7 @@ const VIEW_TITLES: Record<FullscreenViewMode, string> = {
 
 export function fullscreenPanelTitle(panel: FullscreenWorkspacePanel): string {
   if (panel.kind === 'mode') return VIEW_TITLES[panel.mode];
+  if (panel.kind === 'event') return 'Событие';
   return FULLSCREEN_AUXILIARY_OPTIONS.find(option => option.kind === panel.kind)?.title ?? panel.kind;
 }
 

@@ -17309,3 +17309,14 @@ body[data-defer-training-notices] .cookie-banner { display:none!important; }
   border-radius: 0 !important;
   box-shadow: none !important;
 }
+
+/* Avoid a live backdrop filter over the moving calendar and avoid repainting
+   its entire masked surface during native task drag. */
+.timeline-hover-card { backdrop-filter: none; -webkit-backdrop-filter: none; contain: layout paint; }
+.timeline-canvas[data-timeline-dragging="true"] { mask-image: none; -webkit-mask-image: none; }
+.timeline-canvas[data-timeline-dragging="true"] .timeline-task-chip { transition: none; }
+.timeline-month-cell.timeline-drop-target-active,
+.timeline-week-cell.timeline-drop-target-active {
+  background: color-mix(in srgb, var(--timeline-today-bg) 65%, var(--accent-soft));
+  box-shadow: inset 0 0 0 2px var(--accent, #22d3ee);
+}
