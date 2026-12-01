@@ -8192,6 +8192,7 @@ export default function App() {
               userId={currentUser?.id ?? 'anonymous'}
               forceOpen={basicStep === 'notes' || basicStep === 'habits'} windowCount={fullscreenPanels.length} tasks={tasks} habits={habits} spheres={spheres}
               timeZone={userTimeZone} requestedNote={hasNotesWindow ? null : sidebarRequestedNote}
+              onRequestedNoteDismissed={() => setSidebarRequestedNote(null)}
               onOpenUpcoming={() => setIsUpcomingSubtasksModalOpen(true)}
               onOpenTask={task => {
                 if (task.parentTaskId || task.taskType === 'EVENT') setEditorState({ task });

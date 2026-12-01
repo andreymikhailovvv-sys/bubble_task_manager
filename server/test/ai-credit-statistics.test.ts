@@ -4,15 +4,20 @@ import test from 'node:test';
 import { buildCreditUsageExcelXml } from '../src/services/ai-credit-statistics.service.js';
 
 test('подтверждённые списания пишутся отдельными CHARGE events', async () => {
-  const [metering, dynamicBilling, assistant, tools] = await Promise.all([
+  const [metering, dynamicBilling, assistant, tools, wallet] = await Promise.all([
     readFile(new URL('../src/services/ai-usage-metering.service.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/services/dynamic-responses-billing.service.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/services/ai-assistant.service.ts', import.meta.url), 'utf8'),
-    readFile(new URL('../src/services/ai-chat-tools.service.ts', import.meta.url), 'utf8')
+    readFile(new URL('../src/services/ai-chat-tools.service.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/services/ai-credit-wallet.service.ts', import.meta.url), 'utf8')
   ]);
 
   assert.match(metering, /billingMode: 'CHARGE'/);
-  assert.match(dynamicBilling, /settleDynamicResponsesCall[\s\S]*recordAiCreditCharge/);
+  assert.match(dynamicBilling, /settleDynamicResponsesCall[\s\S]*settleAiCreditReservation\(call\.reservation, call\.actualCreditsMilli, undefined, \{/);
+  assert.match(wallet, /await recordAiCreditCharge\(\{ \.\.\.tracking, userId: reservation\.userId, creditsSpentMilli: chargedMilli \}, tx\.aiUsageEvent, true\)/);
+  assert.match(metering, /if \(strict\) throw error/);
+  assert.match(tools, /settleAiCreditReservation\(webReservation, webReservation\.totalMilli, undefined, \{/);
+  assert.match(assistant, /settleAiCreditReservation\(reservation, metering\.estimatedCreditsMilli, undefined, \{/);
   assert.match(assistant, /feature: input\.billingFeature \?\? 'task_chat'/);
   assert.match(assistant, /feature: 'generate_task'/);
   assert.match(assistant, /feature: 'generate_subtasks'/);

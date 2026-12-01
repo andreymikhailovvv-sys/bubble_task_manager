@@ -14,10 +14,10 @@ import { completionItems } from '../lib/completionStatistics';
 const DEFAULT_ORDER = ['upcoming', 'completed', 'habits', 'progress', 'sectors', 'notes'] as const;
 type WidgetId = typeof DEFAULT_ORDER[number];
 
-const SidebarNotes = memo(function SidebarNotes({ userId, requestedNote }: {
-  userId: string; requestedNote: { id: string; serial: number } | null;
+const SidebarNotes = memo(function SidebarNotes({ userId, requestedNote, onRequestedNoteDismissed }: {
+  userId: string; requestedNote: { id: string; serial: number } | null; onRequestedNoteDismissed?: () => void;
 }) {
-  return <StandaloneNotesWorkspace userId={userId} requestedNote={requestedNote} compactWidget/>;
+  return <StandaloneNotesWorkspace userId={userId} requestedNote={requestedNote} compactWidget onRequestedNoteDismissed={onRequestedNoteDismissed}/>;
 });
 
 function normalizeOrder(saved: unknown): WidgetId[] {
@@ -105,6 +105,7 @@ type Props = {
   spheres: readonly Sphere[];
   timeZone: string;
   requestedNote: { id: string; serial: number } | null;
+  onRequestedNoteDismissed?: () => void;
   onOpenTask: (task: Task) => void;
   onCompleteTask: (task: Task) => void | Promise<void>;
   onRestoreTask: (task: Task) => void | Promise<void>;
@@ -353,7 +354,7 @@ export function PrimaryWorkspaceSidebar(props: Props) {
       {spheres.length < 8 && <button type="button" className="primary-widget-more" onClick={props.onCreateSphere}><Plus size={15}/> Добавить сектор</button>}
     </>,
     notes: <div className="primary-widget-notes">
-      <SidebarNotes userId={userId} requestedNote={requestedNote}/>
+      <SidebarNotes userId={userId} requestedNote={requestedNote} onRequestedNoteDismissed={props.onRequestedNoteDismissed}/>
     </div>
   };
 

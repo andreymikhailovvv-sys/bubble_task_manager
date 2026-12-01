@@ -57,3 +57,11 @@ test('Telegram and in-app reminder notifications dedupe by reminder ID and sched
   assert.match(telegram,/↩️ Отменить/);
   assert.match(telegram,/📱 Открыть в приложении/);
 });
+
+test('web reminder context menu deletes only a confirmed reminder',()=>{
+  const web=src('../../client/src/App.tsx');
+  assert.match(web,/setTimelineReminderMenu\(\{ id: task\.id/);
+  assert.match(web,/item\.id === timelineReminderMenu\.id && item\.taskType === 'REMINDER'/);
+  assert.match(web,/window\.confirm\('Удалить напоминание/);
+  assert.match(web,/await api\.deleteTask\(reminder\.id, 'me'\)/);
+});

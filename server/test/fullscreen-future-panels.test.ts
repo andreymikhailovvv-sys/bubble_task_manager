@@ -192,3 +192,17 @@ test('search event editor stays inside its own workspace pane', async () => {
   assert.ok(css.includes('.fullscreen-embedded-event > .task-editor-inline-backdrop'));
   assert.ok(app.includes('if (embeddedEventEditor && eventPane) closeFullscreenPanel'));
 });
+
+test('notes search requests cannot migrate from a dismissed window to the sidebar', async () => {
+  const [app, notes] = await Promise.all([load('../../client/src/App.tsx'), load('../../client/src/components/StandaloneNotesWorkspace.tsx')]);
+  assert.ok(app.includes('requestedNote={hasNotesWindow ? null : sidebarRequestedNote}'));
+  assert.ok(app.includes("if (removed?.kind === 'notes') { setRequestedStandaloneNote(null); setSidebarRequestedNote(null); }"));
+  assert.ok(app.includes("if (replacing?.kind === 'notes') { setRequestedStandaloneNote(null); setSidebarRequestedNote(null); }"));
+  assert.ok(notes.includes('++openVersion.current;\n      onRequestedNoteDismissed?.();'));
+});
+test('day autoscroll highlights DOM slots without React state updates for every quarter', async () => {
+  const app = await load('../../client/src/App.tsx');
+  assert.ok(app.includes('data-timeline-drop-slot="day"'));
+  assert.ok(!app.includes('setActiveTimelineDropSlot'));
+  assert.ok(app.includes('if (now - lastHitTest >= 80)'));
+});
