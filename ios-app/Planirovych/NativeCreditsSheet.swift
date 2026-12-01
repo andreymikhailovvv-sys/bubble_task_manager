@@ -30,19 +30,17 @@ struct NativeCreditsSheet: View {
                         Text(session.account?.subscriptionLimit?.planName ?? "Баланс ИИ-кредитов")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text(session.account?.subscriptionLimit.map { "\($0.daily?.remainingPercent ?? $0.remainingPercent)%" } ?? currentCredits.formatted(number))
+                        Text(session.account?.subscriptionLimit.map { $0.daily.map { "\($0.percent)%" } ?? "…" } ?? currentCredits.formatted(number))
                             .font(.system(size: 41, weight: .bold, design: .rounded))
                             .monospacedDigit()
                         Text(session.account?.subscriptionLimit == nil ? "Доступно кредитов" : "Осталось дневного лимита")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         if let limit = session.account?.subscriptionLimit {
-                            if let daily = limit.daily, let weekly = limit.weekly {
-                                limitBar("Дневной лимит", daily.remainingPercent, daily.resetsAt)
-                                limitBar("Недельный лимит", weekly.remainingPercent, weekly.resetsAt)
-                            } else {
-                                limitBar("Месячный лимит", limit.remainingPercent, limit.expiresAt)
-                            }
+                            limitBar("Дневной лимит", window: limit.daily)
+                            limitBar("Недельный лимит", window: limit.weekly)
+                            Text("Месячный лимит: использовано \(limit.usedPercent)% · до \(String(limit.expiresAt.prefix(10)))")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -97,16 +95,32 @@ struct NativeCreditsSheet: View {
         .task { await load() }
     }
 
-    private func limitBar(_ title: String, _ remaining: Int, _ reset: String) -> some View {
+    private func limitBar(_ title: String, window: SubscriptionWindow?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack { Text(title); Spacer(); Text("\(remaining)%").monospacedDigit() }
-                .font(.subheadline.weight(.semibold))
-            ProgressView(value: Double(max(0, min(100, remaining))), total: 100).tint(accent)
-            if let date = NativeTaskDates.parse(reset) {
-                Text("Обновление: " + date.formatted(date: .abbreviated, time: .shortened))
+            if let window {
+                let percent = window.percent
+                let color: Color = percent >= 70 ? .green : percent >= 30 ? .orange : .red
+                Text("\(title) · осталось \(percent)%").font(.caption.weight(.semibold))
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(color.opacity(0.15))
+                        Capsule().fill(color).frame(width: geometry.size.width * CGFloat(percent) / 100)
+                    }
+                }.frame(height: 7)
+                Text("Обновление: " + resetLabel(window.resetsAt))
                     .font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text("\(title) · данные пока недоступны")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-        }.padding(.horizontal, 24)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
+    }
+
+    private func resetLabel(_ raw: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        return date?.formatted(date: .abbreviated, time: .shortened) ?? String(raw.prefix(10))
     }
 
     private func usageLabel(_ value: Int) -> String {
@@ -165,7 +179,7 @@ struct NativeCreditsSheet: View {
             statistics = try await usage
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { errorMessage = error.localizedDescription }
         }
     }
 }

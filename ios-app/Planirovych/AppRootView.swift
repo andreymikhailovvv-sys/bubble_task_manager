@@ -18,6 +18,7 @@ final class NativeWorkspaceSession: ObservableObject {
     @Published private(set) var firstChatReactionSerial = 0
     @Published var chatError: String?
     @Published private(set) var checkingSession = true
+    @Published private(set) var canRetrySession = false
     @Published private(set) var isWorking = false
     @Published var errorMessage: String?
 
@@ -28,12 +29,18 @@ final class NativeWorkspaceSession: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
         checkingSession = true
+        canRetrySession = false
+        errorMessage = nil
         defer { checkingSession = false }
         do {
             account = try await api.restoreAccount()
             if account != nil { await refresh() }
         } catch {
-            errorMessage = "Не удалось восстановить подключение: \(error.localizedDescription)"
+            didBootstrap = false
+            canRetrySession = true
+            if !NativeCancellation.isExpected(error) {
+                errorMessage = "Не удалось восстановить подключение: \(error.localizedDescription)"
+            }
         }
     }
 
@@ -44,16 +51,29 @@ final class NativeWorkspaceSession: ObservableObject {
         defer { isWorking = false }
         do {
             account = try await api.logIn(login: login, password: password)
-            try await loadWorkspace()
+            canRetrySession = false
+            didBootstrap = true
         } catch {
             if !NativeCancellation.isExpected(error) { errorMessage = error.localizedDescription }
+            return
         }
+        // A workspace failure is not a failed credential exchange.
+        do { try await loadWorkspace() }
+        catch { handle(error) }
     }
 
     func refreshAiBalance() async {
         guard let id = account?.id else { return }
-        if let profile = try? await api.restoreAccount(), profile.id == id, account?.id == id {
-            account = profile
+        do {
+            let profile = try await api.currentAccount()
+            guard !Task.isCancelled, account?.id == id else { return }
+            if let profile, profile.id == id {
+                account = profile
+            } else if profile == nil, !isWorking {
+                handle(NativeAPIError.server(code: 401, message: "Сессия истекла. Войдите снова."))
+            }
+        } catch {
+            // Temporary network/profile errors must not erase a valid session.
         }
     }
 
@@ -408,7 +428,7 @@ final class NativeWorkspaceSession: ObservableObject {
                                                includeUserMessage: telegramRead == nil)
                 chatMessages = try await api.loadChat(projectId: project.id, chatId: thread.id)
             } catch {
-                chatError = "Ответ получен, но история пока не синхронизирована: \(error.localizedDescription)"
+                if !NativeCancellation.isExpected(error) { chatError = "Ответ получен, но история пока не синхронизирована: \(error.localizedDescription)" }
             }
             await refresh()
             return true
@@ -476,17 +496,20 @@ final class NativeWorkspaceSession: ObservableObject {
         async let workspace = api.loadWorkspace()
         async let fetchedHabits = api.loadHabits()
         let (loadedTasks, loadedSpheres) = try await workspace
+        let loadedHabits = try await fetchedHabits
+        try Task.checkCancellation()
         tasks = loadedTasks
         spheres = loadedSpheres
-        habits = try await fetchedHabits
+        habits = loadedHabits
         await NativeHabitNotifications.syncIfAuthorized(habits)
     }
 
     private func handle(_ error: Error) {
-        if NativeCancellation.isExpected(error) { return }
+        guard !NativeCancellation.isExpected(error) else { return }
         errorMessage = error.localizedDescription
         if (error as? NativeAPIError)?.isUnauthorized == true {
-            // Credentials are no longer valid; never display cached account data.
+            // Only confirmed authentication failures invalidate credentials, not 403 or cancellation.
+            api.clearLocalSession()
             account = nil
             tasks = []
             spheres = []
@@ -615,6 +638,7 @@ struct ContentView: View {
                     onLogin: { login, password in
                         Task { await session.login(login: login, password: password) }
                     },
+                    onRetrySession: session.canRetrySession ? { Task { await session.bootstrap() } } : nil,
                     onShowDemo: { showOfflineDemo = true }
                 )
             }
@@ -630,6 +654,7 @@ private struct NativeLoginView: View {
     let isWorking: Bool
     let errorMessage: String?
     let onLogin: (String, String) -> Void
+    let onRetrySession: (() -> Void)?
     let onShowDemo: () -> Void
 
     private var isValid: Bool {
@@ -711,6 +736,12 @@ private struct NativeLoginView: View {
                     .opacity(isValid && !isWorking ? 1 : 0.58)
                 }
                 .padding(.top, 12)
+
+                if let onRetrySession {
+                    Button("Повторить восстановление сессии", action: onRetrySession)
+                        .buttonStyle(.bordered)
+                        .disabled(isWorking)
+                }
 
                 Button(action: onShowDemo) {
                     Label("Посмотреть офлайн-демо", systemImage: "eye")

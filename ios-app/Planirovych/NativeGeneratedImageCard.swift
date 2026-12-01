@@ -77,7 +77,7 @@ struct NativeGeneratedImageCard: View {
             downloadURL = target
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            if !NativeCancellation.isExpected(error) { self.error = error.localizedDescription }
         }
     }
 

@@ -549,7 +549,7 @@ private struct NativeAssistantSettingsCard: View {
             }
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
         }.padding(8).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .task(id: id) { do { proposal = try await NativeAPI().assistantSettingsProposal(id: id) } catch { self.error = error.localizedDescription } }
+        .task(id: id) { do { proposal = try await NativeAPI().assistantSettingsProposal(id: id) } catch { if !NativeCancellation.isExpected(error) { self.error = error.localizedDescription } } }
     }
 }
 private struct NativeAssistantReplyCard: View {

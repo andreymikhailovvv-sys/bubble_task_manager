@@ -7,6 +7,7 @@ struct SubscriptionWindow: Decodable, Equatable {
     let remainingPercent: Int
     let resetsAt: String
     let remainingMilli: Int?
+    var percent: Int { min(100, max(0, remainingPercent)) }
 }
 struct SubscriptionLimit: Decodable, Equatable {
     let daily: SubscriptionWindow?
@@ -26,7 +27,7 @@ struct ServerAccount: Decodable, Equatable {
     let isGuest: Bool?
     let aiCredits: Int?
     let subscriptionLimit: SubscriptionLimit?
-    var aiBalanceLabel: String { subscriptionLimit.map { "\($0.daily?.remainingPercent ?? $0.remainingPercent)%" } ?? String(aiCredits ?? 0) }
+    var aiBalanceLabel: String { subscriptionLimit.map { $0.daily.map { "\($0.percent)%" } ?? "…" } ?? String(aiCredits ?? 0) }
 
     var displayName: String {
         [name, username, email].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -380,7 +381,7 @@ enum NativeAPIError: LocalizedError {
     }
 
     var isUnauthorized: Bool {
-        if case let .server(code, _) = self { return code == 401 || code == 403 }
+        if case let .server(code, _) = self { return code == 401 }
         return false
     }
 }
@@ -410,15 +411,17 @@ final class SessionCookieVault {
     }
 
     @discardableResult
-    func restore() -> Bool {
+    func restore() throws -> Bool {
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw NativeAPIError.secureStorage }
+        guard let data = item as? Data,
               let cookies = try? JSONDecoder().decode([StoredSessionCookie].self, from: data)
-        else { return false }
+        else { clear(); return false }
 
         let valid = cookies.filter { $0.expiresAt > Date() && cookieNames.contains($0.name) }
         guard valid.contains(where: { $0.name == "btm_auth" }) else {
@@ -489,11 +492,15 @@ final class SessionCookieVault {
                                        expiresAt: expiration, secure: cookie.isSecure)
         }
         let data = try JSONEncoder().encode(records)
-        SecItemDelete(query as CFDictionary)
-        var insertion = query
-        insertion[kSecValueData as String] = data
-        insertion[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        let status = SecItemAdd(insertion as CFDictionary, nil)
+        // Update in place: deleting first can destroy a valid session on a failed write.
+        var status = SecItemUpdate(query as CFDictionary,
+                                   [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var insertion = query
+            insertion[kSecValueData as String] = data
+            insertion[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            status = SecItemAdd(insertion as CFDictionary, nil)
+        }
         guard status == errSecSuccess else {
             // OSStatus only: do not log sensitive cookie contents.
             NSLog("[Planirovych] Keychain save failed (OSStatus=%d)", status)
@@ -533,7 +540,7 @@ final class NativeAPI {
     }
 
     func restoreAccount() async throws -> ServerAccount? {
-        guard vault.restore() else {
+        guard try vault.restore() else {
             #if targetEnvironment(simulator)
             // If the previous run could not use Keychain, discard any residual
             // browser cookie storage instead of silently restoring credentials.
@@ -541,22 +548,25 @@ final class NativeAPI {
             #endif
             return nil
         }
+        let account = try await currentAccount()
+        try Task.checkCancellation()
+        if account == nil { vault.clear() }
+        return account
+    }
+
+    // Poll the live cookie session, not the older Keychain snapshot.
+    func currentAccount() async throws -> ServerAccount? {
         do {
             let response: AccountEnvelope = try await request("auth/me")
-            guard response.user.isRegistered else {
-                vault.clear()
-                return nil
-            }
-            try vault.save()
-            return response.user
+            try Task.checkCancellation()
+            return response.user.isRegistered ? response.user : nil
         } catch {
-            if (error as? NativeAPIError)?.isUnauthorized == true {
-                vault.clear()
-                return nil
-            }
+            if (error as? NativeAPIError)?.isUnauthorized == true { return nil }
             throw error
         }
     }
+
+    func clearLocalSession() { vault.clear() }
 
     func logIn(login: String, password: String) async throws -> ServerAccount {
         vault.clear()

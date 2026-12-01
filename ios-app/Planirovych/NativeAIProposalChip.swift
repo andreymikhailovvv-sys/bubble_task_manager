@@ -271,8 +271,8 @@ struct NativeAIProposalChip: View {
             autoApply = try await setting
             localError = nil
         } catch {
-            // Show the original card when offline, but never fake an action result.
-            localError = error.localizedDescription
+            // A disappearing SwiftUI card cancels its own read request.
+            if !NativeCancellation.isExpected(error) { localError = error.localizedDescription }
         }
     }
 
