@@ -1,5 +1,6 @@
 import { prisma } from '../db/prisma.js';
 import { taskService } from './task.service.js';
+import { labSearchScore } from './code-mode-lab-read-quality.js';
 
 export const PLANNER_OPERATIONS = [
   'create_task', 'create_event', 'create_reminder', 'create_subtask', 'rename', 'set_description',
@@ -167,7 +168,7 @@ export async function authorizePlannerActionReferences(
 }
 
 export function createPlannerToolsService(db: any = prisma, mutations: Pick<typeof taskService, 'create' | 'update' | 'remove'> = taskService) {
-  const search = async (userId: string, input: PlannerSearchInput) => {
+  const search = async (userId: string, input: PlannerSearchInput, optimized=false) => {
     const dueFrom = input.dueFrom && validIsoDate(input.dueFrom) ? new Date(input.dueFrom) : undefined;
     const dueTo = input.dueTo && validIsoDate(input.dueTo) ? new Date(input.dueTo) : undefined;
     const candidates: PlannerCandidate[] = await db.task.findMany({
@@ -179,7 +180,8 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
       },
       select: { id: true, title: true, description: true, status: true, dueDate: true, taskType: true, parentTaskId: true, updatedAt: true, sphere: { select: { id: true, name: true } }, parentTask: { select: { id: true, title: true, sphere: { select: { id: true, name: true } } } } }
     });
-    const ranked = rankPlannerSearchCandidates(candidates, input);
+    const lexical=optimized?candidates.map(candidate=>({candidate,score:labSearchScore(candidate.title,candidate.description??'',candidate.parentTask?.title??'',input),matchedTerms:[] as string[]})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.candidate.updatedAt.getTime()-a.candidate.updatedAt.getTime()):[];
+    const ranked = lexical.length?lexical:rankPlannerSearchCandidates(candidates, input);
     const limit = Math.max(1, Math.min(25, Math.round(input.limit || 12)));
     const selected = ranked.slice(0, limit);
     const [first, second] = selected;
@@ -203,14 +205,16 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
     where: { id, ...plannerTaskAccessWhere(userId) },
     select: { id: true, title: true, description: true, status: true, dueDate: true, taskType: true, parentTaskId: true, importance: true, urgency: true, notifyBeforeMinutes: true, location: true, sphere: { select: { id: true, name: true } }, parentTask: { select: { id: true, title: true, sphere: { select: { id: true, name: true } } } }, subtasks: { select: { id: true, title: true, description: true, status: true, dueDate: true }, orderBy: { createdAt: 'asc' } } }
   });
-  const list = async (userId: string, input: PlannerListInput) => {
+  const getSummary = async (userId:string,id:string) => db.task.findFirst({where:{id,...plannerTaskAccessWhere(userId)},select:{id:true,title:true,status:true,dueDate:true,taskType:true,parentTaskId:true,sphere:{select:{id:true,name:true}},parentTask:{select:{id:true,title:true}}}});
+  const list = async (userId: string, input: PlannerListInput, options?:{compact?:boolean;ordinaryOnly?:boolean;bulk?:boolean}) => {
     const dueFrom = input.dueFrom && validIsoDate(input.dueFrom) ? new Date(input.dueFrom) : undefined;
     const dueTo = input.dueTo && validIsoDate(input.dueTo) ? new Date(input.dueTo) : undefined;
     const offset = Math.max(0, Math.round(input.offset || 0));
-    const limit = Math.max(1, Math.min(100, Math.round(input.limit || 50)));
+    const limit = Math.max(1, Math.min(options?.bulk?101:100, Math.round(input.limit || 50)));
     const where = {
       AND: [
         plannerTaskAccessWhere(userId),
+        ...(options?.ordinaryOnly?[{taskType:'TASK'}]:[]),
         ...(input.sphereId ? [{ OR: [{ sphereId: input.sphereId }, { parentTask: { sphereId: input.sphereId } }] }] : [])
       ],
       ...(input.itemType === 'task' ? { parentTaskId: null } : input.itemType === 'subtask' ? { parentTaskId: { not: null } } : {}),
@@ -221,7 +225,7 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
       db.task.count({ where }),
       db.task.findMany({ where, skip: offset, take: limit, orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }], select: { id: true, title: true, description: true, status: true, dueDate: true, importance: true, urgency: true, taskType: true, parentTaskId: true, sphere: { select: { id: true, name: true } }, parentTask: { select: { id: true, title: true, sphere: { select: { id: true, name: true } } } } } })
     ]);
-    const compactItems = items.map((item: any) => ({ id: item.id, kind: item.parentTaskId ? 'subtask' : 'task', title: item.title, status: item.status, dueDate: item.dueDate?.toISOString() ?? null, importance: item.importance, urgency: item.urgency, taskType: item.taskType, sphere: item.sphere ?? item.parentTask?.sphere ?? null, parentTask: item.parentTask ? { id: item.parentTask.id, title: item.parentTask.title } : null, descriptionPreview: (item.description ?? '').slice(0, 400) }));
+    const compactItems = items.map((item: any) => ({ id: item.id, kind: item.parentTaskId ? 'subtask' : 'task', title: item.title, status: item.status, dueDate: item.dueDate?.toISOString() ?? null, importance: item.importance, urgency: item.urgency, taskType: item.taskType, sphere: item.sphere ?? item.parentTask?.sphere ?? null, parentTask: item.parentTask ? { id: item.parentTask.id, title: item.parentTask.title } : null, ...(options?.compact?{}:{descriptionPreview: (item.description ?? '').slice(0, 400)}) }));
     return { ok: true as const, total, offset, count: compactItems.length, hasMore: offset + compactItems.length < total, nextOffset: offset + compactItems.length < total ? offset + compactItems.length : null, items: compactItems };
   };
   const listSpheres = async (userId: string) => db.sphere.findMany({ where: { userId }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } });
@@ -267,7 +271,7 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
     const labels: Record<string, string> = { rename: `Переименован объект «${item.title}».`, set_description: `Обновлено описание «${item.title}».`, reschedule: `Перенесён объект «${item.title}» на ${new Date(value.dueDate!).toLocaleString('ru-RU', { timeZone: userTimeZone })}.`, clear_due_date: `Срок объекта «${item.title}» очищен.`, complete: `Объект «${item.title}» отмечен выполненным.`, reopen: `Объект «${item.title}» снова открыт.`, delete: `Удалён объект «${item.title}».`, set_priority: `Обновлён приоритет «${item.title}».`, set_notification: `Обновлено уведомление «${item.title}».`, change_sphere: `Изменён сектор «${item.title}».` };
     return { ok: true, operation: value.operation, itemId: item.id, report: labels[value.operation], ...(undoOperation ? { undoOperation } : {}) };
   };
-  return { search, list, getItem, listSpheres, action };
+  return { search, list, getItem, getSummary, listSpheres, action };
 }
 
 export const plannerToolsService = createPlannerToolsService();

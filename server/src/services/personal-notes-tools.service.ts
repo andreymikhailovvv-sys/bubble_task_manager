@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { labSearchScore } from './code-mode-lab-read-quality.js';
 import { normalizePlannerSearchText, plannerStringSimilarity } from './planner-tools.service.js';
 
 export type PersonalNoteSearchInput = { queries: string[]; keywords: string[]; limit: number };
@@ -116,13 +117,14 @@ export function mergeTaskAndNoteSearchResults(
 }
 
 export function createPersonalNotesToolsService(db: any = prisma) {
-  const search = async (userId: string, raw: unknown) => {
+  const search = async (userId: string, raw: unknown, optimized=false) => {
     const input = validateNoteSearchInput(raw);
     const notes: NoteRecord[] = await db.standaloneNote.findMany({
       where: { userId }, orderBy: { updatedAt: 'desc' }, take: 500,
       select: { id: true, title: true, content: true, updatedAt: true, group: { select: { name: true } } }
     });
-    const results = rankPersonalNotes(notes, input);
+    const lexical=optimized?notes.map(note=>({note,score:labSearchScore(note.title,noteHtmlToSearchText(note.content),note.group?.name??'',input)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updatedAt.getTime()-a.note.updatedAt.getTime()):[];
+    const results = lexical.length?lexical.slice(0,input.limit).map(({note,score})=>({...rankPersonalNotes([note],input)[0]??{id:note.id,kind:'note' as const,title:note.title||'Без названия',group:note.group?.name??null,contentPreview:noteHtmlToSearchText(note.content).slice(0,380),matchedTerms:[],updatedAt:note.updatedAt.toISOString()},score})):rankPersonalNotes(notes, input);
     return { totalCandidates: notes.length, results, limit: input.limit };
   };
   const read = async (userId: string, id: string) => {
