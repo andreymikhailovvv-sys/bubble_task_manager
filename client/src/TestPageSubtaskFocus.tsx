@@ -4,6 +4,7 @@ import { Check, Loader2, Settings2, Sparkles, X } from 'lucide-react';
 import type { Task } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { ResizableDescriptionSurface } from './components/ResizableDescriptionSurface';
+import { overdueLabel } from './lib/testPageDeadlines';
 import { calendarLocalValue } from './lib/testPageCalendar';
 import { NotesEditor } from './components/NotesEditor';
 
@@ -13,7 +14,7 @@ type Props={
   userId:string;
   timeZone:string;
   completing?:boolean;
-  sectorChip?:ReactNode;
+  parentChip?:ReactNode;
   onDueDateChange?:(value:string)=>Promise<void>;
   onClose:()=>void;
   onSaveDescription:(description:string)=>Promise<void>;
@@ -26,7 +27,7 @@ const dateLabel=(date:string|null|undefined,timeZone:string)=>{
   try{return new Date(date).toLocaleDateString('ru-RU',{timeZone,day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});}
   catch{return 'Без срока';}
 };
-export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,sectorChip,onDueDateChange,onClose,onSaveDescription,
+export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,parentChip,onDueDateChange,onClose,onSaveDescription,
   onToggleComplete,onSettings,onAskAi}:Props) {
   const [description,setDescription]=useState(task.description||'');
   const descriptionRef=useRef(task.description||'');
@@ -77,7 +78,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
       <header><div className="tp-subtask-focus-heading">
         <span className="tp-eyebrow">ПОДЗАДАЧА</span>
         <h2>{task.title}</h2>
-        <div className="tp-focus-meta">{sectorChip}<span className="tp-parent-chip">{parentTask?.title||'Родительская задача'}</span><label className="tp-focus-date">{dateLabel(task.dueDate,timeZone)}<input type="datetime-local" aria-label="Изменить срок подзадачи" disabled={!onDueDateChange||task.aiMonitoringEnabled||parentTask?.aiMonitoringEnabled} value={task.dueDate?calendarLocalValue(task.dueDate,timeZone):''} onClick={event=>{try{event.currentTarget.showPicker();}catch{}}} onChange={event=>{void onDueDateChange?.(event.target.value);}}/></label></div>
+        <div className="tp-focus-meta">{parentChip||<span className="tp-parent-chip">{parentTask?.title||'Родительская задача'}</span>}<label className="tp-focus-date">{task.status!=='DONE'&&task.dueDate&&Date.parse(task.dueDate)<Date.now()?overdueLabel(task.dueDate):dateLabel(task.dueDate,timeZone)}<input type="datetime-local" aria-label="Изменить срок подзадачи" disabled={!onDueDateChange||task.aiMonitoringEnabled||parentTask?.aiMonitoringEnabled} value={task.dueDate?calendarLocalValue(task.dueDate,timeZone):''} onClick={event=>{try{event.currentTarget.showPicker();}catch{}}} onChange={event=>{void onDueDateChange?.(event.target.value);}}/></label></div>
       </div><div className="tp-subtask-header-actions">
         <button type="button" className={'tp-subtask-complete'+(task.status==='DONE'?' is-complete':'')}
           disabled={saving||completing} onClick={()=>void navigate(onToggleComplete)}
