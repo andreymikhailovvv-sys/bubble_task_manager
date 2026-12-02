@@ -401,3 +401,25 @@ test('planner mascot colors and compact wardrobe control stay scoped to test-pag
   assert.match(styles, /\.tp-light \.tp-mascot \.planik-mascot:not\(\.planik-mascot--economic\) \.planik-body-stop-start \{stop-color:#b8b3ec/);
   assert.match(styles, /\.tp-root \.tp-mascot-dressing \.mascot-wardrobe-trigger \{\s*font-size:10px/);
 });
+
+
+test('test-page chat sends the server-required userMessage and actual billing, using Luna only', () => {
+  const chat=read('../src/TestPageChat.tsx');
+  assert.match(chat,/clientRequestId:requestId, question:forAi, userMessage:userMessage\.content, model/);
+  assert.match(chat,/const model: AiChatModel = 'gpt-6-luna'/);
+  assert.doesNotMatch(chat,/MODEL_OPTIONS|<CustomSelect/);
+  assert.match(chat,/creditsSpentMilli:answer\.billing\?\.creditsSpentMilli/);
+  assert.match(chat,/<AiReplyAction/);
+  assert.match(chat,/<TelegramMessageQuickShare/);
+  assert.match(chat,/useLayoutEffect/);
+  assert.match(chat,/listRef\.current\.scrollTop=listRef\.current\.scrollHeight/);
+  assert.match(testPage,/visible=\{assistantOpen\}/);
+});
+test('neutral backgrounds and classic completion progress replace the violet wash', () => {
+  assert.match(styles,/--tp-bg:#14161b;--tp-panel:#1d2027/);
+  assert.match(styles,/--tp-bg:#f5f6f8;--tp-panel:#fff/);
+  assert.match(testPage,/completionProgress\(tasks,task,timeZone/);
+  assert.match(testPage,/completion=\{planikCompletion\}/);
+  assert.match(testPage,/assistantHover\.current=true;setAssistantOpen\(true\)/);
+  assert.match(styles,/\.tp-assistant\[hidden\] \{display:none!important/);
+});

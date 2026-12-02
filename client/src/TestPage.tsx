@@ -33,6 +33,7 @@ import { TestPageSettings } from './TestPageSettings';
 import { CreditUsageStats } from './components/CreditUsageStats';
 import { loadThemePreference, resolveThemeMode, type ThemePreference } from './lib/autoTheme';
 import { urgentFocusSubtaskFirst } from './lib/focusSubtaskSort';
+import { completionProgress, type CompletionProgress } from './lib/completionStatistics';
 import { parentCompletionCandidate } from './lib/testPageCompletion';
 import './TestPage.css';
 
@@ -129,13 +130,46 @@ export default function TestPage() {
   });
   const [integrationOpen, setIntegrationOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantHover=useRef(false);
+  const assistantCloseTimer=useRef<number|undefined>(undefined);
   const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
   const [noticeToast,setNoticeToast]=useState<SystemNotice|null>(null);
   const noticedIds=useRef<Set<string>>(new Set());
   const [assistantActivity,setAssistantActivity]=useState<{busy:boolean;progress:string|null}>({busy:false,progress:null});
+  const [taskAssistantActivity,setTaskAssistantActivity]=useState<{busy:boolean;progress:string|null}>({busy:false,progress:null});
   const [celebrationKey, setCelebrationKey] = useState(0);
+  const [completionQueue,setCompletionQueue]=useState<CompletionProgress[]>([]);
+  const completionSequence=useRef(0);
+  const planikCompletion=completionQueue[0];
+  useEffect(()=>{
+    if(!planikCompletion)return;
+    setCelebrationKey(key=>key+1);
+    const timer=window.setTimeout(()=>setCompletionQueue(queue=>queue.slice(1)),3600);
+    return()=>window.clearTimeout(timer);
+  },[planikCompletion]);
+  useEffect(()=>{
+    if(!assistantOpen)return;
+    const clear=()=>{window.clearTimeout(assistantCloseTimer.current);assistantCloseTimer.current=undefined;};
+    const schedule=()=>{
+      if(!assistantHover.current||assistantCloseTimer.current!==undefined)return;
+      assistantCloseTimer.current=window.setTimeout(()=>{
+        assistantCloseTimer.current=undefined;
+        if(document.querySelector('.tp-capabilities-overlay,.telegram-quick-share'))return;
+        assistantHover.current=false;setAssistantOpen(false);
+      },320);
+    };
+    const move=(event:PointerEvent)=>{
+      if(event.pointerType!=='mouse'||!assistantHover.current)return;
+      const target=event.target;
+      if(target instanceof Element&&target.closest('.tp-mascot-dressing,.tp-assistant:not(.tp-task-chat),.tp-capabilities-overlay,.telegram-quick-share'))clear();
+      else schedule();
+    };
+    const leave=(event:PointerEvent)=>{if(event.pointerType==='mouse'&&!event.relatedTarget)schedule();};
+    document.addEventListener('pointermove',move);document.addEventListener('pointerout',leave);
+    return()=>{clear();document.removeEventListener('pointermove',move);document.removeEventListener('pointerout',leave);assistantHover.current=false;};
+  },[assistantOpen]);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const timeZone = user?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow';
@@ -382,7 +416,8 @@ export default function TestPage() {
         // Keep the outgoing row/modal mounted until the completion transition
         // finishes. Refreshing first would remove it before it could animate.
         setCompletingTaskId(task.id);
-        setCelebrationKey(previous => previous + 1);
+        const progress=completionProgress(tasks,task,timeZone,new Date(),++completionSequence.current);
+        if(progress)setCompletionQueue(queue=>[...queue,progress]);
         void api.recordEfficiencyEvent({ delta: task.parentTaskId ? 1.2 : 4, bucket: 'task' })
           .then(score=>setUser(current=>current?{...current,...score}:current))
           .catch(()=>undefined);
@@ -614,9 +649,17 @@ export default function TestPage() {
         </>}
       </main>
     </div>
-    {user && <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onClick={() => setAssistantOpen(previous => !previous)}>
-      <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey}
-        busy={assistantActivity.busy} progress={assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
+    {user && <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onPointerEnter={event=>{
+        if(event.pointerType==='mouse'&&!assistantOpen&&!focusChatId&&!focusTask&&!subtaskFocus&&!settingsOpen&&!testTaskDialog&&!creditsOpen&&!editor&&!sectorEditor&&!integrationOpen&&!wardrobe.open){
+          assistantHover.current=true;setAssistantOpen(true);
+        }
+      }}
+      onClick={event=>{
+        if(event.detail===0||!assistantHover.current){assistantHover.current=false;setAssistantOpen(previous=>!previous);}
+        else {assistantHover.current=false;setAssistantOpen(true);}
+      }}>
+      <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
+        busy={taskAssistantActivity.busy||assistantActivity.busy} progress={taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>}
     {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}
     {noticeToast&&<button type="button" className="tp-system-notice-toast" onClick={()=>openNotice(noticeToast)}
@@ -626,12 +669,12 @@ export default function TestPage() {
         ? noticeToast.content.split(/\r?\n/).slice(0,2).join(' · ')
         : noticeToast.content}</strong>
     </button>}
-    {assistantOpen && user && <TestPageChat theme={theme} tasks={tasks} spheres={spheres}
+    {user && <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false); setSettingsOpen(true); }}
       initialMessages={assistantMessages} onMessagesChange={setAssistantMessages}
-      onClose={() => setAssistantOpen(false)}
+      onClose={() => {assistantHover.current=false;setAssistantOpen(false);}}
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>}
     {focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
@@ -688,7 +731,7 @@ export default function TestPage() {
       onSettings={()=>setTestTaskDialog({task:subtaskFocus})}
       onAskAi={()=>{setAssistantOpen(false);setSubtaskFocusId(null);setFocusChatId(subtaskFocus.id);}}/>}
     {focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
-      onActivityChange={setAssistantActivity}
+      onActivityChange={setTaskAssistantActivity} activeSubscription={activeSubscription}
       theme={theme} onOpenCheckups={() => { setFocusChatId(null); setSettingsOpen(true); }}
       task={taskLookup.get(focusChatId)} tasks={tasks} spheres={spheres} onDataChanged={() => void refresh()}
       onClose={() => setFocusChatId(null)}
