@@ -485,3 +485,19 @@ test('overdue overview limits rows and keeps bulk rescheduling, task chips and f
  assert.match(styles,/scrollbar-gutter:stable/);
  assert.match(read('../src/hooks/useTestPageModalScroll.ts'),/window.scrollTo/);
 });
+
+test('follow-up polish retains two overview columns and functional attachments',()=>{
+ const focusAttachments=read('../src/TestPageFocusAttachments.tsx');
+ assert.match(testPage,/<SectorEditor testPage/);
+ assert.match(testPage,/<TestPageHabits[\s\S]*?<TestPageRating/);
+ assert.doesNotMatch(testPage,/tp-board-task-column/);
+ assert.match(testPage,/if\(event.pointerType==='mouse'&&!assistantOpen&&!wardrobe.open\)/);
+ assert.match(testPage,/<TestPageFocusAttachments/);
+ assert.match(read('../src/TestPageSubtaskFocus.tsx'),/<TestPageFocusAttachments/);
+ assert.match(focusAttachments,/api.getTaskAttachments\(taskId\)/);
+ assert.match(focusAttachments,/api.createTaskAttachment\(taskId/);
+ assert.match(focusAttachments,/api.deleteTaskAttachment\(taskId/);
+ assert.match(styles,/tp-chat-message.mine .ai-attachment-tiles-history .ai-attachment-tile-name/);
+ assert.match(styles,/tp-sector-marker-chip::before/);
+ assert.match(styles,/tp-limit-panel .subscription-limit-panel/);
+});

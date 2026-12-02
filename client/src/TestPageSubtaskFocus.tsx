@@ -1,3 +1,4 @@
+import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Loader2, Settings2, Sparkles, X } from 'lucide-react';
@@ -97,9 +98,9 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
           <TaskDescriptionInput className="tp-focus-description-editor" value={description} onChange={next=>{descriptionRef.current=next;setDescription(next);}}
             richInlineEditing enterCreatesLineBreak placeholder="Нажмите, чтобы добавить описание…"/>
         </ResizableDescriptionSurface>
-        <button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>
+        <div className="tp-focus-attachment-tools"><button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>
           <Settings2 size={15}/> Редактировать описание
-        </button>
+        </button><TestPageFocusAttachments key={task.id} taskId={task.id}/></div>
       </div>
       <TestPageWindowPresence>{notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
