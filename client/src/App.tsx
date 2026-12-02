@@ -1,3 +1,4 @@
+import { ClassicTimelineReminderDialog } from './components/ClassicTimelineReminderDialog';
 import { announcePlanikSend } from './components/PlanikSendGesture';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
@@ -1028,6 +1029,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSavingKey, setSettingsSavingKey] = useState<'timeZone' | 'checkupEnabled' | 'checkupTime' | 'browserNotifications' | 'taskReport' | null>(null);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [classicReminderDate,setClassicReminderDate]=useState<Date|null>(null);
   const [timelineViewMode, setTimelineViewMode] = useState<'day' | 'week' | 'month'>('month');
   const [isTimelineToolbarHidden, setIsTimelineToolbarHidden] = useState(false);
   // Legacy AI nudges are retired; keep the persistence field disabled for older task records.
@@ -5249,7 +5251,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     );
   }
 
-  if (!currentUser) return null;
+  if (!currentUser) return timelineOnly?<main className="app-shell p-4" role="status">Сессия истекла. Вернитесь в обзор и войдите в аккаунт.</main>:null;
 
   const hasAccount = Boolean(
     currentUser.username?.trim()
@@ -6542,6 +6544,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                       {timelineOptimizeLoading ? <Loader2 size={14} className="animate-spin" /> : 'Оптимизировать ✨'}
                     </button>
                     </>}
+                    {timelineOnly&&<button type="button" className="timeline-nav-button rounded-lg border px-3 py-2 text-xs inline-flex items-center gap-1" aria-label="Добавить в календарь" onClick={event=>{const rect=event.currentTarget.getBoundingClientRect();setTimelineCreateMenu({...getViewportSafeContextMenuPosition(rect.left,rect.bottom,{height:170}),date:new Date(timelineAnchorDate),hour:9});}}><Plus size={15}/> Добавить</button>}
                     <div data-tour="timeline-range" className="timeline-mode-switch flex items-center gap-1 rounded-lg border p-1">
                       {([
                         { key: 'day', label: 'День' },
@@ -8250,6 +8253,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 <CalendarDays size={14} />
                 Добавить событие
               </button>
+              {timelineOnly&&<button type="button" className="timeline-event-menu-button mt-1.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold" onClick={()=>{const date=new Date(timelineCreateMenu.date);date.setHours(timelineCreateMenu.hour??9,timelineCreateMenu.minute??0,0,0);setClassicReminderDate(date);setTimelineCreateMenu(null);}}><BellRing size={14}/> Добавить напоминание</button>}
               <button
                 type="button"
                 disabled={!timelineCreateMenu.taskId}
@@ -8673,6 +8677,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         error={subtaskCommentError} sending={subtaskCommentSending}
         autoFocus={subtaskCommentPanel.compose} scrollRef={subtaskCommentScrollRef}
       />}
+      {timelineOnly&&classicReminderDate&&<ClassicTimelineReminderDialog date={classicReminderDate} onClose={()=>setClassicReminderDate(null)} onSaved={async()=>{setClassicReminderDate(null);await load();}}/>}
       {editorState ? (
         <TaskEditor
           inlineTarget={embeddedEventEditor ? fullscreenEventTarget : embeddedSubtaskEditor ? fullscreenFocusTarget : null}

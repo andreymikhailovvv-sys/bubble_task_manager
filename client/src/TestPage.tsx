@@ -563,6 +563,10 @@ export default function TestPage() {
   const calendar=(items:Task[],compact=false)=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} compact={compact}
     onOpen={openCalendarItem} onCreate={createCalendarItem} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
   const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><div className="tp-calendar-view-switch" role="group" aria-label={'Вид '+label}><button type="button" aria-pressed={!active} onClick={()=>{if(active)onClick();}}><ListTodo size={15}/>Список</button><button type="button" aria-pressed={active} onClick={()=>{if(!active)onClick();}}><CalendarDays size={15}/>Календарь</button></div>;
+  const updateDueDate=async(task:Task,value:string)=>{
+    try{if(task.aiMonitoringEnabled||!value)return;await api.updateTask(task.id,{dueDate:calendarInstant(value,timeZone)});await refresh();}
+    catch(cause){setError(errorText(cause));}
+  };
   const postpone=async(task:Task,kind:'hour'|'tomorrow')=>{
     if(postponing||task.aiMonitoringEnabled)return;
     setPostponing(task.id);try{
@@ -724,7 +728,7 @@ export default function TestPage() {
       onDataChanged={() => void refresh()}/>}
     <TestPageWindowPresence>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
       <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><h2>{focusTask.title}</h2>
-        <div className="tp-focus-meta">{sectorChip(focusTask)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<label className="tp-focus-date" title="Изменить срок">{dateLabel(focusTask.dueDate,timeZone)}<input aria-label="Изменить срок задачи" type="datetime-local" disabled={focusTask.aiMonitoringEnabled} value={focusTask.dueDate?calendarLocalValue(focusTask.dueDate,timeZone):''} onClick={e=>{try{e.currentTarget.showPicker();}catch{}}} onChange={event=>{const value=event.target.value;if(value)void api.updateTask(focusTask.id,{dueDate:calendarInstant(value,timeZone)}).then(()=>refresh()).catch(cause=>setError(errorText(cause)));}}/></label></div></div>
+        <div className="tp-focus-meta">{sectorChip(focusTask)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<label className="tp-focus-date" title="Изменить срок">{dateLabel(focusTask.dueDate,timeZone)}<input aria-label="Изменить срок задачи" type="datetime-local" disabled={focusTask.aiMonitoringEnabled} value={focusTask.dueDate?calendarLocalValue(focusTask.dueDate,timeZone):''} onClick={e=>{try{e.currentTarget.showPicker();}catch{}}} onChange={event=>void updateDueDate(focusTask,event.target.value)}/></label></div></div>
         <div className="tp-focus-header-actions">
           <button type="button" className={'tp-focus-complete'+(isDone(focusTask)?' is-complete':'')}
             disabled={completingTaskId===focusTask.id}
@@ -766,7 +770,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
       task={subtaskFocus} completing={completingTaskId===subtaskFocus.id}
       parentTask={subtaskFocus.parentTaskId ? taskLookup.get(subtaskFocus.parentTaskId) : undefined}
-      userId={user.id} timeZone={timeZone}
+      userId={user.id} timeZone={timeZone} sectorChip={sectorChip(subtaskFocus)} onDueDateChange={value=>updateDueDate(subtaskFocus,value)}
       onClose={()=>setSubtaskFocusId(null)}
       onSaveDescription={async description=>{
         const saved=await api.updateTask(subtaskFocus.id,{description});
@@ -816,7 +820,7 @@ export default function TestPage() {
       onOpenParentTask={editor.task?.parentTaskId ? () => { const id = editor.task!.parentTaskId!; setEditor(null); setFocusId(id); } : undefined}
     />}</TestPageWindowPresence>
     <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} initialKind={eventDialog.kind} timeZone={timeZone} spheres={spheres}
-      onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};if(eventDialog.task.isRecurring)delete safePayload.dueDate;await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
+      onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
       onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{sectorEditor && <SectorEditor sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{

@@ -458,3 +458,13 @@ test('calendar refinement restores minimal scrollbars and uses real classic time
  assert.match(testPage,/tp-calendar-view-switch/);
  assert.match(testPage,/tp-overdue-card/);
 });
+
+test('current recurring occurrence can move without changing its schedule',()=>{
+ const dialog=read('../src/TestPageTaskDialog.tsx');
+ assert.match(dialog,/if\(ruleChanged\|\|!task\?\.isRecurring\|\|!task\?\.recurrenceJson\)payload.dueDate=null/);
+ assert.match(testPage,/api.updateTask\(task.id,\{dueDate\}\)/);
+ assert.match(testPage,/onDueDateChange=\{value=>updateDueDate/);
+ const app=read('../src/App.tsx');
+ assert.match(app,/timelineOnly\?renderWorkspaceContent\('timeline'\)/);
+ assert.match(app,/!timelineOnly&&<>.*isTimelineOptimizePreviewEnabled/);
+});
