@@ -1,3 +1,4 @@
+import { useTestPageWindowExiting } from '../TestPageWindowPresence';
 import { useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Layers3, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export function StandaloneNoteGroupManager({ groups, startNew, onClose, onCreate, onCreated, onUpdate, onDelete }: Props) {
+  const exiting=useTestPageWindowExiting();
   const [editedId, setEditedId] = useState<string | null>(null);
   const [formVisible, setFormVisible] = useState(startNew);
   const [name, setName] = useState('');
@@ -82,7 +84,7 @@ export function StandaloneNoteGroupManager({ groups, startNew, onClose, onCreate
   };
 
   return createPortal(
-    <div className="standalone-group-manager-backdrop fixed inset-0 z-[2147483647] flex items-center justify-center p-4"
+    <div data-tp-exiting={exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',exiting);}} className="standalone-group-manager-backdrop fixed inset-0 z-[2147483647] flex items-center justify-center p-4"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
       <section className="standalone-group-manager flex max-h-[min(85dvh,720px)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
         role="dialog" aria-modal="true" aria-label="Управление группами заметок"

@@ -1,3 +1,4 @@
+import { useTestPageWindowExiting } from '../TestPageWindowPresence';
 import { Bold, Check, CheckSquare, Heading1, Heading2, Italic, ListChecks, ListOrdered, List as ListIcon, Strikethrough, Underline, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -399,8 +400,10 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
     onChange(nextHtml);
   };
 
+  const exiting=useTestPageWindowExiting();
   return createPortal((
     <div className={`notes-editor-backdrop fixed inset-0 z-[2147483646] flex items-center justify-center p-4 ${inlineTarget ? 'notes-editor-inline' : ''} ${miniAppSheet ? 'miniapp-notes-editor-backdrop' : ''} ${telegramSafeTop !== undefined ? 'miniapp-telegram-safe-editor-backdrop' : ''}`}
+      data-tp-exiting={exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',exiting);}}
       style={telegramSafeTop !== undefined ? ({ '--telegram-editor-top': `${Math.max(96, telegramSafeTop + 12)}px` } as CSSProperties) : undefined}
       onPointerDown={(event) => { backdropPressRef.current = event.target === event.currentTarget && event.button === 0; }}
       onPointerCancel={() => { backdropPressRef.current = false; }}

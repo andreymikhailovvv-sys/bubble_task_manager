@@ -1,3 +1,4 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Settings2, Sparkles, X } from 'lucide-react';
 import type { Task } from './lib/types';
@@ -95,9 +96,9 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
           <Settings2 size={15}/> Редактировать описание
         </button>
       </div>
-      {notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
+      <TestPageWindowPresence>{notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
-        showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}
+        showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
         <button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>

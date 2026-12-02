@@ -1,3 +1,4 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useState } from 'react';
 import { Link2, Loader2, Send, X } from 'lucide-react';
 import { TelegramIntegrationsMenu } from './components/TelegramIntegrationsMenu';
@@ -30,7 +31,7 @@ export function TestPageIntegrationsDialog({onClose}:{onClose:()=>void}) {
         <TelegramIntegrationsMenu embedded onConnectBot={()=>void openBot()}/>
       </div>
     </section>
-    {botOpen&&<div className="tp-overlay tp-bot-link-overlay" onMouseDown={event=>{
+    <TestPageWindowPresence>{botOpen&&<div className="tp-overlay tp-bot-link-overlay" onMouseDown={event=>{
       if(event.target===event.currentTarget)setBotOpen(false);
     }}>
       <section className="tp-dialog tp-bot-link-dialog" role="dialog" aria-modal="true" aria-label="Подключение Telegram-бота">
@@ -45,6 +46,6 @@ export function TestPageIntegrationsDialog({onClose}:{onClose:()=>void}) {
           {!loading&&<button type="button" className="tp-secondary" onClick={()=>void openBot()}><Link2 size={15}/> Новая ссылка</button>}
         </div>
       </section>
-    </div>}
+    </div>}</TestPageWindowPresence>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown, ChevronRight, Flame, Loader2, Minus, Plus, Settings2, X } from 'lucide-react';
 import { api } from './lib/api';
@@ -129,7 +130,7 @@ export function TestPageHabits({timeZone}:{timeZone:string}) {
           {expanded?'Свернуть':'Показать все привычки ('+items.length+')'}<ChevronDown size={16} className={expanded?'rotate-180':''}/>
         </button>}
       </>}
-    {selected&&<div className="tp-overlay tp-habit-detail-overlay" onMouseDown={e=>{if(e.currentTarget===e.target)setSelected(null);}}>
+    <TestPageWindowPresence>{selected&&<div className="tp-overlay tp-habit-detail-overlay" onMouseDown={e=>{if(e.currentTarget===e.target)setSelected(null);}}>
       <section className="tp-dialog tp-habit-detail" role="dialog" aria-modal="true" aria-label={'Статистика '+selected.name}>
         <header><div><span className="tp-eyebrow">ПРИВЫЧКА</span><h2>{selected.name}</h2></div>
           <div className="tp-habit-detail-actions">
@@ -140,11 +141,11 @@ export function TestPageHabits({timeZone}:{timeZone:string}) {
           setSelected(updated);setHabits(current=>current.map(h=>h.id===updated.id?updated:h));
         }}/></div>
       </section>
-    </div>}
-    {editing&&<TestPageHabitDialog key={editing==='new'?'new':editing.id}
+    </div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{editing&&<TestPageHabitDialog key={editing==='new'?'new':editing.id}
       habit={editing==='new'?undefined:editing}
       onClose={()=>setEditing(null)} onSave={saveHabit}
       onDelete={editing==='new'?undefined:deleteHabit}
-      onFinish={editing==='new'?undefined:finishHabit}/>}
+      onFinish={editing==='new'?undefined:finishHabit}/>}</TestPageWindowPresence>
   </section>;
 }

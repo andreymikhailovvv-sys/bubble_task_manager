@@ -1,3 +1,5 @@
+import { cloneElement, type ReactElement } from 'react';
+import { TestPageWindowPresence, useTestPageWindowExiting } from '../TestPageWindowPresence';
 import { announcePlanikSend } from './PlanikSendGesture';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,9 +18,9 @@ const defaultNoteTitle = (text: string) => {
   const line = text.split(/\r?\n/).map((part) => part.trim()).find(Boolean) ?? '';
   return line ? `Из чата: ${line.slice(0, 140)}`.slice(0, 160) : 'Из чата с ИИ';
 };
-type Props = { hideCreditCost?: boolean; text: string; compact?: boolean; initialNoteSphereId?: string | null };
+type Props = { testPageMotion?:boolean; hideCreditCost?: boolean; text: string; compact?: boolean; initialNoteSphereId?: string | null };
 
-export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hideCreditCost = false }: Props) {
+export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hideCreditCost = false, testPageMotion=false }: Props) {
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -544,7 +546,7 @@ export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hi
           </button>
         </div> : null}
       </div>
-      {modal ? createPortal(modal, document.body) : null}
+      <TestPageWindowPresence enabled={testPageMotion}>{modal ? createPortal(<TestPageShareMotion>{modal}</TestPageShareMotion>, document.body) : null}</TestPageWindowPresence>
       {open && destination === 'notes' && groupPickerPosition ? createPortal(
         <div className="fixed inset-0 z-[2147483646]" onMouseDown={() => setGroupPickerPosition(null)}>
           <div role="dialog" aria-label="Выбрать группу заметки"
@@ -606,4 +608,9 @@ export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hi
       ) : null}
     </>
   );
+}
+
+function TestPageShareMotion({children}:{children:ReactElement}){
+ const exiting=useTestPageWindowExiting();
+ return cloneElement(children,{'data-tp-exiting':exiting?'true':undefined,ref:(element:HTMLElement|null)=>element?.toggleAttribute('inert',exiting)} as Record<string,unknown>);
 }

@@ -423,3 +423,25 @@ test('neutral backgrounds and classic completion progress replace the violet was
   assert.match(testPage,/assistantHover\.current=true;setAssistantOpen\(true\)/);
   assert.match(styles,/\.tp-assistant\[hidden\] \{display:none!important/);
 });
+
+test('overview detail controls use local disclosures and actual rating buckets',()=>{
+  const rating=read('../src/TestPageRating.tsx');
+  assert.match(rating,/<TestPageLocalDetails/);
+  assert.match(rating,/onPointerEnter/);
+  assert.match(rating,/tp-rating-replay/);
+  assert.match(testPage,/tp-progress-local/);
+  assert.match(testPage,/overviewCalendar==='tasks'/);
+  assert.match(testPage,/overviewCalendar==='subtasks'/);
+  assert.match(testPage,/<TestPageEventDialog/);
+  assert.match(styles,/@keyframes tp-rating-refill/);
+});
+
+test('window exit keeps the committed React tree until the short transition completes',()=>{
+ const presence=read('../src/TestPageWindowPresence.tsx');
+ assert.match(presence,/TEST_PAGE_EXIT_MS=180/);
+ assert.match(presence,/const content=active\?children:last.current/);
+ assert.match(presence,/clearTimeout\(timer\)/);
+ assert.match(presence,/prefers-reduced-motion/);
+ assert.match(testPage,/<TestPageWindowPresence>/);
+ assert.match(styles,/@keyframes tp-window-out/);
+});
