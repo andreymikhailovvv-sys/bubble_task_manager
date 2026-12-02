@@ -17360,3 +17360,11 @@ body[data-defer-training-notices] .cookie-banner { display:none!important; }
   background: color-mix(in srgb, var(--accent-soft) 78%, var(--timeline-today-bg));
   outline: 1px solid var(--accent);
 }
+
+/* Classic timeline inside the isolated Test Page calendar frame only. */
+body:has([data-classic-timeline-frame]) *,html:has([data-classic-timeline-frame]),body:has([data-classic-timeline-frame]) {scrollbar-width:thin!important;scrollbar-color:#9499a380 transparent!important;}
+body:has([data-classic-timeline-frame]) *::-webkit-scrollbar {display:block!important;width:6px;height:6px;}
+body:has([data-classic-timeline-frame]) *::-webkit-scrollbar-track {background:transparent;}
+body:has([data-classic-timeline-frame]) *::-webkit-scrollbar-thumb {background:#9499a380;border:0;border-radius:20px;}
+body:has([data-classic-timeline-frame]) *::-webkit-scrollbar-button {display:none!important;width:0;height:0;}
+[data-classic-timeline-frame] .timeline-canvas {padding:8px;border-color:transparent;border-radius:12px;}

@@ -3,11 +3,13 @@ import { useState, type FormEvent } from 'react';
 import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X } from 'lucide-react';
 import type { Task, Sphere, AiChatModel } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
+import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
 import { NotesEditor } from './components/NotesEditor';
 import { buildManualRecurrence, defaultRecurrenceSlots, loadManualRecurrence, recurrenceWeekdays, type RecurrencePeriod, type RecurrenceSlot } from './lib/recurrenceSchedule';
 
 type Props = {
   task?: Task;
+  initialDueDate?: string;
   parentTask?: Task;
   spheres: Sphere[];
   timeZone: string;
@@ -45,12 +47,12 @@ function toIso(value:string) {
   if(!Number.isFinite(date.getTime()))throw new Error('Проверьте дату и время.');
   return date.toISOString();
 }
-export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onClose,onDelete}:Props) {
+export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,timeZone,onSave,onClose,onDelete}:Props) {
   const isSubtask=Boolean(parentTask||task?.parentTaskId);
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
   const [notesOpen,setNotesOpen]=useState(false);
-  const [dueDate,setDueDate]=useState(localDate(task?.dueDate));
+  const [dueDate,setDueDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):initialDueDate||'');
   const [importance,setImportance]=useState(task?.importance??3);
   const [sphereId,setSphereId]=useState(task?.sphereId??parentTask?.sphereId??'');
   const [reminder,setReminder]=useState(task?.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
@@ -79,7 +81,7 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
       // (urgency, status, collaboration, location, AI notifications) survive.
       const payload:Partial<Task> & {collaborationScope?:'me'|'all'}={
         title:title.trim(), description,
-        dueDate:toIso(dueDate),
+        dueDate:dueDate?calendarInstant(dueDate,timeZone):null,
         importance,
         notifyBeforeMinutes:reminder===''?null:Number(reminder)
       };
@@ -98,7 +100,12 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
             payload.recurrenceSummary=rule.summary;
           }
           payload.recurrenceUntil=toIso(recurrenceUntil);
-          payload.dueDate=null;
+          // A changed recurrence rule recomputes the next occurrence. An explicit date edit moves only the current occurrence.
+          if(ruleChanged||!task?.isRecurring||!task?.recurrenceJson)payload.dueDate=null;
+          else if(!dueDate)delete payload.dueDate;
+          else if(task.dueDate&&dueDate===calendarLocalValue(task.dueDate,timeZone)){
+            delete payload.dueDate;delete payload.isRecurring;
+          }
         } else if(task?.isRecurring){
           Object.assign(payload,{isRecurring:false,recurrenceJson:null,recurrenceText:null,recurrenceSummary:null,recurrenceUntil:null});
         }
@@ -135,8 +142,8 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
             <option value="">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select></div>}
         <div className="tp-task-settings-row"><label htmlFor="tp-task-due">Дата и время</label>
-          <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&recurring} value={dueDate}
-            onChange={e=>setDueDate(e.target.value)}/></div>
+          <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&monitoring} value={dueDate}
+            onChange={e=>setDueDate(e.target.value)}/>{recurring&&!monitoring&&<small className="tp-recurrence-date-hint">Перенос ближайшего повторения; расписание сохраняется.</small>}</div>
         <div className="tp-task-settings-row"><label htmlFor="tp-task-importance">Важность</label>
           <select id="tp-task-importance" className="tp-task-native-select" value={importance}
             onChange={e=>setImportance(Number(e.target.value))}>

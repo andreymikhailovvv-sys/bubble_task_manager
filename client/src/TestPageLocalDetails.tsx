@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 /** Nonmodal disclosure: anchored to its own card, dismissible with Escape/outside press. */
-export function TestPageLocalDetails({label,trigger,children,className='',buttonClassName=''}:{
-  label:string;trigger:ReactNode;children:ReactNode;className?:string;buttonClassName?:string;
+export function TestPageLocalDetails({label,trigger,children,className='',buttonClassName='',dismissOnAction=false}:{
+  label:string;trigger:ReactNode;children:ReactNode;className?:string;buttonClassName?:string;dismissOnAction?:boolean;
 }) {
   const [open,setOpen]=useState(false);
   const root=useRef<HTMLDivElement>(null), button=useRef<HTMLButtonElement>(null);
@@ -18,7 +18,7 @@ export function TestPageLocalDetails({label,trigger,children,className='',button
   },[open]);
   return <div ref={root} className={'tp-local-details '+className} data-open={open}>
     <button ref={button} type="button" className={buttonClassName} aria-label={label} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}>{trigger}</button>
-    <TestPageWindowPresence>{open&&<section id={id} className="tp-local-popover" role="region" aria-label={label}>
+    <TestPageWindowPresence>{open&&<section id={id} className="tp-local-popover" role="region" aria-label={label} onClick={event=>{if(dismissOnAction&&event.target instanceof Element&&event.target.closest('button'))setOpen(false);}}>
       <header><strong>{label}</strong><button type="button" aria-label="Закрыть" onClick={()=>{setOpen(false);button.current?.focus();}}><X size={15}/></button></header>
       {children}
     </section>}</TestPageWindowPresence>

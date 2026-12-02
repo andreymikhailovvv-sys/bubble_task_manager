@@ -14,7 +14,8 @@ test('primary desktop workspace mounts the independent right sidebar after its e
   assert.match(app, /windowCount=\{fullscreenPanels\.length\}/);
   assert.match(app, /onCompleteTask=\{async task => \{ await toggleSubtaskDone\(task\); \}\}/);
   assert.match(app, /onHabitUpsert=\{updated => setHabits/);
-  assert.match(app, /\{!isBubbleFullscreen \? <aside/);
+  assert.match(app, /\{!timelineOnly && !isBubbleFullscreen \? <aside/);
+  assert.match(app, /timelineOnly\?renderWorkspaceContent\('timeline'\):isBubbleFullscreen/);
 });
 
 test('all six reorderable widgets persist per-user order and do not drag on ordinary clicks', async () => {
