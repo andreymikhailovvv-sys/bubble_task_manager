@@ -94,7 +94,7 @@ type OpenAiUserAttachmentMessage = {
   content: Array<
     | { type: 'input_text'; text: string }
     | { type: 'input_file'; filename: string; file_data: string }
-    | { type: 'input_image'; image_url: string }
+    | { type: 'input_image'; image_url: string; detail: 'auto' }
   >;
 };
 type OpenAiFunctionCall = { type: 'function_call'; call_id: string; name: string; arguments: string };
@@ -1281,8 +1281,9 @@ function normalizeAttachments(attachments: ChatAttachment[] | undefined): ChatAt
 }
 
 function resolveAttachmentMimeType(attachment: ChatAttachment): string {
-  const normalizedMime = attachment.mimeType?.trim();
-  if (normalizedMime) return normalizedMime;
+  const normalizedMime = attachment.mimeType?.trim().toLowerCase();
+  if (normalizedMime === 'image/jpg') return 'image/jpeg';
+  if (normalizedMime && normalizedMime !== 'application/octet-stream') return normalizedMime;
 
   const extension = attachment.name.split('.').pop()?.toLowerCase();
   if (!extension) return 'application/octet-stream';
@@ -1300,7 +1301,7 @@ function resolveAttachmentMimeType(attachment: ChatAttachment): string {
   return 'application/octet-stream';
 }
 
-function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename: string; file_data: string } | { type: 'input_image'; image_url: string } | { type: 'input_text'; text: string } {
+function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename: string; file_data: string } | { type: 'input_image'; image_url: string; detail: 'auto' } | { type: 'input_text'; text: string } {
   const buffer = Buffer.from(attachment.contentBase64, 'base64');
   if (buffer.length === 0) {
     throw new Error(`Файл "${attachment.name}" пустой или повреждён.`);
@@ -1327,6 +1328,7 @@ function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename
   if (isPng || isJpeg || isWebp || isGif) {
     return {
       type: 'input_image',
+      detail: 'auto',
       image_url: `data:${mimeType};base64,${attachment.contentBase64}`
     };
   }
@@ -1342,7 +1344,7 @@ function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename
   throw new Error(`Формат файла "${attachment.name}" не поддерживается. Разрешены PDF, DOCX, XLS/XLSX, TXT, PNG, JPG, WEBP и GIF.`);
 }
 
-function buildAttachmentsPromptMessage(attachments: ChatAttachment[] | undefined): OpenAiUserAttachmentMessage | null {
+export function buildAttachmentsPromptMessage(attachments: ChatAttachment[] | undefined): OpenAiUserAttachmentMessage | null {
   const normalizedAttachments = normalizeAttachments(attachments);
   if (normalizedAttachments.length === 0) {
     return null;

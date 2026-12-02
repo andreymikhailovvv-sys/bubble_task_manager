@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createTaskChatOpenAiPayload, createTaskChatInputTokensPayload } from '../src/services/ai-assistant.service.js';
+import { buildAttachmentsPromptMessage, createTaskChatOpenAiPayload, createTaskChatInputTokensPayload } from '../src/services/ai-assistant.service.js';
 import { AI_CHAT_WEB_SEARCH_TOOL, WEB_SEARCH_CALL_CREDITS_MILLI } from '../src/services/ai-chat-tools.service.js';
 import { analyzeWebSearchCalls } from '../src/services/dynamic-responses-billing.service.js';
 
@@ -136,4 +136,31 @@ test('provider requests include web search consulted URLs but token preflight do
   assert.match(widget, /Поиск в интернете/);
   assert.match(widget, /searched = false/);
   assert.match(android, /Поиск в интернете/);
+});
+
+test('image attachments include explicit detail in the task response and token preflight', () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=', 'base64');
+  const message = buildAttachmentsPromptMessage([
+    { name: 'reference.png', mimeType: 'application/octet-stream', size: png.length, contentBase64: png.toString('base64') },
+    { name: 'reference2.png', mimeType: 'image/png', size: png.length, contentBase64: png.toString('base64') }
+  ]);
+  assert.ok(message);
+  const images = message.content.filter(part => part.type === 'input_image');
+  assert.equal(images.length, 2);
+  for (const image of images) {
+    assert.equal(image.detail, 'auto');
+    assert.equal(image.image_url, 'data:image/png;base64,' + png.toString('base64'));
+  }
+  const input = [message, { role: 'user' as const, content: 'Создай изображение по референсам' }];
+  const count = createTaskChatInputTokensPayload(createTaskChatOpenAiPayload('gpt-6-luna', input, undefined, { allowWebSearch: true }));
+  const response = createTaskChatOpenAiPayload('gpt-6-luna', input, 512, { allowWebSearch: true });
+  assert.deepEqual(count.input, response.input);
+  assert.deepEqual(count.input[0], message);
+  assert.equal('max_tool_calls' in count, false);
+  assert.ok(response.tools?.some(tool => 'name' in tool && tool.name === 'generate_image'));
+});
+
+test('general chat file tool image replay supplies explicit image detail', async () => {
+  const source = await readFile(new URL('../src/services/ai-chat-tools.service.ts', import.meta.url), 'utf8');
+  assert.match(source, /type: 'input_image', detail: 'auto', image_url:/);
 });
