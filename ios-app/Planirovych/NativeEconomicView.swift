@@ -38,6 +38,8 @@ struct NativeEconomicView: View {
     @State private var pendingRemoval: EcoEditorTarget?
     @State private var operationTotals: EcoOperationTotals?
     @State private var filtersOpen = false
+    @State private var metricDetail: NativeEconomicMetricSheet.Kind?
+    @State private var showAbout = false
     @State private var operationRequest = UUID()
     @State private var kindFilter = ""
     @State private var accountFilter = ""
@@ -69,6 +71,7 @@ struct NativeEconomicView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack {
+                        Button { showAbout = true } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("ФИНАНСОВЫЙ ПОМОЩНИК")
                                 .font(.system(size: 10, weight: .bold))
@@ -77,6 +80,10 @@ struct NativeEconomicView: View {
                             Text("Экономыч AI")
                                 .font(.system(size: 25, weight: .bold, design: .rounded))
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("О модуле Экономыч AI")
                         Spacer()
                         Button { Task { await refresh() } } label: {
                             Image(systemName: "arrow.clockwise")
@@ -187,6 +194,10 @@ struct NativeEconomicView: View {
             await refresh()
             if let skin = try? await NativeAPI().economicMascotSkin() { economicSkin = skin }
         }
+        .sheet(isPresented: $showAbout) { NativeCapabilitiesSheet(kind: .economic) }
+        .sheet(item: $metricDetail) { kind in
+            if let snapshot { NativeEconomicMetricSheet(kind: kind, snapshot: snapshot) }
+        }
         .sheet(item: $editor) { target in
             if let snapshot {
                 NativeEconomicEditorSheet(
@@ -295,6 +306,7 @@ struct NativeEconomicView: View {
             }
             .frame(height: 42, alignment: .topLeading)
         }
+        .contentShape(Rectangle())
     }
 
     private func overview(_ data: EcoSnapshot) -> some View {
@@ -308,16 +320,21 @@ struct NativeEconomicView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(alignment: .top, spacing: 10) {
-                metric("Общий баланс", amount: data.totals.balanceMinor,
-                       icon: "wallet.pass")
-                metric("Доходы за месяц", amount: data.totals.monthIncomeMinor,
-                       icon: "arrow.down.left", tint: .green)
+                Button { metricDetail = .balance } label: {
+                    metric("Общий баланс", amount: data.totals.balanceMinor, icon: "wallet.pass")
+                }.buttonStyle(.plain)
+                Button { metricDetail = .income } label: {
+                    metric("Доходы за месяц", amount: data.totals.monthIncomeMinor, icon: "arrow.down.left", tint: .green)
+                }.buttonStyle(.plain)
             }
             HStack(alignment: .top, spacing: 10) {
-                metric("Расходы за месяц", amount: data.totals.monthExpenseMinor,
-                       icon: "arrow.up.right", tint: .orange)
-                metric("Главная категория", amount: data.totals.topExpenseCategoryMinor ?? "0",
-                       icon: "chart.bar.xaxis", category: data.totals.topExpenseCategory ?? "Нет расходов")
+                Button { metricDetail = .expense } label: {
+                    metric("Расходы за месяц", amount: data.totals.monthExpenseMinor, icon: "arrow.up.right", tint: .orange)
+                }.buttonStyle(.plain)
+                Button { metricDetail = .category } label: {
+                    metric("Главная категория", amount: data.totals.topExpenseCategoryMinor ?? "0",
+                           icon: "chart.bar.xaxis", category: data.totals.topExpenseCategory ?? "Нет расходов")
+                }.buttonStyle(.plain)
             }
             card {
                 sectionHeader("Мои счета", action: "Все счета") { section = .accounts }
@@ -329,17 +346,25 @@ struct NativeEconomicView: View {
                 } label: { Label("Добавить счёт", systemImage: "plus.circle") }
                     .font(.footnote.weight(.semibold)).foregroundStyle(gold)
             }
-            card {
-                sectionHeader("Расходы по категориям", action: "Отчёт") {
-                    section = .report
-                    Task { await loadSection() }
+            Button {
+                reportPeriod = "month"; reportOffset = 0
+                section = .report
+                Task { await loadSection() }
+            } label: {
+                card {
+                    HStack {
+                        Text("Расходы по категориям").font(.headline)
+                        Spacer()
+                        Label("Отчёт", systemImage: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(gold)
+                    }
+                    if let report {
+                        reportMini(report.expense)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+                    }
                 }
-                if let report {
-                    reportMini(report.expense)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 80)
-                }
-            }
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Открыть финансовый отчёт")
             card {
                 sectionHeader("Долги и кредиты", action: "Все записи") { section = .debts }
                 let activeDebts = data.debts.filter { $0.isClosed != true }
