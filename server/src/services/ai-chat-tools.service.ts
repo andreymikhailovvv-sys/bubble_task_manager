@@ -536,7 +536,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
           // Keep the existing forced read-only lookup and single-note guard.
           && !(pilotSelected?.has('run_code')&&input.requiredLookupTool==='create_note')
           ? input.requiredLookupTool : null;
-        const includeWebSearch = !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
+        const includeWebSearch = !input.numberedImageEdit && !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
         const originalTools = [...AI_CHAT_OPENAI_TOOLS, ...assistantReplyTools];
         const eligiblePilotTools=codeFallback?pilotTools.filter(t=>t.name!=='run_code'):pilotTools;
         const functionTools = pilotSelected ? (pilotExpanded ? eligiblePilotTools : pilotToolSelection(eligiblePilotTools,pilotSelected)) : originalTools;

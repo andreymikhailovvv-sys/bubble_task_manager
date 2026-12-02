@@ -11,7 +11,7 @@ import { supportsReasoningEffort } from '../lib/openai-model-capabilities.js';
 import { askAiChatWithTools, AI_CHAT_OPENAI_TOOLS, AI_CHAT_WEB_SEARCH_TOOL, WEB_SEARCH_CALL_CREDITS_MILLI, type AssistantReplyToolContext } from './ai-chat-tools.service.js';
 import { mergeAiWebEvidence } from './ai-web-search-evidence.service.js';
 import { CHAT_TITLE_INSTRUCTION, extractAiChatTitleFromAnswer, normalizeAiChatTitle, shouldSuggestAiChatTitle } from './ai-chat-title.service.js';
-import { analyzeWebSearchCalls, getOpenAiPreflightErrorDiagnostics } from './dynamic-responses-billing.service.js';
+import { analyzeWebSearchCalls, getOpenAiPreflightErrorDiagnostics, getOpenAiPreflightInputDiagnostics } from './dynamic-responses-billing.service.js';
 import { prepareTaskProposal, proposalView, type TaskProposalView } from './ai-task-proposal.service.js';
 import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type TelegramReadDraft } from './telegram-ai-read-consent.service.js';
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
@@ -2364,7 +2364,7 @@ export const aiAssistantService = {
     const webCitations: TaskWebCitation[] = [];
     let webReservation: WalletReservation | null = null;
     try {
-      webReservation = await reserveAiCreditsMilli(input.userId, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, 'premium');
+      if (!numberedImageEdit) webReservation = await reserveAiCreditsMilli(input.userId, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, 'premium');
     } catch (error) {
       if (!(error instanceof Error && error.message === 'Недостаточно AI кредитов')) throw error;
     }
@@ -2430,7 +2430,8 @@ export const aiAssistantService = {
               try { errorBody = await preflight.json(); } catch { /* Preserve the original provider HTTP status. */ }
               console.error('[AI task chat] input token preflight failed', {
                 requestId: providerRequestId, model, status: preflight.status,
-                ...getOpenAiPreflightErrorDiagnostics(errorBody)
+                ...getOpenAiPreflightErrorDiagnostics(errorBody),
+                ...getOpenAiPreflightInputDiagnostics(preflightPayload, errorBody, preflight.headers.get('x-request-id'))
               });
               throw new Error(`AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight failed: ${preflight.status}`);
             }

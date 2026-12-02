@@ -45,7 +45,9 @@ export function prepareNumberedImageEditRoute(question: string, uploads: Uploade
   const [source] = sources;
   if (base === source || ![1, 2].includes(base) || ![1, 2].includes(source)) return null;
   if (uploads.some(upload => /\.(?:docx?|xlsx?|xlsm|pdf)$/i.test(upload.name))) return null;
-  try { uploads.forEach(validateUploadedImage); } catch { return null; }
+  // A bad explicitly selected photo must produce a useful local error rather
+  // than fall back to another opaque provider 400. No paid call is started.
+  uploads.forEach(validateUploadedImage);
   const sourceFileIds = ['current:' + (base - 1), 'current:' + (source - 1)];
   const mapping = 'В исходной просьбе пользователя фото №' + base + ' — основа результата (первое изображение в запросе генератора), фото №' + source + ' — визуальный референс (второе изображение в запросе генератора). Номера в просьбе означают именно исходный порядок вложений.';
   return {
