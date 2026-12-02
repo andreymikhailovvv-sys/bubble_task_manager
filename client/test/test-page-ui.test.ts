@@ -372,7 +372,8 @@ test('subtask focus is remounted after settings and its explicit saves follow pe
   assert.match(testPage, /testTaskDialog\?\.task\?\.id!==subtaskFocus\.id/);
   assert.match(testPage, /if\(subtaskFocusId===task\.id\)setSubtaskFocusId\(null\)/);
   assert.match(subtask, /saveQueue\.current\.catch/);
-  assert.match(subtask, /await persist\(descriptionRef\.current\)/);
+  assert.match(subtask, /await persist\(snapshot\)/);
+  assert.match(subtask, /while\(descriptionRef.current!==snapshot\)/);
 });
 test('notes close only on a backdrop-originated press and expose an optional save action', () => {
   const notes = read('../src/components/NotesEditor.tsx');

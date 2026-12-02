@@ -21,6 +21,7 @@ BEGIN
    ON CONFLICT ("userId","level","taskId") DO NOTHING;
  END IF;
  RETURN NEW;
-END $$;
+END;
+$;
 CREATE TRIGGER planner_achievement_task_event AFTER INSERT ON "TaskActivityEvent"
 FOR EACH ROW EXECUTE FUNCTION planner_achievement_capture_task();

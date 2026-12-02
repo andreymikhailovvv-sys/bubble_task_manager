@@ -61,7 +61,12 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
   },[description]);
   const flush=async()=>{
     window.clearTimeout(saveTimer.current);
-    await persist(descriptionRef.current);
+    let snapshot=descriptionRef.current;
+    do{
+      snapshot=descriptionRef.current;
+      window.clearTimeout(saveTimer.current);
+      await persist(snapshot);
+    }while(descriptionRef.current!==snapshot);
   };
   const navigate=async(action:()=>void|Promise<void>)=>{
     if(savingAction.current)return;

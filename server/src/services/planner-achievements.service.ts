@@ -22,7 +22,7 @@ export function longestNewHabitStreak(rows:ReadonlyArray<{habitId:string;dateKey
 }
 function localKey(date:Date,timeZone:string){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
- const get=(type:string)=>parts.find(p=>p.type===type)?.value;
+ const get=(type:string)=>parts.find(p=>p.type===type)?.value||'';
  return get('year')+'-'+get('month')+'-'+get('day');
 }
 export async function getPlannerAchievements(userId:string){

@@ -117,6 +117,7 @@ export default function TestPage() {
   const [eventDialog,setEventDialog]=useState<{task?:Task;day:string;kind?:'EVENT'|'REMINDER'}|null>(null);
   const [sectorEditor, setSectorEditor] = useState<Sphere | 'new' | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const activeFocusRef=useRef(focusId);activeFocusRef.current=focusId;
   const [focusChatId, setFocusChatId] = useState<string | null>(null);
   const [focusDescription, setFocusDescription] = useState('');
   const [focusNotesOpen,setFocusNotesOpen]=useState(false);
@@ -319,11 +320,15 @@ export default function TestPage() {
     // The editor flushes buffered keystrokes on pointerdown. Read its
     // synchronous ref so clicking Complete never discards the final newline.
     window.clearTimeout(focusSaveTimer.current);
-    const content=focusDescriptionRef.current;
     if (!focusTask) return;
-    // Serialize the explicit save behind any already-running autosave, even
-    // when the user has reverted to the original text while it was in flight.
-    await persistFocusDescription(focusTask.id, content);
+    const id=focusTask.id;
+    // Drain every edit, including keystrokes while a previous save is pending.
+    let content=focusDescriptionRef.current;
+    do{
+      content=focusDescriptionRef.current;
+      window.clearTimeout(focusSaveTimer.current);
+      await persistFocusDescription(id,content);
+    }while(activeFocusRef.current===id&&focusDescriptionRef.current!==content);
   };
 
   const closeFocus=()=>{
@@ -331,7 +336,7 @@ export default function TestPage() {
     window.clearTimeout(focusSaveTimer.current);
     if(focusPendingSaves.current===0&&focusSavedDescriptions.current.get(focusTask.id)===focusDescriptionRef.current){setFocusId(null);return;}
     focusClosingGuard.current=true;setFocusClosing(true);
-    void saveFocusDescription().then(()=>setFocusId(null)).catch(cause=>setError(errorText(cause))).finally(()=>{focusClosingGuard.current=false;setFocusClosing(false);});
+    void saveFocusDescription().then(()=>setFocusId(current=>current===focusTask.id?null:current)).catch(cause=>setError(errorText(cause))).finally(()=>{focusClosingGuard.current=false;setFocusClosing(false);});
   };
 
   const openNotice=useCallback((notice:SystemNotice)=>{
@@ -795,7 +800,7 @@ export default function TestPage() {
             onClick={() => { void saveFocusDescription().then(()=>setComplete(focusTask)).catch(cause=>setError(errorText(cause))); }}>
             <Check size={16}/>{isDone(focusTask)?'Вернуть в работу':'Выполнить'}
           </button>
-          <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={closeFocus} disabled={focusClosing}><Check size={19}/></button>
+          <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={closeFocus} disabled={focusClosing}>{focusClosing?<Loader2 size={19} className="tp-spin"/>:<Check size={19}/>}</button>
           <button type="button" onClick={closeFocus} disabled={focusClosing} aria-label="Закрыть"><X size={19}/></button>
         </div>
       </header>
