@@ -1,4 +1,5 @@
 import { openAiFetch } from '../lib/openai-fetch.js';
+import { createOpenAiImageFileTransport } from './openai-image-file-transport.service.js';
 import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
 import { refundAiCreditReservation, reserveAiCreditsMilliUpTo, retainActualAiCreditReservation, modelCreditWindowMode, settleAiCreditReservation, type AiCreditReservation } from './ai-credit-wallet.service.js';
 import { readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
@@ -176,10 +177,15 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   const model = String(cleanPayload.model ?? '');
   const tokenRequestId = `${input.actionId}:tokens:${input.providerCallIndex}`;
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${input.apiKey}` };
+  const imageTransport = createOpenAiImageFileTransport(input.apiKey);
+  try {
   let preflight;
+  let providerInput: unknown = cleanPayload.input;
   try {
     const preflightPayload = createOpenAiResponsesTokenCountPayload(cleanPayload);
-    preflight = await openAiFetch('https://api.openai.com/v1/responses/input_tokens', { method: 'POST', headers: { ...headers, 'X-Client-Request-Id': tokenRequestId }, body: JSON.stringify(preflightPayload) });
+    const counted = await imageTransport.count(preflightPayload, { ...headers, 'X-Client-Request-Id': tokenRequestId }, { requestId: tokenRequestId, model });
+    preflight = counted.response;
+    providerInput = counted.providerInput;
   } catch (error) {
     console.error('[AI dynamic billing] input token preflight failed', { actionId: input.actionId, requestId: tokenRequestId, feature: input.feature, model, status: 'network' });
     throw error;
@@ -191,7 +197,7 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
     } catch {
       // An invalid provider response body must not hide the original HTTP failure.
     }
-    console.error('[AI dynamic billing] input token preflight failed', { actionId: input.actionId, requestId: tokenRequestId, feature: input.feature, model, status: preflight.status, ...getOpenAiPreflightErrorDiagnostics(errorBody), ...getOpenAiPreflightInputDiagnostics(cleanPayload, errorBody, preflight.headers.get('x-request-id')) });
+    console.error('[AI dynamic billing] input token preflight failed', { actionId: input.actionId, requestId: tokenRequestId, feature: input.feature, model, status: preflight.status, ...getOpenAiPreflightErrorDiagnostics(errorBody), ...getOpenAiPreflightInputDiagnostics({ ...cleanPayload, input: providerInput }, errorBody, preflight.headers.get('x-request-id')) });
     throw new Error(`AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight failed: ${preflight.status}`);
   }
   const tokenJson = await preflight.json() as { input_tokens?: unknown };
@@ -205,7 +211,7 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   const maxOutputTokens = Math.max(limits.min, Math.min(limits.max, affordable));
   try {
     const requestId = `${input.actionId}:response:${input.providerCallIndex}`;
-    const responsePayload = createOpenAiResponsesRequestPayload(cleanPayload, maxOutputTokens, input.stream);
+    const responsePayload = createOpenAiResponsesRequestPayload({ ...cleanPayload, input: providerInput }, maxOutputTokens, input.stream);
     const response = await openAiFetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { ...headers, 'X-Client-Request-Id': requestId }, body: JSON.stringify(responsePayload) });
     if (!response.ok) throw new Error(`OpenAI request failed: ${response.status}`);
     const responseJson = (input.stream
@@ -231,6 +237,9 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   } catch (error) {
     await refundAiCreditReservation(reservation);
     throw error;
+  }
+  } finally {
+    await imageTransport.dispose();
   }
 }
 

@@ -5,6 +5,7 @@ import { deductEfficiencyPenalty } from './efficiency-rating.service.js';
 import { randomUUID } from 'node:crypto';
 import { FormData } from 'undici';
 import { openAiFetch } from '../lib/openai-fetch.js';
+import { createOpenAiImageFileTransport } from './openai-image-file-transport.service.js';
 import { getWebSearchProgressStatus, readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse, OpenAiResponseTerminalError } from './openai-responses-stream.service.js';
 import { IncrementalJsonAnswer } from './ai-stream-text.service.js';
 import { supportsReasoningEffort } from '../lib/openai-model-capabilities.js';
@@ -2373,6 +2374,7 @@ export const aiAssistantService = {
       if (!dynamicBilling && modelCreditWindowMode(modelCandidates[0]) === 'basic' && modelCreditWindowMode(model) !== 'basic') continue;
       const dynamicCalls: Array<{ reservation: WalletReservation; actualCreditsMilli: number; usageCost: ReturnType<typeof calculateOpenAiUsageCost>; providerCallIndex: number }> = [];
       let pendingDynamicReservation: WalletReservation | null = null;
+      const imageTransport = createOpenAiImageFileTransport(apiKey);
       try {
         const providerInput: TaskChatProviderInput[] = [
           ...messages,
@@ -2419,19 +2421,22 @@ export const aiAssistantService = {
           const reasoning = supportsReasoningEffort(model) ? reasoningEffort : undefined;
           const preflightPayload = createTaskChatOpenAiPayload(model, providerInput, undefined, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,forceImageTool: Boolean(numberedImageEdit) && modelProviderCallIndex === 0,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           let maxOutputTokens: number | undefined;
+          let countedProviderInput: unknown = preflightPayload.input;
           let dynamicReservation: WalletReservation | null = null;
           if (dynamicBilling && !input.skipCreditsCharge) {
             const providerRequestId = `${requestId}:tokens:${providerCallIndex}`;
-            const preflight = await openAiFetch('https://api.openai.com/v1/responses/input_tokens', {
-              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(createTaskChatInputTokensPayload(preflightPayload))
-            }, { requestId: providerRequestId, model });
+            const counted = await imageTransport.count(createTaskChatInputTokensPayload(preflightPayload),
+              { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, 'X-Client-Request-Id': providerRequestId },
+              { requestId: providerRequestId, model });
+            const preflight = counted.response;
+            countedProviderInput = counted.providerInput;
             if (!preflight.ok) {
               let errorBody: unknown = null;
               try { errorBody = await preflight.json(); } catch { /* Preserve the original provider HTTP status. */ }
               console.error('[AI task chat] input token preflight failed', {
                 requestId: providerRequestId, model, status: preflight.status,
                 ...getOpenAiPreflightErrorDiagnostics(errorBody),
-                ...getOpenAiPreflightInputDiagnostics(preflightPayload, errorBody, preflight.headers.get('x-request-id'))
+                ...getOpenAiPreflightInputDiagnostics({ ...preflightPayload, input: countedProviderInput }, errorBody, preflight.headers.get('x-request-id'))
               });
               throw new Error(`AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight failed: ${preflight.status}`);
             }
@@ -2448,7 +2453,7 @@ export const aiAssistantService = {
           const payload = createTaskChatOpenAiPayload(model, providerInput, maxOutputTokens, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,forceImageTool: Boolean(numberedImageEdit) && modelProviderCallIndex === 0,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           console.info('[AI] Sending OpenAI request', { requestId, providerCallIndex, mode: input.mode ?? 'fast', model, taskId: input.taskId, userId: input.userId, maxOutputTokens: maxOutputTokens ?? null, billingMode: dynamicBilling ? 'dynamic' : 'legacy' });
           const openAiResponse = await openAiFetch('https://api.openai.com/v1/responses', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ ...payload, ...(allowWebSearch ? { include: ['web_search_call.action.sources'] } : {}), stream: true })
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ ...payload, input: countedProviderInput, ...(allowWebSearch ? { include: ['web_search_call.action.sources'] } : {}), stream: true })
           }, { requestId: `${requestId}:response:${providerCallIndex}`, model });
           console.info('[AI] OpenAI response received', { requestId, providerCallIndex, model, status: openAiResponse.status, ok: openAiResponse.ok, latencyMs: Date.now() - startedAt, taskId: input.taskId, userId: input.userId });
           if (!openAiResponse.ok) {
@@ -3003,6 +3008,8 @@ export const aiAssistantService = {
             userId: input.userId
           });
         }
+      } finally {
+        await imageTransport.dispose();
       }
     }
 
