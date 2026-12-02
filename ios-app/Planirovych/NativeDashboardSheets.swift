@@ -153,6 +153,12 @@ struct NativeTaskStatisticsSheet: View {
         }.padding(16).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
     }
 
+    private var statisticsToolbar: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Готово") { dismiss() }
+        }
+    }
+
     private func rows(_ title: String, _ items: [RemoteTask]) -> some View {
         Section(title) {
             if items.isEmpty { Text("Нет задач").foregroundStyle(.secondary) }
@@ -175,8 +181,11 @@ struct NativeTaskStatisticsSheet: View {
     }
 
     var body: some View {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2
+        let calendar: Calendar = {
+            var value = Calendar.current
+            value.firstWeekday = 2
+            return value
+        }()
         let now = Date()
         let today = tasks.filter { NativeTaskDates.parse($0.dueDate).map { calendar.isDateInToday($0) } ?? false }
         let weekInterval = calendar.dateInterval(of: .weekOfYear, for: now)
@@ -200,7 +209,7 @@ struct NativeTaskStatisticsSheet: View {
             }
             .navigationTitle(todayOnly ? "За сегодня" : "Все задачи")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .toolbar { statisticsToolbar }
             .sheet(item: $opened) { task in NativeTaskEditorSheet(session: session, task: task) }
         }
     }
