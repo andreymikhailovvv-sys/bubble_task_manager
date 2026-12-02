@@ -30,6 +30,7 @@ import { getWebSearchProgressStatus, readOpenAiResponsesStreamWithRecovery, retr
 import { wordDocumentService, type GeneratedDocumentMeta } from './word-document.service.js';
 import { excelWorkbookService } from './excel-workbook.service.js';
 import { AI_IMAGE_TOOL, generateAiImage, validateImageToolArguments } from './ai-image-generation.service.js';
+import type { NumberedImageEditRoute } from './ai-image-edit-intent.js';
 import { AI_READ_FILE_TOOL, AI_EDIT_FILE_TOOL, executeAiFileTool, resolveCatalogImageReferences, type FileToolContext } from './ai-file-operations.service.js';
 import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type TelegramReadDraft } from './telegram-ai-read-consent.service.js';
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
@@ -415,7 +416,7 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
@@ -426,6 +427,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
     recentText:input.pilotRecentText,assistantKind:input.assistantReplyContext?.kind,hasUploads:!!input.fileTools?.uploads?.length,
     hasReferencedFiles:!!input.fileTools?.catalog.items.length&&/файл|вложени|документ|картин|изображени|скриншот|(?:этот|эту|его|её|ее)\s+(?:измени|исправь)|\[\[file/i.test(input.pilotQuestion??'')
   }):null;
+  if (input.numberedImageEdit) pilotSelected?.add('generate_image');
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
   const pilotTools=[...AI_CHAT_OPENAI_TOOLS,...assistantReplyTools,PILOT_SUMMARY_TOOL,PRODUCTION_RUN_CODE_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
@@ -534,12 +536,14 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
           // Keep the existing forced read-only lookup and single-note guard.
           && !(pilotSelected?.has('run_code')&&input.requiredLookupTool==='create_note')
           ? input.requiredLookupTool : null;
-        const includeWebSearch = !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
+        const includeWebSearch = !input.numberedImageEdit && !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
         const originalTools = [...AI_CHAT_OPENAI_TOOLS, ...assistantReplyTools];
         const eligiblePilotTools=codeFallback?pilotTools.filter(t=>t.name!=='run_code'):pilotTools;
         const functionTools = pilotSelected ? (pilotExpanded ? eligiblePilotTools : pilotToolSelection(eligiblePilotTools,pilotSelected)) : originalTools;
         const tools = includeWebSearch ? [...functionTools, AI_CHAT_WEB_SEARCH_TOOL] : functionTools;
-        const toolChoice = requiredLookup
+        const toolChoice = input.numberedImageEdit && providerCallIndex === 1 && !isForcedFinalRound
+          ? { type: 'function' as const, name: 'generate_image' as const }
+          : requiredLookup
           ? { type: 'function' as const, name: requiredLookup }
           : 'auto' as const;
         const finalInput = isForcedFinalRound ? [...requestInput, { role: 'system', content: 'Заверши запрос содержательным текстом для пользователя на основе собранных данных. Инструменты больше недоступны; не обещай выполнить действия позже и не выдумывай результаты.' }] : requestInput;
@@ -1155,7 +1159,9 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; pilotQ
         if (name === 'generate_image') {
           if (generatedDocument) return { ok: false, code: 'FILE_ALREADY_CREATED', message: 'За один запрос можно создать один файл.' };
           try {
-            const args = validateImageToolArguments(value);
+            const args = validateImageToolArguments(input.numberedImageEdit
+              ? { ...(value as Record<string, unknown>), prompt: input.numberedImageEdit.prompt, sourceFileIds: input.numberedImageEdit.sourceFileIds }
+              : value);
             if (args.sourceFileIds.length && !input.fileTools) return { ok: false, code: 'NO_FILE_CONTEXT' };
             // Resolve every selected file through the authenticated catalog before any
             // image billing reservation or provider request is started.

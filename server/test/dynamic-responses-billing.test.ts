@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeWebSearchCalls, createCleanOpenAiResponsesPayload, createOpenAiResponsesRequestPayload, createOpenAiResponsesTokenCountPayload, DYNAMIC_TEXT_OUTPUT_LIMITS, getOpenAiPreflightErrorDiagnostics, isDynamicTextBillingEnabled } from '../src/services/dynamic-responses-billing.service.js';
+import { analyzeWebSearchCalls, createCleanOpenAiResponsesPayload, createOpenAiResponsesRequestPayload, createOpenAiResponsesTokenCountPayload, DYNAMIC_TEXT_OUTPUT_LIMITS, getOpenAiPreflightErrorDiagnostics, getOpenAiPreflightInputDiagnostics, isDynamicTextBillingEnabled } from '../src/services/dynamic-responses-billing.service.js';
 import { calculateOpenAiUsageCost, providerNanoUsdToMilliCredits } from '../src/services/ai-usage-metering.service.js';
 import { OPENAI_WEB_SEARCH_COST_NANO_USD } from '../src/config/openai-pricing.js';
 
@@ -125,4 +125,15 @@ test('notes rewrite privacy: token counting excludes store, actual Responses req
   assert.deepEqual(tokenCountPayload.input, clean.input);
   const responsePayload = createOpenAiResponsesRequestPayload(clean, 1024);
   assert.equal(responsePayload.store, false);
+});
+
+test('image preflight diagnostics identify encoding failures without leaking payload or provider text', () => {
+  const diagnostics = getOpenAiPreflightInputDiagnostics({ input: [
+    { role: 'user', content: [{ type: 'input_image', image_url: 'data:image/jpeg;base64,PRIVATEPIXELS', detail: 'auto' }, { type: 'input_text', text: 'PRIVATEPROMPT' }] }
+  ] }, { error: { message: 'invalid base64 image PRIVATEPIXELS' } }, 'req_123');
+  assert.equal(diagnostics.providerErrorCategory, 'image_encoding');
+  assert.equal(diagnostics.providerRequestId, 'req_123');
+  assert.equal(diagnostics.imagePartCount, 1);
+  assert.deepEqual(diagnostics.imageDetails, [{ transport: 'data_url', mimeType: 'image/jpeg', encodedLength: 13, detail: 'auto' }]);
+  assert.doesNotMatch(JSON.stringify(diagnostics), /PRIVATEPIXELS|PRIVATEPROMPT/);
 });
