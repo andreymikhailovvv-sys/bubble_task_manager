@@ -435,3 +435,13 @@ test('overview detail controls use local disclosures and actual rating buckets',
   assert.match(testPage,/<TestPageEventDialog/);
   assert.match(styles,/@keyframes tp-rating-refill/);
 });
+
+test('window exit keeps the committed React tree until the short transition completes',()=>{
+ const presence=read('../src/TestPageWindowPresence.tsx');
+ assert.match(presence,/TEST_PAGE_EXIT_MS=180/);
+ assert.match(presence,/const content=active\?children:last.current/);
+ assert.match(presence,/clearTimeout\(timer\)/);
+ assert.match(presence,/prefers-reduced-motion/);
+ assert.match(testPage,/<TestPageWindowPresence>/);
+ assert.match(styles,/@keyframes tp-window-out/);
+});

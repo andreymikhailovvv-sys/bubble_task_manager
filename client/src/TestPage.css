@@ -1742,3 +1742,34 @@ html:has(.tp-root):has(.telegram-quick-share),body:has(.tp-root):has(.telegram-q
 .tp-event-actions {display:flex;justify-content:space-between;gap:10px;}
 @media(max-width:700px){.tp-calendar-grid:not(.tp-calendar-day){grid-template-columns:repeat(7,minmax(86px,1fr));overflow-x:auto;}.tp-local-popover{max-width:calc(100vw - 42px);}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-rating-replay,.tp-root .tp-rating-detail:hover svg,.tp-local-popover{animation:none!important;}.tp-root .tp-progress-local>.tp-progress-card{transition:none;translate:none;}}
+
+/* Scoped window presence, 180ms max. Exiting controls are inert, not copies. */
+.tp-window-presence {display:contents;}
+.tp-window-presence[data-tp-exiting=true] {pointer-events:none;}
+@keyframes tp-window-in {from{opacity:0;scale:.985;translate:0 4px;}to{opacity:1;scale:1;translate:0 0;}}
+@keyframes tp-window-out {from{opacity:1;scale:1;translate:0 0;}to{opacity:0;scale:.985;translate:0 4px;}}
+@keyframes tp-backdrop-in {from{opacity:0;}to{opacity:1;}}
+@keyframes tp-backdrop-out {from{opacity:1;}to{opacity:0;}}
+.tp-window-presence>:is(.tp-overlay,.focused-task-modal-backdrop,.modal-backdrop,.tp-chat-modal-backdrop),
+body:has(.tp-root) :is(.notes-editor-backdrop:not(.notes-editor-inline),.standalone-group-manager-backdrop,.tp-capabilities-overlay) {animation:tp-backdrop-in .18s ease-out both;}
+.tp-window-presence>.tp-overlay>.tp-dialog,
+.tp-window-presence>.focused-task-modal-backdrop .tp-focus-dialog,
+.tp-window-presence>.modal-backdrop>aside,
+body:has(.tp-root) :is(.notes-editor-panel,.standalone-group-manager,.tp-capabilities-dialog),
+.tp-root .tp-assistant:not([hidden]),body:has(.tp-root) .mascot-wardrobe-dialog[open] {animation:tp-window-in .18s cubic-bezier(.2,.8,.2,1) both;}
+.tp-window-presence[data-tp-exiting=true]>:is(.tp-overlay,.focused-task-modal-backdrop,.modal-backdrop,.tp-chat-modal-backdrop),
+body:has(.tp-root) :is(.notes-editor-backdrop,.standalone-group-manager-backdrop,.tp-capabilities-overlay)[data-tp-exiting=true] {animation:tp-backdrop-out .18s ease-in both;pointer-events:none;}
+.tp-window-presence[data-tp-exiting=true]>.tp-overlay>.tp-dialog,
+.tp-window-presence[data-tp-exiting=true]>.focused-task-modal-backdrop .tp-focus-dialog,
+.tp-window-presence[data-tp-exiting=true]>.modal-backdrop>aside,
+.tp-window-presence[data-tp-exiting=true]>.tp-assistant,
+.tp-root .tp-assistant[data-tp-exiting=true],
+body:has(.tp-root) .mascot-wardrobe-dialog[data-tp-exiting=true],
+body:has(.tp-root) [data-tp-exiting=true]>:is(.notes-editor-panel,.standalone-group-manager,.tp-capabilities-dialog) {animation:tp-window-out .18s ease-in both;pointer-events:none;}
+.tp-window-presence[data-tp-exiting=true]>.tp-local-popover {animation:tp-window-out .18s ease-in both;pointer-events:none;}
+body:has(.tp-root) .mascot-wardrobe-dialog[data-tp-exiting=true]::backdrop {animation:tp-backdrop-out .18s ease-in both;}
+@media(prefers-reduced-motion:reduce){
+  .tp-window-presence :is(.tp-overlay,.tp-dialog,.tp-focus-dialog,.modal-backdrop,.focused-task-modal-backdrop,.tp-local-popover,.tp-assistant,.tp-chat-modal-backdrop),
+  body:has(.tp-root) :is(.notes-editor-backdrop,.notes-editor-panel,.standalone-group-manager,.standalone-group-manager-backdrop,.tp-capabilities-overlay,.tp-capabilities-dialog,.mascot-wardrobe-dialog),
+  .tp-root .tp-assistant {animation:none!important;}
+}

@@ -1,7 +1,8 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowRight, BookOpenText, CalendarClock, Check, CheckCircle2, ChevronRight, CircleHelp,
+  ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
   TrendingUp, UserPlus, X
@@ -683,7 +684,7 @@ export default function TestPage() {
       <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
         busy={taskAssistantActivity.busy||assistantActivity.busy} progress={taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>}
-    {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}
+    <TestPageWindowPresence>{wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}</TestPageWindowPresence>
     {noticeToast&&<button type="button" className="tp-system-notice-toast" onClick={()=>openNotice(noticeToast)}
       aria-label="Открыть системное уведомление">
       <span>⚙️ Системное уведомление</span>
@@ -699,7 +700,7 @@ export default function TestPage() {
       onClose={() => {assistantHover.current=false;setAssistantOpen(false);}}
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>}
-    {focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
+    <TestPageWindowPresence>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
       <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><h2>{focusTask.title}</h2>
         <p>{spheres.find(sphere => sphere.id === focusTask.sphereId)?.name || 'Без сектора'} · {dateLabel(focusTask.dueDate, timeZone)}</p></div>
         <div className="tp-focus-header-actions">
@@ -736,11 +737,11 @@ export default function TestPage() {
         <button className="tp-primary" type="button" onClick={() => { void saveFocusDescription().then(() => { setAssistantOpen(false); setFocusChatId(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>
-    </div></FocusedTaskWindowFrame>}
-    {focusNotesOpen&&focusTask&&<NotesEditor key={focusTask.id} heading="Описание задачи"
+    </div></FocusedTaskWindowFrame>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{focusNotesOpen&&focusTask&&<NotesEditor key={focusTask.id} heading="Описание задачи"
       value={focusDescription} onChange={editFocusDescription} showSaveAction
-      onClose={()=>{void saveFocusDescription().then(()=>setFocusNotesOpen(false)).catch(cause=>setError(errorText(cause)));}}/>}
-    {subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
+      onClose={()=>{void saveFocusDescription().then(()=>setFocusNotesOpen(false)).catch(cause=>setError(errorText(cause)));}}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
       task={subtaskFocus} completing={completingTaskId===subtaskFocus.id}
       parentTask={subtaskFocus.parentTaskId ? taskLookup.get(subtaskFocus.parentTaskId) : undefined}
       userId={user.id} timeZone={timeZone}
@@ -751,18 +752,18 @@ export default function TestPage() {
       }}
       onToggleComplete={async()=>{await setComplete(subtaskFocus);}}
       onSettings={()=>setTestTaskDialog({task:subtaskFocus})}
-      onAskAi={()=>{setAssistantOpen(false);setSubtaskFocusId(null);setFocusChatId(subtaskFocus.id);}}/>}
-    {focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
+      onAskAi={()=>{setAssistantOpen(false);setSubtaskFocusId(null);setFocusChatId(subtaskFocus.id);}}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
       onActivityChange={setTaskAssistantActivity} activeSubscription={activeSubscription}
       theme={theme} onOpenCheckups={() => { setFocusChatId(null); setSettingsOpen(true); }}
       task={taskLookup.get(focusChatId)} tasks={tasks} spheres={spheres} onDataChanged={() => void refresh()}
       onClose={() => setFocusChatId(null)}
-      onOpenTask={task => { setFocusChatId(null); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}/>}
+      onOpenTask={task => { setFocusChatId(null); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}/>}</TestPageWindowPresence>
 
-    {settingsOpen && user && <TestPageSettings user={user} themeMode={themeMode} onThemeMode={changeThemeMode}
+    <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} themeMode={themeMode} onThemeMode={changeThemeMode}
       onUserUpdated={setUser} onClose={() => setSettingsOpen(false)}
-      onCheckup={message => { setAssistantMessages(current => [...current,message]); setAssistantOpen(true); }}/>}
-    {parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
+      onCheckup={message => { setAssistantMessages(current => [...current,message]); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
       <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">
         <header><div><span className="tp-eyebrow">ВСЕ ПОДЗАДАЧИ ВЫПОЛНЕНЫ</span><h2>Завершить основную задачу?</h2></div>
           <button type="button" aria-label="Закрыть" onClick={()=>setParentCompletionId(null)}><X size={19}/></button></header>
@@ -775,15 +776,15 @@ export default function TestPage() {
           }}><Check size={16}/> Завершить задачу</button>
         </div>
       </section>
-    </div>}
-    {collaborationComplete && <div className="tp-overlay"><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить совместную задачу"><header><div><span className="tp-eyebrow">СОВМЕСТНАЯ ЗАДАЧА</span><h2>Завершение задачи</h2></div><button type="button" onClick={() => setCollaborationComplete(null)} aria-label="Закрыть"><X size={19}/></button></header><div className="tp-dialog-content"><p>Для кого завершить задачу «{collaborationComplete.title}»?</p><button type="button" className="tp-secondary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'me'); }}>Только для меня</button><button type="button" className="tp-primary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'all'); }}>Для всех участников</button></div></section></div>}
-    {testTaskDialog && <TestPageTaskDialog
+    </div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{collaborationComplete && <div className="tp-overlay"><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить совместную задачу"><header><div><span className="tp-eyebrow">СОВМЕСТНАЯ ЗАДАЧА</span><h2>Завершение задачи</h2></div><button type="button" onClick={() => setCollaborationComplete(null)} aria-label="Закрыть"><X size={19}/></button></header><div className="tp-dialog-content"><p>Для кого завершить задачу «{collaborationComplete.title}»?</p><button type="button" className="tp-secondary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'me'); }}>Только для меня</button><button type="button" className="tp-primary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'all'); }}>Для всех участников</button></div></section></div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}
       task={testTaskDialog.task} parentTask={testTaskDialog.parentTask || (testTaskDialog.task?.parentTaskId ? taskLookup.get(testTaskDialog.task.parentTaskId) : undefined)}
       spheres={spheres} timeZone={timeZone}
       onClose={() => setTestTaskDialog(null)} onSave={saveTestTask}
-      onDelete={testTaskDialog.task ? deleteTestTask : undefined}/>} 
-    {editor && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} editorType={editor.task?.taskType==='EVENT'?'event':'task'} spheres={spheres} initialSphereId={editor.sphereId} subtasks={editor.task ? tasks.filter(task => task.parentTaskId === editor.task?.id) : []}
+      onDelete={testTaskDialog.task ? deleteTestTask : undefined}/>}</TestPageWindowPresence> 
+    <TestPageWindowPresence>{editor && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} editorType={editor.task?.taskType==='EVENT'?'event':'task'} spheres={spheres} initialSphereId={editor.sphereId} subtasks={editor.task ? tasks.filter(task => task.parentTaskId === editor.task?.id) : []}
       defaultAiNotificationsEnabled={true} timeZone={timeZone} onCancel={() => setEditor(null)}
       onSave={saveTask} onAutoSave={editor.task ? async payload => { await api.updateTask(editor.task!.id, payload); } : undefined}
       onGenerateWithAi={generateWithAi}
@@ -791,12 +792,12 @@ export default function TestPage() {
       onDelete={editor.task ? async () => { if (!window.confirm('Удалить задачу?')) return; await api.deleteTask(editor.task!.id); setEditor(null); await refresh(); } : undefined}
       parentTaskTitle={editor.task?.parentTaskId ? taskLookup.get(editor.task.parentTaskId)?.title : undefined}
       onOpenParentTask={editor.task?.parentTaskId ? () => { const id = editor.task!.parentTaskId!; setEditor(null); setFocusId(id); } : undefined}
-    />}
-    {eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} timeZone={timeZone} spheres={spheres}
+    />}</TestPageWindowPresence>
+    <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} timeZone={timeZone} spheres={spheres}
       onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};if(eventDialog.task.isRecurring)delete safePayload.dueDate;await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
-      onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}
-    {sectorEditor && <SectorEditor sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}
-    {creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{
+      onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{sectorEditor && <SectorEditor sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{
       if(event.target===event.currentTarget)setCreditsOpen(false);
     }}><section className="tp-dialog tp-credits-dialog" role="dialog" aria-modal="true" aria-label="Баланс и подписки">
       <header><div><span className="tp-eyebrow">БАЛАНС И ПОДПИСКИ</span><h2>{activeSubscription ? 'Лимит ИИ' : 'ИИ-кредиты'}</h2></div>
@@ -863,16 +864,16 @@ export default function TestPage() {
           {subscriptionPurchase.message&&<p className="tp-credit-notice" role="status">{subscriptionPurchase.message}</p>}
           </div>}
       </div>
-    </section></div>}
-    {integrationOpen&&<TestPageIntegrationsDialog onClose={()=>setIntegrationOpen(false)}/>}
-    {authMode && <div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setAuthMode(null); }}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label={authMode === 'login' ? 'Вход' : 'Регистрация'}><header><div><span className="tp-eyebrow">ПЛАНИРОВЫЧ AI</span><h2>{authMode === 'login' ? 'Вход в аккаунт' : 'Регистрация'}</h2></div><button onClick={() => setAuthMode(null)} aria-label="Закрыть"><X size={19}/></button></header>
+    </section></div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{integrationOpen&&<TestPageIntegrationsDialog onClose={()=>setIntegrationOpen(false)}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{authMode && <div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setAuthMode(null); }}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label={authMode === 'login' ? 'Вход' : 'Регистрация'}><header><div><span className="tp-eyebrow">ПЛАНИРОВЫЧ AI</span><h2>{authMode === 'login' ? 'Вход в аккаунт' : 'Регистрация'}</h2></div><button onClick={() => setAuthMode(null)} aria-label="Закрыть"><X size={19}/></button></header>
       <form className="tp-dialog-content tp-auth-form" onSubmit={submitAuth}>{error && <p className="tp-alert" role="alert">{error}</p>}{authMode === 'register' && <><label>Имя<input required value={authForm.name} onChange={event => setAuthForm(f => ({...f,name:event.target.value}))}/></label><label>Email<input required type="email" value={authForm.email} onChange={event => setAuthForm(f => ({...f,email:event.target.value}))}/></label></>}
       <label>Логин<input required autoComplete="username" value={authForm.login} onChange={event => setAuthForm(f => ({...f,login:event.target.value}))}/></label>
       <label>Пароль<input required type="password" minLength={authMode === 'register' ? 8 : undefined} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={authForm.password} onChange={event => setAuthForm(f => ({...f,password:event.target.value}))}/></label>
       {authMode === 'register' && <label className="tp-consent"><input type="checkbox" checked={authForm.consent} onChange={event => setAuthForm(f => ({...f,consent:event.target.checked}))}/> Согласен с <a href="/legal/terms" target="_blank" rel="noreferrer">условиями сервиса</a> и <a href="/legal/privacy" target="_blank" rel="noreferrer">обработкой данных</a></label>}
       <button type="submit" className="tp-primary" disabled={authBusy}>{authBusy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
       <button type="button" className="tp-auth-switch" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Создать аккаунт' : 'Уже есть аккаунт? Войти'}</button>
-      </form></section></div>}
+      </form></section></div>}</TestPageWindowPresence>
     {busy && <div className="tp-saving" role="status"><Loader2 className="tp-spin" size={16}/> Сохраняем…</div>}
   </div>;
 }

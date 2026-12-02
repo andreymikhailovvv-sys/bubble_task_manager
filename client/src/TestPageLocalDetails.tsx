@@ -1,3 +1,4 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
@@ -17,9 +18,9 @@ export function TestPageLocalDetails({label,trigger,children,className='',button
   },[open]);
   return <div ref={root} className={'tp-local-details '+className} data-open={open}>
     <button ref={button} type="button" className={buttonClassName} aria-label={label} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}>{trigger}</button>
-    {open&&<section id={id} className="tp-local-popover" role="region" aria-label={label}>
+    <TestPageWindowPresence>{open&&<section id={id} className="tp-local-popover" role="region" aria-label={label}>
       <header><strong>{label}</strong><button type="button" aria-label="Закрыть" onClick={()=>{setOpen(false);button.current?.focus();}}><X size={15}/></button></header>
       {children}
-    </section>}
+    </section>}</TestPageWindowPresence>
   </div>;
 }

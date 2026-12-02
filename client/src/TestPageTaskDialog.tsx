@@ -1,3 +1,4 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useState, type FormEvent } from 'react';
 import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X } from 'lucide-react';
 import type { Task, Sphere, AiChatModel } from './lib/types';
@@ -208,8 +209,8 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
           </button>
         </footer>
       </form>
-      {notesOpen&&<NotesEditor heading={isSubtask?'Описание подзадачи':'Описание задачи'}
-        value={description} onChange={setDescription} showSaveAction onClose={()=>setNotesOpen(false)}/>}
+      <TestPageWindowPresence>{notesOpen&&<NotesEditor heading={isSubtask?'Описание подзадачи':'Описание задачи'}
+        value={description} onChange={setDescription} showSaveAction onClose={()=>setNotesOpen(false)}/>}</TestPageWindowPresence>
     </section>
   </div>;
 }

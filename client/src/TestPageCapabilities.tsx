@@ -1,3 +1,4 @@
+import { TestPageWindowPresence, useTestPageWindowExiting } from './TestPageWindowPresence';
 import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, ShieldCheck, Sparkles, X } from 'lucide-react';
@@ -16,6 +17,7 @@ type Props = {
 };
 export function TestPageCapabilities({kind,theme,onClose,onOpenCheckups}:Props) {
   const titleId=useId();
+  const exiting=useTestPageWindowExiting();
   const [integration,setIntegration]=useState<'telegram'|'mail'|null>(null);
   const groups=kind==='task'?taskGroups:generalGroups;
   useEffect(()=>{
@@ -31,7 +33,7 @@ export function TestPageCapabilities({kind,theme,onClose,onOpenCheckups}:Props) 
   };
   return <>
     {!integration&&createPortal(<div className={'tp-root tp-capabilities-overlay '+(theme==='light'?'tp-light':'tp-dark')}
-      data-theme={theme} onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
+      data-theme={theme} data-tp-exiting={exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',exiting);}} onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
       <section className="tp-capabilities-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header><span className="tp-capabilities-header-icon"><Sparkles size={24}/></span>
           <div><span className="tp-eyebrow">ВОЗМОЖНОСТИ ПЛАНИРОВЫЧА</span>
