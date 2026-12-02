@@ -977,18 +977,18 @@ body:has(.tp-root.tp-light) .notes-editor-backdrop:not(.notes-editor-inline) {
   padding:16px;z-index:2147483646;background:#061427b8;backdrop-filter:blur(8px);
 }
 body:has(.tp-root.tp-dark) .notes-editor-panel:not(.notes-editor-inline .notes-editor-panel) {
-  --panel-bg:#1b293d;--panel-border:#476380;--popover-bg:#1b293d;
-  --muted-bg:#253750;--text-primary:#f0f6ff;--text-muted:#becfe4;
-  --field-bg:#152237;--field-border:#476380;
-  --input-bg:#152237;--field-placeholder:#aabbd0;--accent:#9bd6ff;
-  background:#1b293d;color:#f0f6ff;border-color:#476380;
-  color-scheme:dark;
+  --panel-bg:#fff;--panel-border:#d8dce6;--popover-bg:#fff;
+  --muted-bg:#f1f3f8;--text-primary:#202638;--text-muted:#566174;
+  --field-bg:#fff;--field-border:#d8dce6;
+  --input-bg:#fff;--field-placeholder:#657083;--accent:#6045b5;
+  background:#fff;color:#202638;border-color:#d8dce6;
+  color-scheme:light;
 }
 body:has(.tp-root.tp-light) .notes-editor-panel:not(.notes-editor-inline .notes-editor-panel) {
   --panel-bg:#fff;--panel-border:#b8cce2;--popover-bg:#fff;
   --muted-bg:#eaf2fc;--text-primary:#1a3049;--text-muted:#49627c;
   --field-bg:#f4f8ff;--field-border:#b8cce2;
-  --input-bg:#f4f8ff;--field-placeholder:#657e96;--accent:#145a9c;
+  --input-bg:#fff;--field-placeholder:#657e96;--accent:#145a9c;
   background:#fff;color:#1a3049;border-color:#b8cce2;
   color-scheme:light;
 }
@@ -1505,3 +1505,12 @@ body:has(.tp-root) .notes-editor-panel .text-muted {color:var(--text-muted);}
 
 .tp-mascot-dressing{position:fixed;right:24px;bottom:23px;z-index:139}.tp-mascot-dressing .tp-mascot{position:relative;right:auto;bottom:auto;z-index:auto}.tp-mascot-dressing .mascot-wardrobe-trigger{top:calc(100% - 9px)}
 @media(max-width:570px){.tp-mascot-dressing{right:8px;bottom:23px}.tp-mascot-dressing .tp-mascot{transform:none}}
+
+/* Test-page lifecycle controls: retain scrolling, hide only the scrollbar. */
+body:has(.tp-root) .notes-editor-panel .notes-editor-content {scrollbar-width:none;-ms-overflow-style:none;}
+body:has(.tp-root) .notes-editor-panel .notes-editor-content::-webkit-scrollbar {display:none;}
+body:has(.tp-root) .notes-editor-panel .notes-editor-save {color:#16803c;border-color:#b9dfc6;background:#edf9ef;}
+.tp-root .tp-save-close {color:#22a65b!important;}
+.tp-root .tp-save-close:hover {background:#20a45a1a;}
+.tp-settings-header-actions {display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.tp-parent-completion-overlay {z-index:560;}

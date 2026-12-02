@@ -33,6 +33,7 @@ import { TestPageSettings } from './TestPageSettings';
 import { CreditUsageStats } from './components/CreditUsageStats';
 import { loadThemePreference, resolveThemeMode, type ThemePreference } from './lib/autoTheme';
 import { urgentFocusSubtaskFirst } from './lib/focusSubtaskSort';
+import { parentCompletionCandidate } from './lib/testPageCompletion';
 import './TestPage.css';
 
 type Section = 'overview' | 'tasks' | 'sectors' | 'notes';
@@ -96,10 +97,13 @@ export default function TestPage() {
   const [focusNotesOpen,setFocusNotesOpen]=useState(false);
   const [heroHidden,setHeroHidden]=useState(false);
   const focusDescriptionRef = useRef('');
+  const focusSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const focusSaveTimer = useRef<number | undefined>(undefined);
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const completionInFlightRef = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [collaborationComplete, setCollaborationComplete] = useState<Task | null>(null);
+  const [parentCompletionId, setParentCompletionId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sphereFilter, setSphereFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('active');
@@ -168,6 +172,7 @@ export default function TestPage() {
     setTasks(nextTasks);
     setSpheres(nextSpheres);
     setUser(nextUser.user);
+    return nextTasks;
   }, []);
   useEffect(() => {
     let mounted = true;
@@ -221,25 +226,33 @@ export default function TestPage() {
     focusDescriptionRef.current=content;
     setFocusDescription(content);
   }, [focusId]);
+  const persistFocusDescription = useCallback((id: string, description: string) => {
+    const operation = focusSaveQueue.current.catch(() => undefined).then(async () => {
+      const saved = await api.updateTask(id, { description });
+      setTasks(current => current.map(item => item.id === id ? { ...item, description: saved.description } : item));
+    });
+    focusSaveQueue.current = operation;
+    return operation;
+  }, []);
   useEffect(() => {
-    if (!focusTask || focusDescription === (focusTask.description || '')) return;
+    if (!focusTask || testTaskDialog?.task?.id === focusTask.id || focusDescription === (focusTask.description || '')) return;
     const id = focusTask.id;
-    const pending = window.setTimeout(() => {
-      void api.updateTask(id, { description: focusDescription }).then(saved => {
-        setTasks(current => current.map(item => item.id === id ? { ...item, description: saved.description } : item));
-      }).catch(cause => setError(errorText(cause)));
+    focusSaveTimer.current = window.setTimeout(() => {
+      focusSaveTimer.current = undefined;
+      void persistFocusDescription(id, focusDescription).catch(cause => setError(errorText(cause)));
     }, 900);
-    return () => window.clearTimeout(pending);
-  }, [focusDescription, focusId, focusTask?.description]);
+    return () => window.clearTimeout(focusSaveTimer.current);
+  }, [focusDescription, focusId, focusTask?.description, testTaskDialog?.task?.id, persistFocusDescription]);
   const editFocusDescription = (next: string) => {focusDescriptionRef.current=next;setFocusDescription(next);};
   const saveFocusDescription = async () => {
     // The editor flushes buffered keystrokes on pointerdown. Read its
     // synchronous ref so clicking Complete never discards the final newline.
+    window.clearTimeout(focusSaveTimer.current);
     const content=focusDescriptionRef.current;
-    if (focusTask && content !== (focusTask.description || '')) {
-      const saved = await api.updateTask(focusTask.id, { description: content });
-      setTasks(current => current.map(item => item.id === saved.id ? { ...item, description: saved.description } : item));
-    }
+    if (!focusTask) return;
+    // Serialize the explicit save behind any already-running autosave, even
+    // when the user has reverted to the original text while it was in flight.
+    await persistFocusDescription(focusTask.id, content);
   };
 
   const openNotice=useCallback((notice:SystemNotice)=>{
@@ -298,8 +311,8 @@ export default function TestPage() {
     void api.markSystemNotificationsRead().catch(error=>console.warn('[Test Page notifications read]',error));
   },[assistantOpen,unreadCount]);
   const refresh = async () => {
-    try { await reload(); setError(''); }
-    catch (cause) { setError(errorText(cause)); }
+    try { const nextTasks = await reload(); setError(''); return nextTasks; }
+    catch (cause) { setError(errorText(cause)); return undefined; }
   };
   const saveTask = async (payload: Partial<Task>, drafts: Array<Pick<Task, 'title' | 'description'>> = [], eventAttachments: ChatAttachmentPayload[] = []) => {
     setBusy(true);
@@ -330,7 +343,11 @@ export default function TestPage() {
     try {
       const item=testTaskDialog.task;
       const parent=testTaskDialog.parentTask;
-      await (item ? api.updateTask(item.id,payload) : api.createTask({...payload,parentTaskId:parent?.id??null,sphereId:payload.sphereId??parent?.sphereId??null}));
+      const saved = await (item ? api.updateTask(item.id,payload) : api.createTask({...payload,parentTaskId:parent?.id??null,sphereId:payload.sphereId??parent?.sphereId??null}));
+      if(item){
+        setTasks(current=>current.map(task=>task.id===saved.id?saved:task));
+        if(focusId===saved.id)editFocusDescription(saved.description||'');
+      }
       if(!item)void api.recordEfficiencyEvent({delta:1,bucket:'task'}).catch(()=>undefined);
       setTestTaskDialog(null);
       await refresh();
@@ -344,6 +361,7 @@ export default function TestPage() {
       await api.deleteTask(task.id);
       setTestTaskDialog(null);
       if(focusId===task.id)setFocusId(null);
+      if(subtaskFocusId===task.id)setSubtaskFocusId(null);
       await refresh();
     }finally{setBusy(false);}
   };
@@ -372,7 +390,11 @@ export default function TestPage() {
         if (focusId===task.id) setFocusId(null);
         if (subtaskFocusId===task.id) setSubtaskFocusId(null);
       }
-      await refresh();
+      const freshTasks = await refresh();
+      if(markingDone && task.parentTaskId && freshTasks){
+        const parent = parentCompletionCandidate(freshTasks, task.id);
+        if(parent)setParentCompletionId(parent.id);
+      }
     } catch (cause) { setError(errorText(cause)); }
     finally {setCompletingTaskId(null);completionInFlightRef.current=false;}
   };
@@ -622,7 +644,8 @@ export default function TestPage() {
             onClick={() => { void saveFocusDescription().then(()=>setComplete(focusTask)).catch(cause=>setError(errorText(cause))); }}>
             <Check size={16}/>{isDone(focusTask)?'Вернуть в работу':'Выполнить'}
           </button>
-          <button type="button" onClick={() => { void saveFocusDescription().catch(cause => setError(errorText(cause))); setFocusId(null); }} aria-label="Закрыть"><X size={19}/></button>
+          <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={() => { void saveFocusDescription().then(()=>setFocusId(null)).catch(cause=>setError(errorText(cause))); }}><Check size={19}/></button>
+          <button type="button" onClick={() => { void saveFocusDescription().then(()=>setFocusId(null)).catch(cause => setError(errorText(cause))); }} aria-label="Закрыть"><X size={19}/></button>
         </div>
       </header>
       <div className="tp-focus-description">
@@ -650,9 +673,9 @@ export default function TestPage() {
       </div>
     </div></FocusedTaskWindowFrame>}
     {focusNotesOpen&&focusTask&&<NotesEditor key={focusTask.id} heading="Описание задачи"
-      value={focusDescription} onChange={editFocusDescription}
-      onClose={()=>{setFocusNotesOpen(false);void saveFocusDescription().catch(cause=>setError(errorText(cause)));}}/>}
-    {subtaskFocus&&user&&<TestPageSubtaskFocus key={subtaskFocus.id}
+      value={focusDescription} onChange={editFocusDescription} showSaveAction
+      onClose={()=>{void saveFocusDescription().then(()=>setFocusNotesOpen(false)).catch(cause=>setError(errorText(cause)));}}/>}
+    {subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
       task={subtaskFocus} completing={completingTaskId===subtaskFocus.id}
       parentTask={subtaskFocus.parentTaskId ? taskLookup.get(subtaskFocus.parentTaskId) : undefined}
       userId={user.id} timeZone={timeZone}
@@ -674,6 +697,20 @@ export default function TestPage() {
     {settingsOpen && user && <TestPageSettings user={user} themeMode={themeMode} onThemeMode={changeThemeMode}
       onUserUpdated={setUser} onClose={() => setSettingsOpen(false)}
       onCheckup={message => { setAssistantMessages(current => [...current,message]); setAssistantOpen(true); }}/>}
+    {parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
+      <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">
+        <header><div><span className="tp-eyebrow">ВСЕ ПОДЗАДАЧИ ВЫПОЛНЕНЫ</span><h2>Завершить основную задачу?</h2></div>
+          <button type="button" aria-label="Закрыть" onClick={()=>setParentCompletionId(null)}><X size={19}/></button></header>
+        <div className="tp-dialog-content"><p>Все подзадачи задачи «{taskLookup.get(parentCompletionId)?.title}» выполнены.</p>
+          <button type="button" className="tp-secondary" onClick={()=>setParentCompletionId(null)}>Оставить в работе</button>
+          <button type="button" className="tp-primary" onClick={()=>{
+            const parent=taskLookup.get(parentCompletionId);
+            setParentCompletionId(null);
+            if(parent&&!isDone(parent)&&!subtasks.some(item=>item.parentTaskId===parent.id&&!isDone(item)))void setComplete(parent);
+          }}><Check size={16}/> Завершить задачу</button>
+        </div>
+      </section>
+    </div>}
     {collaborationComplete && <div className="tp-overlay"><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить совместную задачу"><header><div><span className="tp-eyebrow">СОВМЕСТНАЯ ЗАДАЧА</span><h2>Завершение задачи</h2></div><button type="button" onClick={() => setCollaborationComplete(null)} aria-label="Закрыть"><X size={19}/></button></header><div className="tp-dialog-content"><p>Для кого завершить задачу «{collaborationComplete.title}»?</p><button type="button" className="tp-secondary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'me'); }}>Только для меня</button><button type="button" className="tp-primary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'all'); }}>Для всех участников</button></div></section></div>}
     {testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}

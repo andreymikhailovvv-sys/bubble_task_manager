@@ -114,8 +114,11 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
       <header><div><span className="tp-eyebrow">{isSubtask?'ПОДЗАДАЧА':'ЗАДАЧА'}</span>
         <h2>{task?'Настроить '+(isSubtask?'подзадачу':'задачу'):isSubtask?'Новая подзадача':'Новая задача'}</h2>
         {isSubtask&&<p className="tp-settings-parent">{parentTask?.title||'Параметры подзадачи'}</p>}</div>
-        <button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
-      <form className="tp-task-settings-form" onSubmit={event=>void submit(event)}>
+        <div className="tp-settings-header-actions">
+          <button type="submit" form="tp-task-settings-form" className="tp-save-close" disabled={busy} title="Сохранить и закрыть" aria-label="Сохранить и закрыть"><Check size={19}/></button>
+          <button type="button" onClick={onClose} aria-label="Закрыть" disabled={busy}><X size={19}/></button>
+        </div></header>
+      <form id="tp-task-settings-form" className="tp-task-settings-form" onSubmit={event=>void submit(event)}>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
         <div className="tp-task-settings-row"><label htmlFor="tp-task-name">Название</label>
           <input id="tp-task-name" value={title} maxLength={180} required autoFocus onChange={e=>setTitle(e.target.value)}
@@ -206,7 +209,7 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
         </footer>
       </form>
       {notesOpen&&<NotesEditor heading={isSubtask?'Описание подзадачи':'Описание задачи'}
-        value={description} onChange={setDescription} onClose={()=>setNotesOpen(false)}/>}
+        value={description} onChange={setDescription} showSaveAction onClose={()=>setNotesOpen(false)}/>}
     </section>
   </div>;
 }

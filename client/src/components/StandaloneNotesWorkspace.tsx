@@ -672,6 +672,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
       {editing ? (
         <NotesEditor
           inlineTarget={mode === 'inline' && !editorOutsideInline ? inlineMount : undefined}
+          showSaveAction={editorOutsideInline}
           key={editing.id}
           telegramSafeTop={telegramMiniApp ? mobileSafeAreaTop : undefined}
           miniAppSheet={telegramMiniApp}
