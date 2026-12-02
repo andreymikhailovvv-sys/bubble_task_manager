@@ -106,7 +106,7 @@ struct NativeTaskAIChatView: View {
                 .font(.subheadline.bold())
                 .lineLimit(2)
             if let description = task.description, !description.isEmpty {
-                Text(description)
+                Text(NativeRichNote.compactText(description))
                     .font(.caption)
                     .lineLimit(3)
                     .foregroundStyle(.secondary)

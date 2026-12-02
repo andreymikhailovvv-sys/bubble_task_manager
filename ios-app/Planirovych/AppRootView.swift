@@ -138,18 +138,32 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     func postponeOverdueTasks(_ tasks: [RemoteTask]) async -> Bool {
-        guard account != nil, !isWorking else { return false }
+        guard let owner = account, !isWorking else { return false }
         isWorking = true
         defer { isWorking = false }
+        let now = Date()
+        let zone = owner.timeZone.flatMap { TimeZone(identifier: $0) } ?? .current
+        let requested = Set(tasks.map(\.id))
         do {
-            for task in tasks {
-                try await api.postponeTaskToToday(task)
+            // Match TestPage: re-read deadlines, preserve the original wall clock,
+            // skip completed, monitored or already moved entries.
+            let (fresh, _) = try await api.loadWorkspace()
+            guard account?.id == owner.id else { return false }
+            var failures = 0
+            for task in fresh where requested.contains(task.id) {
+                guard !Task.isCancelled, account?.id == owner.id else { return false }
+                do { try await api.postponeTask(task, now: now, timeZone: zone) }
+                catch {
+                    if NativeCancellation.isExpected(error) { throw error }
+                    if (error as? NativeAPIError)?.isUnauthorized == true { throw error }
+                    failures += 1
+                }
             }
             try await loadWorkspace()
-            errorMessage = nil
-            return true
+            errorMessage = failures == 0 ? nil : "Не удалось перенести \(failures) задач. Успешные переносы сохранены."
+            return failures == 0
         } catch {
-            handle(error)
+            if account?.id == owner.id { handle(error) }
             return false
         }
     }
