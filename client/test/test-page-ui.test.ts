@@ -55,7 +55,7 @@ test('settings and proposals stay on Test Page with reusable services and separa
   assert.match(proposals, /\/preferences/);
 });
 
-test('blue Test Page theme is isolated from the Economic golden theme and mobile friendly', () => {
+test('violet Test Page theme is isolated from the Economic golden theme and mobile friendly', () => {
   assert.match(styles, /\.tp-root\s*\{/);
   assert.match(styles, /--tp-accent:/);
   assert.match(styles, /\.tp-light\s*\{/);
@@ -380,4 +380,24 @@ test('notes close only on a backdrop-originated press and expose an optional sav
   assert.match(notes, /showSaveAction = false/);
   assert.match(notes, /Сохранить и закрыть/);
   assert.match(styles, /\.notes-editor-content \{scrollbar-width:none/);
+});
+
+test('violet design uses readable theme tokens and separate semantic accents', () => {
+  assert.match(styles, /--tp-accent:#6545a9/);
+  assert.match(styles, /--tp-accent:#c5b6ff/);
+  assert.match(styles, /--tp-positive:#087b65/);
+  assert.match(styles, /--tp-credit-accent:#94600d/);
+  assert.match(styles, /--tp-button-bg:#6848ac;--tp-button-text:#fff/);
+  assert.match(styles, /--tp-button-bg:#c0adff;--tp-button-text:#241747/);
+});
+test('page scrolling is hidden visually and locked only while a modal or portal exists', () => {
+  assert.match(styles, /html:has\(\.tp-root\),body:has\(\.tp-root\),\.tp-root[^\n]*scrollbar-width:none/);
+  assert.match(styles, /html:has\(\.tp-root\):has\(:is\(\.tp-overlay[\s\S]*?overflow:hidden;overscroll-behavior:none/);
+  assert.match(styles, /\.mascot-wardrobe-dialog\[open\]/);
+  assert.match(styles, /\.tp-dialog-content,\.tp-task-settings-form,\.tp-chat-list,\.tp-focus-subtasks\) \{overscroll-behavior:contain/);
+  assert.match(styles, /background:var\(--tp-portal-scrim\)!important;backdrop-filter:blur\(8px\)!important/);
+});
+test('planner mascot colors and compact wardrobe control stay scoped to test-page', () => {
+  assert.match(styles, /\.tp-light \.tp-mascot \.planik-mascot:not\(\.planik-mascot--economic\) \.planik-body-stop-start \{stop-color:#b8b3ec/);
+  assert.match(styles, /\.tp-root \.tp-mascot-dressing \.mascot-wardrobe-trigger \{\s*font-size:10px/);
 });
