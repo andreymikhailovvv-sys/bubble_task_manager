@@ -216,7 +216,8 @@ struct NativeWorkspaceSearchSheet: View {
     @State private var noteLoading = true
     @State private var results: [Hit] = []
     @State private var searched = ""
-    private struct SearchKey: Hashable { let query: String; let notesCount: Int; let taskCount: Int; let habitCount: Int }
+    @State private var revision = 0
+    private struct SearchKey: Hashable { let query: String; let notesCount: Int; let revision: Int }
     @State private var selectedTask: RemoteTask?
     @State private var selectedHabit: RemoteHabit?
     @State private var selectedNote: NativeStandaloneNote?
@@ -327,7 +328,9 @@ struct NativeWorkspaceSearchSheet: View {
                 do { notes = try await NativeAPI().loadNotes() }
                 catch { if !NativeCancellation.isExpected(error) { noteError = true } }
             }
-            .task(id: SearchKey(query: query, notesCount: notes.count, taskCount: session.tasks.count, habitCount: session.habits.count)) { await updateSearch() }
+            .onReceive(session.$tasks.dropFirst()) { _ in revision += 1 }
+            .onReceive(session.$habits.dropFirst()) { _ in revision += 1 }
+            .task(id: SearchKey(query: query, notesCount: notes.count, revision: revision)) { await updateSearch() }
             .sheet(item: $selectedTask) { task in NativeTaskEditorSheet(session: session, task: task) }
             .sheet(item: $selectedHabit) { habit in NativeHabitDetailSheet(session: session, habitID: habit.id) }
             .sheet(item: $selectedNote) { note in NativeNotesSheet(createOnOpen: false, initialNote: note) }

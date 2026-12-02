@@ -24,12 +24,7 @@ enum HabitCalendar {
     }
 
     static func createdDate(_ habit: RemoteHabit) -> Date {
-        guard let raw = habit.createdAt else { return Date() }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let value = formatter.date(from: raw) { return value }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: raw) ?? Date()
+        NativeTaskDates.parse(habit.createdAt) ?? Date()
     }
 
     static func scheduled(_ habit: RemoteHabit, on date: Date) -> Bool {
@@ -69,16 +64,18 @@ struct NativeHabitsStrip: View {
     private var card: Color {
         colorScheme == .dark ? Color(red: 0.14, green: 0.15, blue: 0.22) : .white
     }
-    private var today: [RemoteHabit] { session.habits.filter { HabitCalendar.scheduled($0, on: Date()) } }
-    private var later: [RemoteHabit] { session.habits.filter { !HabitCalendar.scheduled($0, on: Date()) } }
-
     var body: some View {
+        let now = Date()
+        let todayKey = HabitCalendar.dateKey(now)
+        let grouped = Dictionary(grouping: session.habits) { HabitCalendar.scheduled($0, on: now) }
+        let today = grouped[true] ?? []
+        let later = grouped[false] ?? []
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Label("Привычки", systemImage: "circle.hexagongrid.fill")
                     .font(.headline)
                 Spacer()
-                Text("\(today.filter { $0.amount(on: HabitCalendar.todayKey) >= $0.targetCount }.count)/\(today.count)")
+                Text("\(today.filter { $0.amount(on: todayKey) >= $0.targetCount }.count)/\(today.count)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 Button { showingCreate = true } label: {
@@ -96,14 +93,14 @@ struct NativeHabitsStrip: View {
                     .padding(.vertical, 10)
             } else {
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        ForEach(today) { habit in item(habit, scheduledToday: true) }
+                    LazyHStack(alignment: .top, spacing: 16) {
+                        ForEach(today) { habit in item(habit, scheduledToday: true, todayKey: todayKey) }
                         if !today.isEmpty && !later.isEmpty {
                             RoundedRectangle(cornerRadius: 1)
                                 .fill(Color.secondary.opacity(0.23))
                                 .frame(width: 1, height: 79)
                         }
-                        ForEach(later) { habit in item(habit, scheduledToday: false) }
+                        ForEach(later) { habit in item(habit, scheduledToday: false, todayKey: todayKey) }
                     }
                     .padding(.vertical, 5)
                 }
@@ -122,9 +119,9 @@ struct NativeHabitsStrip: View {
         }
     }
 
-    private func item(_ habit: RemoteHabit, scheduledToday: Bool) -> some View {
+    private func item(_ habit: RemoteHabit, scheduledToday: Bool, todayKey: String) -> some View {
         let tint = Color(habitHex: habit.color)
-        let amount = habit.amount(on: HabitCalendar.todayKey)
+        let amount = habit.amount(on: todayKey)
         let fraction = min(1.0, Double(amount) / Double(max(habit.targetCount, 1)))
         return VStack {
             VStack(spacing: 7) {

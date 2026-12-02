@@ -511,12 +511,12 @@ struct RemoteWorkspaceView: View {
                 Section("Период") {
                     Picker("Период", selection: $dateWindow) {
                         ForEach(TaskDateWindow.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
+                    }.pickerStyle(.menu)
                 }
                 Section("Сортировка") {
                     Picker("Сортировка", selection: $taskOrder) {
                         ForEach(TaskOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
+                    }.pickerStyle(.menu)
                 }
                 Section("Сектора") {
                     Button {
@@ -738,23 +738,24 @@ struct RemoteWorkspaceView: View {
             }
 
             if !completed.isEmpty {
-                DisclosureGroup(isExpanded: $showCompletedTasks) {
-                    LazyVStack(spacing: 9) {
-                        ForEach(completed) { task in taskRow(task) }
-                    }.padding(.top, 9)
-                } label: {
+                Button { showCompletedTasks.toggle() } label: {
                     HStack {
                         Label("Выполненные", systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text("\(completed.count)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        Text("\(completed.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Image(systemName: showCompletedTasks ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold)).foregroundStyle(accent)
                     }
+                    .padding(15)
+                    .frame(minHeight: 44)
+                    .background(card, in: RoundedRectangle(cornerRadius: 18))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityValue(showCompletedTasks ? "Развёрнуто" : "Свёрнуто")
+                if showCompletedTasks {
+                    ForEach(completed) { task in taskRow(task) }
                 }
-                .tint(accent)
-                .padding(15)
-                .background(card, in: RoundedRectangle(cornerRadius: 18))
             }
 
             Button { showingNewTask = true } label: {
