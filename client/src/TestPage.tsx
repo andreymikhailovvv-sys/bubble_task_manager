@@ -22,6 +22,11 @@ import { TestPageTaskDialog } from './TestPageTaskDialog';
 import { TestPageSubtaskFocus } from './TestPageSubtaskFocus';
 import { TestPageHabits } from './TestPageHabits';
 import { TestPageRating } from './TestPageRating';
+import { TestPageLocalDetails } from './TestPageLocalDetails';
+import { TestPageCalendar } from './TestPageCalendar';
+import { TestPageEventDialog } from './TestPageEventDialog';
+import { calendarKey } from './lib/testPageCalendar';
+import { ChevronLeft, CalendarDays } from 'lucide-react';
 import { TestPageIntegrationsDialog } from './TestPageIntegrationsDialog';
 import { NotesEditor } from './components/NotesEditor';
 import { useCreditPurchase } from './lib/useCreditPurchase';
@@ -91,6 +96,9 @@ export default function TestPage() {
   const [requestedNote, setRequestedNote] = useState<{id:string;serial:number}|null>(null);
   const [overviewSearchOpen, setOverviewSearchOpen] = useState(false);
   const [overviewQuery, setOverviewQuery] = useState('');
+  const [overviewCalendar,setOverviewCalendar]=useState<'tasks'|'subtasks'|null>(null);
+  const [tasksCalendar,setTasksCalendar]=useState(false);
+  const [eventDialog,setEventDialog]=useState<{task?:Task;day:string}|null>(null);
   const [sectorEditor, setSectorEditor] = useState<Sphere | 'new' | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusChatId, setFocusChatId] = useState<string | null>(null);
@@ -523,15 +531,26 @@ export default function TestPage() {
     </div>
   );
   const progressCard = (title: string, done: number, total: number, subtitle: string, extraClass = '') => (
-    <article className={'tp-card tp-progress-card ' + extraClass}>
+    <TestPageLocalDetails label={title} className="tp-progress-local" buttonClassName={'tp-card tp-progress-card '+extraClass} trigger={<>
       <div className="tp-card-eyebrow"><TrendingUp size={16}/>{title}</div>
       <div className="tp-progress-head"><strong>{done}<span> / {total}</span></strong><b>{percent(done, total)}%</b></div>
       <div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(done, total)}>
         <span style={{ width: percent(done, total) + '%' }}/>
       </div>
-      <p>{subtitle}</p>
-    </article>
+      <span className="tp-progress-caption">{subtitle}</span>
+    </>}>
+      <div className="tp-local-balance"><span>Выполнено</span><strong>{done} из {total}</strong></div>
+      <ul className="tp-local-action-list"><li><span>Осталось в работе</span><b>{total-done}</b></li><li><span>Процент выполнения</span><b>{percent(done,total)}%</b></li></ul>
+      <p>{subtitle}</p><button type="button" className="tp-local-link" onClick={()=>{setSection('tasks');setStatusFilter('all');setTasksCalendar(false);}}>Открыть задачи <ChevronRight size={14}/></button>
+    </TestPageLocalDetails>
   );
+  const openCalendarItem=(task:Task)=>{
+    if(task.taskType==='EVENT'||task.taskType==='REMINDER')setEventDialog({task,day:task.dueDate?calendarKey(task.dueDate,timeZone):today});
+    else if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
+  };
+  const calendar=(items:Task[],compact=false)=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} compact={compact}
+    onOpen={openCalendarItem} onCreate={day=>setEventDialog({day})} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
+  const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><button type="button" className="tp-calendar-switch" aria-label={active?'Вернуться к списку '+label:'Открыть календарь '+label} aria-pressed={active} onClick={onClick}>{active?<ChevronLeft size={17}/>:<CalendarDays size={17}/>}</button>;
 
   return <div data-theme={theme} className={'tp-root ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
     <div className="tp-shell">
@@ -554,7 +573,7 @@ export default function TestPage() {
             {user&&<div className="tp-global-search">
               <WorkspaceGlobalSearch key={user.id} userId={user.id} value={globalSearch} onChange={setGlobalSearch}
                 tasks={tasks.filter(task=>!task.parentTaskId)} subtasks={subtasks}
-                onOpenTask={task=>{if(task.taskType==='EVENT')setEditor({task});else if(task.taskType!=='REMINDER')setFocusId(task.id);}} onOpenSubtask={task=>setSubtaskFocusId(task.id)}
+                onOpenTask={openCalendarItem} onOpenSubtask={task=>setSubtaskFocusId(task.id)}
                 onOpenNote={id=>{setRequestedNote({id,serial:Date.now()});setSection('notes');}}/>
             </div>}
             <button type="button" className="tp-primary" onClick={() => user ? setTestTaskDialog({}) : setAuthMode('login')}><Plus size={18}/> <span>Новая задача</span></button>
@@ -590,7 +609,7 @@ export default function TestPage() {
             </div>
             <TestPageRating user={user} onRefresh={()=>void refresh()}/>
             <div className="tp-board">
-              <section className="tp-card"><div className="tp-card-head tp-overview-tasks-head"><div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
+              <section className="tp-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
                   {overviewSearchOpen&&<label className="tp-overview-search-field tp-overview-search-inline">
                     <input type="text" autoFocus value={overviewQuery} onChange={event=>setOverviewQuery(event.target.value)}
@@ -604,19 +623,21 @@ export default function TestPage() {
                   <button type="button" onClick={() => setSection('tasks')}>Все задачи <ChevronRight size={16}/></button>
                 </div></div>
 
+                {overviewCalendar==='tasks'?calendar([...overviewTasks,...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
                 {overviewTasks.slice(0,6).map(task=>taskRow(task))}
                 {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Активных задач нет. Можно заняться чем-то приятным.'}</p>}
-                <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button>
+                <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button></>}
               </section>
-              <section className="tp-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>Конкретные следующие шаги</p></div><CalendarClock size={20}/></div>
+              <section className="tp-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>Конкретные следующие шаги</p></div>{calendarSwitch(overviewCalendar==='subtasks',()=>setOverviewCalendar(v=>v==='subtasks'?null:'subtasks'),'подзадач')}</div>
+                {overviewCalendar==='subtasks'?calendar(subtasks,true):<>
                 {upcomingSubtasks.slice(0, 6).map(task => taskRow(task, true))}
-                {!upcomingSubtasks.length && <p className="tp-empty">Подзадач с установленным сроком пока нет.</p>}
+                {!upcomingSubtasks.length && <p className="tp-empty">Подзадач с установленным сроком пока нет.</p>}</>}
               </section>
             </div>
             <TestPageHabits key={user.id} timeZone={timeZone}/>
           </>}
           {section === 'tasks' && <section className="tp-work-area">
-            <div className="tp-section-heading"><div><h2>Все задачи</h2><p>Ваши дела по секторам, срокам и статусу.</p></div><button className="tp-secondary" onClick={() => setTestTaskDialog({})}><Plus size={17}/> Задача</button></div>
+            <div className="tp-section-heading"><div><h2>Все задачи</h2><p>Ваши дела по секторам, срокам и статусу.</p></div><div className="tp-calendar-section-actions">{calendarSwitch(tasksCalendar,()=>setTasksCalendar(v=>!v),'всех задач')}<button className="tp-secondary" onClick={() => setTestTaskDialog({})}><Plus size={17}/> Задача</button></div></div>
             <div className="tp-filters">
               <label className="tp-search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Найти задачу…" aria-label="Поиск задач"/></label>
               <CustomSelect value={sphereFilter} onChange={setSphereFilter} ariaLabel="Фильтр по сектору"
@@ -626,13 +647,14 @@ export default function TestPage() {
                 className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu"
                 options={[{value:'active',label:'Активные'},{value:'all',label:'Все статусы'},{value:'done',label:'Выполненные'}]}/>
             </div>
+            {tasksCalendar?calendar(tasks.filter(task=>(sphereFilter==='all'||(task.sphereId||'none')===sphereFilter)&&(statusFilter==='all'||(statusFilter==='done'?isDone(task):!isDone(task)))&&(!query.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),query)))):<>
             {spheres.filter(sphere => sphereFilter === 'all' || sphereFilter === sphere.id).map(sphere => {
               const bySector = visibleTasks.filter(task => task.sphereId === sphere.id);
               if (!bySector.length) return null;
               return <section className="tp-card tp-sector-list" key={sphere.id}><div className="tp-sector-heading"><span className="tp-sector-marker" style={{ background: sphere.color }}/><h3>{sphere.name}</h3><span>{bySector.length}</span></div>{bySector.map(task => taskRow(task))}</section>;
             })}
             {(sphereFilter === 'all' || sphereFilter === 'none') && visibleTasks.some(task => !task.sphereId) && <section className="tp-card tp-sector-list"><div className="tp-sector-heading"><span className="tp-sector-marker neutral"/><h3>Без сектора</h3></div>{visibleTasks.filter(task => !task.sphereId).map(task => taskRow(task))}</section>}
-            {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}
+            {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}</>}
           </section>}
           {section === 'sectors' && <section className="tp-work-area"><div className="tp-section-heading"><div><h2>Сектора</h2><p>Разделите проекты и направления жизни по цветам.</p></div><button className="tp-secondary" onClick={() => setSectorEditor('new')} disabled={spheres.length >= 8}><Plus size={17}/> Добавить сектор</button></div>
             <div className="tp-sector-grid">{spheres.map(sphere => <article className="tp-card tp-sector-card" key={sphere.id}>
@@ -770,6 +792,9 @@ export default function TestPage() {
       parentTaskTitle={editor.task?.parentTaskId ? taskLookup.get(editor.task.parentTaskId)?.title : undefined}
       onOpenParentTask={editor.task?.parentTaskId ? () => { const id = editor.task!.parentTaskId!; setEditor(null); setFocusId(id); } : undefined}
     />}
+    {eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} timeZone={timeZone} spheres={spheres}
+      onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};if(eventDialog.task.isRecurring)delete safePayload.dueDate;await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
+      onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}
     {sectorEditor && <SectorEditor sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}
     {creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{
       if(event.target===event.currentTarget)setCreditsOpen(false);
