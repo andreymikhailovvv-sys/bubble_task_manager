@@ -1,21 +1,24 @@
-import { X } from 'lucide-react';
+import { Check, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SPHERE_ICON_OPTIONS } from '../lib/sphereIcons';
 import type { Sphere } from '../lib/types';
 
 type Props = {
   sphere?: Sphere;
+  testPage?: boolean;
   onCancel: () => void;
   onSave: (payload: Partial<Sphere>) => Promise<void>;
 };
 
 export const HARMONIOUS_COLORS = ['#3b82f6', '#8b5cf6', '#14b8a6', '#f97316', '#ec4899', '#22c55e'];
 
-export function SectorEditor({ sphere, onCancel, onSave }: Props) {
+export function SectorEditor({ sphere, onCancel, onSave, testPage=false }: Props) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(HARMONIOUS_COLORS[0]);
   const [icon, setIcon] = useState('briefcase');
   const [generalPrompt, setGeneralPrompt] = useState('');
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
 
   useEffect(() => {
     setName(sphere?.name ?? '');
@@ -24,6 +27,19 @@ export function SectorEditor({ sphere, onCancel, onSave }: Props) {
     setGeneralPrompt(sphere?.generalPrompt ?? '');
   }, [sphere]);
 
+  if(testPage)return <div className="tp-overlay tp-sector-editor-overlay" onMouseDown={event=>{if(event.target===event.currentTarget&&!saving)onCancel();}}>
+    <section className="tp-dialog tp-sector-editor-dialog" role="dialog" aria-modal="true" aria-label="Настройка сектора">
+      <header><div><span className="tp-eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</span><h2>{sphere?'Настройка сектора':'Новый сектор'}</h2></div><div className="tp-sector-editor-actions"><button type="submit" form="tp-sector-form" className="tp-save-close" disabled={saving} aria-label="Сохранить и закрыть"><Check size={19}/></button><button type="button" disabled={saving} onClick={onCancel} aria-label="Закрыть"><X size={19}/></button></div></header>
+      <form id="tp-sector-form" className="tp-dialog-content tp-sector-editor-form" onSubmit={async event=>{event.preventDefault();if(!name.trim()||saving)return;setSaving(true);setError('');try{await onSave({name:name.trim(),color,icon,generalPrompt:generalPrompt.trim()||null});}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сохранить сектор');}finally{setSaving(false);}}}>
+        <label>Название сектора<input required value={name} onChange={event=>setName(event.target.value)} placeholder="Название"/></label>
+        <div><div className="tp-sector-editor-label">Цвет</div><div className="tp-sector-color-options">{Array.from(new Set([...HARMONIOUS_COLORS,color])).map(item=><button type="button" key={item} aria-label={item} aria-pressed={color===item} style={{background:item}} onClick={()=>setColor(item)}>{color===item&&<Check size={18}/>}</button>)}</div></div>
+        <div><div className="tp-sector-editor-label">Иконка</div><div className="tp-sector-icon-options">{SPHERE_ICON_OPTIONS.map(({key,Icon})=><button key={key} type="button" aria-label={key} aria-pressed={icon===key} onClick={()=>setIcon(key)}><Icon size={20}/></button>)}</div></div>
+        <label>Общий промпт<span className="tp-sector-editor-hint">Установка для ИИ во всех задачах этого сектора.</span><textarea rows={4} maxLength={4000} value={generalPrompt} onChange={event=>setGeneralPrompt(event.target.value)} placeholder="Например: отвечай кратко и по делу."/></label>
+        {error&&<p className="tp-alert" role="alert">{error}</p>}
+        <button type="submit" className="tp-primary" disabled={saving}>{saving?<><Loader2 size={16} className="tp-spin"/> Сохраняем…</>:<>Сохранить</>}</button>
+      </form>
+    </section>
+  </div>;
   return (
     <div className="modal-backdrop fixed inset-0 z-30 flex items-center justify-center p-4 backdrop-blur-sm" onClick={onCancel}>
       <aside data-planik-sector-editor className="modal-card relative max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border p-4" onClick={(e) => e.stopPropagation()}>

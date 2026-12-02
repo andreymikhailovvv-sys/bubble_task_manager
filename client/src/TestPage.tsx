@@ -1,6 +1,7 @@
 import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
 import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
 import { createPortal } from 'react-dom';
+import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
@@ -466,7 +467,7 @@ export default function TestPage() {
       else await api.createSphere(payload);
       setSectorEditor(null);
       await refresh();
-    } catch (cause) { setError(errorText(cause)); }
+    } catch (cause) { throw new Error(errorText(cause)); }
   };
   const deleteSphere = async (sphere: Sphere) => {
     if (!window.confirm('Удалить сектор «' + sphere.name + '»? Задачи останутся без этого сектора.')) return;
@@ -500,7 +501,7 @@ export default function TestPage() {
   }, []);
   const openCredits = async () => {
     setCreditsOpen(true);
-    setCreditTab('packs');
+    setCreditTab(activeSubscription?'stats':'plans');
     setCreditsBusy(true);
     setCreditError('');
     setCreditPacksError('');
@@ -601,7 +602,7 @@ export default function TestPage() {
   };
   const sectorChip=(task:Task)=>{
     const sector=spheres.find(s=>s.id===task.sphereId);
-    return sector?<button type="button" className="tp-sector-chip" style={{'--tp-sector-color':sector.color} as CSSProperties} onClick={()=>{setOverdueOpen(false);setSectorEditor(sector);}} title="Настройки сектора">{sector.name}</button>:<span className="tp-sector-chip">Без сектора</span>;
+    return sector?<button type="button" className="tp-sector-chip tp-sector-marker-chip" style={{'--tp-sector-color':sector.color} as CSSProperties} onClick={()=>{setOverdueOpen(false);setSectorEditor(sector);}} title="Настройки сектора">{sector.name}</button>:<span className="tp-sector-chip tp-sector-marker-chip">Без сектора</span>;
   };
   const parentChip=(task:Task,openParent?:()=>void)=>{
     const parent=task.parentTaskId?taskLookup.get(task.parentTaskId):undefined;
@@ -667,10 +668,11 @@ export default function TestPage() {
               {progressCard('Общий прогресс', totalDone, rootTasks.length, 'Выполнено из всех ваших задач')}
               <article className="tp-card tp-achievements-card"><span className="tp-card-eyebrow"><Sparkles size={17}/> Достижения</span><strong>Скоро</strong><span>Здесь появятся ваши достижения и награды.</span></article>
             </div>
+            <TestPageHabits key={user.id} timeZone={timeZone}/>
             <TestPageRating user={user} onRefresh={()=>void refresh()}/>
             {overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
-            <div className="tp-board tp-board-final">
-              <div className="tp-board-task-column"><section className="tp-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
+            <div className="tp-board">
+              <section className="tp-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
                   {overviewSearchOpen&&<label className="tp-overview-search-field tp-overview-search-inline">
                     <input type="text" autoFocus value={overviewQuery} onChange={event=>setOverviewQuery(event.target.value)}
@@ -692,8 +694,7 @@ export default function TestPage() {
               <section className="tp-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>Конкретные следующие шаги</p></div></div>
                 {upcomingSubtasks.slice(0, 6).map(task => taskRow(task, true))}
                 {!upcomingSubtasks.length && <p className="tp-empty">Подзадач с установленным сроком пока нет.</p>}
-              </section></div>
-              <TestPageHabits key={user.id} timeZone={timeZone}/>
+              </section>
             </div>
           </>}
           {section === 'tasks' && <section className="tp-work-area">
@@ -734,7 +735,7 @@ export default function TestPage() {
       </main>
     </div>
     {user && <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onPointerEnter={event=>{
-        if(event.pointerType==='mouse'&&!assistantOpen&&!overdueOpen&&!focusChatId&&!focusTask&&!subtaskFocus&&!settingsOpen&&!testTaskDialog&&!creditsOpen&&!editor&&!eventDialog&&!sectorEditor&&!integrationOpen&&!wardrobe.open){
+        if(event.pointerType==='mouse'&&!assistantOpen&&!wardrobe.open){
           assistantHover.current=true;setAssistantOpen(true);
         }
       }}
@@ -748,10 +749,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}</TestPageWindowPresence>
     {noticeToast&&createPortal(<button type="button" className={'tp-system-notice-toast tp-toast-'+theme} onClick={()=>openNotice(noticeToast)}
       aria-label="Открыть системное уведомление">
-      <span>⚙️ Системное уведомление</span>
-      <strong>{noticeToast.eventKey?.startsWith('monitoring:')
-        ? noticeToast.content.split(/\r?\n/).slice(0,2).join(' · ')
-        : noticeToast.content}</strong>
+      {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
     </button>,document.body)}
     {user && <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}
@@ -784,9 +782,9 @@ export default function TestPage() {
             richInlineEditing enterCreatesLineBreak
             placeholder="Нажмите, чтобы добавить описание…" className="tp-focus-description-editor"/>
         </ResizableDescriptionSurface>
-        <button type="button" className="tp-description-notes-button" onClick={()=>setFocusNotesOpen(true)}>
+        <div className="tp-focus-attachment-tools"><button type="button" className="tp-description-notes-button" onClick={()=>setFocusNotesOpen(true)}>
           <Settings2 size={15}/> Редактировать описание
-        </button>
+        </button><TestPageFocusAttachments key={focusTask.id} taskId={focusTask.id}/></div>
       </div>
       <div className="tp-focus-subtitle"><strong>Подзадачи</strong>
         <span>{focusSubtasks.filter(isDone).length} из {focusSubtasks.length} выполнено</span>
@@ -858,16 +856,14 @@ export default function TestPage() {
     <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} initialKind={eventDialog.kind} timeZone={timeZone} spheres={spheres}
       onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
       onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}</TestPageWindowPresence>
-    <TestPageWindowPresence>{sectorEditor && <SectorEditor sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{sectorEditor && <SectorEditor testPage sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{
       if(event.target===event.currentTarget)setCreditsOpen(false);
     }}><section className="tp-dialog tp-credits-dialog" role="dialog" aria-modal="true" aria-label="Баланс и подписки">
-      <header><div><span className="tp-eyebrow">БАЛАНС И ПОДПИСКИ</span><h2>{activeSubscription ? 'Лимит ИИ' : 'ИИ-кредиты'}</h2></div>
+      <header className="tp-limit-hero"><div><span className="tp-limit-eyebrow"><Sparkles size={14}/> Больше возможностей ИИ</span><h2>{creditTab==='stats'?(activeSubscription?'Лимиты ИИ':'Статистика расхода ИИ-кредитов'):'Подписки и кредиты'}</h2><p>{activeSubscription?'Дневной и недельный лимиты обновляются автоматически.':'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ.'}</p></div>
         <button type="button" onClick={()=>setCreditsOpen(false)} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-credits-body">
-        <div className="tp-credit-balance"><Coins size={24}/><div><span>Доступно</span>
-          {activeSubscription ? <SubscriptionLimitPanel limit={user?.subscriptionLimit}/> : <strong>{formatCredits((user?.aiCreditsMilli??(user?.aiCredits??0)*1000)/1000)} кредитов</strong>}
-        </div></div>
+        {activeSubscription?<div className="tp-limit-panel"><SubscriptionLimitPanel limit={user?.subscriptionLimit}/>{!user?.subscriptionLimit&&<p>Загружаем данные лимита…</p>}</div>:<div className="tp-credit-balance"><Coins size={24}/><div><span>Доступно</span><strong>{formatCredits((user?.aiCreditsMilli??(user?.aiCredits??0)*1000)/1000)} кредитов</strong></div></div>}
         <div className="tp-tabs tp-credit-tabs" role="tablist" aria-label="Разделы баланса">
           <button type="button" role="tab" aria-selected={creditTab==='packs'} className={creditTab==='packs'?'active':''}
             onClick={()=>setCreditTab('packs')}>Пакеты кредитов</button>
@@ -907,10 +903,10 @@ export default function TestPage() {
           </>:
           creditError?<p className="tp-alert">{creditError}</p>:
           <div className="tp-plans">{([
-            ['start','Старт','Базовый лимит · 299 ₽/мес'],['pro','Про','Лимит ×2 · 599 ₽/мес'],['max','Максимум','Лимит ×4,33 · 1290 ₽/мес']
-          ] as const).map(([key,name,desc])=><div key={key} className="tp-plan">
-            <div><strong>{name}</strong><small>{desc}</small></div>
-            <ul className="mt-2 space-y-1 text-xs text-secondary">{PLAN_FEATURES[key as keyof typeof PLAN_FEATURES].map(feature => <li key={feature}>✓ {feature}</li>)}{key!=='start'&&<li><button type="button" className="surface-muted rounded-xl px-3 py-2 text-xs font-semibold" onClick={()=>{setCreditsOpen(false);wardrobe.show();}}>Посмотреть образы</button></li>}</ul><button type="button" disabled={!subscriptionPurchaseAvailable||(activeSubscription&&user?.subscriptionPlan===key)||subscriptionPurchase.creatingPlanKey!==null}
+            ['start','Старт','299 ₽/мес','Для регулярного старта'],['pro','Про','599 ₽/мес','Оптимальный выбор'],['max','Максимум','1290 ₽/мес','Все возможности']
+          ] as const).map(([key,name,desc,badge])=><div key={key} className="tp-plan">
+            <div className="tp-limit-plan-head"><div><small>{badge}</small><strong>{name}</strong></div><b>{desc}</b></div>
+            <ul className="tp-limit-features">{PLAN_FEATURES[key as keyof typeof PLAN_FEATURES].map(feature => <li key={feature}>✓ {feature}</li>)}{key!=='start'&&<li><button type="button" className="surface-muted rounded-xl px-3 py-2 text-xs font-semibold" onClick={()=>{setCreditsOpen(false);wardrobe.show();}}>Посмотреть образы</button></li>}</ul><button type="button" disabled={!subscriptionPurchaseAvailable||(activeSubscription&&user?.subscriptionPlan===key)||subscriptionPurchase.creatingPlanKey!==null}
               onClick={()=>void subscriptionPurchase.start(key)}>
               {subscriptionPurchase.creatingPlanKey===key?'Создаём платёж…':activeSubscription?(user?.subscriptionPlan===key?'Подписка активна':'Сменить тариф'):subscriptionPurchaseAvailable?'Купить':'Оплата недоступна'}
             </button>
