@@ -1,3 +1,4 @@
+import { TestPageWindowPresence } from '../TestPageWindowPresence';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type UIEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays, Check, ChevronDown, Maximize2, Plus, Search, Settings2, StickyNote, Tags, Trash2, X } from 'lucide-react';
@@ -657,7 +658,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
             {groups.length >= 40 ? <p className="p-2 text-xs text-muted">Достигнут лимит 40 групп.</p> : null}
           </div>
         </div>, document.body) : null}
-      {groupManager ? (
+      <TestPageWindowPresence enabled={editorOutsideInline}>{groupManager ? (
         <StandaloneNoteGroupManager key={groupManager + (groupCreateForNoteId ?? '')} groups={groups} startNew={groupManager === 'new'}
           onClose={() => { setGroupManager(null); setGroupCreateForNoteId(null); }}
           onCreate={createGroup} onUpdate={updateGroup} onDelete={deleteGroup}
@@ -668,10 +669,11 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
             setGroupCreateForNoteId(null);
             void assignGroup(noteId, created.id);
           }} />
-      ) : null}
-      {editing ? (
+      ) : null}</TestPageWindowPresence>
+      <TestPageWindowPresence enabled={editorOutsideInline}>{editing ? (
         <NotesEditor
           inlineTarget={mode === 'inline' && !editorOutsideInline ? inlineMount : undefined}
+          showSaveAction={editorOutsideInline}
           key={editing.id}
           telegramSafeTop={telegramMiniApp ? mobileSafeAreaTop : undefined}
           miniAppSheet={telegramMiniApp}
@@ -702,7 +704,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
             </div>
           }
         />
-      ) : null}
+      ) : null}</TestPageWindowPresence>
     </>
   );
 }

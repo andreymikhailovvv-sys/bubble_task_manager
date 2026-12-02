@@ -13,6 +13,7 @@ import { getTaskProposal, applyTaskProposal, rejectTaskProposal, undoTaskProposa
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import {getPlannerAchievements} from '../services/planner-achievements.service.js';
 import { sphereController } from '../controllers/sphere.controller.js';
 import { taskController } from '../controllers/task.controller.js';
 import { bubblePlacementService } from '../services/bubble-placement.service.js';
@@ -922,6 +923,8 @@ apiRouter.get('/subscription-plans', (_req, res) => {
 apiRouter.get('/credit-packs', async (_req, res) => {
   res.json(await creditPacksResponse());
 });
+
+apiRouter.get('/planner/achievements',requireAuth,asyncHandler(async(req,res)=>{res.json(await getPlannerAchievements(req.user!.id));}));
 
 apiRouter.get('/credits/statistics', requireAuth, asyncHandler(async (req, res) => {
   res.json({ statistics: await getCreditUsageStatistics(req.user!.id) });

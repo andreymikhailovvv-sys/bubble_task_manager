@@ -1,4 +1,5 @@
-import { Bold, CheckSquare, Heading1, Heading2, Italic, ListChecks, ListOrdered, List as ListIcon, Strikethrough, Underline, X } from 'lucide-react';
+import { useTestPageWindowExiting } from '../TestPageWindowPresence';
+import { Bold, Check, CheckSquare, Heading1, Heading2, Italic, ListChecks, ListOrdered, List as ListIcon, Strikethrough, Underline, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { linkifyNoteHtml, noteValueToEditorHtml } from '../lib/notes';
@@ -17,6 +18,7 @@ type Props = {
   telegramSafeTop?: number;
   heading?: string;
   titleEditor?: ReactNode;
+  showSaveAction?: boolean;
 };
 
 type FormatButton = {
@@ -143,10 +145,11 @@ function createChecklistItem(line: string) {
   return item;
 }
 
-export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, telegramSafeTop, heading = 'Заметки', titleEditor, inlineTarget }: Props) {
+export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, telegramSafeTop, heading = 'Заметки', titleEditor, inlineTarget, showSaveAction = false }: Props) {
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const backdropPressRef = useRef(false);
   // Fade scrolling text above/below the viewport without adding a scrollbar gutter.
-  useScrollFade(editorRef);
+  useScrollFade(editorRef, !showSaveAction);
   const savedRangeRef = useRef<Range | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   const [selectionMenuPosition, setSelectionMenuPosition] = useState<SelectionMenuPosition | null>(null);
@@ -397,15 +400,24 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
     onChange(nextHtml);
   };
 
+  const exiting=useTestPageWindowExiting();
   return createPortal((
     <div className={`notes-editor-backdrop fixed inset-0 z-[2147483646] flex items-center justify-center p-4 ${inlineTarget ? 'notes-editor-inline' : ''} ${miniAppSheet ? 'miniapp-notes-editor-backdrop' : ''} ${telegramSafeTop !== undefined ? 'miniapp-telegram-safe-editor-backdrop' : ''}`}
+      data-tp-exiting={exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',exiting);}}
       style={telegramSafeTop !== undefined ? ({ '--telegram-editor-top': `${Math.max(96, telegramSafeTop + 12)}px` } as CSSProperties) : undefined}
-      onClick={onClose}>
+      onPointerDown={(event) => { backdropPressRef.current = event.target === event.currentTarget && event.button === 0; }}
+      onPointerCancel={() => { backdropPressRef.current = false; }}
+      onClick={(event) => {
+        const dismiss = backdropPressRef.current && event.target === event.currentTarget;
+        backdropPressRef.current = false;
+        if (dismiss) onClose();
+      }}>
       <section className={`notes-editor-panel relative flex h-[min(82vh,680px)] w-full max-w-4xl flex-col rounded-3xl border shadow-2xl ${miniAppSheet ? 'miniapp-notes-editor-panel' : ''}`} onClick={(event) => event.stopPropagation()}>
         <button type="button" className="notes-editor-close absolute right-3 top-3 rounded-full p-2" onClick={onClose} title="Закрыть заметки" aria-label="Закрыть заметки">
           <X size={18} />
         </button>
-        <div className="notes-editor-header flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 pr-14">
+        {showSaveAction && <button type="button" className="notes-editor-close notes-editor-save absolute right-14 top-3 rounded-full p-2" onClick={onClose} title="Сохранить и закрыть" aria-label="Сохранить и закрыть"><Check size={18}/></button>}
+        <div className={`notes-editor-header flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 ${showSaveAction ? 'pr-24' : 'pr-14'}`}>
           <div className="min-w-0 flex-1">
             <h4 className="text-base font-semibold text-primary">{heading}</h4>
             {titleEditor ? <div className="mt-2">{titleEditor}</div> : null}

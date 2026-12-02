@@ -8,7 +8,7 @@ export type EconomicAttachment = {
 };
 export type EconomicInputPart =
   | { type: 'input_text'; text: string }
-  | { type: 'input_image'; image_url: string }
+  | { type: 'input_image'; image_url: string; detail: 'auto' }
   | { type: 'input_file'; filename: string; file_data: string };
 
 const ALLOWED = new Map<string, string>([
@@ -58,7 +58,7 @@ export function prepareEconomicAttachments(value: unknown): {
         mime === 'image/webp' ? bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP' :
         bytes[0] === 0xff && bytes[1] === 0xd8;
       if (!valid) throw new Error('Некорректный формат изображения.');
-      content.push({ type: 'input_image', image_url: 'data:' + (mime === 'image/jpg' ? 'image/jpeg' : mime) + ';base64,' + file.contentBase64 });
+      content.push({ type: 'input_image', detail: 'auto', image_url: 'data:' + (mime === 'image/jpg' ? 'image/jpeg' : mime) + ';base64,' + file.contentBase64 });
     } else if (extension === 'txt' || extension === 'md' || extension === 'csv' || extension === 'json') {
       let decoded = '';
       try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }

@@ -18,6 +18,7 @@ test('Economic accepts independently validated text, PDF and image attachments',
   assert.equal(files.content[0].type,'input_text');
   assert.equal(files.content[1].type,'input_file');
   assert.equal(files.content[2].type,'input_image');
+  assert.deepEqual(files.content[2], { type: 'input_image', detail: 'auto', image_url: 'data:image/png;base64,' + png.toString('base64') });
   assert.ok(files.totalBytes>0);
 });
 

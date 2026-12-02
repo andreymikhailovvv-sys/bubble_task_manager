@@ -55,7 +55,7 @@ test('settings and proposals stay on Test Page with reusable services and separa
   assert.match(proposals, /\/preferences/);
 });
 
-test('blue Test Page theme is isolated from the Economic golden theme and mobile friendly', () => {
+test('violet Test Page theme is isolated from the Economic golden theme and mobile friendly', () => {
   assert.match(styles, /\.tp-root\s*\{/);
   assert.match(styles, /--tp-accent:/);
   assert.match(styles, /\.tp-light\s*\{/);
@@ -359,4 +359,158 @@ test('Integrations opens real embedded connection menu with unchanged nested set
   assert.match(menu, /<MailAssistantSettings/);
   assert.match(menu, /telegramIntegrationConfigure/);
   assert.doesNotMatch(testPage, /В тестовом интерфейсе настройки пока/);
+});
+
+
+test('Test Page asks about completing a parent only after a successful child completion and refresh', () => {
+  assert.match(testPage, /parentCompletionCandidate\(freshTasks, task\.id\)/);
+  assert.match(testPage, /Оставить в работе/);
+  assert.match(testPage, /Завершить основную задачу\?/);
+});
+test('subtask focus is remounted after settings and its explicit saves follow pending autosaves', () => {
+  const subtask = read('../src/TestPageSubtaskFocus.tsx');
+  assert.match(testPage, /testTaskDialog\?\.task\?\.id!==subtaskFocus\.id/);
+  assert.match(testPage, /if\(subtaskFocusId===task\.id\)setSubtaskFocusId\(null\)/);
+  assert.match(subtask, /saveQueue\.current\.catch/);
+  assert.match(subtask, /await persist\(snapshot\)/);
+  assert.match(subtask, /while\(descriptionRef.current!==snapshot\)/);
+});
+test('notes close only on a backdrop-originated press and expose an optional save action', () => {
+  const notes = read('../src/components/NotesEditor.tsx');
+  assert.match(notes, /backdropPressRef\.current && event\.target === event\.currentTarget/);
+  assert.match(notes, /showSaveAction = false/);
+  assert.match(notes, /Сохранить и закрыть/);
+  assert.match(styles, /\.notes-editor-content \{scrollbar-width:thin/);
+});
+
+test('violet design uses readable theme tokens and separate semantic accents', () => {
+  assert.match(styles, /--tp-accent:#6545a9/);
+  assert.match(styles, /--tp-accent:#c5b6ff/);
+  assert.match(styles, /--tp-positive:#087b65/);
+  assert.match(styles, /--tp-credit-accent:#94600d/);
+  assert.match(styles, /--tp-button-bg:#6848ac;--tp-button-text:#fff/);
+  assert.match(styles, /--tp-button-bg:#c0adff;--tp-button-text:#241747/);
+});
+test('page scrolling is hidden visually and locked only while a modal or portal exists', () => {
+  assert.match(styles, /html:has\(\.tp-root\),body:has\(\.tp-root\),\.tp-root[^\n]*scrollbar-width:thin/);
+  assert.match(styles, /html:has\(\.tp-root\):has\(:is\(\.tp-overlay[\s\S]*?overflow:hidden;overscroll-behavior:none/);
+  assert.match(styles, /\.mascot-wardrobe-dialog\[open\]/);
+  assert.match(styles, /\.tp-dialog-content,\.tp-task-settings-form,\.tp-chat-list,\.tp-focus-subtasks\) \{overscroll-behavior:contain/);
+  assert.match(styles, /background:var\(--tp-portal-scrim\)!important;backdrop-filter:blur\(8px\)!important/);
+});
+test('planner mascot colors and compact wardrobe control stay scoped to test-page', () => {
+  assert.match(styles, /\.tp-light \.tp-mascot \.planik-mascot:not\(\.planik-mascot--economic\) \.planik-body-stop-start \{stop-color:#b8b3ec/);
+  assert.match(styles, /\.tp-root \.tp-mascot-dressing \.mascot-wardrobe-trigger \{\s*font-size:10px/);
+});
+
+
+test('test-page chat sends the server-required userMessage and actual billing, using Luna only', () => {
+  const chat=read('../src/TestPageChat.tsx');
+  assert.match(chat,/clientRequestId:requestId, question:forAi, userMessage:userMessage\.content, model/);
+  assert.match(chat,/const model: AiChatModel = 'gpt-6-luna'/);
+  assert.doesNotMatch(chat,/MODEL_OPTIONS|<CustomSelect/);
+  assert.match(chat,/creditsSpentMilli:answer\.billing\?\.creditsSpentMilli/);
+  assert.match(chat,/<AiReplyAction/);
+  assert.match(chat,/<TelegramMessageQuickShare/);
+  assert.match(chat,/useLayoutEffect/);
+  assert.match(chat,/listRef\.current\.scrollTop=listRef\.current\.scrollHeight/);
+  assert.match(testPage,/visible=\{assistantOpen\}/);
+});
+test('neutral backgrounds and classic completion progress replace the violet wash', () => {
+  assert.match(styles,/--tp-bg:#14161b;--tp-panel:#1d2027/);
+  assert.match(styles,/--tp-bg:#f5f6f8;--tp-panel:#fff/);
+  assert.match(testPage,/completionProgress\(tasks,task,timeZone/);
+  assert.match(testPage,/completion=\{planikCompletion\}/);
+  assert.match(testPage,/assistantHover\.current=true;setAssistantOpen\(true\)/);
+  assert.match(styles,/\.tp-assistant\[hidden\] \{display:none!important/);
+});
+
+test('overview detail controls use local disclosures and actual rating buckets',()=>{
+  const rating=read('../src/TestPageRating.tsx');
+  assert.match(rating,/<TestPageLocalDetails/);
+  assert.match(rating,/onPointerEnter/);
+  assert.match(rating,/tp-rating-replay/);
+  assert.match(testPage,/tp-progress-local/);
+  assert.match(testPage,/overviewCalendar==='tasks'/);
+  assert.doesNotMatch(testPage,/overviewCalendar==='subtasks'/);
+  assert.match(testPage,/<TestPageEventDialog/);
+  assert.match(styles,/@keyframes tp-rating-refill/);
+});
+
+test('window exit keeps the committed React tree until the short transition completes',()=>{
+ const presence=read('../src/TestPageWindowPresence.tsx');
+ assert.match(presence,/TEST_PAGE_EXIT_MS=180/);
+ assert.match(presence,/const content=active\?children:last.current/);
+ assert.match(presence,/clearTimeout\(timer\)/);
+ assert.match(presence,/prefers-reduced-motion/);
+ assert.match(testPage,/<TestPageWindowPresence>/);
+ assert.match(styles,/@keyframes tp-window-out/);
+});
+
+test('calendar refinement restores minimal scrollbars and uses real classic timeline',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx');
+ const main=read('../src/main.tsx');
+ assert.match(styles,/::-webkit-scrollbar-button/);
+ assert.match(styles,/@keyframes tp-rating-confetti/);
+ assert.match(calendar,/mode==='month'\?\(groups.get\(day\)\|\|\[\]\).slice\(0,3\)/);
+ assert.match(calendar,/tp-calendar-more/);
+ assert.match(read('../src/TestPageCalendarAdd.tsx'),/kind:'REMINDER'/);
+ assert.match(read('../src/TestPageCalendarAdd.tsx'),/createPortal/);
+ assert.match(main,/const isClassicTimelineFrame = isTestPageRoute && window\.parent !== window && new URLSearchParams\(window\.location\.search\)\.get\('classicTimeline'\) === '1'/);
+ assert.match(main,/isClassicTimelineFrame\s*\? <App timelineOnly \/>\s*: isTestPageRoute\s*\? <TestPage \/>/);
+ assert.match(testPage,/classicTimeline=1/);
+ assert.match(testPage,/tp-calendar-view-switch/);
+ assert.match(testPage,/tp-overdue-card/);
+});
+
+test('current recurring occurrence can move without changing its schedule',()=>{
+ const dialog=read('../src/TestPageTaskDialog.tsx');
+ assert.match(dialog,/if\(ruleChanged\|\|!task\?\.isRecurring\|\|!task\?\.recurrenceJson\)payload.dueDate=null/);
+ assert.match(testPage,/api.updateTask\(task.id,\{dueDate\}\)/);
+ assert.match(testPage,/onOpenDeadline=\{\(\)=>setDeadlineTaskId\(subtaskFocus.id\)/);
+ const app=read('../src/App.tsx');
+ assert.match(app,/timelineOnly\?renderWorkspaceContent\('timeline'\)/);
+ assert.match(app,/!timelineOnly&&<>.*isTimelineOptimizePreviewEnabled/);
+});
+
+test('overdue overview limits rows and keeps bulk rescheduling, task chips and filters functional',()=>{
+ assert.match(testPage,/overdueItems.slice\(0,6\).map\(overdueRow\)/);
+ assert.match(testPage,/overdueItems.length>6/);
+ assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
+ assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
+ assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task\)\):sectorChip\(task\)/);
+ assert.match(testPage,/matchesDeadline\(task.dueDate,isDone\(task\),deadlineFilter/);
+ assert.match(read('../src/TestPageAchievements.tsx'),/tp-achievements-card/);
+ assert.match(read('../src/TestPagePostponeMenu.tsx'),/createPortal/);
+ assert.match(read('../src/TestPageSubtaskFocus.tsx'),/navigate\(onOpenParent\)/);
+ assert.match(testPage,/SubscriptionDailyRing/);
+ assert.match(styles,/scrollbar-gutter:stable/);
+ assert.match(read('../src/hooks/useTestPageModalScroll.ts'),/window.scrollTo/);
+});
+
+test('follow-up polish retains two overview columns and functional attachments',()=>{
+ const focusAttachments=read('../src/TestPageFocusAttachments.tsx');
+ assert.match(testPage,/<SectorEditor testPage/);
+ assert.match(testPage,/<TestPageHabits[\s\S]*?<TestPageRating/);
+ assert.doesNotMatch(testPage,/tp-board-task-column/);
+ assert.match(testPage,/if\(event.pointerType==='mouse'&&!assistantOpen&&!wardrobe.open\)/);
+ assert.match(testPage,/<TestPageFocusAttachments/);
+ assert.match(read('../src/TestPageSubtaskFocus.tsx'),/<TestPageFocusAttachments/);
+ assert.match(focusAttachments,/api.getTaskAttachments\(taskId\)/);
+ assert.match(focusAttachments,/api.createTaskAttachment\(taskId/);
+ assert.match(focusAttachments,/api.deleteTaskAttachment\(taskId/);
+ assert.match(styles,/tp-chat-message.mine .ai-attachment-tiles-history .ai-attachment-tile-name/);
+ assert.match(styles,/tp-sector-marker-chip::before/);
+ assert.match(styles,/tp-limit-panel .subscription-limit-panel/);
+});
+
+test('follow-up focus, calendar and achievements use actual state',()=>{
+ assert.match(testPage,/focusSubtasks.map\(item => taskRow\(item, true, true\)\)/);
+ assert.match(testPage,/focusPendingSaves.current===0&&focusSavedDescriptions.current.get/);
+ assert.match(testPage,/<TestPageDeadlineDialog/);
+ assert.match(read('../src/TestPageDeadlineDialog.tsx'),/onSave\(clear\?null:/);
+ assert.match(read('../src/TestPageTaskDialog.tsx'),/useState\(!task\?'0'/);
+ assert.match(read('../src/TestPageHabits.tsx'),/tp-habit-completed-badge/);
+ assert.match(styles,/mascot-wardrobe-anchor.tp-mascot-dressing \{position:fixed/);
+ assert.match(read('../src/TestPageAchievements.tsx'),/api.getPlannerAchievements/);
 });

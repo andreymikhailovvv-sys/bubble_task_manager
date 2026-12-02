@@ -1,3 +1,4 @@
+import { useTestPageWindowExiting } from '../TestPageWindowPresence';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -100,6 +101,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
   const [variant,setVariant]=useState(initialVariant);
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId();
+  const exiting=useTestPageWindowExiting();
   const [selected,setSelected]=useState(()=>wardrobe.selected(variant));
   const [displayed,setDisplayed]=useState(selected);
   const [phase,setPhase]=useState<'idle'|'leaving'|'entering'|'showing'>('idle');
@@ -174,7 +176,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
     catch(cause){setSaveError(cause instanceof Error?cause.message:'Не удалось сохранить образ.');void wardrobe.refresh();}
     finally{setSaving(false);}
   };
-  return createPortal(<dialog ref={dialog} className="mascot-wardrobe-dialog" data-guided-wardrobe={training ? "true" : undefined} data-theme={theme} aria-labelledby={titleId}
+  return createPortal(<dialog ref={dialog} data-tp-exiting={exiting?'true':undefined} className="mascot-wardrobe-dialog" data-guided-wardrobe={training ? "true" : undefined} data-theme={theme} aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();closeRef.current();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
     <section className="mascot-wardrobe-shell">
       <header className="mascot-wardrobe-header"><div><span className="mascot-wardrobe-kicker">ГАРДЕРОБ · {variant==='planner'?'ПЛАНИК':'ЭКОНОМЫЧ'}</span><h2 id={titleId}>Аксессуары и скины</h2><p>Примеряйте любые образы и выбирайте свой стиль.</p></div><button type="button" className="mascot-wardrobe-close" onClick={close} aria-label="Закрыть гардероб"><X size={20}/></button></header>

@@ -5,13 +5,14 @@ import { deductEfficiencyPenalty } from './efficiency-rating.service.js';
 import { randomUUID } from 'node:crypto';
 import { FormData } from 'undici';
 import { openAiFetch } from '../lib/openai-fetch.js';
+import { createOpenAiImageFileTransport } from './openai-image-file-transport.service.js';
 import { getWebSearchProgressStatus, readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse, OpenAiResponseTerminalError } from './openai-responses-stream.service.js';
 import { IncrementalJsonAnswer } from './ai-stream-text.service.js';
 import { supportsReasoningEffort } from '../lib/openai-model-capabilities.js';
 import { askAiChatWithTools, AI_CHAT_OPENAI_TOOLS, AI_CHAT_WEB_SEARCH_TOOL, WEB_SEARCH_CALL_CREDITS_MILLI, type AssistantReplyToolContext } from './ai-chat-tools.service.js';
 import { mergeAiWebEvidence } from './ai-web-search-evidence.service.js';
 import { CHAT_TITLE_INSTRUCTION, extractAiChatTitleFromAnswer, normalizeAiChatTitle, shouldSuggestAiChatTitle } from './ai-chat-title.service.js';
-import { analyzeWebSearchCalls, getOpenAiPreflightErrorDiagnostics } from './dynamic-responses-billing.service.js';
+import { analyzeWebSearchCalls, getOpenAiPreflightErrorDiagnostics, getOpenAiPreflightInputDiagnostics } from './dynamic-responses-billing.service.js';
 import { prepareTaskProposal, proposalView, type TaskProposalView } from './ai-task-proposal.service.js';
 import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type TelegramReadDraft } from './telegram-ai-read-consent.service.js';
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
@@ -43,6 +44,7 @@ import { economicProposalView, economicAccountNames } from './economic-ai-propos
 import { wordDocumentService, type GeneratedDocumentMeta } from './word-document.service.js';
 import { excelWorkbookService } from './excel-workbook.service.js';
 import { AI_IMAGE_TOOL, generateAiImage, validateImageToolArguments, type AiImageGenerationResult } from './ai-image-generation.service.js';
+import { prepareNumberedImageEditRoute } from './ai-image-edit-intent.js';
 import {
   creditsToMilli,
   currentAiCreditsPeriod,
@@ -94,7 +96,7 @@ type OpenAiUserAttachmentMessage = {
   content: Array<
     | { type: 'input_text'; text: string }
     | { type: 'input_file'; filename: string; file_data: string }
-    | { type: 'input_image'; image_url: string }
+    | { type: 'input_image'; image_url: string; detail: 'auto' }
   >;
 };
 type OpenAiFunctionCall = { type: 'function_call'; call_id: string; name: string; arguments: string };
@@ -275,7 +277,7 @@ export function shouldRetryTaskChatWebSearch(answer: string): boolean {
 function taskChatFunctionTools(options?:{monitoringTools?:boolean;followupTools?:boolean}){
   return [TASK_CONTEXT_LOOKUP_TOOL, ...AI_CHAT_OPENAI_TOOLS.filter(tool => tool.name !== 'create_habit' && !['list_habits','complete_habit','update_habit','read_economic_overview','find_economic_records','propose_economic_changes'].includes(tool.name)), TASK_CHAT_HISTORY_LOOKUP_TOOL, ...(options?.followupTools || options?.monitoringTools ? [TASK_MONITOR_FOLLOWUP_TOOL, TASK_MONITOR_CANCEL_FOLLOWUP_TOOL] : []), ...(options?.monitoringTools ? TASK_MONITOR_ACTION_TOOLS : [])];
 }
-export function createTaskChatOpenAiPayload(model: string, messages: TaskChatProviderInput[], maxOutputTokens?: number, options?: { reasoningEffort?: string; allowTools?: boolean; allowWebSearch?: boolean; monitoringTools?: boolean; followupTools?: boolean; forceWebSearch?: boolean; pilotSelected?:Set<string>; pilotExpanded?:boolean; codeFallback?:boolean }) {
+export function createTaskChatOpenAiPayload(model: string, messages: TaskChatProviderInput[], maxOutputTokens?: number, options?: { reasoningEffort?: string; allowTools?: boolean; allowWebSearch?: boolean; monitoringTools?: boolean; followupTools?: boolean; forceWebSearch?: boolean; forceImageTool?: boolean; pilotSelected?:Set<string>; pilotExpanded?:boolean; codeFallback?:boolean }) {
   const allowTools = options?.allowTools !== false;
   const allowWebSearch = allowTools && options?.allowWebSearch === true;
   const original=taskChatFunctionTools(options);
@@ -290,7 +292,7 @@ export function createTaskChatOpenAiPayload(model: string, messages: TaskChatPro
       return { type: message.type, call_id: message.call_id, output: message.output };
     }),
     text: { format: TASK_ASSISTANT_RESPONSE_FORMAT },
-    ...(allowTools ? { tools: [...functions,...(allowWebSearch ? [AI_CHAT_WEB_SEARCH_TOOL] : [])], tool_choice: options?.forceWebSearch && allowWebSearch ? { type: 'web_search' as const } : 'auto', parallel_tool_calls: false, ...(allowWebSearch ? { max_tool_calls: 1 } : {}) } : { tool_choice: 'none' }),
+    ...(allowTools ? { tools: [...functions,...(allowWebSearch ? [AI_CHAT_WEB_SEARCH_TOOL] : [])], tool_choice: options?.forceImageTool ? { type: 'function' as const, name: 'generate_image' as const } : options?.forceWebSearch && allowWebSearch ? { type: 'web_search' as const } : 'auto', parallel_tool_calls: false, ...(allowWebSearch ? { max_tool_calls: 1 } : {}) } : { tool_choice: 'none' }),
     ...(options?.reasoningEffort ? { reasoning: { effort: options.reasoningEffort } } : {}),
     ...(maxOutputTokens === undefined ? {} : { max_output_tokens: maxOutputTokens })
   };
@@ -1281,8 +1283,9 @@ function normalizeAttachments(attachments: ChatAttachment[] | undefined): ChatAt
 }
 
 function resolveAttachmentMimeType(attachment: ChatAttachment): string {
-  const normalizedMime = attachment.mimeType?.trim();
-  if (normalizedMime) return normalizedMime;
+  const normalizedMime = attachment.mimeType?.trim().toLowerCase();
+  if (normalizedMime === 'image/jpg') return 'image/jpeg';
+  if (normalizedMime && normalizedMime !== 'application/octet-stream') return normalizedMime;
 
   const extension = attachment.name.split('.').pop()?.toLowerCase();
   if (!extension) return 'application/octet-stream';
@@ -1300,7 +1303,7 @@ function resolveAttachmentMimeType(attachment: ChatAttachment): string {
   return 'application/octet-stream';
 }
 
-function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename: string; file_data: string } | { type: 'input_image'; image_url: string } | { type: 'input_text'; text: string } {
+function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename: string; file_data: string } | { type: 'input_image'; image_url: string; detail: 'auto' } | { type: 'input_text'; text: string } {
   const buffer = Buffer.from(attachment.contentBase64, 'base64');
   if (buffer.length === 0) {
     throw new Error(`Файл "${attachment.name}" пустой или повреждён.`);
@@ -1327,6 +1330,7 @@ function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename
   if (isPng || isJpeg || isWebp || isGif) {
     return {
       type: 'input_image',
+      detail: 'auto',
       image_url: `data:${mimeType};base64,${attachment.contentBase64}`
     };
   }
@@ -1342,7 +1346,7 @@ function toInputPart(attachment: ChatAttachment): { type: 'input_file'; filename
   throw new Error(`Формат файла "${attachment.name}" не поддерживается. Разрешены PDF, DOCX, XLS/XLSX, TXT, PNG, JPG, WEBP и GIF.`);
 }
 
-function buildAttachmentsPromptMessage(attachments: ChatAttachment[] | undefined): OpenAiUserAttachmentMessage | null {
+export function buildAttachmentsPromptMessage(attachments: ChatAttachment[] | undefined): OpenAiUserAttachmentMessage | null {
   const normalizedAttachments = normalizeAttachments(attachments);
   if (normalizedAttachments.length === 0) {
     return null;
@@ -1448,7 +1452,11 @@ export const aiAssistantService = {
         }
       }
       if (history.length) input.onProgress?.('using_chat_history');
-      const attachmentsMessage = buildAttachmentsPromptMessage(input.attachments);
+      const numberedImageEdit = !assistantFeature ? prepareNumberedImageEditRoute(question, input.attachments) : null;
+      const attachmentsMessage: OpenAiTextMessage | OpenAiUserAttachmentMessage | null = numberedImageEdit
+        ? { role: 'user', content: numberedImageEdit.routingText }
+        : buildAttachmentsPromptMessage(input.attachments);
+      if (numberedImageEdit) console.info('[AI image routing] numbered references', { requestId: actionRequestId, surface: 'general', referenceCount: numberedImageEdit.sourceFileIds.length });
       const quotedFiles = extractAiReplyFileReferences(question);
       const fileCatalog = await loadAiFileCatalog({ userId: input.userId, currentUploads: input.attachments, history: input.fileReferences, projectId: input.projectId, chatId: input.chatId, currentMessageId: input.currentMessageId, quotedMessageId: quotedFiles.messageId, quotedDocumentId: quotedFiles.documentId });
       const fileCatalogText = formatAiFileCatalog(fileCatalog);
@@ -1564,7 +1572,7 @@ export const aiAssistantService = {
       console.info('[AI file catalog] prepared', { requestId: actionRequestId, surface: 'general', count: fileCatalog.items.length, truncated: fileCatalog.truncated, sources: fileCatalog.items.reduce((acc, item) => ({ ...acc, [item.source]: (acc[item.source] ?? 0) + 1 }), {} as Record<string, number>) });
       console.info('[AI chat context] prepared', { requestId: actionRequestId, userId: input.userId, projectId: input.projectId, chatId: input.chatId, clientSurface: input.clientSurface, contextMode: context.contextMode, historyMessagesAvailable: normalizedHistory.length, historyMessagesUsed: history.length, historyEstimatedTokens: history.reduce((sum, item) => sum + estimateAiChatTokens(item.content), 0), unsummarizedMessages: context.unsummarizedMessages, unsummarizedEstimatedTokens: context.unsummarizedEstimatedTokens, memoryPresent: Boolean(memoryBlock), memoryRevision: context.memoryRevision, memoryEstimatedTokens: estimateAiChatTokens(memoryBlock), memoryCompactionTriggered: context.memoryCompactionTriggered, memoryCompactionBatches: context.memoryCompactionBatches, memoryCaughtUp: context.memoryCaughtUp, fallback: context.fallback, fallbackReason: context.fallbackReason });
       input.onDiagnosticsPrepared?.({ context });
-      const result = await askAiChatWithTools({ userId: input.userId, model, messages, userTimeZone, apiKey, actionRequestId, pilotQuestion:question, pilotRecentText:history.slice(-4).map(item=>item.content.slice(-1000)).join('\n'), assistantReplyContext, autoApplyTaskActions: input.autoApplyTaskActions === true, autoApplyEconomicActions: input.autoApplyEconomicActions === true, requiredLookupTool: requiresNoteCreation(question) ? 'create_note' : selectRequiredPersonalLookup(question) ?? undefined, dynamicBilling: isDynamicTextBillingEnabled(input.userId), onProgress: input.onProgress, onTextDelta: input.onTextDelta, onTextReset: input.onTextReset,
+      const result = await askAiChatWithTools({ userId: input.userId, model, messages, userTimeZone, apiKey, actionRequestId, numberedImageEdit: numberedImageEdit ?? undefined, pilotQuestion:question, pilotRecentText:history.slice(-4).map(item=>item.content.slice(-1000)).join('\n'), assistantReplyContext, autoApplyTaskActions: input.autoApplyTaskActions === true, autoApplyEconomicActions: input.autoApplyEconomicActions === true, requiredLookupTool: requiresNoteCreation(question) ? 'create_note' : selectRequiredPersonalLookup(question) ?? undefined, dynamicBilling: isDynamicTextBillingEnabled(input.userId), onProgress: input.onProgress, onTextDelta: input.onTextDelta, onTextReset: input.onTextReset,
         fileTools: { userId: input.userId, projectId: input.projectId, chatId: input.chatId, catalog: fileCatalog,
           uploads: input.attachments, model, apiKey, actionId: actionRequestId, dynamicBilling: isDynamicTextBillingEnabled(input.userId) } });
       const titled = shouldTitleChat ? extractAiChatTitleFromAnswer(result.answer) : { answer: result.answer, title: null };
@@ -2180,11 +2188,15 @@ export const aiAssistantService = {
     // Files stored on a subtask are user-only reference materials. They are
     // deliberately excluded from the assistant context; the user must attach
     // a file to the chat explicitly when they want the model to process it.
-    const attachmentsMessage = buildAttachmentsPromptMessage(input.attachments);
+    const numberedImageEdit = !autonomousMonitoring ? prepareNumberedImageEditRoute(question, input.attachments) : null;
+    const attachmentsMessage: OpenAiTextMessage | OpenAiUserAttachmentMessage | null = numberedImageEdit
+      ? { role: 'user', content: numberedImageEdit.routingText }
+      : buildAttachmentsPromptMessage(input.attachments);
     const quotedFiles = extractAiReplyFileReferences(input.question);
     const fileCatalog = await loadAiFileCatalog({ userId: input.userId, taskId: input.taskId, currentUploads: input.attachments, currentMessageId: input.currentMessageId, quotedMessageId: quotedFiles.messageId, quotedDocumentId: quotedFiles.documentId, quotedAttachmentNames: quotedFiles.attachmentNames });
     const fileCatalogText = formatAiFileCatalog(fileCatalog);
     const requestId = randomUUID();
+    if (numberedImageEdit) console.info('[AI image routing] numbered references', { requestId, surface: 'task', referenceCount: numberedImageEdit.sourceFileIds.length });
     // A precise reference to a previously uploaded text document is not
     // equivalent to its contents being in the provider context. For uniquely
     // identified references, read server-side before asking the model, with
@@ -2354,7 +2366,7 @@ export const aiAssistantService = {
     const webCitations: TaskWebCitation[] = [];
     let webReservation: WalletReservation | null = null;
     try {
-      webReservation = await reserveAiCreditsMilli(input.userId, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, 'premium');
+      if (!numberedImageEdit) webReservation = await reserveAiCreditsMilli(input.userId, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, 'premium');
     } catch (error) {
       if (!(error instanceof Error && error.message === 'Недостаточно AI кредитов')) throw error;
     }
@@ -2363,6 +2375,7 @@ export const aiAssistantService = {
       if (!dynamicBilling && modelCreditWindowMode(modelCandidates[0]) === 'basic' && modelCreditWindowMode(model) !== 'basic') continue;
       const dynamicCalls: Array<{ reservation: WalletReservation; actualCreditsMilli: number; usageCost: ReturnType<typeof calculateOpenAiUsageCost>; providerCallIndex: number }> = [];
       let pendingDynamicReservation: WalletReservation | null = null;
+      const imageTransport = createOpenAiImageFileTransport(apiKey);
       try {
         const providerInput: TaskChatProviderInput[] = [
           ...messages,
@@ -2373,6 +2386,7 @@ export const aiAssistantService = {
         const taskPilot=optimizedPilotAccess(input.userId)&&!autonomousMonitoring&&input.billingFeature!=='task_monitoring';
         const taskSelected=taskPilot?selectPilotTools(question,undefined,{recentText:trimmedHistory.slice(-4).map(item=>String(item.content??'').slice(-1000)).join('\n'),hasUploads:hasAttachments})??new Set<string>():undefined;
         if(taskSelected){
+          if (numberedImageEdit) taskSelected.add('generate_image');
           ['task_context_lookup','task_history_lookup','search_tasks','get_task','task_action','task_actions','edit_task_description','list_sectors'].forEach(name=>taskSelected.add(name));
           // The current task and its history/context remain accessible even when
           // a follow-up contains no task noun. Keep original monitoring tools.
@@ -2406,20 +2420,24 @@ export const aiAssistantService = {
           }
           const startedAt = Date.now();
           const reasoning = supportsReasoningEffort(model) ? reasoningEffort : undefined;
-          const preflightPayload = createTaskChatOpenAiPayload(model, providerInput, undefined, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
+          const preflightPayload = createTaskChatOpenAiPayload(model, providerInput, undefined, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,forceImageTool: Boolean(numberedImageEdit) && modelProviderCallIndex === 0,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           let maxOutputTokens: number | undefined;
+          let countedProviderInput: unknown = preflightPayload.input;
           let dynamicReservation: WalletReservation | null = null;
           if (dynamicBilling && !input.skipCreditsCharge) {
             const providerRequestId = `${requestId}:tokens:${providerCallIndex}`;
-            const preflight = await openAiFetch('https://api.openai.com/v1/responses/input_tokens', {
-              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(createTaskChatInputTokensPayload(preflightPayload))
-            }, { requestId: providerRequestId, model });
+            const counted = await imageTransport.count(createTaskChatInputTokensPayload(preflightPayload),
+              { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, 'X-Client-Request-Id': providerRequestId },
+              { requestId: providerRequestId, model });
+            const preflight = counted.response;
+            countedProviderInput = counted.providerInput;
             if (!preflight.ok) {
               let errorBody: unknown = null;
               try { errorBody = await preflight.json(); } catch { /* Preserve the original provider HTTP status. */ }
               console.error('[AI task chat] input token preflight failed', {
                 requestId: providerRequestId, model, status: preflight.status,
-                ...getOpenAiPreflightErrorDiagnostics(errorBody)
+                ...getOpenAiPreflightErrorDiagnostics(errorBody),
+                ...getOpenAiPreflightInputDiagnostics({ ...preflightPayload, input: countedProviderInput }, errorBody, preflight.headers.get('x-request-id'))
               });
               throw new Error(`AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight failed: ${preflight.status}`);
             }
@@ -2433,10 +2451,10 @@ export const aiAssistantService = {
             maxOutputTokens = Math.min(TASK_CHAT_MAX_OUTPUT_TOKENS, calculateAffordableOutputTokens(model, inputTokens, dynamicReservation.totalMilli - desired.inputCreditsMilli));
             if (maxOutputTokens < TASK_CHAT_MIN_OUTPUT_TOKENS) throw new Error('Недостаточно AI кредитов');
           }
-          const payload = createTaskChatOpenAiPayload(model, providerInput, maxOutputTokens, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
+          const payload = createTaskChatOpenAiPayload(model, providerInput, maxOutputTokens, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,forceImageTool: Boolean(numberedImageEdit) && modelProviderCallIndex === 0,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           console.info('[AI] Sending OpenAI request', { requestId, providerCallIndex, mode: input.mode ?? 'fast', model, taskId: input.taskId, userId: input.userId, maxOutputTokens: maxOutputTokens ?? null, billingMode: dynamicBilling ? 'dynamic' : 'legacy' });
           const openAiResponse = await openAiFetch('https://api.openai.com/v1/responses', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ ...payload, ...(allowWebSearch ? { include: ['web_search_call.action.sources'] } : {}), stream: true })
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ ...payload, input: countedProviderInput, ...(allowWebSearch ? { include: ['web_search_call.action.sources'] } : {}), stream: true })
           }, { requestId: `${requestId}:response:${providerCallIndex}`, model });
           console.info('[AI] OpenAI response received', { requestId, providerCallIndex, model, status: openAiResponse.status, ok: openAiResponse.ok, latencyMs: Date.now() - startedAt, taskId: input.taskId, userId: input.userId });
           if (!openAiResponse.ok) {
@@ -2740,7 +2758,9 @@ export const aiAssistantService = {
               } else {
                 input.onProgress?.('generating_image');
                 try {
-                  const imageArgs = validateImageToolArguments(args);
+                  const imageArgs = validateImageToolArguments(numberedImageEdit
+                    ? { ...args, prompt: numberedImageEdit.prompt, sourceFileIds: numberedImageEdit.sourceFileIds }
+                    : args);
                    const sourceImages = await resolveCatalogImageReferences({
                      userId: input.userId, taskId: input.taskId, catalog: fileCatalog,
                      uploads: input.attachments, model, apiKey, actionId: requestId, dynamicBilling
@@ -2989,6 +3009,8 @@ export const aiAssistantService = {
             userId: input.userId
           });
         }
+      } finally {
+        await imageTransport.dispose();
       }
     }
 

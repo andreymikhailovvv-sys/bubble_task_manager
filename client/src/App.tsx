@@ -1,3 +1,4 @@
+import { ClassicTimelineReminderDialog } from './components/ClassicTimelineReminderDialog';
 import { announcePlanikSend } from './components/PlanikSendGesture';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
@@ -847,7 +848,7 @@ function buildTimelineViewData(
   };
 }
 
-export default function App() {
+export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const wardrobe = useMascotWardrobe(currentUser?.id,currentUser?.subscriptionPlan,currentUser?.subscriptionExpiresAt);
   const mascotSurface = useMascotSurface(Boolean(currentUser));
@@ -871,8 +872,8 @@ export default function App() {
   // Distraction-free viewport for bubbles. Keeps the same BubbleField instance,
   // filters and overlays; only the surrounding chrome is hidden.
   // The multi-pane workbench is the only user-facing desktop layout.
-  const [isBubbleFullscreen, setIsBubbleFullscreen] = useState(true);
-  const [fullscreenDisplayModes, setFullscreenDisplayModes] = useState<DisplayMode[]>(['bubbles']);
+  const [isBubbleFullscreen, setIsBubbleFullscreen] = useState(!timelineOnly);
+  const [fullscreenDisplayModes, setFullscreenDisplayModes] = useState<DisplayMode[]>([timelineOnly?'timeline':'bubbles']);
   // Two independently replaceable fullscreen slots; the old view toggles stay
   // a quick way to reset them to one or two visualization modes.
   const [fullscreenPanelSlots, setFullscreenPanelSlots] = useState<FullscreenWorkspacePanel[] | null>(null);
@@ -915,7 +916,7 @@ export default function App() {
   const [rankingMode, setRankingMode] = useState<BubbleRankingMode>('urgency');
   const [isEfficiencyDetailsOpen, setIsEfficiencyDetailsOpen] = useState(false);
   const [trainingRewardMessage, setTrainingRewardMessage] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<DisplayMode>('bubbles');
+  const [displayMode, setDisplayMode] = useState<DisplayMode>(timelineOnly?'timeline':'bubbles');
 
   const [copiedAiMessageKey, setCopiedAiMessageKey] = useState<string | null>(null);
   const copiedAiMessageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1028,6 +1029,7 @@ export default function App() {
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSavingKey, setSettingsSavingKey] = useState<'timeZone' | 'checkupEnabled' | 'checkupTime' | 'browserNotifications' | 'taskReport' | null>(null);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [classicReminderDate,setClassicReminderDate]=useState<Date|null>(null);
   const [timelineViewMode, setTimelineViewMode] = useState<'day' | 'week' | 'month'>('month');
   const [isTimelineToolbarHidden, setIsTimelineToolbarHidden] = useState(false);
   // Legacy AI nudges are retired; keep the persistence field disabled for older task records.
@@ -1718,6 +1720,7 @@ export default function App() {
     setSpheres(sphereData);
     setTasks(taskData);
     setHabits(habitData);
+    if(timelineOnly&&window.parent!==window)window.parent.postMessage({type:'btm:test-page-timeline-updated'},window.location.origin);
     // The server is authoritative. A session snapshot is only a fast first paint.
     if (workspaceUserIdRef.current) {
       writeWorkspaceSnapshot(workspaceUserIdRef.current, { spheres: sphereData, tasks: taskData, habits: habitData });
@@ -1939,6 +1942,7 @@ export default function App() {
     void api.getTaskShare(token).then((preview) => setTaskShareDialog({ mode: 'accept', token, preview, sphereId: null })).catch((error) => setTaskShareDialog({ mode: 'accept', token, sphereId: null, error: error instanceof Error ? error.message : 'Ссылка недействительна' }));
   }, [currentUser?.id]);
   useEffect(() => {
+    if(timelineOnly)return;
     // The new guide replaces the old invitation banner.
     setIsOnboardingOfferOpen(false);
     const userId = currentUser?.id;
@@ -2052,7 +2056,7 @@ export default function App() {
     // Drop obsolete uploaded backgrounds; the workspace now uses a fixed surface.
     localStorage.removeItem(`btm:${currentUser.id}:background-image`);
     localStorage.removeItem(`btm:${currentUser.id}:background-overlay-opacity`);
-    setThemeMode(loadThemePreference(localStorage, getThemeStorageKey(currentUser.id)));
+    setThemeMode(timelineOnly?(new URLSearchParams(window.location.search).get('theme')==='light'?'light':'dark'):loadThemePreference(localStorage, getThemeStorageKey(currentUser.id)));
     setThemeStorageUserId(currentUser.id);
 
     const storedRankingMode = localStorage.getItem(getRankingModeStorageKey(currentUser.id));
@@ -2089,7 +2093,7 @@ export default function App() {
   }, [effectiveThemeMode]);
 
   useEffect(() => {
-    if (!currentUser || themeStorageUserId !== currentUser.id) return;
+    if (timelineOnly || !currentUser || themeStorageUserId !== currentUser.id) return;
     localStorage.setItem(getThemeStorageKey(currentUser.id), themeMode);
   }, [themeMode, currentUser?.id, themeStorageUserId]);
 
@@ -3553,7 +3557,7 @@ export default function App() {
   }, [currentUser?.id]);
 
   const deliverBrowserSystemNotifications = (notifications: SystemNotification[]) => {
-    if (!currentUser?.id || !browserNotificationsEnabledRef.current ||
+    if (timelineOnly || !currentUser?.id || !browserNotificationsEnabledRef.current ||
         document.visibilityState !== 'hidden') return;
     for (const notification of notifications) {
       if (notification.readAt != null) continue;
@@ -3600,7 +3604,7 @@ export default function App() {
   }, [isAiChatOpen, activeAiChat?.id, unreadSystemNotificationCount]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (timelineOnly || !currentUser) return;
     let cancelled = false;
     let toastTimer: number | null = null;
     let baselineLoaded = false;
@@ -5233,7 +5237,7 @@ export default function App() {
 
 
   useEffect(() => {
-    if (authLoading || !currentUser || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || basicStep || advancedTraining || activeTourStep || isUpdatesOpen) return;
+    if (timelineOnly || authLoading || !currentUser || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || basicStep || advancedTraining || activeTourStep || isUpdatesOpen) return;
     if (isFocusSetupOpen) autoLocalTrainingRef.current('window-focus');
     else if (focusedTask) autoLocalTrainingRef.current('window-task');
     else if (quickAiPreviewHovered || isAiChatOpen || fullscreenPanels.some(panel => panel.kind === 'general-ai')) autoLocalTrainingRef.current('window-ai');
@@ -5247,7 +5251,7 @@ export default function App() {
     );
   }
 
-  if (!currentUser) return null;
+  if (!currentUser) return timelineOnly?<main className="app-shell p-4" role="status">Сессия истекла. Вернитесь в обзор и войдите в аккаунт.</main>:null;
 
   const hasAccount = Boolean(
     currentUser.username?.trim()
@@ -6533,12 +6537,14 @@ export default function App() {
                   <h3 className="timeline-title max-w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-center text-sm font-semibold capitalize tracking-tight shadow-inner sm:text-base">{timelineViewData.title}</h3>
                   <div className="flex flex-wrap items-center justify-end gap-2">
 
-                    <button type="button" className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs ${isTimelineOptimizePreviewEnabled ? 'border-cyan-300 bg-cyan-700/60 text-cyan-50' : currentOptimizeState.plan.length>0 ? 'timeline-nav-button' : 'timeline-nav-button opacity-50'}`} disabled={currentOptimizeState.plan.length===0} onClick={() => setTimelineOptimizePreviewEnabledByMode((prev)=>({ ...prev, [timelineViewMode]: !prev[timelineViewMode] }))} title="Показать/скрыть ИИ-расклад"><Eye size={14} /></button>
+                    {!timelineOnly&&<><button type="button" className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs ${isTimelineOptimizePreviewEnabled ? 'border-cyan-300 bg-cyan-700/60 text-cyan-50' : currentOptimizeState.plan.length>0 ? 'timeline-nav-button' : 'timeline-nav-button opacity-50'}`} disabled={currentOptimizeState.plan.length===0} onClick={() => setTimelineOptimizePreviewEnabledByMode((prev)=>({ ...prev, [timelineViewMode]: !prev[timelineViewMode] }))} title="Показать/скрыть ИИ-расклад"><Eye size={14} /></button>
                     <button type="button" className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs ${isTimelineOptimizePreviewEnabled ? 'border-emerald-300 bg-emerald-700/70 text-emerald-50' : 'timeline-nav-button opacity-50'}`} disabled={!isTimelineOptimizePreviewEnabled} title="Принять ИИ-оптимизацию" onClick={async () => { await api.applyTimelineOptimization({ plan: currentOptimizeState.plan }); setTimelineOptimizePreviewEnabledByMode((prev)=>({ ...prev, [timelineViewMode]: false })); setTimelineOptimizeStateByMode((prev)=>({ ...prev, [timelineViewMode]: { plan: [], summary: '' } })); await load(); }}><Check size={14} /></button>
                     <button type="button" className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs ${isTimelineOptimizePreviewEnabled ? 'border-rose-300 bg-rose-700/70 text-rose-50' : 'timeline-nav-button opacity-50'}`} disabled={!isTimelineOptimizePreviewEnabled} title="Отменить ИИ-оптимизацию" onClick={() => { setTimelineOptimizePreviewEnabledByMode((prev)=>({ ...prev, [timelineViewMode]: false })); setTimelineOptimizeStateByMode((prev)=>({ ...prev, [timelineViewMode]: { plan: [], summary: '' } })); }}><X size={14} /></button>
                     <button type="button" data-tour="ai-optimize" className="rounded-md border border-rose-400 bg-rose-600 px-2 py-1 text-xs font-semibold text-white hover:bg-rose-500" onClick={() => setIsTimelineOptimizeModalOpen(true)} disabled={timelineOptimizeLoading}>
                       {timelineOptimizeLoading ? <Loader2 size={14} className="animate-spin" /> : 'Оптимизировать ✨'}
                     </button>
+                    </>}
+                    {timelineOnly&&<button type="button" className="timeline-nav-button rounded-lg border px-3 py-2 text-xs inline-flex items-center gap-1" aria-label="Добавить в календарь" onClick={event=>{const rect=event.currentTarget.getBoundingClientRect();setTimelineCreateMenu({...getViewportSafeContextMenuPosition(rect.left,rect.bottom,{height:170}),date:new Date(timelineAnchorDate),hour:9});}}><Plus size={15}/> Добавить</button>}
                     <div data-tour="timeline-range" className="timeline-mode-switch flex items-center gap-1 rounded-lg border p-1">
                       {([
                         { key: 'day', label: 'День' },
@@ -7027,8 +7033,8 @@ export default function App() {
   return (
     <MascotIdentityContext.Provider value={mascotIdentity}>
     <main
-      data-managed-mascot="planner"
-      className={isBubbleFullscreen
+      data-managed-mascot="planner" data-classic-timeline-frame={timelineOnly?'true':undefined}
+      className={timelineOnly?'app-shell flex h-[100dvh] min-h-0 flex-col overflow-hidden p-0':isBubbleFullscreen
         ? `app-shell bubble-fullscreen-shell flex h-[100dvh] min-h-0 flex-col overflow-hidden p-0 ${workspaceOverlayActive ? 'fullscreen-overlay-active' : ''}`
         : 'app-shell flex h-screen flex-col overflow-y-auto p-4 lg:p-6'}
       data-theme={effectiveThemeMode}
@@ -7045,7 +7051,7 @@ export default function App() {
               catch (cause) { window.alert(cause instanceof Error ? cause.message : 'Не удалось удалить напоминание'); }
             }}><Trash2 size={15}/>Удалить напоминание</button>
         </div>, document.body)}
-      {!(focusedTask && !embeddedFocusActive) && !isFocusModeOpen && <ModuleRail active="planner" />}
+      {!timelineOnly && !(focusedTask && !embeddedFocusActive) && !isFocusModeOpen && <ModuleRail active="planner" />}
       {reportPromptTask ? (
         <TaskCompletionReportDialog
           hideCreditCost={activeSubscription}
@@ -7336,7 +7342,7 @@ export default function App() {
           </div>
         </header>
       ) : null}
-      {!isBubbleFullscreen ? <header className="surface-topbar light-glass-topbar mb-4 flex flex-wrap items-center gap-2 rounded-2xl border p-3 backdrop-blur">
+      {!timelineOnly && !isBubbleFullscreen ? <header className="surface-topbar light-glass-topbar mb-4 flex flex-wrap items-center gap-2 rounded-2xl border p-3 backdrop-blur">
         <h1 className="mr-3 flex items-center gap-2 text-xl font-semibold">
           <img src="/icon.png" alt="" className="h-7 w-7 rounded-md" />
           <span>Планировыч AI</span>
@@ -7397,7 +7403,7 @@ export default function App() {
         </div>
       </header> : null}
 
-      {!isBubbleFullscreen && !sectorEditorSphere ? <section className="top-control-bar mb-4 flex flex-wrap items-center gap-2 rounded-2xl border p-2.5 backdrop-blur">
+      {!timelineOnly && !isBubbleFullscreen && !sectorEditorSphere ? <section className="top-control-bar mb-4 flex flex-wrap items-center gap-2 rounded-2xl border p-2.5 backdrop-blur">
         <button type="button" className="updates-menu-trigger relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border" onClick={() => setIsUpdatesOpen(true)} aria-label="Открыть обновления и обучение" title="Обновления и обучение"><Menu size={20} />{hasUnreadNews ? <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">1</span> : null}</button>
         <div data-tour="display-modes" className="display-mode-toggle-group inline-flex shrink-0 items-center rounded-xl border p-1">
           {DISPLAY_MODE_OPTIONS.map((option) => (
@@ -8161,10 +8167,10 @@ export default function App() {
       ) : null}
 
       <div data-tour="workspace"
-        className={isBubbleFullscreen
+        className={timelineOnly?'workspace-shell relative min-h-0 flex-1 overflow-hidden p-0':isBubbleFullscreen
           ? 'workspace-shell relative min-h-0 flex-1 overflow-hidden rounded-none p-0'
           : 'workspace-shell relative min-h-0 flex-1 overflow-hidden pr-[360px]'}>
-        {isBubbleFullscreen ? (
+        {timelineOnly?renderWorkspaceContent('timeline'):isBubbleFullscreen ? (
           <div className="primary-workspace-layout">
             <div className="primary-workspace-stage">
               {fullscreenPanels.length === 2 ? (
@@ -8247,6 +8253,7 @@ export default function App() {
                 <CalendarDays size={14} />
                 Добавить событие
               </button>
+              {timelineOnly&&<button type="button" className="timeline-event-menu-button mt-1.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold" onClick={()=>{const date=new Date(timelineCreateMenu.date);date.setHours(timelineCreateMenu.hour??9,timelineCreateMenu.minute??0,0,0);setClassicReminderDate(date);setTimelineCreateMenu(null);}}><BellRing size={14}/> Добавить напоминание</button>}
               <button
                 type="button"
                 disabled={!timelineCreateMenu.taskId}
@@ -8328,7 +8335,7 @@ export default function App() {
           </div>
         ) : null}
 
-        {!isBubbleFullscreen ? <aside
+        {!timelineOnly && !isBubbleFullscreen ? <aside
           data-tour="workspace-side-rail"
           className="workspace-side-rail absolute right-0 top-0 z-10 h-full w-[360px] space-y-4 overflow-y-auto overscroll-contain pb-3 pl-5 pr-3 pt-3"
           data-no-field-zoom="true"
@@ -8670,6 +8677,7 @@ export default function App() {
         error={subtaskCommentError} sending={subtaskCommentSending}
         autoFocus={subtaskCommentPanel.compose} scrollRef={subtaskCommentScrollRef}
       />}
+      {timelineOnly&&classicReminderDate&&<ClassicTimelineReminderDialog date={classicReminderDate} onClose={()=>setClassicReminderDate(null)} onSaved={async()=>{setClassicReminderDate(null);await load();}}/>}
       {editorState ? (
         <TaskEditor
           inlineTarget={embeddedEventEditor ? fullscreenEventTarget : embeddedSubtaskEditor ? fullscreenFocusTarget : null}
@@ -10039,7 +10047,7 @@ export default function App() {
       ) : null}
       {isTimelineOptimizeModalOpen ? (<div className="modal-backdrop fixed inset-0 z-[120] flex items-center justify-center p-4 backdrop-blur-sm"><div className="dialog-surface w-full max-w-lg rounded-2xl border p-4"><h3 className="text-lg font-semibold text-primary">Оптимизация таймлайна ИИ</h3><p className="mt-1 text-sm text-muted">Добавьте пожелания к перераспределению задач <span className="inline-flex items-center gap-1 text-rose-300">(1 <Coins size={12} />)</span>.</p><textarea className="form-field mt-3 min-h-28 w-full rounded-lg border p-2 text-sm" value={timelineOptimizeNote} onChange={(e)=>setTimelineOptimizeNote(e.target.value)} /><div className="mt-3 flex justify-end gap-2"><button className="surface-muted rounded px-3 py-2 text-sm" onClick={()=>setIsTimelineOptimizeModalOpen(false)}>Отмена</button><button className="rounded bg-rose-600 px-3 py-2 text-sm text-white" onClick={()=>void handleOptimizeTimeline()} disabled={timelineOptimizeLoading}>Оптимизировать</button></div></div></div>) : null}
 
-      <QuickAiLauncherFrame
+      {!timelineOnly&&<QuickAiLauncherFrame
         managedMascot
         modalMascot={mascotSurface.modal}
         embeddedChatTarget={hasGeneralAiPane ? fullscreenChatTarget : null}
@@ -10100,7 +10108,7 @@ export default function App() {
           </div>
         </div>
         {!useExpandedChatMascot ? renderPlanikLauncher(false) : null}
-      </QuickAiLauncherFrame>
+      </QuickAiLauncherFrame>}
       {(wardrobe.open || guidedWardrobe)&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={effectiveThemeMode} training={guidedWardrobe ? {
         skin: guidedStep === 'feature-skins-preview' ? 'pirate' : guidedStep === 'feature-skins-space' ? 'space' : undefined,
         onSkin: () => { if (guidedStep === 'feature-skins-practice') { setGuidedSkinChanged(true); setGuidedAnimationPlayed(false); } },
@@ -10150,7 +10158,7 @@ export default function App() {
         </div>
       ) : null}
 
-      {currentUser && currentUser.browserNotificationsEnabled !== false && browserPermission === 'default'
+      {!timelineOnly && currentUser && currentUser.browserNotificationsEnabled !== false && browserPermission === 'default'
         && !browserPermissionNudgeDismissed && initialWorkspaceReady && !deferTrainingNotices ? createPortal((
         <div className="surface-popover fixed bottom-24 right-6 z-[2147483646] w-[min(22rem,calc(100vw-3rem))] rounded-2xl border border-[color:var(--panel-border)] p-4 text-sm shadow-2xl" role="status">
           <div className="flex items-start gap-2.5">

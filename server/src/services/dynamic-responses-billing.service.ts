@@ -1,4 +1,5 @@
 import { openAiFetch } from '../lib/openai-fetch.js';
+import { createOpenAiImageFileTransport } from './openai-image-file-transport.service.js';
 import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordOpenAiUsageShadow, type OpenAiUsage } from './ai-usage-metering.service.js';
 import { refundAiCreditReservation, reserveAiCreditsMilliUpTo, retainActualAiCreditReservation, modelCreditWindowMode, settleAiCreditReservation, type AiCreditReservation } from './ai-credit-wallet.service.js';
 import { readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
@@ -100,6 +101,47 @@ export function getOpenAiPreflightErrorDiagnostics(body: unknown) {
   };
 }
 
+/** Log only a structural summary and an allow-listed error category. The raw
+ * provider message can echo private prompts or encoded files and must not be
+ * written to the logs. The request id permits provider-side investigation. */
+export function getOpenAiPreflightInputDiagnostics(payload: Record<string, unknown>, body: unknown, providerRequestId?: string | null) {
+  const root = typeof body === 'object' && body !== null ? body as Record<string, unknown> : {};
+  const error = typeof root.error === 'object' && root.error !== null ? root.error as Record<string, unknown> : {};
+  const message = typeof error.message === 'string' ? error.message : '';
+  const providerErrorCategory = /base64|data URL/i.test(message) ? 'image_encoding'
+    : /image.{0,50}(?:dimension|resolution|too large|too small|pixels)/i.test(message) ? 'image_dimensions'
+    : /(?:unsupported|invalid|unrecognized).{0,40}(?:image|mime|media type)|(?:image|mime).{0,40}(?:unsupported|invalid)/i.test(message) ? 'image_format'
+    : /(?:detail|image_url|file_id)/i.test(message) ? 'image_field'
+    : /(?:context length|too many tokens|maximum context|too large)/i.test(message) ? 'input_size'
+    : /(?:schema|invalid type|missing required|unknown parameter)/i.test(message) ? 'input_schema'
+    : 'unclassified';
+  const input = Array.isArray(payload.input) ? payload.input : [];
+  const parts = input.flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const content = (item as Record<string, unknown>).content;
+    return Array.isArray(content) ? content : [];
+  });
+  const imageParts = parts.filter(part => part && typeof part === 'object' && (part as Record<string, unknown>).type === 'input_image') as Array<Record<string, unknown>>;
+  const imageDetails = imageParts.map(part => {
+    const data = typeof part.image_url === 'string' ? part.image_url : '';
+    const match = /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,/i.exec(data);
+    return {
+      transport: match ? 'data_url' : typeof part.file_id === 'string' ? 'file_id' : data ? 'url_or_other' : 'missing',
+      mimeType: match?.[1].toLowerCase() ?? null,
+      encodedLength: match ? data.length - match[0].length : null,
+      detail: ['auto','low','high','original'].includes(String(part.detail)) ? part.detail : null
+    };
+  });
+  return {
+    providerRequestId: typeof providerRequestId === 'string' && /^req_[a-zA-Z0-9_-]{1,120}$/.test(providerRequestId) ? providerRequestId : null,
+    providerErrorCategory,
+    inputItemCount: input.length,
+    imagePartCount: imageParts.length,
+    imageDetails,
+    filePartCount: parts.filter(part => part && typeof part === 'object' && (part as Record<string, unknown>).type === 'input_file').length
+  };
+}
+
 export type DynamicResponsesCall = {
   userId: string;
   actionId: string;
@@ -135,10 +177,15 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   const model = String(cleanPayload.model ?? '');
   const tokenRequestId = `${input.actionId}:tokens:${input.providerCallIndex}`;
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${input.apiKey}` };
+  const imageTransport = createOpenAiImageFileTransport(input.apiKey);
+  try {
   let preflight;
+  let providerInput: unknown = cleanPayload.input;
   try {
     const preflightPayload = createOpenAiResponsesTokenCountPayload(cleanPayload);
-    preflight = await openAiFetch('https://api.openai.com/v1/responses/input_tokens', { method: 'POST', headers: { ...headers, 'X-Client-Request-Id': tokenRequestId }, body: JSON.stringify(preflightPayload) });
+    const counted = await imageTransport.count(preflightPayload, { ...headers, 'X-Client-Request-Id': tokenRequestId }, { requestId: tokenRequestId, model });
+    preflight = counted.response;
+    providerInput = counted.providerInput;
   } catch (error) {
     console.error('[AI dynamic billing] input token preflight failed', { actionId: input.actionId, requestId: tokenRequestId, feature: input.feature, model, status: 'network' });
     throw error;
@@ -150,7 +197,7 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
     } catch {
       // An invalid provider response body must not hide the original HTTP failure.
     }
-    console.error('[AI dynamic billing] input token preflight failed', { actionId: input.actionId, requestId: tokenRequestId, feature: input.feature, model, status: preflight.status, ...getOpenAiPreflightErrorDiagnostics(errorBody) });
+    console.error('[AI dynamic billing] input token preflight failed', { actionId: input.actionId, requestId: tokenRequestId, feature: input.feature, model, status: preflight.status, ...getOpenAiPreflightErrorDiagnostics(errorBody), ...getOpenAiPreflightInputDiagnostics({ ...cleanPayload, input: providerInput }, errorBody, preflight.headers.get('x-request-id')) });
     throw new Error(`AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight failed: ${preflight.status}`);
   }
   const tokenJson = await preflight.json() as { input_tokens?: unknown };
@@ -164,7 +211,7 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   const maxOutputTokens = Math.max(limits.min, Math.min(limits.max, affordable));
   try {
     const requestId = `${input.actionId}:response:${input.providerCallIndex}`;
-    const responsePayload = createOpenAiResponsesRequestPayload(cleanPayload, maxOutputTokens, input.stream);
+    const responsePayload = createOpenAiResponsesRequestPayload({ ...cleanPayload, input: providerInput }, maxOutputTokens, input.stream);
     const response = await openAiFetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { ...headers, 'X-Client-Request-Id': requestId }, body: JSON.stringify(responsePayload) });
     if (!response.ok) throw new Error(`OpenAI request failed: ${response.status}`);
     const responseJson = (input.stream
@@ -190,6 +237,9 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   } catch (error) {
     await refundAiCreditReservation(reservation);
     throw error;
+  }
+  } finally {
+    await imageTransport.dispose();
   }
 }
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createTaskChatOpenAiPayload, createTaskChatInputTokensPayload } from '../src/services/ai-assistant.service.js';
+import { prepareNumberedImageEditRoute } from '../src/services/ai-image-edit-intent.js';
 import { buildAiFileCatalog } from '../src/services/ai-file-catalog.service.js';
 import { AI_IMAGE_MODEL, AI_IMAGE_QUALITY, AI_IMAGE_MAX_REFERENCE_FILES, AI_IMAGE_TOOL, buildImageApiRequest, validateImageToolArguments } from '../src/services/ai-image-generation.service.js';
 import { AI_EDIT_FILE_TOOL, resolveCatalogImageReferences, validateFileToolRequest } from '../src/services/ai-file-operations.service.js';
@@ -69,4 +71,37 @@ test('both chat surfaces pass authorized catalog images to generator', async () 
   assert.match(fileOperations, /id: key, userId: input\.userId, taskId: input\.taskId \?\? null/);
   assert.match(fileOperations, /id: key, taskId: input\.taskId, userId: input\.userId/);
   assert.match(fileOperations, /referenceFileIds/);
+});
+
+
+test('numbered two-photo edit routes original images in base/reference order without vision preflight', async () => {
+  const first = uploaded('first.png');
+  const secondBytes = Buffer.concat([png, Buffer.from([1, 2, 3])]);
+  const second = { ...uploaded('second.png'), size: secondBytes.length, contentBase64: secondBytes.toString('base64') };
+  const uploads = [first, second];
+  const route = prepareNumberedImageEditRoute('Замени электрокар на 2 фото, электрокаром с 1 фото. Сохрани локацию как на 2 фото, но сделай зиму.', uploads);
+  // Repeated same target is intentional, not ambiguous.
+  assert.ok(route);
+  assert.deepEqual(route.sourceFileIds, ['current:1', 'current:0']);
+  assert.match(route.prompt, /фото №2 — основа/);
+  assert.match(route.prompt, /фото №1 — визуальный референс/);
+  assert.doesNotMatch(route.routingText, /data:image|base64/);
+  const messages = [{ role: 'user' as const, content: route.routingText }, { role: 'user' as const, content: route.prompt }];
+  const planned = createTaskChatOpenAiPayload('gpt-6-luna', messages, undefined, { forceImageTool: true });
+  const preflight = createTaskChatInputTokensPayload(planned);
+  const actual = createTaskChatOpenAiPayload('gpt-6-luna', messages, 512, { forceImageTool: true });
+  assert.deepEqual(preflight.input, actual.input);
+  assert.deepEqual(actual.tool_choice, { type: 'function', name: 'generate_image' });
+  assert.doesNotMatch(JSON.stringify(preflight.input), /input_image|data:image/);
+  const localContext = { ...context, uploads, catalog: buildAiFileCatalog({ currentUploads: uploads }) };
+  const resolved = await resolveCatalogImageReferences(localContext, route.sourceFileIds);
+  assert.deepEqual(resolved.map(x => x.contentBase64), [second.contentBase64, first.contentBase64]);
+  const { endpoint, payload } = buildImageApiRequest(route.prompt, 'auto', resolved);
+  assert.match(endpoint, /images\/edits$/);
+  assert.equal('images' in payload && payload.images?.length, 2);
+  assert.equal(prepareNumberedImageEditRoute('Сравни электрокары на 2 фото и на 1 фото', uploads), null);
+  assert.equal(prepareNumberedImageEditRoute('Замени электрокар на 2 фото, электрокаром с 1 фото', [first]), null);
+  assert.throws(() => prepareNumberedImageEditRoute('Замени электрокар на 2 фото, электрокаром с 1 фото', [first, { ...second, contentBase64: 'AAAA' }]), /изображени/i);
+  assert.equal(prepareNumberedImageEditRoute('Замени электрокар на 2 фото, электрокаром с 2 фото', uploads), null);
+  assert.equal(prepareNumberedImageEditRoute('Замени электрокар на 2 фото, электрокаром с 1 фото, но не генерируй', uploads), null);
 });

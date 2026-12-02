@@ -1,12 +1,15 @@
+import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useState, type FormEvent } from 'react';
 import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X } from 'lucide-react';
 import type { Task, Sphere, AiChatModel } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
+import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
 import { NotesEditor } from './components/NotesEditor';
 import { buildManualRecurrence, defaultRecurrenceSlots, loadManualRecurrence, recurrenceWeekdays, type RecurrencePeriod, type RecurrenceSlot } from './lib/recurrenceSchedule';
 
 type Props = {
   task?: Task;
+  initialDueDate?: string;
   parentTask?: Task;
   spheres: Sphere[];
   timeZone: string;
@@ -44,15 +47,15 @@ function toIso(value:string) {
   if(!Number.isFinite(date.getTime()))throw new Error('Проверьте дату и время.');
   return date.toISOString();
 }
-export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onClose,onDelete}:Props) {
+export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,timeZone,onSave,onClose,onDelete}:Props) {
   const isSubtask=Boolean(parentTask||task?.parentTaskId);
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
   const [notesOpen,setNotesOpen]=useState(false);
-  const [dueDate,setDueDate]=useState(localDate(task?.dueDate));
+  const [dueDate,setDueDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):initialDueDate||'');
   const [importance,setImportance]=useState(task?.importance??3);
   const [sphereId,setSphereId]=useState(task?.sphereId??parentTask?.sphereId??'');
-  const [reminder,setReminder]=useState(task?.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
+  const [reminder,setReminder]=useState(!task?'0':task.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
   const [monitoring,setMonitoring]=useState(Boolean(task?.aiMonitoringEnabled));
   const [monitoringModel,setMonitoringModel]=useState<AiChatModel>(task?.aiMonitoringModel||'gpt-6-luna');
   const [recurring,setRecurring]=useState(Boolean(task?.isRecurring));
@@ -78,7 +81,7 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
       // (urgency, status, collaboration, location, AI notifications) survive.
       const payload:Partial<Task> & {collaborationScope?:'me'|'all'}={
         title:title.trim(), description,
-        dueDate:toIso(dueDate),
+        dueDate:dueDate?calendarInstant(dueDate,timeZone):null,
         importance,
         notifyBeforeMinutes:reminder===''?null:Number(reminder)
       };
@@ -97,7 +100,12 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
             payload.recurrenceSummary=rule.summary;
           }
           payload.recurrenceUntil=toIso(recurrenceUntil);
-          payload.dueDate=null;
+          // A changed recurrence rule recomputes the next occurrence. An explicit date edit moves only the current occurrence.
+          if(ruleChanged||!task?.isRecurring||!task?.recurrenceJson)payload.dueDate=null;
+          else if(!dueDate)delete payload.dueDate;
+          else if(task.dueDate&&dueDate===calendarLocalValue(task.dueDate,timeZone)){
+            delete payload.dueDate;delete payload.isRecurring;
+          }
         } else if(task?.isRecurring){
           Object.assign(payload,{isRecurring:false,recurrenceJson:null,recurrenceText:null,recurrenceSummary:null,recurrenceUntil:null});
         }
@@ -114,8 +122,11 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
       <header><div><span className="tp-eyebrow">{isSubtask?'ПОДЗАДАЧА':'ЗАДАЧА'}</span>
         <h2>{task?'Настроить '+(isSubtask?'подзадачу':'задачу'):isSubtask?'Новая подзадача':'Новая задача'}</h2>
         {isSubtask&&<p className="tp-settings-parent">{parentTask?.title||'Параметры подзадачи'}</p>}</div>
-        <button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
-      <form className="tp-task-settings-form" onSubmit={event=>void submit(event)}>
+        <div className="tp-settings-header-actions">
+          <button type="submit" form="tp-task-settings-form" className="tp-save-close" disabled={busy} title="Сохранить и закрыть" aria-label="Сохранить и закрыть"><Check size={19}/></button>
+          <button type="button" onClick={onClose} aria-label="Закрыть" disabled={busy}><X size={19}/></button>
+        </div></header>
+      <form id="tp-task-settings-form" className="tp-task-settings-form" onSubmit={event=>void submit(event)}>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
         <div className="tp-task-settings-row"><label htmlFor="tp-task-name">Название</label>
           <input id="tp-task-name" value={title} maxLength={180} required autoFocus onChange={e=>setTitle(e.target.value)}
@@ -131,8 +142,8 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
             <option value="">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select></div>}
         <div className="tp-task-settings-row"><label htmlFor="tp-task-due">Дата и время</label>
-          <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&recurring} value={dueDate}
-            onChange={e=>setDueDate(e.target.value)}/></div>
+          <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&monitoring} value={dueDate}
+            onChange={e=>setDueDate(e.target.value)}/>{recurring&&!monitoring&&<small className="tp-recurrence-date-hint">Перенос ближайшего повторения; расписание сохраняется.</small>}</div>
         <div className="tp-task-settings-row"><label htmlFor="tp-task-importance">Важность</label>
           <select id="tp-task-importance" className="tp-task-native-select" value={importance}
             onChange={e=>setImportance(Number(e.target.value))}>
@@ -205,8 +216,8 @@ export function TestPageTaskDialog({task,parentTask,spheres,timeZone,onSave,onCl
           </button>
         </footer>
       </form>
-      {notesOpen&&<NotesEditor heading={isSubtask?'Описание подзадачи':'Описание задачи'}
-        value={description} onChange={setDescription} onClose={()=>setNotesOpen(false)}/>}
+      <TestPageWindowPresence>{notesOpen&&<NotesEditor heading={isSubtask?'Описание подзадачи':'Описание задачи'}
+        value={description} onChange={setDescription} showSaveAction onClose={()=>setNotesOpen(false)}/>}</TestPageWindowPresence>
     </section>
   </div>;
 }

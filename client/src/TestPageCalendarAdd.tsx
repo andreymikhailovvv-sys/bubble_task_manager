@@ -1,0 +1,39 @@
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, CalendarDays, ListTodo, Plus } from 'lucide-react';
+import type { CalendarCreateKind } from './TestPageCalendar';
+import { TestPageWindowPresence, useTestPageWindowExiting } from './TestPageWindowPresence';
+const options=[{kind:'TASK',title:'Задачу',Icon:ListTodo},{kind:'EVENT',title:'Событие',Icon:CalendarDays},{kind:'REMINDER',title:'Напоминание',Icon:Bell}] as const;
+function Menu({id,style,onCreate,onClose,menuRef}:{id:string;style:CSSProperties;onCreate:(kind:CalendarCreateKind)=>void;onClose:()=>void;menuRef:{current:HTMLDivElement|null}}){
+  const exiting=useTestPageWindowExiting();
+  return <div id={id} role="group" aria-label="Что добавить" ref={element=>{menuRef.current=element;if(element)element.toggleAttribute('inert',exiting);}} data-tp-exiting={exiting?'true':undefined}
+    className="tp-calendar-floating-menu" style={style} onClick={event=>event.stopPropagation()}>
+      <div className="tp-calendar-floating-label">Что добавить</div>
+      {options.map(({kind,title,Icon})=><button key={kind} type="button" onClick={()=>{onClose();onCreate(kind);}}><Icon size={16}/>{title}</button>)}
+    </div>;
+}
+export function TestPageCalendarAdd({onCreate}:{onCreate:(kind:CalendarCreateKind)=>void}){
+  const id=useId(),button=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDivElement|null>(null);
+  const [open,setOpen]=useState(false),[style,setStyle]=useState<CSSProperties>({});
+  useLayoutEffect(()=>{
+    if(!open)return;
+    const position=()=>{
+      const element=button.current;if(!element)return;
+      const rect=element.getBoundingClientRect(),theme=getComputedStyle(element);
+      const width=176,height=142;
+      const left=Math.max(8,Math.min(rect.right-width,window.innerWidth-width-8));
+      const top=rect.bottom+height+8<=window.innerHeight?rect.bottom+5:Math.max(8,rect.top-height-5);
+      const vars=Object.fromEntries(['--tp-panel','--tp-panel2','--tp-text','--tp-muted','--tp-border','--tp-accent'].map(k=>[k,theme.getPropertyValue(k)]));
+      setStyle({left,top,width,...vars} as CSSProperties);
+    };
+    const closeOutside=(event:PointerEvent)=>{if(event.target instanceof Node&&!button.current?.contains(event.target)&&!menu.current?.contains(event.target))setOpen(false);};
+    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();setOpen(false);button.current?.focus();}};
+    position();
+    window.addEventListener('resize',position);document.addEventListener('scroll',position,true);
+    document.addEventListener('pointerdown',closeOutside);document.addEventListener('keydown',key);
+    return()=>{window.removeEventListener('resize',position);document.removeEventListener('scroll',position,true);document.removeEventListener('pointerdown',closeOutside);document.removeEventListener('keydown',key);};
+  },[open]);
+  return <span className="tp-calendar-add"><button type="button" ref={button} className="tp-calendar-add-button" aria-label="Что добавить" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}><Plus size={15}/></button>
+    <TestPageWindowPresence>{open&&createPortal(<Menu id={id} style={style} menuRef={menu} onCreate={onCreate} onClose={()=>setOpen(false)}/>,document.body)}</TestPageWindowPresence>
+  </span>;
+}

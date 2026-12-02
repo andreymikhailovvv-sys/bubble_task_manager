@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { TestPageFocusAttachments } from './TestPageFocusAttachments';
+import { TestPageWindowPresence } from './TestPageWindowPresence';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Loader2, Settings2, Sparkles, X } from 'lucide-react';
 import type { Task } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { ResizableDescriptionSurface } from './components/ResizableDescriptionSurface';
+import { overdueLabel } from './lib/testPageDeadlines';
 import { NotesEditor } from './components/NotesEditor';
 
 type Props={
@@ -11,6 +14,9 @@ type Props={
   userId:string;
   timeZone:string;
   completing?:boolean;
+  renderParentChip?:(openParent:()=>void)=>ReactNode;
+  onOpenParent?:()=>void;
+  onOpenDeadline?:()=>void;
   onClose:()=>void;
   onSaveDescription:(description:string)=>Promise<void>;
   onToggleComplete:()=>Promise<void>;
@@ -22,31 +28,53 @@ const dateLabel=(date:string|null|undefined,timeZone:string)=>{
   try{return new Date(date).toLocaleDateString('ru-RU',{timeZone,day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});}
   catch{return 'Без срока';}
 };
-export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,onClose,onSaveDescription,
+export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,renderParentChip,onOpenParent,onOpenDeadline,onClose,onSaveDescription,
   onToggleComplete,onSettings,onAskAi}:Props) {
   const [description,setDescription]=useState(task.description||'');
   const descriptionRef=useRef(task.description||'');
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notesOpen,setNotesOpen]=useState(false);
-  // Same inline editing behavior as Focus, but no growing modal height.
-  useEffect(()=>{descriptionRef.current=task.description||'';setDescription(task.description||'');},[task.id]);
+  const savedDescriptionRef=useRef(task.description||'');
+  const saveQueue=useRef<Promise<void>>(Promise.resolve());
+  const saveTimer=useRef<number|undefined>(undefined);
+  const savingAction=useRef(false);
+  const saveHandler=useRef(onSaveDescription);
+  saveHandler.current=onSaveDescription;
+  // The focus is keyed by task ID and unmounted while its settings are open.
+  // Never allow an older autosave to land after the explicit save.
+  const persist=(next:string)=>{
+    const operation=saveQueue.current.catch(()=>undefined).then(async()=>{
+      if(next===savedDescriptionRef.current)return;
+      await saveHandler.current(next);
+      savedDescriptionRef.current=next;
+    });
+    saveQueue.current=operation;
+    return operation;
+  };
   useEffect(()=>{
-    if(description===(task.description||''))return;
-    const timer=window.setTimeout(()=>{
-      void onSaveDescription(description).catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));
+    saveTimer.current=window.setTimeout(()=>{
+      saveTimer.current=undefined;
+      void persist(description).catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));
     },900);
-    return()=>window.clearTimeout(timer);
-  },[description,task.description,task.id,onSaveDescription]);
+    return()=>window.clearTimeout(saveTimer.current);
+  },[description]);
   const flush=async()=>{
-    const next=descriptionRef.current;
-    if(next!==(task.description||''))await onSaveDescription(next);
+    window.clearTimeout(saveTimer.current);
+    let snapshot=descriptionRef.current;
+    do{
+      snapshot=descriptionRef.current;
+      window.clearTimeout(saveTimer.current);
+      await persist(snapshot);
+    }while(descriptionRef.current!==snapshot);
   };
   const navigate=async(action:()=>void|Promise<void>)=>{
+    if(savingAction.current)return;
+    savingAction.current=true;
     setSaving(true);setError('');
     try{await flush();await action();}
     catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.');}
-    finally{setSaving(false);}
+    finally{savingAction.current=false;setSaving(false);}
   };
   return <div className="tp-overlay tp-subtask-focus-overlay" onMouseDown={event=>{
     if(event.target===event.currentTarget)void navigate(onClose);
@@ -56,13 +84,14 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
       <header><div className="tp-subtask-focus-heading">
         <span className="tp-eyebrow">ПОДЗАДАЧА</span>
         <h2>{task.title}</h2>
-        <p>{parentTask?.title||'Родительская задача'} · {dateLabel(task.dueDate,timeZone)}</p>
+        <div className="tp-focus-meta">{renderParentChip?.(()=>{if(onOpenParent)void navigate(onOpenParent);})||<span className="tp-parent-chip">{parentTask?.title||'Родительская задача'}</span>}<button type="button" className="tp-focus-date" disabled={!onOpenDeadline||task.aiMonitoringEnabled||parentTask?.aiMonitoringEnabled} onClick={onOpenDeadline}>{task.status!=='DONE'&&task.dueDate&&Date.parse(task.dueDate)<Date.now()?overdueLabel(task.dueDate):dateLabel(task.dueDate,timeZone)}</button></div>
       </div><div className="tp-subtask-header-actions">
         <button type="button" className={'tp-subtask-complete'+(task.status==='DONE'?' is-complete':'')}
           disabled={saving||completing} onClick={()=>void navigate(onToggleComplete)}
           aria-label={task.status==='DONE'?'Вернуть подзадачу в работу':'Выполнить подзадачу'}>
           <Check size={16}/>{task.status==='DONE'?'Вернуть в работу':'Выполнить'}
         </button>
+        <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={()=>void navigate(onClose)} disabled={saving||completing}><Check size={19}/></button>
         <button type="button" onClick={()=>void navigate(onClose)} aria-label="Закрыть" disabled={saving||completing}><X size={19}/></button>
       </div></header>
       {error&&<p className="tp-alert" role="alert">{error}</p>}
@@ -73,13 +102,13 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
           <TaskDescriptionInput className="tp-focus-description-editor" value={description} onChange={next=>{descriptionRef.current=next;setDescription(next);}}
             richInlineEditing enterCreatesLineBreak placeholder="Нажмите, чтобы добавить описание…"/>
         </ResizableDescriptionSurface>
-        <button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>
+        <div className="tp-focus-attachment-tools"><button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>
           <Settings2 size={15}/> Редактировать описание
-        </button>
+        </button><TestPageFocusAttachments key={task.id} taskId={task.id}/></div>
       </div>
-      {notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
+      <TestPageWindowPresence>{notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
-        onClose={()=>{setNotesOpen(false);void flush().catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));}}/>}
+        showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
         <button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>

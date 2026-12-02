@@ -39,7 +39,14 @@ test('single mode selector remains separate from side-rail menu', async () => {
 
 test('multi-pane view is the only reachable web workspace, including lessons', async () => {
   const app = await load('../../client/src/App.tsx');
-  assert.ok(app.includes('const [isBubbleFullscreen, setIsBubbleFullscreen] = useState(true);'));
+  // Ordinary desktop remains fullscreen by default. Only the explicitly
+  // embedded test-page timeline may start with the classic single surface.
+  const entry = await load('../../client/src/main.tsx');
+  assert.match(app, /export default function App\(\{timelineOnly=false\}/);
+  assert.ok(app.includes('const [isBubbleFullscreen, setIsBubbleFullscreen] = useState(!timelineOnly);'));
+  assert.match(entry, /const isClassicTimelineFrame = isTestPageRoute && window\.parent !== window && new URLSearchParams\(window\.location\.search\)\.get\('classicTimeline'\) === '1'/);
+  assert.match(entry, /isClassicTimelineFrame\s*\? <App timelineOnly \/>\s*: isTestPageRoute\s*\? <TestPage \/>/);
+  assert.match(entry, /: <App \/>/);
   assert.doesNotMatch(app, /setIsBubbleFullscreen\(false\)|data-tour="bubbles-fullscreen-exit"|data-tour="workspace-fullscreen-enter"/);
 });
 

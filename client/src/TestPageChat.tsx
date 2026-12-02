@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Check, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Send, Sparkles, X } from 'lucide-react';
 import { api, type AiChatProgressStatus, type TaskAiProgressStatus } from './lib/api';
 import { prepareAiChatImageFile } from './lib/ai-image-upload';
@@ -6,7 +7,8 @@ import { clipboardImageFiles } from './lib/aiClipboard';
 import { AiAttachmentTiles, AiMessageAttachments, splitAiMessageAttachments, makeAiAttachmentPreviews } from './components/AiAttachmentTiles';
 import { AiProgress } from './components/AiProgress';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
-import { CustomSelect } from './components/CustomSelect';
+import { formatCreditsSpent } from './lib/credits';
+import { TelegramMessageQuickShare } from './components/TelegramMessageQuickShare';
 import { VoiceInputButton } from './components/VoiceInputButton';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
 import { TestPageTaskProposal, TestPageFinanceProposal } from './TestPageProposalCards';
@@ -15,7 +17,7 @@ import { AiGeneratedDocumentButton } from './components/AiGeneratedDocumentButto
 import { WebCitations } from './components/WebCitations';
 import { TelegramInlineSendCard } from './components/TelegramInlineSendCard';
 import { MailInlineSendCard } from './components/MailInlineSendCard';
-import { serializeAiReply, AiReplyPreview, type AiReplyTarget, makeAiReplyTarget } from './components/AiMessageReply';
+import { serializeAiReply, AiReplyPreview, AiReplyAction, type AiReplyTarget } from './components/AiMessageReply';
 
 type SystemNotice={id:string;eventKey?:string;taskId?:string|null;content:string;readAt?:string|null;createdAt:string};
 type Props = {
@@ -23,6 +25,8 @@ type Props = {
   onOpenNotification?: (notification:SystemNotice)=>void;
   onActivityChange?: (activity:{busy:boolean;progress:string|null})=>void;
   task?: Task | null;
+  visible?: boolean;
+  activeSubscription?: boolean;
   theme: 'light' | 'dark';
   onOpenCheckups?: () => void;
   tasks: Task[];
@@ -33,11 +37,7 @@ type Props = {
   initialMessages?: ChatMessage[];
   onMessagesChange?: (messages: ChatMessage[]) => void;
 };
-const MODEL_OPTIONS = [
-  {value:'gpt-6-luna',label:'GPT-6 Luna'},
-  {value:'gpt-6.1-terra',label:'GPT-6.1 Terra'},
-  {value:'gpt-6.1-sol',label:'GPT-6.1 Sol'}
-];
+const model: AiChatModel = 'gpt-6-luna';
 const TASK_REF = /\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]/g;
 function refs(content:string, tasks:Task[]):Task[] {
   const ids=new Set<string>();
@@ -46,8 +46,7 @@ function refs(content:string, tasks:Task[]):Task[] {
 }
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,initialMessages,onMessagesChange,notifications=[],onOpenNotification,onActivityChange}:Props) {
-  const [model,setModel]=useState<AiChatModel>('gpt-6-luna');
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,initialMessages,onMessagesChange,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false}:Props) {
   const [draft,setDraft]=useState('');
   const [messages,setMessages]=useState<ChatMessage[]>(initialMessages||[]);
   const [busy,setBusy]=useState(false);
@@ -61,7 +60,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const [replyTo,setReplyTo]=useState<AiReplyTarget|null>(null);
   const [copied,setCopied]=useState<number|null>(null);
   const [capabilitiesOpen,setCapabilitiesOpen]=useState(false);
-  const endRef=useRef<HTMLDivElement|null>(null);
+  const listRef=useRef<HTMLDivElement|null>(null);
   const inFlight=useRef(false);
   useEffect(()=>{onActivityChange?.({busy,progress:busy?progress:null});},[busy,progress,onActivityChange]);
   useEffect(()=>()=>{onActivityChange?.({busy:false,progress:null});},[onActivityChange]);
@@ -96,7 +95,6 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   };
 
   useEffect(()=>{
-    setModel('gpt-6-luna');
     setDraft('');
     setReplyTo(null);
     setError('');
@@ -109,12 +107,20 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     return()=>{active=false;};
   },[task?.id]);
 
-  useEffect(()=>{if(!task&&initialMessages)setMessages(initialMessages);},[initialMessages,task?.id]);
-  useEffect(()=>{endRef.current?.scrollIntoView({block:'end',behavior:'smooth'});},[messages.length,busy,loading]);
+  useEffect(()=>{if(!task&&initialMessages&&!inFlight.current)setMessages(initialMessages);},[initialMessages,task?.id]);
+  // Layout-time positioning prevents the first paint from starting at the top.
+  useLayoutEffect(()=>{
+    if(visible&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
+  },[visible,messages.length,busy,loading]);
+  useEffect(()=>{
+    if(!visible||!busy||!listRef.current)return;
+    const list=listRef.current;
+    if(list.scrollHeight-list.scrollTop-list.clientHeight<150)list.scrollTop=list.scrollHeight;
+  },[streamText,visible,busy]);
   const taskRefs=useMemo(()=>new Map(tasks.map(task=>[task.id,task])),[tasks]);
   const submit=async (message=draft)=>{
     const question=message.trim();
-    if((!question&&!pendingFiles.length)||inFlight.current)return;
+    if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
     inFlight.current=true;setBusy(true);setError('');setProgress('analyzing_request');
     setUploadProgress(null);setStreamText('');
     const forAi=serializeAiReply(question||'Проанализируй прикреплённые файлы.',replyTo);
@@ -124,32 +130,42 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     // Previews are display-only; the original bytes travel in attachments.
     const attachmentsPreview=await makeAiAttachmentPreviews(sendingFiles).catch(()=>[]);
     const names=sendingFiles.map(file=>file.name);
-    const userMessage:ChatMessage={id:crypto.randomUUID(),role:'user',
+    const requestId=crypto.randomUUID();
+    const userMessage:ChatMessage={id:requestId,role:'user',createdAt:new Date().toISOString(),
       content:forAi+(names.length?'\n\n📎 Файлы: '+names.join(', '):''),
       attachmentPreviews:attachmentsPreview};
     setMessages(old=>[...old,userMessage]);
+    if(!task)onMessagesChange?.([...previous,userMessage]);
     try{
       const attachments=sendingFiles.length?await Promise.all(sendingFiles.map(encodeFile)):undefined;
       if(task){
         const answer=await api.askTaskAssistantStreaming(task.id,{
-          question:forAi, model, clientSurface:'web', interactionContext:'focus',attachments
+          clientRequestId:requestId, question:forAi, userMessage:userMessage.content, model, clientSurface:'web', interactionContext:'focus',attachments
         },{onStatus:setProgress,onUploadProgress:setUploadProgress,
           onTextDelta:delta=>setStreamText(current=>current+delta),
           onTextReset:()=>setStreamText('')});
         // The task conversation is owned by the server. Read it back so
         // proposals and replies share the same history as the classic Focus.
         const latest=await api.getTaskAssistantHistory(task.id).catch(()=>null);
-        if(latest)setMessages(latest.messages.map(message=>message.role==='user'
-          &&message.content===userMessage.content?{...message,attachmentPreviews:attachmentsPreview}:message));
-        else setMessages(old=>[...old,{id:crypto.randomUUID(),role:'assistant',content:answer.answer,taskProposal:answer.taskProposal||null}]);
-        if(answer.taskDataChanged)onDataChanged();
+        const responseMessage:ChatMessage={id:crypto.randomUUID(),role:'assistant',content:answer.answer,
+          creditsSpentMilli:answer.billing?.creditsSpentMilli,taskProposal:answer.taskProposal||null,
+          generatedDocument:answer.generatedDocument||undefined,webSearchUsed:answer.webSearchUsed,
+          webSources:answer.webSources,webCitations:answer.webCitations,
+          telegramSendDraft:answer.telegramSendDraft||undefined,mailSendDraft:answer.mailSendDraft||undefined};
+        // Prefer authoritative history only if it includes this turn.
+        // Never replace a visible user message with an incomplete snapshot.
+        const lastUser=latest?.messages.reduce((found,message,index)=>message.role==='user'&&(message.id===requestId||message.content===userMessage.content)?index:found,-1)??-1;
+        if(latest&&lastUser>=0&&latest.messages.slice(lastUser+1).some(message=>message.role==='assistant'&&message.content===answer.answer)){
+          setMessages(latest.messages.map((message,index)=>index===lastUser?{...message,attachmentPreviews:attachmentsPreview}:message));
+        }else setMessages(old=>[...old,responseMessage]);
+        onDataChanged();
       }else{
-        const answer=await api.askAiChatStreaming({question:forAi,history:previous,model,clientSurface:'web',attachments},
+        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,clientSurface:'web',attachments},
           {onStatus:setProgress,onUploadProgress:setUploadProgress,
             onTextDelta:delta=>setStreamText(current=>current+delta),
             onTextReset:()=>setStreamText('')});
         const responseMessage:ChatMessage={
-          id:crypto.randomUUID(),role:'assistant',content:answer.answer,
+          id:crypto.randomUUID(),role:'assistant',content:answer.answer,creditsSpentMilli:answer.billing?.creditsSpentMilli,
           taskProposal:answer.taskProposal||null,
           economicProposals:answer.economicProposals,
           generatedDocument:answer.generatedDocument||undefined,
@@ -160,34 +176,33 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         };
         setMessages(old=>[...old,responseMessage]);
         onMessagesChange?.([...previous,userMessage,responseMessage]);
-        if(answer.taskDataChanged)onDataChanged();
+        onDataChanged();
       }
       setPendingFiles([]);
-    }catch(cause){setMessages(previous);setDraft(question);setError(messageError(cause));}
+    }catch(cause){setMessages(previous);if(!task)onMessagesChange?.(previous);setDraft(question);setError(messageError(cause));}
     finally{inFlight.current=false;setBusy(false);setUploadProgress(null);setStreamText('');}
   };
   const copy=async(content:string,index:number)=>{
     try{await navigator.clipboard.writeText(content);setCopied(index);}catch{setError('Не удалось скопировать сообщение.');}
   };
   const title=task?'ИИ по задаче':'Планик AI';
+  const visibility=useTestPageVisibility(visible);
   return <>
     {task&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
-    <aside className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}>
+    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}>
       <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong><small title={task?.title}>{task?task.title:'Помощник по задачам'}</small></div>
         <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
         <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>
       </header>
-    <div className="tp-chat-model"><span>Модель ИИ</span><CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" value={model} options={MODEL_OPTIONS} onChange={value=>setModel(value as AiChatModel)} ariaLabel="Выбор модели ИИ"
-      disabled={busy || (task?.aiMonitoringEnabled === true)} /></div>
-    <div className="tp-chat-list">
+    <div className="tp-chat-list" ref={listRef}>
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
       {!loading&&!messages.length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{task?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
         <p>{task?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
       {!task&&notifications.filter(item=>!item.eventKey?.startsWith('monitoring:')).map(item=>
         <button type="button" className="tp-chat-system-notice" key={item.id}
           onClick={()=>onOpenNotification?.(item)}
-          title="Открыть уведомление"><span>⚙️ Системное уведомление</span>
+          title="Открыть уведомление"><span className="tp-notice-label">⚙️ Системное уведомление</span>
           <strong>{item.content}</strong></button>)}
       {messages.map((message,index)=><article className={'tp-chat-message '+(message.role==='user'?'mine':'')} key={message.id||index}>
         <div className="tp-message-top"><span>{message.role==='user'?'Вы':'ИИ'}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
@@ -210,13 +225,15 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         {message.role==='assistant'&&message.webSearchUsed&&<WebCitations sources={message.webSources} searched={message.webSearchUsed}/>}
         {message.role==='assistant'&&message.telegramSendDraft&&<TelegramInlineSendCard draft={message.telegramSendDraft}/>}
         {message.role==='assistant'&&message.mailSendDraft&&<MailInlineSendCard draft={message.mailSendDraft}/>}
-        <button type="button" className="tp-reply-button" onClick={()=>setReplyTo(makeAiReplyTarget(message))}>Ответить</button>
+        {!activeSubscription&&message.role==='assistant'&&message.creditsSpentMilli!=null&&message.creditsSpentMilli>0&&
+          <div className="tp-message-credit-cost">{formatCreditsSpent(message.creditsSpentMilli)}</div>}
+        <div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
+          <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
       </article>)}
       {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/>
         {streamText&&<div className="tp-ai-stream-text" aria-live="off"><WorkAiMessageBody content={streamText}/></div>}
       </div>}
       {error&&<p className="tp-alert" role="alert">{error}</p>}
-      <div ref={endRef}/>
     </div>
     {replyTo&&<div className="tp-reply-zone"><AiReplyPreview target={replyTo} onDismiss={()=>setReplyTo(null)} compact/></div>}
     {!!pendingFiles.length&&<div className="tp-chat-attachments">
@@ -237,10 +254,10 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       <VoiceInputButton small activationMode="transcription" disabled={busy}
         liveContext={task?{type:'task',taskId:task.id,model}:undefined}
         onTranscript={(text,immediately)=>{if(immediately)void submit([draft,text].filter(Boolean).join(' '));else setDraft(current=>(current?current+' ':'')+text);}}/>
-      <button type="submit" disabled={busy||(!draft.trim()&&!pendingFiles.length)} aria-label="Отправить"><Send size={18}/></button>
+      <button type="submit" disabled={busy||loading||(!draft.trim()&&!pendingFiles.length)} aria-label="Отправить"><Send size={18}/></button>
     </form>
     </aside>
-    {capabilitiesOpen&&<TestPageCapabilities kind={task?'task':'general'} theme={theme}
-      onOpenCheckups={onOpenCheckups} onClose={()=>setCapabilitiesOpen(false)}/>}
+    <TestPageWindowPresence>{visible&&capabilitiesOpen&&<TestPageCapabilities kind={task?'task':'general'} theme={theme}
+      onOpenCheckups={onOpenCheckups} onClose={()=>setCapabilitiesOpen(false)}/>}</TestPageWindowPresence>
   </>;
 }
