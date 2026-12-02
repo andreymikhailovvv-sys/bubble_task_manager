@@ -475,10 +475,12 @@ test('overdue overview limits rows and keeps bulk rescheduling, task chips and f
  assert.match(testPage,/overdueItems.slice\(0,6\).map\(overdueRow\)/);
  assert.match(testPage,/overdueItems.length>6/);
  assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
- assert.match(testPage,/onClick=\{\(\)=>setSectorEditor\(sector\)\}/);
+ assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
  assert.match(testPage,/task.parentTaskId\?parentChip\(task\):sectorChip\(task\)/);
  assert.match(testPage,/matchesDeadline\(task.dueDate,isDone\(task\),deadlineFilter/);
  assert.match(testPage,/tp-achievements-card/);
+ assert.match(read('../src/TestPagePostponeMenu.tsx'),/createPortal/);
+ assert.match(read('../src/TestPageSubtaskFocus.tsx'),/navigate\(onOpenParent\)/);
  assert.match(testPage,/SubscriptionDailyRing/);
  assert.match(styles,/scrollbar-gutter:stable/);
  assert.match(read('../src/hooks/useTestPageModalScroll.ts'),/window.scrollTo/);

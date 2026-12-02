@@ -149,7 +149,7 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
   const editorRef = useRef<HTMLDivElement | null>(null);
   const backdropPressRef = useRef(false);
   // Fade scrolling text above/below the viewport without adding a scrollbar gutter.
-  useScrollFade(editorRef);
+  useScrollFade(editorRef, !showSaveAction);
   const savedRangeRef = useRef<Range | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   const [selectionMenuPosition, setSelectionMenuPosition] = useState<SelectionMenuPosition | null>(null);

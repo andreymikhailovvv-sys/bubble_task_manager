@@ -1,5 +1,5 @@
 import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
-import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, POSTPONE_OPTIONS, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
+import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
 import { createPortal } from 'react-dom';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
@@ -26,6 +26,7 @@ import { TestPageTaskDialog } from './TestPageTaskDialog';
 import { TestPageSubtaskFocus } from './TestPageSubtaskFocus';
 import { TestPageHabits } from './TestPageHabits';
 import { TestPageRating } from './TestPageRating';
+import { TestPagePostponeMenu } from './TestPagePostponeMenu';
 import { TestPageLocalDetails } from './TestPageLocalDetails';
 import { TestPageCalendar, type CalendarCreateKind } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
@@ -531,7 +532,7 @@ export default function TestPage() {
         {isDone(task) ? <Check size={16}/> : null}
       </button>
       <div className="tp-task-main">
-        <button type="button" className="tp-task-open" onClick={() => task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id)}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong></button>
+        <button type="button" className="tp-task-open" onClick={()=>{setOverdueOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong></button>
         <span className="tp-task-meta">{task.parentTaskId?parentChip(task):sectorChip(task)}
           <span className="tp-dot">·</span>{isOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
@@ -545,7 +546,7 @@ export default function TestPage() {
           </span>;
         })()}
       </div>
-      {!compact && <button type="button" className="tp-row-edit" aria-label="Настроить задачу" onClick={() => setTestTaskDialog({ task })}><Settings2 size={17}/></button>}
+      {!compact && <button type="button" className="tp-row-edit" aria-label="Настроить задачу" onClick={() => {setOverdueOpen(false);setTestTaskDialog({ task });}}><Settings2 size={17}/></button>}
       <ChevronRight className="tp-row-chevron" size={16}/>
     </div>
   );
@@ -600,16 +601,14 @@ export default function TestPage() {
   };
   const sectorChip=(task:Task)=>{
     const sector=spheres.find(s=>s.id===task.sphereId);
-    return sector?<button type="button" className="tp-sector-chip" style={{'--tp-sector-color':sector.color} as CSSProperties} onClick={()=>setSectorEditor(sector)} title="Настройки сектора">{sector.name}</button>:<span className="tp-sector-chip">Без сектора</span>;
+    return sector?<button type="button" className="tp-sector-chip" style={{'--tp-sector-color':sector.color} as CSSProperties} onClick={()=>{setOverdueOpen(false);setSectorEditor(sector);}} title="Настройки сектора">{sector.name}</button>:<span className="tp-sector-chip">Без сектора</span>;
   };
-  const parentChip=(task:Task)=>{
+  const parentChip=(task:Task,openParent?:()=>void)=>{
     const parent=task.parentTaskId?taskLookup.get(task.parentTaskId):undefined;
     const sector=spheres.find(s=>s.id===parent?.sphereId);
-    return parent?<button type="button" className="tp-parent-chip tp-sector-chip" style={{'--tp-sector-color':sector?.color} as CSSProperties} onClick={()=>{setOverdueOpen(false);setSubtaskFocusId(null);setFocusId(parent.id);}} title="Открыть основную задачу">{parent.title}</button>:<span className="tp-parent-chip">Подзадача</span>;
+    return parent?<button type="button" className="tp-parent-chip tp-sector-chip" style={{'--tp-sector-color':sector?.color} as CSSProperties} onClick={()=>{if(openParent){openParent();return;}setOverdueOpen(false);setSubtaskFocusId(null);setFocusId(parent.id);}} title="Открыть основную задачу">{parent.title}</button>:<span className="tp-parent-chip">Подзадача</span>;
   };
-  const overdueRow=(task:Task)=><div key={task.id} className="tp-overdue-line">{taskRow(task,!!task.parentTaskId)}<div className="tp-overdue-actions"><TestPageLocalDetails label="Отложить" dismissOnAction className="tp-postpone-menu" buttonClassName="tp-postpone-button" trigger={<><Clock3 size={13}/>Отложить <ChevronDown size={12}/></>}>
-    {POSTPONE_OPTIONS.map(option=><button type="button" key={option.value} disabled={!!postponing} onClick={()=>void postpone([task],option.value)}>{option.label}</button>)}
-  </TestPageLocalDetails></div></div>;
+  const overdueRow=(task:Task)=><div key={task.id} className="tp-overdue-line">{taskRow(task,!!task.parentTaskId)}<div className="tp-overdue-actions"><TestPagePostponeMenu disabled={!!postponing} onSelect={option=>void postpone([task],option)}/></div></div>;
   const bulkPostpone=()=> <div className="tp-bulk-postpone"><button type="button" disabled={!!postponing||!overdueItems.length} onClick={()=>void postpone(overdueItems,'all')}>{postponing==='all'?'Переносим…':'Отложить все'}</button><TestPageLocalDetails label="Как работает перенос" className="tp-bulk-help" buttonClassName="tp-bulk-help-button" trigger={<CircleHelp size={15}/>}><p>{BULK_POSTPONE_HELP}</p></TestPageLocalDetails></div>;
 
   return <div data-theme={theme} className={'tp-root ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
@@ -807,7 +806,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
       task={subtaskFocus} completing={completingTaskId===subtaskFocus.id}
       parentTask={subtaskFocus.parentTaskId ? taskLookup.get(subtaskFocus.parentTaskId) : undefined}
-      userId={user.id} timeZone={timeZone} parentChip={parentChip(subtaskFocus)} onDueDateChange={value=>updateDueDate(subtaskFocus,value)}
+      userId={user.id} timeZone={timeZone} renderParentChip={openParent=>parentChip(subtaskFocus,openParent)} onOpenParent={()=>{if(subtaskFocus.parentTaskId){setSubtaskFocusId(null);setFocusId(subtaskFocus.parentTaskId);}}} onDueDateChange={value=>updateDueDate(subtaskFocus,value)}
       onClose={()=>setSubtaskFocusId(null)}
       onSaveDescription={async description=>{
         const saved=await api.updateTask(subtaskFocus.id,{description});
