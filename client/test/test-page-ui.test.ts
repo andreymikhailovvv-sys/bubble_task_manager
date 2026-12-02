@@ -454,7 +454,8 @@ test('calendar refinement restores minimal scrollbars and uses real classic time
  assert.match(calendar,/mode==='month'\?<button className="tp-calendar-month-count"/);
  assert.match(read('../src/TestPageCalendarAdd.tsx'),/kind:'REMINDER'/);
  assert.match(read('../src/TestPageCalendarAdd.tsx'),/createPortal/);
- assert.match(main,/<App timelineOnly/);
+ assert.match(main,/const isClassicTimelineFrame = isTestPageRoute && window\.parent !== window && new URLSearchParams\(window\.location\.search\)\.get\('classicTimeline'\) === '1'/);
+ assert.match(main,/isClassicTimelineFrame\s*\? <App timelineOnly \/>\s*: isTestPageRoute\s*\? <TestPage \/>/);
  assert.match(testPage,/classicTimeline=1/);
  assert.match(testPage,/tp-calendar-view-switch/);
  assert.match(testPage,/tp-overdue-card/);

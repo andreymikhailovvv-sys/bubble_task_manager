@@ -161,8 +161,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         : isEconomicRoute
           ? <EconomicApp mobile={economicParams.get('mobile') === '1' || isCompactEconomicViewport}
               themeOverride={economicThemeOverride} />
+        : isClassicTimelineFrame
+          ? <App timelineOnly />
         : isTestPageRoute
-          ? (isClassicTimelineFrame ? <App timelineOnly /> : <TestPage />)
+          ? <TestPage />
         : isTestMainPageRoute
           ? <TestMainPage />
         : isMiniAppRoute
