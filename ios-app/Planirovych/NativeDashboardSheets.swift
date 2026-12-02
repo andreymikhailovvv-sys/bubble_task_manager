@@ -230,7 +230,7 @@ struct NativeWorkspaceSearchSheet: View {
         var note: NativeStandaloneNote? = nil
     }
     private let groups = ["Задачи", "Подзадачи", "Привычки", "События", "Напоминания", "Заметки", "Выполненные"]
-    private static func score(_ title: String, _ body: String, query: String) -> Int {
+    nonisolated private static func score(_ title: String, _ body: String, query: String) -> Int {
         let t = title.lowercased().replacingOccurrences(of: "ё", with: "е")
         let b = body.lowercased().replacingOccurrences(of: "ё", with: "е")
         let q = query.lowercased().replacingOccurrences(of: "ё", with: "е")
@@ -244,7 +244,7 @@ struct NativeWorkspaceSearchSheet: View {
         }
         return score + (t == q ? 200 : t.contains(q) ? 100 : 0)
     }
-    private static func find(_ query: String, tasks: [RemoteTask], habits: [RemoteHabit], notes: [NativeStandaloneNote]) -> [Hit] {
+    nonisolated private static func find(_ query: String, tasks: [RemoteTask], habits: [RemoteHabit], notes: [NativeStandaloneNote]) -> [Hit] {
         let parents = Dictionary(tasks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         var hits: [Hit] = []
         for task in tasks {

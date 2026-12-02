@@ -8,7 +8,8 @@ struct NativeTaskAIChatView: View {
     @ObservedObject var session: NativeWorkspaceSession
     let task: RemoteTask
 
-    @State private var model = "gpt-6-luna"
+    private let model = "gpt-6-luna"
+    @State private var showCapabilities = false
     @State private var draft = ""
     @State private var attachments: [NativeChatAttachment] = []
     @State private var choosingFiles = false
@@ -23,12 +24,6 @@ struct NativeTaskAIChatView: View {
     @FocusState private var composerFocused: Bool
 
     private let accent = Color(red: 0.52, green: 0.41, blue: 0.92)
-    private let models: [(key: String, label: String)] = [
-        ("gpt-6-luna", "Luna"),
-        ("gpt-6.1-terra", "Terra"),
-        ("gpt-6.1-sol", "Sol")
-    ]
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -87,24 +82,8 @@ struct NativeTaskAIChatView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        ForEach(models.indices, id: \.self) { index in
-                            let item = models[index]
-                            Button(item.label) { model = item.key }
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "brain")
-                            Text(models.first(where: { $0.key == model })?.label ?? "Luna")
-                                .font(.subheadline.weight(.semibold))
-                            Image(systemName: "chevron.down").font(.caption2)
-                        }
-                    }
-                    .disabled(isSending)
-                    .accessibilityLabel("Выбрать ИИ-модель для этой задачи")
-                }
             }
+            .sheet(isPresented: $showCapabilities) { NativeCapabilitiesSheet(kind: .task) }
             .sheet(isPresented: $showRecorder) {
                 taskVoicePanel
                     .presentationDetents([.medium, .large])
@@ -121,7 +100,7 @@ struct NativeTaskAIChatView: View {
                 Text("Контекст задачи").font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("GPT-6").font(.caption2).foregroundStyle(.secondary)
+                Text("Luna").font(.caption2).foregroundStyle(.secondary)
             }
             Text(task.title)
                 .font(.subheadline.bold())
@@ -155,6 +134,9 @@ struct NativeTaskAIChatView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            Button { composerFocused = false; showCapabilities = true } label: {
+                Label("Возможности ИИ", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+            }.buttonStyle(.bordered).tint(accent)
             ForEach(["Как лучше выполнить эту задачу?",
                      "Разбей задачу на подзадачи",
                      "Найди риски и предложи план"], id: \.self) { suggestion in

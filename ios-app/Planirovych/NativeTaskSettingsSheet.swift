@@ -1,13 +1,22 @@
 import SwiftUI
 
 enum NativeTaskDates {
+    private static let cache: NSCache<NSString, NSDate> = {
+        let cache = NSCache<NSString, NSDate>(); cache.countLimit = 8192; return cache
+    }()
     static func parse(_ value: String?) -> Date? {
         guard let value, !value.isEmpty else { return nil }
+        let key = value as NSString
+        if let cached = cache.object(forKey: key) { return cached as Date }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: value) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        return iso.date(from: value)
+        var date = iso.date(from: value)
+        if date == nil {
+            iso.formatOptions = [.withInternetDateTime]
+            date = iso.date(from: value)
+        }
+        if let date { cache.setObject(date as NSDate, forKey: key) }
+        return date
     }
 
     static func day(_ date: Date) -> Date { Calendar.current.startOfDay(for: date) }

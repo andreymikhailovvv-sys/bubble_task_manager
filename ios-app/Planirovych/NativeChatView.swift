@@ -109,6 +109,7 @@ struct NativeChatView: View {
     @StateObject private var voice = ChatVoiceRecorder()
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var isComposing: Bool
+    @State private var showCapabilities = false
     @State private var draft = ""
     @State private var attachments: [NativeChatAttachment] = []
     @State private var choosingFiles = false
@@ -129,14 +130,6 @@ struct NativeChatView: View {
                     Text("Планировыч AI").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Menu {
-                    Button("Luna") { session.chatModel = "gpt-6-luna" }
-                    Button("Terra") { session.chatModel = "gpt-6.1-terra" }
-                    Button("Sol") { session.chatModel = "gpt-6.1-sol" }
-                } label: {
-                    Label(session.chatModel == "gpt-6.1-sol" ? "Sol" : session.chatModel == "gpt-6.1-terra" ? "Terra" : "Luna", systemImage: "brain")
-                        .font(.caption.weight(.semibold))
-                }.disabled(session.isSendingChat)
                 if session.isLoadingChat { ProgressView().controlSize(.small) }
                 Button { Task { await session.loadChat() } } label: {
                     Image(systemName: "arrow.clockwise")
@@ -179,6 +172,7 @@ struct NativeChatView: View {
                     .padding(.vertical, 18)
                     Color.clear.frame(height: 1).id("chat-bottom")
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onAppear { proxy.scrollTo("chat-bottom", anchor: .bottom) }
                 .onChange(of: session.chatMessages.count) { _ in
                     if !session.chatMessages.isEmpty && !session.isSendingChat {
@@ -204,6 +198,7 @@ struct NativeChatView: View {
                 composer
             }
         }
+        .sheet(isPresented: $showCapabilities) { NativeCapabilitiesSheet(kind: .general) }
         .task { await session.loadChat() }
         .onDisappear { voice.cancel() }
     }
@@ -280,6 +275,9 @@ struct NativeChatView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            Button { isComposing = false; showCapabilities = true } label: {
+                Label("Возможности ИИ", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+            }.buttonStyle(.bordered).tint(accent)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 22)

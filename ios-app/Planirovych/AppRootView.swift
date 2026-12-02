@@ -6,7 +6,7 @@ final class NativeWorkspaceSession: ObservableObject {
     @Published private(set) var tasks: [RemoteTask] = []
     @Published private(set) var spheres: [RemoteSphere] = []
     @Published private(set) var habits: [RemoteHabit] = []
-    @Published var chatModel: String = "gpt-6-luna"
+    let chatModel: String = "gpt-6-luna"
     @Published private(set) var chatMessages: [RemoteChatMessage] = []
     @Published private(set) var chatProjects: [NativeChatProject] = []
     @Published private(set) var selectedProjectID: String?
@@ -329,7 +329,6 @@ final class NativeWorkspaceSession: ObservableObject {
                 selectedProjectID = project?.id
                 selectedThreadID = project?.chats.first(where: { $0.id == "quick-ai-requests" })?.id
                     ?? project?.chats.first?.id
-                chatModel = selectedChatThread?.model ?? "gpt-6-luna"
             }
             if let pid = selectedProjectID, let cid = selectedThreadID {
                 chatMessages = try await api.loadChat(projectId: pid, chatId: cid)
@@ -342,7 +341,6 @@ final class NativeWorkspaceSession: ObservableObject {
         guard !isSendingChat, !isLoadingChat, account != nil else { return }
         selectedProjectID = projectId
         selectedThreadID = chatId
-        chatModel = selectedChatThread?.model ?? "gpt-6-luna"
         isLoadingChat = true
         defer { isLoadingChat = false }
         do {
