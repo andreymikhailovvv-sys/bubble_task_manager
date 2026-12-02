@@ -360,3 +360,24 @@ test('Integrations opens real embedded connection menu with unchanged nested set
   assert.match(menu, /telegramIntegrationConfigure/);
   assert.doesNotMatch(testPage, /В тестовом интерфейсе настройки пока/);
 });
+
+
+test('Test Page asks about completing a parent only after a successful child completion and refresh', () => {
+  assert.match(testPage, /parentCompletionCandidate\(freshTasks, task\.id\)/);
+  assert.match(testPage, /Оставить в работе/);
+  assert.match(testPage, /Завершить основную задачу\?/);
+});
+test('subtask focus is remounted after settings and its explicit saves follow pending autosaves', () => {
+  const subtask = read('../src/TestPageSubtaskFocus.tsx');
+  assert.match(testPage, /testTaskDialog\?\.task\?\.id!==subtaskFocus\.id/);
+  assert.match(testPage, /if\(subtaskFocusId===task\.id\)setSubtaskFocusId\(null\)/);
+  assert.match(subtask, /saveQueue\.current\.catch/);
+  assert.match(subtask, /await persist\(descriptionRef\.current\)/);
+});
+test('notes close only on a backdrop-originated press and expose an optional save action', () => {
+  const notes = read('../src/components/NotesEditor.tsx');
+  assert.match(notes, /backdropPressRef\.current && event\.target === event\.currentTarget/);
+  assert.match(notes, /showSaveAction = false/);
+  assert.match(notes, /Сохранить и закрыть/);
+  assert.match(styles, /\.notes-editor-content \{scrollbar-width:none/);
+});

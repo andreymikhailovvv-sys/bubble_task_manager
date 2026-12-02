@@ -29,24 +29,41 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notesOpen,setNotesOpen]=useState(false);
-  // Same inline editing behavior as Focus, but no growing modal height.
-  useEffect(()=>{descriptionRef.current=task.description||'';setDescription(task.description||'');},[task.id]);
+  const savedDescriptionRef=useRef(task.description||'');
+  const saveQueue=useRef<Promise<void>>(Promise.resolve());
+  const saveTimer=useRef<number|undefined>(undefined);
+  const savingAction=useRef(false);
+  const saveHandler=useRef(onSaveDescription);
+  saveHandler.current=onSaveDescription;
+  // The focus is keyed by task ID and unmounted while its settings are open.
+  // Never allow an older autosave to land after the explicit save.
+  const persist=(next:string)=>{
+    const operation=saveQueue.current.catch(()=>undefined).then(async()=>{
+      if(next===savedDescriptionRef.current)return;
+      await saveHandler.current(next);
+      savedDescriptionRef.current=next;
+    });
+    saveQueue.current=operation;
+    return operation;
+  };
   useEffect(()=>{
-    if(description===(task.description||''))return;
-    const timer=window.setTimeout(()=>{
-      void onSaveDescription(description).catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));
+    saveTimer.current=window.setTimeout(()=>{
+      saveTimer.current=undefined;
+      void persist(description).catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));
     },900);
-    return()=>window.clearTimeout(timer);
-  },[description,task.description,task.id,onSaveDescription]);
+    return()=>window.clearTimeout(saveTimer.current);
+  },[description]);
   const flush=async()=>{
-    const next=descriptionRef.current;
-    if(next!==(task.description||''))await onSaveDescription(next);
+    window.clearTimeout(saveTimer.current);
+    await persist(descriptionRef.current);
   };
   const navigate=async(action:()=>void|Promise<void>)=>{
+    if(savingAction.current)return;
+    savingAction.current=true;
     setSaving(true);setError('');
     try{await flush();await action();}
     catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.');}
-    finally{setSaving(false);}
+    finally{savingAction.current=false;setSaving(false);}
   };
   return <div className="tp-overlay tp-subtask-focus-overlay" onMouseDown={event=>{
     if(event.target===event.currentTarget)void navigate(onClose);
@@ -63,6 +80,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
           aria-label={task.status==='DONE'?'Вернуть подзадачу в работу':'Выполнить подзадачу'}>
           <Check size={16}/>{task.status==='DONE'?'Вернуть в работу':'Выполнить'}
         </button>
+        <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={()=>void navigate(onClose)} disabled={saving||completing}><Check size={19}/></button>
         <button type="button" onClick={()=>void navigate(onClose)} aria-label="Закрыть" disabled={saving||completing}><X size={19}/></button>
       </div></header>
       {error&&<p className="tp-alert" role="alert">{error}</p>}
@@ -79,7 +97,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
       </div>
       {notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
-        onClose={()=>{setNotesOpen(false);void flush().catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));}}/>}
+        showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}
       <div className="tp-focus-actions">
         <button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>
