@@ -1855,3 +1855,11 @@ body:has(.tp-root) *::-webkit-scrollbar-corner {background:transparent;}
 .tp-root .tp-overview-tasks-head>.tp-calendar-view-switch{order:2;}
 .tp-root .tp-calendar-compact .tp-calendar-week{grid-template-columns:repeat(7,minmax(78px,1fr));overflow-x:auto;}
 @media(max-width:450px){.tp-root .tp-calendar-month .tp-calendar-date span{display:none;}.tp-root .tp-calendar-month .tp-calendar-date b{font-size:12px;}.tp-root .tp-calendar-month .tp-calendar-date button{padding:1px;}.tp-root .tp-calendar-month .tp-calendar-add-button svg{width:12px;height:12px;}.tp-root .tp-calendar-month-count span{font-size:16px;}.tp-root .tp-calendar-month-count small{font-size:9px;}}
+
+/* Calendar creation menus live above scroll containers, not inside clipped week cells. */
+.tp-calendar-floating-menu {position:fixed;z-index:410;background:var(--tp-panel);color:var(--tp-text);border:1px solid var(--tp-border);border-radius:11px;padding:6px;box-shadow:0 6px 24px #0002;font:12px/1.5 Inter,system-ui,sans-serif;animation:tp-local-in .16s ease-out backwards;}
+.tp-calendar-floating-label{padding:4px 8px;color:var(--tp-muted);font-size:10px;font-weight:650;}
+.tp-calendar-floating-menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:7px;background:transparent;color:var(--tp-text);text-align:left;padding:7px 8px;font:inherit;cursor:pointer;}
+.tp-calendar-floating-menu button:hover,.tp-calendar-floating-menu button:focus-visible{background:var(--tp-panel2);outline:none;color:var(--tp-accent);}
+.tp-calendar-floating-menu[data-tp-exiting=true]{animation:tp-window-out .18s ease-in both;pointer-events:none;}
+@media(prefers-reduced-motion:reduce){.tp-calendar-floating-menu{animation:none!important;}}

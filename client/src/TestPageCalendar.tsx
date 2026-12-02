@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Plus, Repeat, ListTodo } from 'lucide-react';
+import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
 import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, type CalendarMode } from './lib/testPageCalendar';
-import { TestPageLocalDetails } from './TestPageLocalDetails';
+import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
 export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,compact=false}:{
   items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string,kind:CalendarCreateKind)=>void;
@@ -43,11 +43,9 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
     {error&&<p role="alert" className="tp-alert">{error}</p>}
     <div className={'tp-calendar-grid tp-calendar-'+mode}>
       {days.map(day=><section key={day} className={'tp-calendar-cell'+(day===today?' is-today':'')+(mode==='month'&&day.slice(0,7)!==anchor.slice(0,7)?' is-outside':'')}
-        onClick={event=>{if(mode==='month'&&!(event.target instanceof Element&&event.target.closest('button,.tp-local-details')))openDay(day);}} onDragOver={event=>{if(dragging)event.preventDefault();}} onDrop={event=>{event.preventDefault();void drop(day);}}>
+        onClick={event=>{if(mode==='month'&&!(event.target instanceof Element&&event.target.closest('button,.tp-calendar-add')))openDay(day);}} onDragOver={event=>{if(dragging)event.preventDefault();}} onDrop={event=>{event.preventDefault();void drop(day);}}>
         <div className="tp-calendar-date"><button type="button" onClick={()=>openDay(day)} aria-label={'Открыть '+dateLabel(day,{day:'numeric',month:'long'})}><span>{dateLabel(day,{weekday:'short'})}</span><b>{Number(day.slice(8))}</b></button>
-          <TestPageLocalDetails label="Что добавить" dismissOnAction className="tp-calendar-add" buttonClassName="tp-calendar-add-button" trigger={<Plus size={15}/>}>
-            {([{kind:'TASK',title:'Задачу',Icon:ListTodo},{kind:'EVENT',title:'Событие',Icon:CalendarDays},{kind:'REMINDER',title:'Напоминание',Icon:Bell}] as const).map(({kind,title,Icon})=><button type="button" key={kind} className="tp-calendar-add-option" onClick={()=>onCreate(day,kind)}><Icon size={15}/>{title}</button>)}
-          </TestPageLocalDetails></div>
+          <TestPageCalendarAdd onCreate={kind=>onCreate(day,kind)}/></div>
         {mode==='month'?<button className="tp-calendar-month-count" type="button" onClick={()=>openDay(day)} aria-label={'Открыть расписание '+day+', задач: '+(groups.get(day)||[]).filter(task=>!task.taskType||task.taskType==='TASK').length}>
           <span>{(groups.get(day)||[]).filter(task=>!task.taskType||task.taskType==='TASK').length}</span><small>задач</small>
           {(groups.get(day)||[]).some(task=>task.taskType==='EVENT'||task.taskType==='REMINDER')&&<small className="tp-calendar-event-count">{(groups.get(day)||[]).filter(task=>task.taskType==='EVENT'||task.taskType==='REMINDER').length} событий / нап.</small>}

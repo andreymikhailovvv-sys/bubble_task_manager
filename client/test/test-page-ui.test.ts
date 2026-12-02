@@ -452,7 +452,8 @@ test('calendar refinement restores minimal scrollbars and uses real classic time
  assert.match(styles,/::-webkit-scrollbar-button/);
  assert.match(styles,/@keyframes tp-rating-confetti/);
  assert.match(calendar,/mode==='month'\?<button className="tp-calendar-month-count"/);
- assert.match(calendar,/kind:'REMINDER'/);
+ assert.match(read('../src/TestPageCalendarAdd.tsx'),/kind:'REMINDER'/);
+ assert.match(read('../src/TestPageCalendarAdd.tsx'),/createPortal/);
  assert.match(main,/<App timelineOnly/);
  assert.match(testPage,/classicTimeline=1/);
  assert.match(testPage,/tp-calendar-view-switch/);
