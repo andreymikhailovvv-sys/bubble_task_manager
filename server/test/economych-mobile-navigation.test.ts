@@ -350,3 +350,19 @@ test('operation form has a shrinking native scroller with blur and a fixed sibli
   assert.ok(css.includes('border-top-color:transparent;box-shadow:none'));
   assert.ok(css.includes('.econ-operation-row[role=button]{cursor:pointer}'));
 });
+
+
+test('Android Economic filter reset belongs to the sheet header, not the operations toolbar',()=>{
+  const start=native.indexOf('if(filtersOpen && current!=null)');
+  const end=native.indexOf('if(editor!=null && current!=null)',start);
+  assert.ok(start>=0 && end>start);
+  const sheet=native.slice(start,end);
+  const header=sheet.slice(0,sheet.indexOf('EcoSelect("Тип операции"'));
+  assert.match(header,/horizontalArrangement=Arrangement\.SpaceBetween/);
+  assert.match(header,/Text\("Фильтры операций",style=MaterialTheme\.typography\.titleMedium/);
+  assert.match(header,/TextButton\(onClick=\{kindFilter="";accountFilter="";categoryFilter=""\}\)\{\s*Text\("Сбросить"/);
+  assert.match(sheet,/Button\(onClick=\{filtersOpen=false\}/);
+  assert.doesNotMatch(native.slice(0,start),/Icons\.Default\.Close,"Сбросить фильтры"/);
+  assert.equal((sheet.match(/kindFilter="";accountFilter="";categoryFilter=""/g)||[]).length,1);
+  assert.equal((native.match(/EcoOperationsFilterButton\(filterCount,colors\)\{filtersOpen=true\}/g)||[]).length,2);
+});
