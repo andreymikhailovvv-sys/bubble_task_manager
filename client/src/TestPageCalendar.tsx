@@ -47,18 +47,16 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
         onClick={event=>{if(mode==='month'&&!(event.target instanceof Element&&event.target.closest('button,.tp-calendar-add')))openDay(day);}} onDragOver={event=>{if(dragging)event.preventDefault();}} onDrop={event=>{event.preventDefault();void drop(day);}}>
         <div className="tp-calendar-date"><button type="button" onClick={()=>openDay(day)} aria-label={'Открыть '+dateLabel(day,{day:'numeric',month:'long'})}><span>{dateLabel(day,{weekday:'short'})}</span><b>{Number(day.slice(8))}</b></button>
           <TestPageCalendarAdd onCreate={kind=>onCreate(day,kind)}/></div>
-        {mode==='month'?<button className="tp-calendar-month-count" type="button" onClick={()=>openDay(day)} aria-label={'Открыть расписание '+day+', задач: '+(groups.get(day)||[]).filter(task=>!task.taskType||task.taskType==='TASK').length}>
-          <span>{(groups.get(day)||[]).filter(task=>!task.taskType||task.taskType==='TASK').length}</span><small>задач</small>
-          {(groups.get(day)||[]).some(task=>task.taskType==='EVENT'||task.taskType==='REMINDER')&&<small className="tp-calendar-event-count">{(groups.get(day)||[]).filter(task=>task.taskType==='EVENT'||task.taskType==='REMINDER').length} событий / нап.</small>}
-        </button>:(groups.get(day)||[]).map(task=>{
+        {(mode==='month'?(groups.get(day)||[]).slice(0,3):(groups.get(day)||[])).map(task=>{
           const color=spheres.find(s=>s.id===task.sphereId)?.color||'var(--tp-accent)';
           const Icon=task.taskType==='EVENT'?CalendarDays:task.taskType==='REMINDER'?Bell:CheckCircle2;
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
-          return <button type="button" key={task.id} className={'tp-calendar-entry'+(task.status==='DONE'?' is-done':'')} onClick={()=>onOpen(task)}
+          return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')} title={task.title} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={()=>setDragging(null)}>
             <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{task.status!=='DONE'&&Date.parse(task.dueDate!)<Date.now()&&(!task.taskType||task.taskType==='TASK')?overdueLabel(task.dueDate!):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
         })}
+        {mode==='month'&&(groups.get(day)?.length||0)>3&&<button type="button" className="tp-calendar-more" onClick={()=>openDay(day)}>Ещё {groups.get(day)!.length-3} задач</button>}
         {mode==='day'&&!groups.get(day)?.length&&<p className="tp-empty">На этот день ничего не запланировано.</p>}
       </section>)}
     </div>

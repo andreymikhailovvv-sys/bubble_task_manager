@@ -202,7 +202,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       {!task&&notifications.filter(item=>!item.eventKey?.startsWith('monitoring:')).map(item=>
         <button type="button" className="tp-chat-system-notice" key={item.id}
           onClick={()=>onOpenNotification?.(item)}
-          title="Открыть уведомление"><span>⚙️ Системное уведомление</span>
+          title="Открыть уведомление"><span className="tp-notice-label">⚙️ Системное уведомление</span>
           <strong>{item.content}</strong></button>)}
       {messages.map((message,index)=><article className={'tp-chat-message '+(message.role==='user'?'mine':'')} key={message.id||index}>
         <div className="tp-message-top"><span>{message.role==='user'?'Вы':'ИИ'}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>

@@ -372,7 +372,8 @@ test('subtask focus is remounted after settings and its explicit saves follow pe
   assert.match(testPage, /testTaskDialog\?\.task\?\.id!==subtaskFocus\.id/);
   assert.match(testPage, /if\(subtaskFocusId===task\.id\)setSubtaskFocusId\(null\)/);
   assert.match(subtask, /saveQueue\.current\.catch/);
-  assert.match(subtask, /await persist\(descriptionRef\.current\)/);
+  assert.match(subtask, /await persist\(snapshot\)/);
+  assert.match(subtask, /while\(descriptionRef.current!==snapshot\)/);
 });
 test('notes close only on a backdrop-originated press and expose an optional save action', () => {
   const notes = read('../src/components/NotesEditor.tsx');
@@ -451,7 +452,8 @@ test('calendar refinement restores minimal scrollbars and uses real classic time
  const main=read('../src/main.tsx');
  assert.match(styles,/::-webkit-scrollbar-button/);
  assert.match(styles,/@keyframes tp-rating-confetti/);
- assert.match(calendar,/mode==='month'\?<button className="tp-calendar-month-count"/);
+ assert.match(calendar,/mode==='month'\?\(groups.get\(day\)\|\|\[\]\).slice\(0,3\)/);
+ assert.match(calendar,/tp-calendar-more/);
  assert.match(read('../src/TestPageCalendarAdd.tsx'),/kind:'REMINDER'/);
  assert.match(read('../src/TestPageCalendarAdd.tsx'),/createPortal/);
  assert.match(main,/const isClassicTimelineFrame = isTestPageRoute && window\.parent !== window && new URLSearchParams\(window\.location\.search\)\.get\('classicTimeline'\) === '1'/);
@@ -465,7 +467,7 @@ test('current recurring occurrence can move without changing its schedule',()=>{
  const dialog=read('../src/TestPageTaskDialog.tsx');
  assert.match(dialog,/if\(ruleChanged\|\|!task\?\.isRecurring\|\|!task\?\.recurrenceJson\)payload.dueDate=null/);
  assert.match(testPage,/api.updateTask\(task.id,\{dueDate\}\)/);
- assert.match(testPage,/onDueDateChange=\{value=>updateDueDate/);
+ assert.match(testPage,/onOpenDeadline=\{\(\)=>setDeadlineTaskId\(subtaskFocus.id\)/);
  const app=read('../src/App.tsx');
  assert.match(app,/timelineOnly\?renderWorkspaceContent\('timeline'\)/);
  assert.match(app,/!timelineOnly&&<>.*isTimelineOptimizePreviewEnabled/);
@@ -476,9 +478,9 @@ test('overdue overview limits rows and keeps bulk rescheduling, task chips and f
  assert.match(testPage,/overdueItems.length>6/);
  assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
  assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
- assert.match(testPage,/task.parentTaskId\?parentChip\(task\):sectorChip\(task\)/);
+ assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task\)\):sectorChip\(task\)/);
  assert.match(testPage,/matchesDeadline\(task.dueDate,isDone\(task\),deadlineFilter/);
- assert.match(testPage,/tp-achievements-card/);
+ assert.match(read('../src/TestPageAchievements.tsx'),/tp-achievements-card/);
  assert.match(read('../src/TestPagePostponeMenu.tsx'),/createPortal/);
  assert.match(read('../src/TestPageSubtaskFocus.tsx'),/navigate\(onOpenParent\)/);
  assert.match(testPage,/SubscriptionDailyRing/);
@@ -500,4 +502,15 @@ test('follow-up polish retains two overview columns and functional attachments',
  assert.match(styles,/tp-chat-message.mine .ai-attachment-tiles-history .ai-attachment-tile-name/);
  assert.match(styles,/tp-sector-marker-chip::before/);
  assert.match(styles,/tp-limit-panel .subscription-limit-panel/);
+});
+
+test('follow-up focus, calendar and achievements use actual state',()=>{
+ assert.match(testPage,/focusSubtasks.map\(item => taskRow\(item, true, true\)\)/);
+ assert.match(testPage,/focusPendingSaves.current===0&&focusSavedDescriptions.current.get/);
+ assert.match(testPage,/<TestPageDeadlineDialog/);
+ assert.match(read('../src/TestPageDeadlineDialog.tsx'),/onSave\(clear\?null:/);
+ assert.match(read('../src/TestPageTaskDialog.tsx'),/useState\(!task\?'0'/);
+ assert.match(read('../src/TestPageHabits.tsx'),/tp-habit-completed-badge/);
+ assert.match(styles,/mascot-wardrobe-anchor.tp-mascot-dressing \{position:fixed/);
+ assert.match(read('../src/TestPageAchievements.tsx'),/api.getPlannerAchievements/);
 });

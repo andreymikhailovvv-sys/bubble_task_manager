@@ -363,6 +363,8 @@ enum HabitCompletionSource {
 }
 
 model User {
+  plannerAchievementTasks PlannerAchievementTask[]
+  plannerAchievementProgress PlannerAchievementProgress[]
   economicAccounts EconomicAccount[]
   economicOperations EconomicOperation[]
   economicCategories EconomicCategory[]
@@ -1769,4 +1771,28 @@ model AssistantSettingsProposal {
   status String @default("PENDING")
   createdAt DateTime @default(now())
   @@index([userId, kind, targetId, createdAt])
+}
+
+model PlannerAchievementLevel {
+  level Int @id
+  activatedAt DateTime @default(now())
+}
+
+model PlannerAchievementTask {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level Int
+  taskId String
+  isSubtask Boolean
+  completedAt DateTime @default(now())
+  @@id([userId, level, taskId])
+  @@index([userId, level, isSubtask])
+}
+
+model PlannerAchievementProgress {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level Int
+  bestHabitStreak Int @default(0)
+  @@id([userId, level])
 }
