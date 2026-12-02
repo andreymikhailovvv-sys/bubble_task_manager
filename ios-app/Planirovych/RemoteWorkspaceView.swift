@@ -91,7 +91,6 @@ struct RemoteWorkspaceView: View {
         colorScheme == .dark ? Color(red: 0.14, green: 0.15, blue: 0.22) : .white
     }
 
-    private var allActualTasks: [RemoteTask] { taskIndex.roots }
     private var plannedToday: [RemoteTask] {
         taskIndex.all.filter { task in
             taskIndex.dates[task.id].map { Calendar.current.isDateInToday($0) } ?? false
@@ -557,7 +556,8 @@ struct RemoteWorkspaceView: View {
     }
 
     private var overview: some View {
-        LazyVStack(alignment: .leading, spacing: 19) {
+        let today = plannedToday
+        return Group {
             NativeHabitsStrip(session: session)
 
             Text("Статистика выполнения")
@@ -569,8 +569,8 @@ struct RemoteWorkspaceView: View {
                          symbol: "checkmark.circle.fill", color: accent)
                 }.buttonStyle(.plain)
                 Button { dashboardSheet = .today } label: {
-                    stat("За сегодня", done: plannedToday.filter(\.isComplete).count,
-                         total: plannedToday.count, symbol: "calendar", color: accent)
+                    stat("За сегодня", done: today.filter(\.isComplete).count,
+                         total: today.count, symbol: "calendar", color: accent)
                 }.buttonStyle(.plain)
             }
 
@@ -665,10 +665,27 @@ struct RemoteWorkspaceView: View {
     private var taskList: some View {
         let ordered = taskOrder == .urgency ? taskIndex.byUrgency : taskOrder == .importance ? taskIndex.byImportance : taskIndex.byDue
         let now = Date()
-        let filtered = ordered.filter { !excludedSphereIDs.contains($0.sphereId ?? "") && matchesTime($0, now: now) }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let dayAfterTomorrow = calendar.date(byAdding: .day, value: 2, to: today) ?? tomorrow
+        let weekEnd = calendar.date(byAdding: .day, value: 7, to: today) ?? today
+        let overdue = overdueTasks
+        let filtered = ordered.filter { task in
+            guard !excludedSphereIDs.contains(task.sphereId ?? "") else { return false }
+            let deadline = taskIndex.dates[task.id]
+            switch dateWindow {
+            case .all: return true
+            case .undated: return deadline == nil
+            case .today: return deadline.map { $0 >= today && $0 < tomorrow } ?? false
+            case .tomorrow: return deadline.map { $0 >= tomorrow && $0 < dayAfterTomorrow } ?? false
+            case .week: return deadline.map { $0 >= today && $0 < weekEnd } ?? false
+            case .overdue: return !task.isComplete && (deadline.map { $0 < now } ?? false)
+            }
+        }
         let active = filtered.filter { !$0.isComplete }
         let completed = filtered.filter(\.isComplete)
-        return LazyVStack(alignment: .leading, spacing: 12) {
+        return Group {
             HStack(spacing: 8) {
                 Button {
                     Task { _ = await session.postponeOverdueTasks(overdueTasks) }
@@ -676,7 +693,7 @@ struct RemoteWorkspaceView: View {
                     Label("Отложить", systemImage: "clock")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled(overdueTasks.isEmpty || session.isWorking)
+                .disabled(overdue.isEmpty || session.isWorking)
                 .accessibilityLabel("Отложить просроченные задачи")
 
                 Button { showOverdue = true } label: {
@@ -687,8 +704,8 @@ struct RemoteWorkspaceView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .topTrailing) {
-                        if !overdueTasks.isEmpty {
-                            Text("\(overdueTasks.count)")
+                        if !overdue.isEmpty {
+                            Text("\(overdue.count)")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 5)
@@ -698,7 +715,7 @@ struct RemoteWorkspaceView: View {
                         }
                     }
                 }
-                .accessibilityLabel("Просроченные задачи: \(overdueTasks.count)")
+                .accessibilityLabel("Просроченные задачи: \(overdue.count)")
 
                 Button { showTaskFilters = true } label: {
                     Label("Фильтры", systemImage: "line.3.horizontal.decrease")
@@ -749,25 +766,6 @@ struct RemoteWorkspaceView: View {
                     .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
             }
             .disabled(session.isWorking)
-        }
-    }
-
-    private func matchesTime(_ task: RemoteTask, now: Date) -> Bool {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: now)
-        let deadline = taskIndex.dates[task.id]
-        switch dateWindow {
-        case .all: return true
-        case .undated: return deadline == nil
-        case .today: return deadline.map { calendar.isDate($0, inSameDayAs: today) } ?? false
-        case .tomorrow:
-            guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return false }
-            return deadline.map { calendar.isDate($0, inSameDayAs: tomorrow) } ?? false
-        case .week:
-            guard let end = calendar.date(byAdding: .day, value: 7, to: today),
-                  let deadline else { return false }
-            return deadline >= today && deadline < end
-        case .overdue: return deadline.map { $0 < now } ?? false
         }
     }
 

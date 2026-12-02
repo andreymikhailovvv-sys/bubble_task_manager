@@ -73,7 +73,7 @@ struct NativeEconomicMetricSheet: View {
                             else {
                                 Chart(group.categories) { category in
                                     BarMark(
-                                        x: .value("Сумма", NSDecimalNumber(decimal: EcoMoney.decimal(category.amountMinor)).doubleValue / 100),
+                                        x: .value("Сумма", NSDecimalNumber(decimal: EcoMoney.decimal(category.amountMinor)).doubleValue),
                                         y: .value("Категория", category.name)
                                     ).foregroundStyle(kind == .income ? Color.green.gradient : Color.orange.gradient)
                                 }

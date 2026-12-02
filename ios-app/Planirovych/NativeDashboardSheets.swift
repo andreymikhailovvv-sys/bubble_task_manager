@@ -175,7 +175,8 @@ struct NativeTaskStatisticsSheet: View {
     }
 
     var body: some View {
-        let calendar = Calendar.current
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
         let now = Date()
         let today = tasks.filter { NativeTaskDates.parse($0.dueDate).map { calendar.isDateInToday($0) } ?? false }
         let weekInterval = calendar.dateInterval(of: .weekOfYear, for: now)
@@ -215,6 +216,7 @@ struct NativeWorkspaceSearchSheet: View {
     @State private var noteLoading = true
     @State private var results: [Hit] = []
     @State private var searched = ""
+    private struct SearchKey: Hashable { let query: String; let notesCount: Int; let taskCount: Int; let habitCount: Int }
     @State private var selectedTask: RemoteTask?
     @State private var selectedHabit: RemoteHabit?
     @State private var selectedNote: NativeStandaloneNote?
@@ -248,6 +250,7 @@ struct NativeWorkspaceSearchSheet: View {
         let parents = Dictionary(tasks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         var hits: [Hit] = []
         for task in tasks {
+            if Task.isCancelled { return [] }
             let parent = task.parentTaskId.flatMap { parents[$0] } ?? ""
             let body = task.description ?? ""
             let relevance = score(task.title, parent + " " + body, query: query)
@@ -257,10 +260,12 @@ struct NativeWorkspaceSearchSheet: View {
                 preview: String((parent.isEmpty ? body : parent + " · " + body).prefix(180)), score: relevance, task: task))
         }
         for habit in habits {
+            if Task.isCancelled { return [] }
             let relevance = score(habit.name, "", query: query)
             if relevance > 0 { hits.append(Hit(id: "habit-" + habit.id, group: "Привычки", title: habit.name, preview: "", score: relevance, habit: habit)) }
         }
         for note in notes {
+            if Task.isCancelled { return [] }
             let relevance = score(note.title, note.content, query: query)
             if relevance > 0 { hits.append(Hit(id: "note-" + note.id, group: "Заметки", title: note.title, preview: String(note.content.prefix(180)), score: relevance, note: note)) }
         }
@@ -322,8 +327,7 @@ struct NativeWorkspaceSearchSheet: View {
                 do { notes = try await NativeAPI().loadNotes() }
                 catch { if !NativeCancellation.isExpected(error) { noteError = true } }
             }
-            .task(id: query) { await updateSearch() }
-            .onChange(of: notes.count) { _, _ in Task { await updateSearch() } }
+            .task(id: SearchKey(query: query, notesCount: notes.count, taskCount: session.tasks.count, habitCount: session.habits.count)) { await updateSearch() }
             .sheet(item: $selectedTask) { task in NativeTaskEditorSheet(session: session, task: task) }
             .sheet(item: $selectedHabit) { habit in NativeHabitDetailSheet(session: session, habitID: habit.id) }
             .sheet(item: $selectedNote) { note in NativeNotesSheet(createOnOpen: false, initialNote: note) }
@@ -337,7 +341,8 @@ struct NativeWorkspaceSearchSheet: View {
         do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
         guard !Task.isCancelled, query == input else { return }
         let tasks = session.tasks, habits = session.habits, notes = self.notes
-        let found = await Task.detached(priority: .userInitiated) { Self.find(input, tasks: tasks, habits: habits, notes: notes) }.value
+        let worker = Task.detached(priority: .userInitiated) { Self.find(input, tasks: tasks, habits: habits, notes: notes) }
+        let found = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
         guard !Task.isCancelled, query == input else { return }
         results = found; searched = input
     }

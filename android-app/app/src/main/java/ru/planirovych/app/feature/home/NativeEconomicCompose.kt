@@ -376,9 +376,6 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                     horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                     EcoOperationTotals(operationTotals,operationsBusy,colors,Modifier.weight(1f))
-                                    if(filterCount>0)IconButton(onClick={kindFilter="";accountFilter="";categoryFilter=""}){
-                                        Icon(Icons.Default.Close,"Сбросить фильтры",tint=colors.gold)
-                                    }
                                     EcoOperationsFilterButton(filterCount,colors){filtersOpen=true}
                                 }
                                 val recent=operations.take(8)
@@ -438,9 +435,6 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                     horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                     EcoOperationTotals(operationTotals,operationsBusy,colors,Modifier.weight(1f))
-                                    if(filterCount>0)IconButton(onClick={kindFilter="";accountFilter="";categoryFilter=""}){
-                                        Icon(Icons.Default.Close,"Сбросить фильтры",tint=colors.gold)
-                                    }
                                     EcoOperationsFilterButton(filterCount,colors){filtersOpen=true}
                                 }
                                 Box(Modifier.fillMaxWidth().height(3.dp)) {
@@ -633,8 +627,14 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             ) {
                 Column(Modifier.fillMaxWidth().height(425.dp).navigationBarsPadding()
                     .padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text("Фильтры операций",color=colors.text,
-                        fontWeight=FontWeight.Bold,fontSize=20.sp)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Text("Фильтры операций",style=MaterialTheme.typography.titleMedium,
+                            color=colors.text,fontWeight=FontWeight.Bold)
+                        TextButton(onClick={kindFilter="";accountFilter="";categoryFilter=""}){
+                            Text("Сбросить",color=if(dark)colors.gold else colors.goldSoft)
+                        }
+                    }
                     EcoSelect("Тип операции",kindFilter,
                         listOf("" to "Все типы","EXPENSE" to "Расходы","INCOME" to "Доходы",
                             "TRANSFER" to "Переводы","DEBTS" to "Долговые операции"),colors){kindFilter=it}
@@ -645,11 +645,6 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     EcoSelect("Категория",categoryFilter,listOf("" to "Все категории")+
                         (ecoCategories(current,"EXPENSE")+ecoCategories(current,"INCOME")+listOf("Долги","Корректировка"))
                             .distinct().map { it to it },colors){categoryFilter=it}
-                    OutlinedButton(onClick={
-                        kindFilter="";accountFilter="";categoryFilter=""
-                    },enabled=filterCount>0,modifier=Modifier.fillMaxWidth()){
-                        Text("Сбросить фильтры",color=if(filterCount>0)colors.text else colors.muted)
-                    }
                     Button(onClick={filtersOpen=false},modifier=Modifier.fillMaxWidth(),
                         colors=ButtonDefaults.buttonColors(
                             containerColor=if(dark) colors.gold else colors.goldSoft)){

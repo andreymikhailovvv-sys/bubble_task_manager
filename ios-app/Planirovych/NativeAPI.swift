@@ -956,8 +956,8 @@ final class NativeAPI {
             "clientRequestId": UUID().uuidString.lowercased(),
             "question": question,
             "userMessage": telegramRead == nil ? question : "",
-            "mode": model == "gpt-6.1-sol" ? "smart" : "fast",
-            "model": model,
+            "mode": "fast",
+            "model": "gpt-6-luna",
             "clientSurface": "miniapp",
             "interactionContext": "chat",
             "userTimeZone": TimeZone.current.identifier
@@ -1043,10 +1043,8 @@ final class NativeAPI {
             "userTimeZone": TimeZone.current.identifier,
             "userMessage": telegramRead == nil ? question : ""
         ]
-        if let selected = model ?? thread.model, ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol"].contains(selected) {
-            payload["model"] = selected
-            payload["mode"] = selected == "gpt-6.1-sol" ? "smart" : "fast"
-        }
+        payload["model"] = "gpt-6-luna"
+        payload["mode"] = "fast"
         if !attachments.isEmpty {
             payload["attachments"] = attachments.map(\.payload)
             payload["userMessage"] = question + "\n\n📎 Файлы: " + attachments.map(\.name).joined(separator: ", ")
