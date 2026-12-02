@@ -10,7 +10,7 @@ CREATE TABLE "PlannerAchievementProgress" ("userId" TEXT NOT NULL, "level" INTEG
  CONSTRAINT "PlannerAchievementProgress_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE);
 -- The existing activity event is written transactionally by the task service.
 -- Capture all platforms, deduplicate task IDs and keep earned completions after deletion.
-CREATE FUNCTION planner_achievement_capture_task() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION planner_achievement_capture_task() RETURNS trigger LANGUAGE plpgsql AS $achievement$
 BEGIN
  IF NEW."type" = 'status_changed' AND NEW."details"->>'afterStatus' = 'DONE'
     AND COALESCE(NEW."details"->>'beforeStatus','') <> 'DONE' THEN
@@ -22,6 +22,6 @@ BEGIN
  END IF;
  RETURN NEW;
 END;
-$;
+$achievement$;
 CREATE TRIGGER planner_achievement_task_event AFTER INSERT ON "TaskActivityEvent"
 FOR EACH ROW EXECUTE FUNCTION planner_achievement_capture_task();
