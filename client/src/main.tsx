@@ -105,6 +105,7 @@ const isMiniAppRoute = window.location.pathname.startsWith('/miniapp');
 const isEconomicRoute = window.location.pathname === '/economic' || window.location.pathname === '/economic/';
 // Public experiment, deliberately separate from the production planner workspace.
 const isTestPageRoute = /^\/(?:test-page|test%20page)\/?$/i.test(window.location.pathname);
+const isClassicTimelineFrame = isTestPageRoute && window.parent !== window && new URLSearchParams(window.location.search).get('classicTimeline') === '1';
 const isTestMainPageRoute = /^\/(?:test-main-page|test%20main%20page)\/?$/i.test(window.location.pathname);
 // Android embeds this SAME MiniApp frontend for pixel-identical Realtime UI.
 // Runtime web uses existing authenticated session, never Telegram initData.
@@ -161,7 +162,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           ? <EconomicApp mobile={economicParams.get('mobile') === '1' || isCompactEconomicViewport}
               themeOverride={economicThemeOverride} />
         : isTestPageRoute
-          ? <TestPage />
+          ? (isClassicTimelineFrame ? <App timelineOnly /> : <TestPage />)
         : isTestMainPageRoute
           ? <TestMainPage />
         : isMiniAppRoute
@@ -174,7 +175,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               ? <MiniApp runtime="web" />
               : <App />}
       </React.Suspense>
-      {!isAndroidMascotRoute && !isBusinessRoute && !isMiniAppRoute && !isAndroidPlanikRoute && !isTelegramAuthRoute && !isAdminRoute && !isCodeModeLabRoute ? <CookieBanner /> : null}
+      {!isClassicTimelineFrame && !isAndroidMascotRoute && !isBusinessRoute && !isMiniAppRoute && !isAndroidPlanikRoute && !isTelegramAuthRoute && !isAdminRoute && !isCodeModeLabRoute ? <CookieBanner /> : null}
     </AppErrorBoundary>
   </React.StrictMode>
 );

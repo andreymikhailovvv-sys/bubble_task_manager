@@ -379,7 +379,7 @@ test('notes close only on a backdrop-originated press and expose an optional sav
   assert.match(notes, /backdropPressRef\.current && event\.target === event\.currentTarget/);
   assert.match(notes, /showSaveAction = false/);
   assert.match(notes, /Сохранить и закрыть/);
-  assert.match(styles, /\.notes-editor-content \{scrollbar-width:none/);
+  assert.match(styles, /\.notes-editor-content \{scrollbar-width:thin/);
 });
 
 test('violet design uses readable theme tokens and separate semantic accents', () => {
@@ -391,7 +391,7 @@ test('violet design uses readable theme tokens and separate semantic accents', (
   assert.match(styles, /--tp-button-bg:#c0adff;--tp-button-text:#241747/);
 });
 test('page scrolling is hidden visually and locked only while a modal or portal exists', () => {
-  assert.match(styles, /html:has\(\.tp-root\),body:has\(\.tp-root\),\.tp-root[^\n]*scrollbar-width:none/);
+  assert.match(styles, /html:has\(\.tp-root\),body:has\(\.tp-root\),\.tp-root[^\n]*scrollbar-width:thin/);
   assert.match(styles, /html:has\(\.tp-root\):has\(:is\(\.tp-overlay[\s\S]*?overflow:hidden;overscroll-behavior:none/);
   assert.match(styles, /\.mascot-wardrobe-dialog\[open\]/);
   assert.match(styles, /\.tp-dialog-content,\.tp-task-settings-form,\.tp-chat-list,\.tp-focus-subtasks\) \{overscroll-behavior:contain/);
@@ -444,4 +444,17 @@ test('window exit keeps the committed React tree until the short transition comp
  assert.match(presence,/prefers-reduced-motion/);
  assert.match(testPage,/<TestPageWindowPresence>/);
  assert.match(styles,/@keyframes tp-window-out/);
+});
+
+test('calendar refinement restores minimal scrollbars and uses real classic timeline',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx');
+ const main=read('../src/main.tsx');
+ assert.match(styles,/::-webkit-scrollbar-button/);
+ assert.match(styles,/@keyframes tp-rating-confetti/);
+ assert.match(calendar,/mode==='month'\?<button className="tp-calendar-month-count"/);
+ assert.match(calendar,/kind:'REMINDER'/);
+ assert.match(main,/<App timelineOnly/);
+ assert.match(testPage,/classicTimeline=1/);
+ assert.match(testPage,/tp-calendar-view-switch/);
+ assert.match(testPage,/tp-overdue-card/);
 });

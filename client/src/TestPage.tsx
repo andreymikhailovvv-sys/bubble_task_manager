@@ -1,6 +1,6 @@
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
 import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
@@ -24,10 +24,10 @@ import { TestPageSubtaskFocus } from './TestPageSubtaskFocus';
 import { TestPageHabits } from './TestPageHabits';
 import { TestPageRating } from './TestPageRating';
 import { TestPageLocalDetails } from './TestPageLocalDetails';
-import { TestPageCalendar } from './TestPageCalendar';
+import { TestPageCalendar, type CalendarCreateKind } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
-import { calendarKey } from './lib/testPageCalendar';
-import { ChevronLeft } from 'lucide-react';
+import { calendarKey, calendarInstant, calendarLocalValue, shiftCalendarKey } from './lib/testPageCalendar';
+import { CalendarDays, Repeat } from 'lucide-react';
 import { TestPageIntegrationsDialog } from './TestPageIntegrationsDialog';
 import { NotesEditor } from './components/NotesEditor';
 import { useCreditPurchase } from './lib/useCreditPurchase';
@@ -43,11 +43,12 @@ import { completionProgress, type CompletionProgress } from './lib/completionSta
 import { parentCompletionCandidate } from './lib/testPageCompletion';
 import './TestPage.css';
 
-type Section = 'overview' | 'tasks' | 'sectors' | 'notes';
+type Section = 'overview' | 'tasks' | 'calendar' | 'sectors' | 'notes';
 type AuthMode = 'login' | 'register';
 const navigation = [
   { key: 'overview', title: 'Обзор', icon: LayoutDashboard },
   { key: 'tasks', title: 'Задачи', icon: ListTodo },
+  { key: 'calendar', title: 'Календарь', icon: CalendarDays },
   { key: 'sectors', title: 'Сектора', icon: FolderKanban },
   { key: 'notes', title: 'Заметки', icon: BookOpenText }
 ] as const;
@@ -91,7 +92,7 @@ export default function TestPage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authForm, setAuthForm] = useState({ login: '', password: '', email: '', name: '', consent: false });
   const [editor, setEditor] = useState<{ task?: Task; sphereId?: string } | null>(null);
-  const [testTaskDialog, setTestTaskDialog] = useState<{ task?: Task; parentTask?: Task } | null>(null);
+  const [testTaskDialog, setTestTaskDialog] = useState<{ task?: Task; parentTask?: Task; initialDueDate?: string } | null>(null);
   const [subtaskFocusId, setSubtaskFocusId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [requestedNote, setRequestedNote] = useState<{id:string;serial:number}|null>(null);
@@ -99,7 +100,8 @@ export default function TestPage() {
   const [overviewQuery, setOverviewQuery] = useState('');
   const [overviewCalendar,setOverviewCalendar]=useState<'tasks'|'subtasks'|null>(null);
   const [tasksCalendar,setTasksCalendar]=useState(false);
-  const [eventDialog,setEventDialog]=useState<{task?:Task;day:string}|null>(null);
+  const [postponing,setPostponing]=useState<string|null>(null);
+  const [eventDialog,setEventDialog]=useState<{task?:Task;day:string;kind?:'EVENT'|'REMINDER'}|null>(null);
   const [sectorEditor, setSectorEditor] = useState<Sphere | 'new' | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusChatId, setFocusChatId] = useState<string | null>(null);
@@ -210,6 +212,7 @@ export default function TestPage() {
     if (user) localStorage.setItem('btm:' + user.id + ':theme-mode', next);
   };
 
+  const classicFrameRef=useRef<HTMLIFrameElement>(null);
   const reload = useCallback(async () => {
     const [nextTasks, nextSpheres, nextUser] = await Promise.all([api.getTasks(), api.getSpheres(), api.getMe()]);
     setTasks(nextTasks);
@@ -353,6 +356,10 @@ export default function TestPage() {
     setSystemNotices(old=>old.map(item=>({...item,readAt:item.readAt??new Date().toISOString()})));
     void api.markSystemNotificationsRead().catch(error=>console.warn('[Test Page notifications read]',error));
   },[assistantOpen,unreadCount]);
+  useEffect(()=>{
+    const update=(event:MessageEvent)=>{if(event.origin===window.location.origin&&event.source===classicFrameRef.current?.contentWindow&&event.data?.type==='btm:test-page-timeline-updated')void reload().catch(()=>undefined);};
+    window.addEventListener('message',update);return()=>window.removeEventListener('message',update);
+  },[reload]);
   const refresh = async () => {
     try { const nextTasks = await reload(); setError(''); return nextTasks; }
     catch (cause) { setError(errorText(cause)); return undefined; }
@@ -506,15 +513,15 @@ export default function TestPage() {
   };
 
   const taskRow = (task: Task, compact = false) => (
-    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (isOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')}>
+    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (isOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(task.parentTaskId?' tp-task-row-subtask':'')}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
         aria-label={isDone(task) ? 'Вернуть задачу в работу' : 'Выполнить задачу'}>
         {isDone(task) ? <Check size={16}/> : null}
       </button>
       <button type="button" className="tp-task-main" onClick={() => task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id)}>
-        <strong>{task.title}</strong>
-        <span>{task.parentTaskId ? (taskLookup.get(task.parentTaskId)?.title || 'Подзадача') : (spheres.find(s => s.id === task.sphereId)?.name || 'Без сектора')}
+        <strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>
+        <span className="tp-task-meta">{sectorChip(task)}{task.parentTaskId&&<span className="tp-parent-chip">{taskLookup.get(task.parentTaskId)?.title||'Подзадача'}</span>}
           <span className="tp-dot">·</span>{isOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{isOverdue(task) ? 'Просрочено: ' : ''}{dateLabel(task.dueDate, timeZone)}</span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
           const progress=subtaskProgress.get(task.id)!;
@@ -549,9 +556,22 @@ export default function TestPage() {
     if(task.taskType==='EVENT'||task.taskType==='REMINDER')setEventDialog({task,day:task.dueDate?calendarKey(task.dueDate,timeZone):today});
     else if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
   };
+  const createCalendarItem=(day:string,kind:CalendarCreateKind)=>{
+    if(kind==='TASK')setTestTaskDialog({initialDueDate:day+'T09:00'});
+    else setEventDialog({day,kind});
+  };
   const calendar=(items:Task[],compact=false)=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} compact={compact}
-    onOpen={openCalendarItem} onCreate={day=>setEventDialog({day})} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
-  const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><button type="button" className="tp-calendar-switch" aria-label={active?'Вернуться к списку '+label:'Открыть календарь '+label} aria-pressed={active} onClick={onClick}>{active?<ChevronLeft size={17}/>:<ChevronRight size={17}/>}</button>;
+    onOpen={openCalendarItem} onCreate={createCalendarItem} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
+  const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><div className="tp-calendar-view-switch" role="group" aria-label={'Вид '+label}><button type="button" aria-pressed={!active} onClick={()=>{if(active)onClick();}}><ListTodo size={15}/>Список</button><button type="button" aria-pressed={active} onClick={()=>{if(!active)onClick();}}><CalendarDays size={15}/>Календарь</button></div>;
+  const postpone=async(task:Task,kind:'hour'|'tomorrow')=>{
+    if(postponing||task.aiMonitoringEnabled)return;
+    setPostponing(task.id);try{
+      const dueDate=kind==='hour'?new Date(Date.now()+3600000).toISOString():calendarInstant(shiftCalendarKey(today,1)+'T09:00',timeZone);
+      await api.updateTask(task.id,{dueDate});await refresh();
+    }catch(cause){setError(errorText(cause));}finally{setPostponing(null);}
+  };
+  const overdueItems=[...rootTasks,...subtasks].filter(isOverdue).filter(task=>!task.aiMonitoringEnabled).sort(sortByDate);
+  const sectorChip=(task:Task)=>{const sector=spheres.find(s=>s.id===task.sphereId);return sector?<span className="tp-sector-chip" style={{'--tp-sector-color':sector.color} as CSSProperties}>{sector.name}</span>:<span className="tp-sector-chip">Без сектора</span>;};
 
   return <div data-theme={theme} className={'tp-root ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
     <div className="tp-shell">
@@ -561,7 +581,7 @@ export default function TestPage() {
         <nav className="tp-nav" aria-label="Разделы Планировыча">
           {navigation.map(({key,title,icon:Icon}) => <button key={key} type="button"
             className={section === key ? 'selected' : ''} aria-current={section === key ? 'page' : undefined}
-            onClick={() => { setSection(key); setMenuOpen(false); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
+            onClick={() => { if(section==='calendar'&&key!=='calendar')void refresh();setSection(key); setMenuOpen(false); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
         </nav>
         <div className="tp-sidebar-footer"><span className="tp-avatar">{(user?.name || user?.username || 'П').slice(0, 1).toUpperCase()}</span>
           <div><strong>{user?.name || user?.username || 'Гость'}</strong><small>{user ? 'Личные задачи' : 'Войдите в аккаунт'}</small></div></div>
@@ -609,6 +629,7 @@ export default function TestPage() {
               <button type="button" className="tp-card tp-credit-card" onClick={() => void openCredits()}><span className="tp-card-eyebrow"><Coins size={17}/> {activeSubscription ? 'Лимит ИИ' : 'ИИ-кредиты'}</span><strong>{activeSubscription ? (user?.subscriptionLimit ? `${100 - user.subscriptionLimit.usedPercent}%` : '…') : formatCredits((user.aiCreditsMilli ?? (user.aiCredits ?? 0) * 1000) / 1000)}</strong><span>Доступный баланс</span><span className="tp-card-link">Подписки и статистика <ChevronRight size={16}/></span></button>
             </div>
             <TestPageRating user={user} onRefresh={()=>void refresh()}/>
+            {overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач требуют внимания</p></div><Clock3 size={20}/></div>{overdueItems.map(task=><div key={task.id} className="tp-overdue-line">{taskRow(task,!!task.parentTaskId)}<div className="tp-overdue-actions"><button type="button" disabled={!!postponing} onClick={()=>void postpone(task,'hour')}>Через час</button><button type="button" disabled={!!postponing} onClick={()=>void postpone(task,'tomorrow')}>Завтра, 09:00</button></div></div>)}</section>}
             <div className="tp-board">
               <section className="tp-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
@@ -657,6 +678,7 @@ export default function TestPage() {
             {(sphereFilter === 'all' || sphereFilter === 'none') && visibleTasks.some(task => !task.sphereId) && <section className="tp-card tp-sector-list"><div className="tp-sector-heading"><span className="tp-sector-marker neutral"/><h3>Без сектора</h3></div>{visibleTasks.filter(task => !task.sphereId).map(task => taskRow(task))}</section>}
             {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}</>}
           </section>}
+          {section === 'calendar' && <section className="tp-work-area tp-classic-calendar-area"><div className="tp-section-heading"><div><h2>Календарь</h2><p>Полное расписание задач, событий и привычек</p></div></div><iframe ref={classicFrameRef} title="Таймлайн Планировыча" className="tp-classic-calendar-frame" src={'/test-page?classicTimeline=1&theme='+theme} onLoad={()=>void refresh()}/></section>}
           {section === 'sectors' && <section className="tp-work-area"><div className="tp-section-heading"><div><h2>Сектора</h2><p>Разделите проекты и направления жизни по цветам.</p></div><button className="tp-secondary" onClick={() => setSectorEditor('new')} disabled={spheres.length >= 8}><Plus size={17}/> Добавить сектор</button></div>
             <div className="tp-sector-grid">{spheres.map(sphere => <article className="tp-card tp-sector-card" key={sphere.id}>
               <div className="tp-sector-tile" style={{ background: sphere.color + '22', color: sphere.color }}><FolderKanban size={25}/></div>
@@ -702,7 +724,7 @@ export default function TestPage() {
       onDataChanged={() => void refresh()}/>}
     <TestPageWindowPresence>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
       <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><h2>{focusTask.title}</h2>
-        <p>{spheres.find(sphere => sphere.id === focusTask.sphereId)?.name || 'Без сектора'} · {dateLabel(focusTask.dueDate, timeZone)}</p></div>
+        <div className="tp-focus-meta">{sectorChip(focusTask)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<label className="tp-focus-date" title="Изменить срок">{dateLabel(focusTask.dueDate,timeZone)}<input aria-label="Изменить срок задачи" type="datetime-local" disabled={focusTask.aiMonitoringEnabled} value={focusTask.dueDate?calendarLocalValue(focusTask.dueDate,timeZone):''} onClick={e=>{try{e.currentTarget.showPicker();}catch{}}} onChange={event=>{const value=event.target.value;if(value)void api.updateTask(focusTask.id,{dueDate:calendarInstant(value,timeZone)}).then(()=>refresh()).catch(cause=>setError(errorText(cause)));}}/></label></div></div>
         <div className="tp-focus-header-actions">
           <button type="button" className={'tp-focus-complete'+(isDone(focusTask)?' is-complete':'')}
             disabled={completingTaskId===focusTask.id}
@@ -781,7 +803,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}
       task={testTaskDialog.task} parentTask={testTaskDialog.parentTask || (testTaskDialog.task?.parentTaskId ? taskLookup.get(testTaskDialog.task.parentTaskId) : undefined)}
-      spheres={spheres} timeZone={timeZone}
+      spheres={spheres} timeZone={timeZone} initialDueDate={testTaskDialog.initialDueDate}
       onClose={() => setTestTaskDialog(null)} onSave={saveTestTask}
       onDelete={testTaskDialog.task ? deleteTestTask : undefined}/>}</TestPageWindowPresence> 
     <TestPageWindowPresence>{editor && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} editorType={editor.task?.taskType==='EVENT'?'event':'task'} spheres={spheres} initialSphereId={editor.sphereId} subtasks={editor.task ? tasks.filter(task => task.parentTaskId === editor.task?.id) : []}
@@ -793,7 +815,7 @@ export default function TestPage() {
       parentTaskTitle={editor.task?.parentTaskId ? taskLookup.get(editor.task.parentTaskId)?.title : undefined}
       onOpenParentTask={editor.task?.parentTaskId ? () => { const id = editor.task!.parentTaskId!; setEditor(null); setFocusId(id); } : undefined}
     />}</TestPageWindowPresence>
-    <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} timeZone={timeZone} spheres={spheres}
+    <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} initialKind={eventDialog.kind} timeZone={timeZone} spheres={spheres}
       onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};if(eventDialog.task.isRecurring)delete safePayload.dueDate;await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
       onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{sectorEditor && <SectorEditor sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}</TestPageWindowPresence>

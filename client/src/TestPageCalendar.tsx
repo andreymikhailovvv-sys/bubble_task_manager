@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react';
+import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Plus, Repeat, ListTodo } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
 import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, type CalendarMode } from './lib/testPageCalendar';
+import { TestPageLocalDetails } from './TestPageLocalDetails';
+export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
 export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,compact=false}:{
-  items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string)=>void;
+  items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string,kind:CalendarCreateKind)=>void;
   onMove:(task:Task,dueDate:string)=>Promise<void>;compact?:boolean;
 }){
   const today=calendarKey(new Date(),timeZone);
   const [anchor,setAnchor]=useState(today),[mode,setMode]=useState<CalendarMode>(compact?'week':'month');
   const [dragging,setDragging]=useState<string|null>(null),[error,setError]=useState(''),[moving,setMoving]=useState(false);
   const days=calendarDays(anchor,mode);
+  const openDay=(day:string)=>{setAnchor(day);setMode('day');};
   const groups=useMemo(()=>{
     const map=new Map<string,Task[]>();
     for(const task of items){
@@ -41,9 +44,14 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
     <div className={'tp-calendar-grid tp-calendar-'+mode}>
       {days.map(day=><section key={day} className={'tp-calendar-cell'+(day===today?' is-today':'')+(mode==='month'&&day.slice(0,7)!==anchor.slice(0,7)?' is-outside':'')}
         onDragOver={event=>{if(dragging)event.preventDefault();}} onDrop={event=>{event.preventDefault();void drop(day);}}>
-        <div className="tp-calendar-date"><button type="button" onClick={()=>{setAnchor(day);setMode('day');}} aria-label={'Открыть '+dateLabel(day,{day:'numeric',month:'long'})}><span>{dateLabel(day,{weekday:'short'})}</span><b>{Number(day.slice(8))}</b></button>
-          <button type="button" aria-label={'Создать событие '+day} title="Добавить событие" onClick={()=>onCreate(day)}><Plus size={14}/></button></div>
-        {(groups.get(day)||[]).map(task=>{
+        <div className="tp-calendar-date"><button type="button" onClick={()=>openDay(day)} aria-label={'Открыть '+dateLabel(day,{day:'numeric',month:'long'})}><span>{dateLabel(day,{weekday:'short'})}</span><b>{Number(day.slice(8))}</b></button>
+          <TestPageLocalDetails label="Что добавить" className="tp-calendar-add" buttonClassName="tp-calendar-add-button" trigger={<Plus size={15}/>}>
+            {([{kind:'TASK',title:'Задачу',Icon:ListTodo},{kind:'EVENT',title:'Событие',Icon:CalendarDays},{kind:'REMINDER',title:'Напоминание',Icon:Bell}] as const).map(({kind,title,Icon})=><button type="button" key={kind} className="tp-calendar-add-option" onClick={()=>onCreate(day,kind)}><Icon size={15}/>{title}</button>)}
+          </TestPageLocalDetails></div>
+        {mode==='month'?<button className="tp-calendar-month-count" type="button" onClick={()=>openDay(day)} aria-label={'Открыть расписание '+day+', задач: '+(groups.get(day)||[]).filter(task=>!task.taskType||task.taskType==='TASK').length}>
+          <span>{(groups.get(day)||[]).filter(task=>!task.taskType||task.taskType==='TASK').length}</span><small>задач</small>
+          {(groups.get(day)||[]).some(task=>task.taskType==='EVENT'||task.taskType==='REMINDER')&&<small className="tp-calendar-event-count">{(groups.get(day)||[]).filter(task=>task.taskType==='EVENT'||task.taskType==='REMINDER').length} событий / нап.</small>}
+        </button>:(groups.get(day)||[]).map(task=>{
           const color=spheres.find(s=>s.id===task.sphereId)?.color||'var(--tp-accent)';
           const Icon=task.taskType==='EVENT'?CalendarDays:task.taskType==='REMINDER'?Bell:CheckCircle2;
           const movable=!task.isRecurring&&!task.isCollaborative&&!moving;

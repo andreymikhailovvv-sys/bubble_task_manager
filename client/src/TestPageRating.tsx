@@ -1,6 +1,6 @@
 import { BrainCircuit, CheckCircle2, Flame, RefreshCw, Sparkles, Star } from 'lucide-react';
 import type { CurrentUser } from './lib/api';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { TestPageLocalDetails } from './TestPageLocalDetails';
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
@@ -33,6 +33,7 @@ export function TestPageRating({ user, onRefresh }: { user: CurrentUser; onRefre
             <circle key={replay} className={'tp-rating-fill'+(replay?' tp-rating-replay':'')} cx="70" cy="70" r="57"
               pathLength="100" strokeDasharray={`${score} 100`} transform="rotate(-90 70 70)"/>
           </svg>
+          {replay>0&&<div className="tp-rating-confetti" key={'confetti-'+replay} aria-hidden="true">{Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return <i key={i} style={{'--confetti-x':Math.cos(a)*(61+i%3*9)+'px','--confetti-y':Math.sin(a)*(61+i%3*9)+'px','--confetti-color':['#a899e8','#5ab9a6','#e6ba71','#b7c8df'][i%4],'--confetti-rotate':(i%2?1:-1)*95+'deg'} as CSSProperties}/>;})}</div>}
           <div className="tp-rating-gauge-value"><strong>{format(score)}</strong><span>из 100</span></div>
         </div>
         <div><strong className="tp-rating-grade">{grade} рейтинг</strong>
