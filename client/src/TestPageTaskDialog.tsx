@@ -55,7 +55,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,timeZ
   const [dueDate,setDueDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):initialDueDate||'');
   const [importance,setImportance]=useState(task?.importance??3);
   const [sphereId,setSphereId]=useState(task?.sphereId??parentTask?.sphereId??'');
-  const [reminder,setReminder]=useState(task?.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
+  const [reminder,setReminder]=useState(!task?'0':task.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
   const [monitoring,setMonitoring]=useState(Boolean(task?.aiMonitoringEnabled));
   const [monitoringModel,setMonitoringModel]=useState<AiChatModel>(task?.aiMonitoringModel||'gpt-6-luna');
   const [recurring,setRecurring]=useState(Boolean(task?.isRecurring));

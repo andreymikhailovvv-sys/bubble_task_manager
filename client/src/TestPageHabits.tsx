@@ -32,7 +32,7 @@ function scheduled(habit:Habit,key:string,timeZone:string,day:Date) {
   return true;
 }
 const getAmount=(habit:Habit,key:string)=>habit.stats.find(stat=>stat.dateKey===key)?.amount||0;
-export function TestPageHabits({timeZone}:{timeZone:string}) {
+export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onProgressChange?:()=>void}) {
   const [habits,setHabits]=useState<Habit[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<string|null>(null);
@@ -87,6 +87,7 @@ export function TestPageHabits({timeZone}:{timeZone:string}) {
         : await api.uncompleteHabit(habit.id,{dateKey:key,amount:1});
       setHabits(current=>current.map(h=>h.id===updated.id?updated:h));
       setSelected(current=>current?.id===updated.id?updated:current);
+      onProgressChange?.();
       if(amount>0)void api.recordEfficiencyEvent({delta:1,bucket:'habit'}).catch(()=>undefined);
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось изменить выполнение привычки.');}
     finally{setBusy(null);}
@@ -112,7 +113,7 @@ export function TestPageHabits({timeZone}:{timeZone:string}) {
             return <article className={'tp-habit-item'+(isToday?'':' tp-habit-not-today')+(amount>=target&&isToday?' is-complete':'')}
               key={habit.id} style={style}>
               <button type="button" className="tp-habit-open" onClick={()=>setSelected(habit)} aria-label={'Статистика привычки '+habit.name}>
-                <span className="tp-habit-ring"><span>{habit.icon||'✓'}</span>{amount>=target&&isToday&&<Check size={11} className="tp-habit-ring-check"/>}</span>
+                <span className="tp-habit-ring"><span>{habit.icon||'✓'}</span>{amount>=target&&<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>}</span>
                 <span className="tp-habit-info"><strong>{habit.name}</strong>
                   <small>{isToday?amount+' из '+target+' за сегодня':'Не запланировано на сегодня'}</small></span>
                 <ChevronRight size={15} className="tp-habit-chevron"/>
