@@ -9,6 +9,7 @@ struct NativeStandaloneNote: Decodable, Identifiable {
 struct NativeNotesSheet: View {
     @Environment(\.dismiss) private var dismiss
     let createOnOpen: Bool
+    var initialNote: NativeStandaloneNote? = nil
     @State private var notes: [NativeStandaloneNote] = []
     @State private var query = ""
     @State private var editor = false
@@ -56,7 +57,10 @@ struct NativeNotesSheet: View {
         .task {
             do { notes = try await NativeAPI().loadNotes() }
             catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
-            if createOnOpen && !Task.isCancelled { open(nil) }
+            if !Task.isCancelled {
+                if let initialNote { open(notes.first(where: { $0.id == initialNote.id }) ?? initialNote) }
+                else if createOnOpen { open(nil) }
+            }
         }
     }
     private func open(_ note: NativeStandaloneNote?) {
