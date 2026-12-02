@@ -228,7 +228,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         {!activeSubscription&&message.role==='assistant'&&message.creditsSpentMilli!=null&&message.creditsSpentMilli>0&&
           <div className="tp-message-credit-cost">{formatCreditsSpent(message.creditsSpentMilli)}</div>}
         <div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
-          <TelegramMessageQuickShare text={message.content} compact initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
+          <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
       </article>)}
       {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/>
         {streamText&&<div className="tp-ai-stream-text" aria-live="off"><WorkAiMessageBody content={streamText}/></div>}

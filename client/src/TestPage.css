@@ -1751,12 +1751,12 @@ html:has(.tp-root):has(.telegram-quick-share),body:has(.tp-root):has(.telegram-q
 @keyframes tp-backdrop-in {from{opacity:0;}to{opacity:1;}}
 @keyframes tp-backdrop-out {from{opacity:1;}to{opacity:0;}}
 .tp-window-presence>:is(.tp-overlay,.focused-task-modal-backdrop,.modal-backdrop,.tp-chat-modal-backdrop),
-body:has(.tp-root) :is(.notes-editor-backdrop:not(.notes-editor-inline),.standalone-group-manager-backdrop,.tp-capabilities-overlay) {animation:tp-backdrop-in .18s ease-out both;}
+body:has(.tp-root) :is(.notes-editor-backdrop:not(.notes-editor-inline),.standalone-group-manager-backdrop,.tp-capabilities-overlay) {animation:tp-backdrop-in .18s ease-out backwards;}
 .tp-window-presence>.tp-overlay>.tp-dialog,
 .tp-window-presence>.focused-task-modal-backdrop .tp-focus-dialog,
 .tp-window-presence>.modal-backdrop>aside,
 body:has(.tp-root) :is(.notes-editor-panel,.standalone-group-manager,.tp-capabilities-dialog),
-.tp-root .tp-assistant:not([hidden]),body:has(.tp-root) .mascot-wardrobe-dialog[open] {animation:tp-window-in .18s cubic-bezier(.2,.8,.2,1) both;}
+.tp-root .tp-assistant:not([hidden]),body:has(.tp-root) .mascot-wardrobe-dialog[open] {animation:tp-window-in .18s cubic-bezier(.2,.8,.2,1) backwards;}
 .tp-window-presence[data-tp-exiting=true]>:is(.tp-overlay,.focused-task-modal-backdrop,.modal-backdrop,.tp-chat-modal-backdrop),
 body:has(.tp-root) :is(.notes-editor-backdrop,.standalone-group-manager-backdrop,.tp-capabilities-overlay)[data-tp-exiting=true] {animation:tp-backdrop-out .18s ease-in both;pointer-events:none;}
 .tp-window-presence[data-tp-exiting=true]>.tp-overlay>.tp-dialog,
@@ -1773,3 +1773,12 @@ body:has(.tp-root) .mascot-wardrobe-dialog[data-tp-exiting=true]::backdrop {anim
   body:has(.tp-root) :is(.notes-editor-backdrop,.notes-editor-panel,.standalone-group-manager,.standalone-group-manager-backdrop,.tp-capabilities-overlay,.tp-capabilities-dialog,.mascot-wardrobe-dialog),
   .tp-root .tp-assistant {animation:none!important;}
 }
+
+.tp-progress-local .tp-local-popover {left:0;right:auto;}
+.tp-rating-details .tp-rating-local:nth-child(odd) .tp-local-popover {left:0;right:auto;}
+@media(max-width:700px){.tp-rating-local .tp-local-popover{left:0;right:auto;width:min(295px,calc(100vw - 64px));}}
+body:has(.tp-root) .telegram-quick-share {animation:tp-backdrop-in .18s ease-out backwards;}
+body:has(.tp-root) .telegram-quick-share__dialog {animation:tp-window-in .18s ease-out backwards;}
+body:has(.tp-root) .telegram-quick-share[data-tp-exiting=true] {animation:tp-backdrop-out .18s ease-in both;pointer-events:none;}
+body:has(.tp-root) .telegram-quick-share[data-tp-exiting=true]>.telegram-quick-share__dialog {animation:tp-window-out .18s ease-in both;}
+@media(prefers-reduced-motion:reduce){body:has(.tp-root) :is(.telegram-quick-share,.telegram-quick-share__dialog){animation:none!important;}}

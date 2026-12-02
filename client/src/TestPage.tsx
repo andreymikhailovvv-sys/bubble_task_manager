@@ -27,7 +27,7 @@ import { TestPageLocalDetails } from './TestPageLocalDetails';
 import { TestPageCalendar } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
 import { calendarKey } from './lib/testPageCalendar';
-import { ChevronLeft, CalendarDays } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { TestPageIntegrationsDialog } from './TestPageIntegrationsDialog';
 import { NotesEditor } from './components/NotesEditor';
 import { useCreditPurchase } from './lib/useCreditPurchase';
@@ -551,7 +551,7 @@ export default function TestPage() {
   };
   const calendar=(items:Task[],compact=false)=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} compact={compact}
     onOpen={openCalendarItem} onCreate={day=>setEventDialog({day})} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
-  const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><button type="button" className="tp-calendar-switch" aria-label={active?'Вернуться к списку '+label:'Открыть календарь '+label} aria-pressed={active} onClick={onClick}>{active?<ChevronLeft size={17}/>:<CalendarDays size={17}/>}</button>;
+  const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><button type="button" className="tp-calendar-switch" aria-label={active?'Вернуться к списку '+label:'Открыть календарь '+label} aria-pressed={active} onClick={onClick}>{active?<ChevronLeft size={17}/>:<ChevronRight size={17}/>}</button>;
 
   return <div data-theme={theme} className={'tp-root ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
     <div className="tp-shell">
@@ -673,7 +673,7 @@ export default function TestPage() {
       </main>
     </div>
     {user && <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onPointerEnter={event=>{
-        if(event.pointerType==='mouse'&&!assistantOpen&&!focusChatId&&!focusTask&&!subtaskFocus&&!settingsOpen&&!testTaskDialog&&!creditsOpen&&!editor&&!sectorEditor&&!integrationOpen&&!wardrobe.open){
+        if(event.pointerType==='mouse'&&!assistantOpen&&!focusChatId&&!focusTask&&!subtaskFocus&&!settingsOpen&&!testTaskDialog&&!creditsOpen&&!editor&&!eventDialog&&!sectorEditor&&!integrationOpen&&!wardrobe.open){
           assistantHover.current=true;setAssistantOpen(true);
         }
       }}

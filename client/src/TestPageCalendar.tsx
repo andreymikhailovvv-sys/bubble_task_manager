@@ -25,7 +25,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
   const drop=async(day:string)=>{
     const task=items.find(item=>item.id===dragging);
     setDragging(null);
-    if(!task?.dueDate||task.isRecurring||task.isCollaborative||moving)return;
+    if(!task?.dueDate||task.isRecurring||task.isCollaborative||moving||calendarKey(task.dueDate,timeZone)===day)return;
     setMoving(true);setError('');
     try{await onMove(task,calendarInstant(day+calendarLocalValue(task.dueDate,timeZone).slice(10),timeZone));}
     catch(cause){setError(cause instanceof Error?cause.message:'Не удалось перенести');}
