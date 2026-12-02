@@ -431,7 +431,7 @@ test('overview detail controls use local disclosures and actual rating buckets',
   assert.match(rating,/tp-rating-replay/);
   assert.match(testPage,/tp-progress-local/);
   assert.match(testPage,/overviewCalendar==='tasks'/);
-  assert.match(testPage,/overviewCalendar==='subtasks'/);
+  assert.doesNotMatch(testPage,/overviewCalendar==='subtasks'/);
   assert.match(testPage,/<TestPageEventDialog/);
   assert.match(styles,/@keyframes tp-rating-refill/);
 });
@@ -469,4 +469,19 @@ test('current recurring occurrence can move without changing its schedule',()=>{
  const app=read('../src/App.tsx');
  assert.match(app,/timelineOnly\?renderWorkspaceContent\('timeline'\)/);
  assert.match(app,/!timelineOnly&&<>.*isTimelineOptimizePreviewEnabled/);
+});
+
+test('overdue overview limits rows and keeps bulk rescheduling, task chips and filters functional',()=>{
+ assert.match(testPage,/overdueItems.slice\(0,6\).map\(overdueRow\)/);
+ assert.match(testPage,/overdueItems.length>6/);
+ assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
+ assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
+ assert.match(testPage,/task.parentTaskId\?parentChip\(task\):sectorChip\(task\)/);
+ assert.match(testPage,/matchesDeadline\(task.dueDate,isDone\(task\),deadlineFilter/);
+ assert.match(testPage,/tp-achievements-card/);
+ assert.match(read('../src/TestPagePostponeMenu.tsx'),/createPortal/);
+ assert.match(read('../src/TestPageSubtaskFocus.tsx'),/navigate\(onOpenParent\)/);
+ assert.match(testPage,/SubscriptionDailyRing/);
+ assert.match(styles,/scrollbar-gutter:stable/);
+ assert.match(read('../src/hooks/useTestPageModalScroll.ts'),/window.scrollTo/);
 });

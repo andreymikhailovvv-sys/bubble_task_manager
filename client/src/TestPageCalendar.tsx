@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
 import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, type CalendarMode } from './lib/testPageCalendar';
+import { overdueLabel } from './lib/testPageDeadlines';
 import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
 export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,compact=false}:{
@@ -55,7 +56,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
           return <button type="button" key={task.id} className={'tp-calendar-entry'+(task.status==='DONE'?' is-done':'')} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={()=>setDragging(null)}>
-            <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
+            <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{task.status!=='DONE'&&Date.parse(task.dueDate!)<Date.now()&&(!task.taskType||task.taskType==='TASK')?overdueLabel(task.dueDate!):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
         })}
         {mode==='day'&&!groups.get(day)?.length&&<p className="tp-empty">На этот день ничего не запланировано.</p>}
