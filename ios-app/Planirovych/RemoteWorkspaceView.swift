@@ -44,7 +44,17 @@ struct RemoteWorkspaceView: View {
     @State private var selectedTab: ConnectedTab = .overview
     @Environment(\.scenePhase) private var scenePhase
     @State private var economicRepeatNotice: EcoRepeatNotice?
-    @State private var selectedSphereID: String?
+    @State private var excludedSphereIDs: Set<String> = []
+    @State private var taskIndex = NativeOverviewIndex([])
+    @State private var dashboardSheet: DashboardSheet?
+    @State private var editingAccountField: AccountField?
+    private enum DashboardSheet: String, Identifiable {
+        case about, all, today
+        var id: String { rawValue }
+    }
+    private enum AccountField: String, CaseIterable {
+        case name = "Имя", username = "Логин", email = "Электронная почта"
+    }
     @State private var showingNewTask = false
     @State private var editingTask: RemoteTask?
     @State private var openedTimelineHabit: RemoteHabit?
@@ -57,8 +67,7 @@ struct RemoteWorkspaceView: View {
     @State private var taskMode: TaskDisplayMode = .list
     @State private var showCompletedTasks = false
     @State private var searchExpanded = false
-    @FocusState private var searchFocused: Bool
-    @State private var searchQuery = ""
+
     @State private var showOverdue = false
     @State private var showSectorSettings = false
     @State private var showAccount = false
@@ -82,22 +91,21 @@ struct RemoteWorkspaceView: View {
         colorScheme == .dark ? Color(red: 0.14, green: 0.15, blue: 0.22) : .white
     }
 
-    private var allActualTasks: [RemoteTask] { session.tasks.filter { $0.isActualTask && $0.parentTaskId == nil } }
-    private var doneCount: Int { allActualTasks.filter { $0.isComplete }.count }
+    private var allActualTasks: [RemoteTask] { taskIndex.roots }
     private var plannedToday: [RemoteTask] {
-        allActualTasks.filter { task in
-            guard let date = NativeTaskDates.parse(task.dueDate) else { return false }
-            return Calendar.current.isDateInToday(date)
+        taskIndex.all.filter { task in
+            taskIndex.dates[task.id].map { Calendar.current.isDateInToday($0) } ?? false
         }
     }
     private var overdueTasks: [RemoteTask] {
-        allActualTasks.filter { task in
-            guard !task.isComplete, let date = NativeTaskDates.parse(task.dueDate) else { return false }
-            return date < Date()
-        }.sorted {
-            (NativeTaskDates.parse($0.dueDate) ?? .distantFuture) <
-            (NativeTaskDates.parse($1.dueDate) ?? .distantFuture)
-        }
+        let now = Date()
+        return taskIndex.byDue.filter { !$0.isComplete && (taskIndex.dates[$0.id] ?? .distantFuture) < now }
+    }
+    private var hasSectorFilter: Bool { !excludedSphereIDs.isEmpty }
+    private func resetFilters() {
+        taskOrder = .urgency
+        dateWindow = .all
+        excludedSphereIDs = []
     }
 
     var body: some View {
@@ -118,7 +126,7 @@ struct RemoteWorkspaceView: View {
                 NativeChatView(session: session)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         header
                         if let error = session.errorMessage {
                             errorBanner(error)
@@ -134,12 +142,14 @@ struct RemoteWorkspaceView: View {
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
                 .refreshable { await session.refresh() }
             }
 
             navigation
         }
         .background(background.ignoresSafeArea())
+        .onReceive(session.$tasks) { taskIndex = NativeOverviewIndex($0) }
         .task(id: session.account?.id) {
             guard let owner = session.account?.id else { return }
             let key = "economic-repeat-notices-seen-" + owner
@@ -180,7 +190,7 @@ struct RemoteWorkspaceView: View {
             showingQuickVoice = false; quickEntryKind = nil; showingNewTask = false
             openedTimelineHabit = nil; showCredits = false; editingTask = nil
             showOverdue = false; showSectorSettings = false; showAccount = false
-            showAppSettings = false; showTaskFilters = false; searchFocused = false
+            showAppSettings = false; showTaskFilters = false; searchExpanded = false; dashboardSheet = nil
         }
         .onChange(of: session.isSendingChat) { _, sending in
             if sending && quickAIWaiting {
@@ -280,6 +290,19 @@ struct RemoteWorkspaceView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showTaskFilters) {
+            taskFilterSheet.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $searchExpanded) {
+            NativeWorkspaceSearchSheet(session: session).presentationDetents([.large])
+        }
+        .sheet(item: $dashboardSheet) { item in
+            switch item {
+            case .about: NativeCapabilitiesSheet(kind: .planner)
+            case .all: NativeTaskStatisticsSheet(tasks: taskIndex.all, todayOnly: false, session: session)
+            case .today: NativeTaskStatisticsSheet(tasks: plannedToday, todayOnly: true, session: session)
+            }
+        }
         .sheet(isPresented: $showSectorSettings) {
             SectorSettingsSheet(session: session)
                 .presentationDetents([.large])
@@ -288,28 +311,41 @@ struct RemoteWorkspaceView: View {
             NavigationStack {
                 Form {
                     Section("Данные аккаунта") {
-                        TextField("Имя", text: $accountName)
-                        TextField("Логин", text: $accountUsername)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField("Электронная почта", text: $accountEmail)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
-                        SecureField("Текущий пароль, если требуется", text: $accountPassword)
-                    }
-                    Section {
-                        Button("Сохранить данные") {
-                            Task {
-                                if await session.updateProfile(name: accountName,
-                                    username: accountUsername, email: accountEmail,
-                                    currentPassword: accountPassword.isEmpty ? nil : accountPassword) {
-                                    showAccount = false
-                                    accountPassword = ""
+                        ForEach(AccountField.allCases, id: \.self) { field in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(field.rawValue).font(.caption).foregroundStyle(.secondary)
+                                        Text(accountValue(field).isEmpty ? "Не указано" : accountValue(field))
+                                            .font(.body).textSelection(.enabled)
+                                    }
+                                    Spacer()
+                                    Button("Изменить") { resetAccountDraft(); editingAccountField = field }
+                                        .buttonStyle(.borderless)
+                                }
+                                if editingAccountField == field {
+                                    TextField(field.rawValue, text: accountBinding(field))
+                                        .textInputAutocapitalization(field == .name ? .words : .never)
+                                        .keyboardType(field == .email ? .emailAddress : .default)
+                                        .autocorrectionDisabled(field != .name)
+                                    SecureField("Текущий пароль, если требуется", text: $accountPassword)
+                                    HStack {
+                                        Button("Отмена") { editingAccountField = nil; resetAccountDraft() }
+                                            .buttonStyle(.borderless)
+                                        Spacer()
+                                        Button("Сохранить") {
+                                            Task {
+                                                if await session.updateProfile(name: accountName, username: accountUsername,
+                                                    email: accountEmail, currentPassword: accountPassword.isEmpty ? nil : accountPassword) {
+                                                    editingAccountField = nil; resetAccountDraft()
+                                                }
+                                            }
+                                        }.buttonStyle(.borderedProminent)
+                                        .disabled(session.isWorking || accountUsername.isEmpty || accountEmail.isEmpty)
+                                    }
                                 }
                             }
                         }
-                        .disabled(session.isWorking || accountUsername.isEmpty || accountEmail.isEmpty)
                         if let error = session.errorMessage {
                             Text(error).font(.footnote).foregroundStyle(.red)
                         }
@@ -324,6 +360,7 @@ struct RemoteWorkspaceView: View {
                         }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .navigationTitle("Управление аккаунтом")
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -331,10 +368,8 @@ struct RemoteWorkspaceView: View {
                     }
                 }
                 .onAppear {
-                    accountName = session.account?.name ?? ""
-                    accountUsername = session.account?.username ?? ""
-                    accountEmail = session.account?.email ?? ""
-                    accountPassword = ""
+                    editingAccountField = nil
+                    resetAccountDraft()
                 }
             }
         }
@@ -382,6 +417,7 @@ struct RemoteWorkspaceView: View {
                         ], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: RoundedRectangle(cornerRadius: 12)
                     )
+                Button { dashboardSheet = .about } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Планировыч")
                         .font(.system(size: 17, weight: .heavy, design: .rounded))
@@ -394,6 +430,10 @@ struct RemoteWorkspaceView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("О Планировыче")
                 Button { showAccount = true } label: {
                     Image(systemName: "person.crop.circle")
                         .font(.system(size: 22))
@@ -418,7 +458,7 @@ struct RemoteWorkspaceView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(session.account?.subscriptionLimit == nil ? "ИИ-кредиты: открыть баланс и статистику" : "Лимит ИИ: открыть статистику")
                 Button {
-                    searchExpanded.toggle()
+                    searchExpanded = true
                 } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 21, weight: .medium))
@@ -438,44 +478,100 @@ struct RemoteWorkspaceView: View {
                 }
                 .accessibilityLabel("Настройки")
             }
-            if searchExpanded {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(accent)
-                    TextField("Поиск по задачам", text: $searchQuery)
-                        .textInputAutocapitalization(.sentences)
-                        .focused($searchFocused)
-                    Button { searchQuery = ""; searchExpanded = false } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("Закрыть поиск")
-                }
-                .padding(11)
-                .background(card, in: RoundedRectangle(cornerRadius: 14))
-            }
         }
         .padding(.top, 10)
         .padding(.bottom, 9)
-        .onChange(of: searchExpanded) { _, opened in
-            if opened {
-                searchFocused = true
-            } else {
-                searchFocused = false
+    }
+
+    private func accountValue(_ field: AccountField) -> String {
+        switch field {
+        case .name: return session.account?.name ?? ""
+        case .username: return session.account?.username ?? ""
+        case .email: return session.account?.email ?? ""
+        }
+    }
+
+    private func accountBinding(_ field: AccountField) -> Binding<String> {
+        switch field {
+        case .name: return $accountName
+        case .username: return $accountUsername
+        case .email: return $accountEmail
+        }
+    }
+
+    private func resetAccountDraft() {
+        accountName = accountValue(.name)
+        accountUsername = accountValue(.username)
+        accountEmail = accountValue(.email)
+        accountPassword = ""
+    }
+
+    private var taskFilterSheet: some View {
+        NavigationStack {
+            List {
+                Section("Период") {
+                    Picker("Период", selection: $dateWindow) {
+                        ForEach(TaskDateWindow.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                }
+                Section("Сортировка") {
+                    Picker("Сортировка", selection: $taskOrder) {
+                        ForEach(TaskOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                }
+                Section("Сектора") {
+                    Button {
+                        excludedSphereIDs = hasSectorFilter ? [] : Set(session.spheres.map(\.id)).union([""])
+                    } label: {
+                        Label("Все сектора", systemImage: hasSectorFilter ? "square" : "checkmark.square.fill")
+                    }
+                    ForEach(session.spheres) { sphere in
+                        Button {
+                            if excludedSphereIDs.contains(sphere.id) { excludedSphereIDs.remove(sphere.id) }
+                            else { excludedSphereIDs.insert(sphere.id) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: excludedSphereIDs.contains(sphere.id) ? "square" : "checkmark.square.fill")
+                                    .foregroundStyle(accent)
+                                Circle().fill(Color(sphereHex: sphere.color)).frame(width: 10, height: 10)
+                                Text(sphere.name).foregroundStyle(.primary)
+                                Spacer()
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                    Button {
+                        if excludedSphereIDs.contains("") { excludedSphereIDs.remove("") }
+                        else { excludedSphereIDs.insert("") }
+                    } label: {
+                        Label("Без сектора", systemImage: excludedSphereIDs.contains("") ? "square" : "checkmark.square.fill")
+                    }
+                }
+            }
+            .navigationTitle("Фильтры задач")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Готово") { showTaskFilters = false } }
+                ToolbarItem(placement: .primaryAction) { Button("Сбросить") { resetFilters() }.tint(accent) }
             }
         }
     }
 
     private var overview: some View {
-        VStack(alignment: .leading, spacing: 19) {
+        LazyVStack(alignment: .leading, spacing: 19) {
             NativeHabitsStrip(session: session)
 
             Text("Статистика выполнения")
                 .font(.system(size: 27, weight: .bold, design: .rounded))
 
             HStack(spacing: 12) {
-                stat("Все задачи", done: doneCount, total: allActualTasks.count,
-                     symbol: "checkmark.circle.fill", color: accent)
-                stat("За сегодня", done: plannedToday.filter { $0.isComplete }.count,
-                     total: plannedToday.count, symbol: "calendar", color: accent)
+                Button { dashboardSheet = .all } label: {
+                    stat("Все задачи", done: taskIndex.doneAll, total: taskIndex.all.count,
+                         symbol: "checkmark.circle.fill", color: accent)
+                }.buttonStyle(.plain)
+                Button { dashboardSheet = .today } label: {
+                    stat("За сегодня", done: plannedToday.filter(\.isComplete).count,
+                         total: plannedToday.count, symbol: "calendar", color: accent)
+                }.buttonStyle(.plain)
             }
 
             VStack(alignment: .leading, spacing: 16) {
@@ -500,7 +596,8 @@ struct RemoteWorkspaceView: View {
                                         GridItem(.flexible())], spacing: 14) {
                         ForEach(session.spheres) { sphere in
                             Button {
-                                selectedSphereID = selectedSphereID == sphere.id ? nil : sphere.id
+                                let others = Set(session.spheres.map(\.id)).subtracting([sphere.id]).union([""])
+                                excludedSphereIDs = excludedSphereIDs == others ? [] : others
                             } label: {
                                 VStack(spacing: 7) {
                                     ZStack {
@@ -510,7 +607,7 @@ struct RemoteWorkspaceView: View {
                                         Circle()
                                             .fill(Color(sphereHex: sphere.color))
                                             .frame(width: 62, height: 62)
-                                        Text("\(allActualTasks.filter { $0.sphereId == sphere.id && !$0.isComplete }.count)")
+                                        Text("\(taskIndex.activeBySphere[sphere.id, default: 0])")
                                             .font(.title3.bold())
                                             .foregroundStyle(.white)
                                     }
@@ -523,7 +620,7 @@ struct RemoteWorkspaceView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(5)
                                 .background(
-                                    selectedSphereID == sphere.id ? accent.opacity(0.12) : Color.clear,
+                                    hasSectorFilter && !excludedSphereIDs.contains(sphere.id) ? accent.opacity(0.12) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 17)
                                 )
                             }
@@ -539,8 +636,8 @@ struct RemoteWorkspaceView: View {
                 Text("Ваши задачи")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                 Spacer()
-                if selectedSphereID != nil {
-                    Button("Все сектора") { selectedSphereID = nil }
+                if hasSectorFilter {
+                    Button("Все сектора") { excludedSphereIDs = [] }
                         .font(.caption).foregroundStyle(accent)
                 }
             }
@@ -566,15 +663,12 @@ struct RemoteWorkspaceView: View {
     }
 
     private var taskList: some View {
-        let filtered = allActualTasks.filter {
-            (selectedSphereID == nil || $0.sphereId == selectedSphereID)
-                && matchesTime($0)
-                && (searchQuery.isEmpty || $0.title.localizedCaseInsensitiveContains(searchQuery)
-                    || ($0.description ?? "").localizedCaseInsensitiveContains(searchQuery))
-        }
-        let active = sortedTasks(filtered.filter { !$0.isComplete })
-        let completed = sortedTasks(filtered.filter { $0.isComplete })
-        return VStack(alignment: .leading, spacing: 12) {
+        let ordered = taskOrder == .urgency ? taskIndex.byUrgency : taskOrder == .importance ? taskIndex.byImportance : taskIndex.byDue
+        let now = Date()
+        let filtered = ordered.filter { !excludedSphereIDs.contains($0.sphereId ?? "") && matchesTime($0, now: now) }
+        let active = filtered.filter { !$0.isComplete }
+        let completed = filtered.filter(\.isComplete)
+        return LazyVStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Button {
                     Task { _ = await session.postponeOverdueTasks(overdueTasks) }
@@ -606,26 +700,13 @@ struct RemoteWorkspaceView: View {
                 }
                 .accessibilityLabel("Просроченные задачи: \(overdueTasks.count)")
 
-                Menu {
-                    Picker("Сортировка", selection: $taskOrder) {
-                        ForEach(TaskOrder.allCases, id: \.self) { order in
-                            Text(order.rawValue).tag(order)
-                        }
-                    }
-                    Picker("По времени", selection: $dateWindow) {
-                        ForEach(TaskDateWindow.allCases, id: \.self) { window in
-                            Text(window.rawValue).tag(window)
-                        }
-                    }
-                    Button("Сбросить фильтры") {
-                        taskOrder = .urgency
-                        dateWindow = .all
-                        selectedSphereID = nil
-                    }
-                } label: {
+                Button { showTaskFilters = true } label: {
                     Label("Фильтры", systemImage: "line.3.horizontal.decrease")
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Фильтры задач")
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(accent)
@@ -641,7 +722,7 @@ struct RemoteWorkspaceView: View {
 
             if !completed.isEmpty {
                 DisclosureGroup(isExpanded: $showCompletedTasks) {
-                    VStack(spacing: 9) {
+                    LazyVStack(spacing: 9) {
                         ForEach(completed) { task in taskRow(task) }
                     }.padding(.top, 9)
                 } label: {
@@ -671,11 +752,10 @@ struct RemoteWorkspaceView: View {
         }
     }
 
-    private func matchesTime(_ task: RemoteTask) -> Bool {
+    private func matchesTime(_ task: RemoteTask, now: Date) -> Bool {
         let calendar = Calendar.current
-        let now = Date()
         let today = calendar.startOfDay(for: now)
-        let deadline = NativeTaskDates.parse(task.dueDate)
+        let deadline = taskIndex.dates[task.id]
         switch dateWindow {
         case .all: return true
         case .undated: return deadline == nil
@@ -688,29 +768,6 @@ struct RemoteWorkspaceView: View {
                   let deadline else { return false }
             return deadline >= today && deadline < end
         case .overdue: return deadline.map { $0 < now } ?? false
-        }
-    }
-
-    private func sortedTasks(_ tasks: [RemoteTask]) -> [RemoteTask] {
-        tasks.sorted { lhs, rhs in
-            let priorityA: Int
-            let priorityB: Int
-            switch taskOrder {
-            case .urgency:
-                priorityA = lhs.urgency ?? 3
-                priorityB = rhs.urgency ?? 3
-            case .importance:
-                priorityA = lhs.importance ?? 3
-                priorityB = rhs.importance ?? 3
-            case .dueDate:
-                priorityA = 0
-                priorityB = 0
-            }
-            if priorityA != priorityB { return priorityA > priorityB }
-            let dateA = NativeTaskDates.parse(lhs.dueDate) ?? .distantFuture
-            let dateB = NativeTaskDates.parse(rhs.dueDate) ?? .distantFuture
-            if dateA != dateB { return dateA < dateB }
-            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
         }
     }
 
@@ -736,27 +793,7 @@ struct RemoteWorkspaceView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(17)
         .background(card, in: RoundedRectangle(cornerRadius: 22))
-    }
-
-    private func filter(_ title: String, id: String?, tint: Color? = nil) -> some View {
-        let sphereTint = tint ?? accent
-        return Button {
-            selectedSphereID = id
-        } label: {
-            HStack(spacing: 7) {
-                if tint != nil {
-                    Circle().fill(sphereTint).frame(width: 8, height: 8)
-                }
-                Text(title)
-            }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(selectedSphereID == id ? sphereTint.opacity(0.18) : card, in: Capsule())
-            .overlay(Capsule().stroke(selectedSphereID == id ? sphereTint.opacity(0.60) : Color.clear, lineWidth: 1))
-            .foregroundStyle(selectedSphereID == id ? sphereTint : Color.primary)
-        }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 
     private func taskRow(_ task: RemoteTask) -> some View {
@@ -769,7 +806,7 @@ struct RemoteWorkspaceView: View {
                 Image(systemName: task.isComplete ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 25))
                     .foregroundStyle(task.isComplete ? .green : tint)
-                    .frame(width: 35, height: 46)
+                    .frame(width: 44, height: 46)
             }
             .buttonStyle(.plain)
             .disabled(session.isWorking)
