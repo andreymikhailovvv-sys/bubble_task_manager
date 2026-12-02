@@ -290,6 +290,6 @@ struct NativeHabitDetailSheet: View {
         do {
             history = try await session.habitHistory(id: habitID)
             historyError = nil
-        } catch { historyError = error.localizedDescription }
+        } catch { if !NativeCancellation.isExpected(error) { historyError = error.localizedDescription } }
     }
 }

@@ -16,6 +16,8 @@ struct NativeTaskTimelineView: View {
     let onOpenOverdue: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var choosingPeriod = false
+    @State private var draftDate = Date()
     @State private var zoom: NativeTimelineZoom = .day
     @State private var anchor = Calendar.current.startOfDay(for: Date())
 
@@ -53,10 +55,7 @@ struct NativeTaskTimelineView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                Button("Сегодня") {
-                    anchor = calendar.startOfDay(for: Date())
-                }
-                .font(.caption2.weight(.semibold))
+
             }
 
             HStack(spacing: 8) {
@@ -64,10 +63,11 @@ struct NativeTaskTimelineView: View {
                     Button {
                         move(-1)
                     } label: {
-                        Image(systemName: "chevron.left").frame(width: 25, height: 48)
+                        Image(systemName: "chevron.left").frame(width: 44, height: 48)
                     }
                     .accessibilityLabel("Предыдущий период")
                     Spacer(minLength: 0)
+                    Button { draftDate = anchor; choosingPeriod = true } label: {
                     VStack(spacing: 2) {
                         Text(title)
                             .font(.system(size: 12, weight: .semibold))
@@ -80,11 +80,15 @@ struct NativeTaskTimelineView: View {
                             .lineLimit(1)
                     }
                     .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Выбрать период: \(title)")
                     Spacer(minLength: 0)
                     Button {
                         move(1)
                     } label: {
-                        Image(systemName: "chevron.right").frame(width: 25, height: 48)
+                        Image(systemName: "chevron.right").frame(width: 44, height: 48)
                     }
                     .accessibilityLabel("Следующий период")
                 }
@@ -137,7 +141,43 @@ struct NativeTaskTimelineView: View {
             case .month: monthView
             }
         }
+        .sheet(isPresented: $choosingPeriod) { periodPicker.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
     }
+
+    private var periodPicker: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                if zoom == .month {
+                    HStack {
+                        Picker("Месяц", selection: Binding(get: { calendar.component(.month, from: draftDate) }, set: { month in
+                            draftDate = calendar.date(from: DateComponents(year: calendar.component(.year, from: draftDate), month: month, day: 1)) ?? draftDate
+                        })) {
+                            ForEach(1...12, id: \.self) { month in Text(Self.monthNames[month - 1]).tag(month) }
+                        }.pickerStyle(.wheel)
+                        Picker("Год", selection: Binding(get: { calendar.component(.year, from: draftDate) }, set: { year in
+                            draftDate = calendar.date(from: DateComponents(year: year, month: calendar.component(.month, from: draftDate), day: 1)) ?? draftDate
+                        })) {
+                            ForEach(min(1900, calendar.component(.year, from: draftDate))...max(2200, calendar.component(.year, from: draftDate)), id: \.self) { Text(String($0)).tag($0) }
+                        }.pickerStyle(.wheel)
+                    }
+                } else {
+                    DatePicker("Дата", selection: $draftDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical).environment(\.locale, Locale(identifier: "ru_RU"))
+                    if zoom == .week {
+                        Text("Будет открыта неделя, содержащая выбранную дату.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }.padding(16)
+            .navigationTitle(zoom == .day ? "Выбрать день" : zoom == .week ? "Выбрать неделю" : "Выбрать месяц")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { choosingPeriod = false } }
+                ToolbarItem(placement: .confirmationAction) { Button("Готово") { anchor = calendar.startOfDay(for: draftDate); choosingPeriod = false } }
+            }
+        }
+    }
+    private static let monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"]
 
     private func move(_ step: Int) {
         let component: Calendar.Component = zoom == .day ? .day : zoom == .week ? .weekOfYear : .month

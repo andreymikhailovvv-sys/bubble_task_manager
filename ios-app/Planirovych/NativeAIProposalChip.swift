@@ -15,6 +15,8 @@ struct NativeAIProposalChip: View {
     @State private var autoApply = false
     @State private var preferenceBusy = false
     @State private var remoteStatus: String?
+    @State private var accountNames: [String: String] = [:]
+    @State private var resolvedDetails: [String]?
 
     private let finance = Color(red: 0.85, green: 0.53, blue: 0.14)
     private let tasks = Color(red: 0.47, green: 0.39, blue: 0.91)
@@ -115,9 +117,9 @@ struct NativeAIProposalChip: View {
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let details = proposal.details, !details.isEmpty {
+                if let details = resolvedDetails ?? proposal.details, !details.isEmpty {
                     ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
-                        Text("• " + detail)
+                        Text("• " + displayDetail(detail))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -221,6 +223,16 @@ struct NativeAIProposalChip: View {
         }
     }
 
+    private func displayDetail(_ detail: String) -> String {
+        let prefixes = ["Счёт: ", "Счёт получения: ", "Счёт зачисления: ", "Счёт долга: "]
+        guard let prefix = prefixes.first(where: { detail.hasPrefix($0) }) else { return detail }
+        let raw = String(detail.dropFirst(prefix.count))
+        let names = raw.components(separatedBy: " → ").map { id in
+            accountNames[id] ?? (accountNames.values.contains(id) || id == "не указано" ? id : "Выбранный счёт")
+        }
+        return prefix + names.joined(separator: " → ")
+    }
+
     private func humanTaskAction(_ type: String?) -> String {
         switch type {
         case "create_task": return "Создать задачу"
@@ -235,16 +247,32 @@ struct NativeAIProposalChip: View {
 
     private func refreshChip() async {
         let api = NativeAPI()
+        if economic, let snapshot = try? await api.economicSnapshot() {
+            accountNames = Dictionary(snapshot.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        }
         do {
             async let details = api.proposalDetails(id: proposal.id, economic: economic)
             async let setting = api.proposalAutoApply(economic: economic)
             let data = try await details
             remoteStatus = data["status"] as? String
+            if economic, let payload = data["payload"] as? [String: Any] {
+                let before = data["before"] as? [String: Any] ?? [:]
+                let labels = ["sourceAccountId": "Счёт: ", "targetAccountId": "Счёт получения: ", "accountId": "Счёт долга: "]
+                var details = data["details"] as? [String] ?? proposal.details ?? []
+                for (key, label) in labels where payload[key] != nil {
+                    let new = payload[key] as? String ?? "не указано"
+                    let old = before[key] as? String
+                    let line = label + (old.map { $0 + " → " } ?? "") + new
+                    if let index = details.firstIndex(where: { $0.hasPrefix(label) }) { details[index] = line }
+                    else { details.append(line) }
+                }
+                resolvedDetails = details
+            }
             autoApply = try await setting
             localError = nil
         } catch {
-            // Show the original card when offline, but never fake an action result.
-            localError = error.localizedDescription
+            // A disappearing SwiftUI card cancels its own read request.
+            if !NativeCancellation.isExpected(error) { localError = error.localizedDescription }
         }
     }
 

@@ -40,7 +40,7 @@ import { makeManualRecurrenceSchedule, type RecurrenceSchedule as StoredRecurren
 import { taskAccessWhere } from '../lib/task-access.js';
 import { loadAiFileCatalog, formatAiFileCatalog, selectExplicitTaskReferenceFile, extractAiReplyFileReferences, type AiFileHistoryReference } from './ai-file-catalog.service.js';
 import { AI_READ_FILE_TOOL, AI_EDIT_FILE_TOOL, executeAiFileTool, resolveCatalogImageReferences } from './ai-file-operations.service.js';
-import { economicProposalView } from './economic-ai-proposals.service.js';
+import { economicProposalView, economicAccountNames } from './economic-ai-proposals.service.js';
 import { wordDocumentService, type GeneratedDocumentMeta } from './word-document.service.js';
 import { excelWorkbookService } from './excel-workbook.service.js';
 import { AI_IMAGE_TOOL, generateAiImage, validateImageToolArguments, type AiImageGenerationResult } from './ai-image-generation.service.js';
@@ -1970,7 +1970,8 @@ export const aiAssistantService = {
     const economicRows = economicIds.length ? await prisma.economicAiProposal.findMany({
       where: {id:{in:economicIds},userId:input.userId}
     }) : [];
-    const economicById = new Map(economicRows.map(p=>[p.id,economicProposalView(p)]));
+    const economicNames = economicRows.length ? await economicAccountNames(input.userId) : new Map<string,string>();
+    const economicById = new Map(economicRows.map(p=>[p.id,economicProposalView(p,economicNames)]));
     return messages.map((message) => ({
       id: message.id,
       createdAt: message.createdAt.toISOString(),
