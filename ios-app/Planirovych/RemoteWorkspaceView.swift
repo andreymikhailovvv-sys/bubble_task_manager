@@ -98,7 +98,7 @@ struct RemoteWorkspaceView: View {
     }
     private var overdueTasks: [RemoteTask] {
         let now = Date()
-        return taskIndex.byDue.filter { !$0.isComplete && (taskIndex.dates[$0.id] ?? .distantFuture) < now }
+        return taskIndex.allByDue.filter { !$0.isComplete && $0.aiMonitoringEnabled != true && (taskIndex.dates[$0.id] ?? .distantFuture) < now }
     }
     private var hasSectorFilter: Bool { !excludedSphereIDs.isEmpty }
     private func resetFilters() {
@@ -252,10 +252,15 @@ struct RemoteWorkspaceView: View {
         .sheet(isPresented: $showOverdue) {
             NavigationStack {
                 List {
+                    if let error = session.errorMessage {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
                     if overdueTasks.isEmpty {
-                        Text("Просроченных задач нет")
+                        Text("Просроченных задач и подзадач нет")
                             .foregroundStyle(.secondary)
                     } else {
+                        Text("Сохраняем исходное время дедлайна. Если оно ещё впереди — переносим на сегодня, иначе на завтра.")
+                            .font(.footnote).foregroundStyle(.secondary)
                         ForEach(overdueTasks) { task in
                             Button {
                                 showOverdue = false
@@ -263,7 +268,8 @@ struct RemoteWorkspaceView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(task.title).foregroundStyle(.primary)
-                                    Text(String((task.dueDate ?? "").prefix(16)))
+                                    if task.parentTaskId != nil { Text("Подзадача").font(.caption).foregroundStyle(.secondary) }
+                                    Text(NativeTaskDates.label(task.dueDate))
                                         .font(.caption).foregroundStyle(.red)
                                 }
                             }
@@ -276,7 +282,7 @@ struct RemoteWorkspaceView: View {
                         Button("Закрыть") { showOverdue = false }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Отложить все") {
+                        Button(session.isWorking ? "Переносим…" : "Отложить все") {
                             Task {
                                 if await session.postponeOverdueTasks(overdueTasks) {
                                     showOverdue = false
@@ -565,7 +571,7 @@ struct RemoteWorkspaceView: View {
 
             HStack(spacing: 12) {
                 Button { dashboardSheet = .all } label: {
-                    stat("Все задачи", done: taskIndex.doneAll, total: taskIndex.all.count,
+                    stat("Все задачи", done: taskIndex.doneRoots, total: taskIndex.roots.count,
                          symbol: "checkmark.circle.fill", color: accent)
                 }.buttonStyle(.plain)
                 Button { dashboardSheet = .today } label: {
@@ -687,15 +693,6 @@ struct RemoteWorkspaceView: View {
         let completed = filtered.filter(\.isComplete)
         return Group {
             HStack(spacing: 8) {
-                Button {
-                    Task { _ = await session.postponeOverdueTasks(overdueTasks) }
-                } label: {
-                    Label("Отложить", systemImage: "clock")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(overdue.isEmpty || session.isWorking)
-                .accessibilityLabel("Отложить просроченные задачи")
-
                 Button { showOverdue = true } label: {
                     VStack(spacing: 2) {
                         Text("Просроченные")

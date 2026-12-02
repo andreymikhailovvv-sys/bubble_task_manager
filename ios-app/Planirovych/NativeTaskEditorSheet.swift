@@ -289,10 +289,16 @@ struct NativeMarkdownLine: View {
 struct NativeMarkdownPreview: View {
     let value: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(value.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
-                if line.isEmpty { Color.clear.frame(height: 8) }
-                else { NativeMarkdownLine(value: line) }
+        Group {
+            if NativeRichNote.isHTML(value) {
+                NativeRichNotePreview(value: value)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(value.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                        if line.isEmpty { Color.clear.frame(height: 8) }
+                        else { NativeMarkdownLine(value: line) }
+                    }
+                }
             }
         }
     }

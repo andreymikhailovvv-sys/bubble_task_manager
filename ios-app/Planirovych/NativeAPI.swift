@@ -27,6 +27,7 @@ struct ServerAccount: Decodable, Equatable {
     let isGuest: Bool?
     let aiCredits: Int?
     let subscriptionLimit: SubscriptionLimit?
+    let timeZone: String?
     var aiBalanceLabel: String { subscriptionLimit.map { $0.daily.map { "\($0.percent)%" } ?? "…" } ?? String(aiCredits ?? 0) }
 
     var displayName: String {
@@ -127,6 +128,7 @@ struct RemoteTask: Decodable, Identifiable {
     let recurrenceJson: NativeRecurrenceRule?
     let recurrenceSummary: String?
     let recurrenceUntil: String?
+    let aiMonitoringEnabled: Bool?
 
     var isComplete: Bool { status == "DONE" }
     var isActualTask: Bool { taskType == nil || taskType == "TASK" }
@@ -783,13 +785,12 @@ final class NativeAPI {
         let _: OperationResult = try await request("spheres/\(id)", method: "DELETE")
     }
 
-    func postponeTaskToToday(_ task: RemoteTask) async throws {
-        guard let due = NativeTaskDates.parse(task.dueDate) else { return }
-        let calendar = Calendar.current
-        let today = Date()
-        guard let target = calendar.date(bySettingHour: calendar.component(.hour, from: due),
-            minute: calendar.component(.minute, from: due),
-            second: calendar.component(.second, from: due), of: today) else { return }
+    func postponeTask(_ task: RemoteTask, now: Date, timeZone: TimeZone) async throws {
+        guard task.isActualTask, !task.isComplete, task.aiMonitoringEnabled != true,
+              let due = NativeTaskDates.parse(task.dueDate), due < now else { return }
+        guard let target = NativeOverdueDeadline.next(due: due, now: now, timeZone: timeZone) else {
+            throw NativeAPIError.invalidResponse
+        }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let _: RemoteTask = try await request("tasks/\(task.id)", method: "PATCH",

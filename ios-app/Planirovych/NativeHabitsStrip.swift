@@ -44,6 +44,26 @@ enum HabitCalendar {
         }
     }
 
+    static func nextWeekday(_ habit: RemoteHabit, after now: Date) -> String? {
+        guard habit.isArchived != true, habit.isAutoCompleted != true else { return nil }
+        let calendar = Calendar.current
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return nil }
+        let created = calendar.startOfDay(for: createdDate(habit))
+        let first = max(tomorrow, created)
+        let candidate: Date?
+        if habit.recurrenceType == "INTERVAL" {
+            let interval = max(1, habit.intervalDays ?? 2)
+            let elapsed = max(0, calendar.dateComponents([.day], from: created, to: first).day ?? 0)
+            let offset = (interval - elapsed % interval) % interval
+            candidate = calendar.date(byAdding: .day, value: offset, to: first)
+        } else {
+            candidate = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+                .first { scheduled(habit, on: $0) }
+        }
+        guard let candidate, scheduled(habit, on: candidate) else { return nil }
+        return ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][calendar.component(.weekday, from: candidate) - 1]
+    }
+
     static func scheduleLabel(_ habit: RemoteHabit) -> String {
         switch habit.recurrenceType {
         case "WEEKDAYS":
@@ -94,13 +114,13 @@ struct NativeHabitsStrip: View {
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 16) {
-                        ForEach(today) { habit in item(habit, scheduledToday: true, todayKey: todayKey) }
+                        ForEach(today) { habit in item(habit, scheduledToday: true, todayKey: todayKey, now: now) }
                         if !today.isEmpty && !later.isEmpty {
                             RoundedRectangle(cornerRadius: 1)
                                 .fill(Color.secondary.opacity(0.23))
                                 .frame(width: 1, height: 79)
                         }
-                        ForEach(later) { habit in item(habit, scheduledToday: false, todayKey: todayKey) }
+                        ForEach(later) { habit in item(habit, scheduledToday: false, todayKey: todayKey, now: now) }
                     }
                     .padding(.vertical, 5)
                 }
@@ -119,49 +139,86 @@ struct NativeHabitsStrip: View {
         }
     }
 
-    private func item(_ habit: RemoteHabit, scheduledToday: Bool, todayKey: String) -> some View {
+    private func item(_ habit: RemoteHabit, scheduledToday: Bool, todayKey: String, now: Date) -> some View {
+        NativeHabitStripItem(habit: habit, scheduledToday: scheduledToday,
+            todayKey: todayKey, nextWeekday: scheduledToday ? nil : HabitCalendar.nextWeekday(habit, after: now),
+            card: card, isWorking: session.isWorking,
+            onOpen: { selectedHabit = habit },
+            onComplete: { Task { await session.changeHabitAmount(habit, dateKey: todayKey, increment: true, amount: 1) } })
+    }
+}
+
+private struct NativeHabitStripItem: View {
+    let habit: RemoteHabit
+    let scheduledToday: Bool
+    let todayKey: String
+    let nextWeekday: String?
+    let card: Color
+    let isWorking: Bool
+    let onOpen: () -> Void
+    let onComplete: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pressing = false
+
+    private var amount: Int { habit.amount(on: todayKey) }
+    private var completed: Bool { scheduledToday && amount >= habit.targetCount }
+    private var canComplete: Bool { scheduledToday && !completed && !isWorking }
+    private var fraction: Double { scheduledToday ? max(0, min(1, Double(amount) / Double(max(1, habit.targetCount)))) : 0 }
+
+    var body: some View {
         let tint = Color(habitHex: habit.color)
-        let amount = habit.amount(on: todayKey)
-        let fraction = min(1.0, Double(amount) / Double(max(habit.targetCount, 1)))
-        return VStack {
-            VStack(spacing: 7) {
-                ZStack {
-                    Circle()
-                        .stroke(tint.opacity(0.18), lineWidth: 5)
-                    Circle()
-                        .trim(from: 0, to: scheduledToday ? fraction : 0)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    Text(habit.icon).font(.system(size: 24))
-                }
-                .frame(width: 60, height: 60)
-                .padding(3)
-                .overlay(alignment: .topTrailing) {
-                    if !scheduledToday {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(tint)
-                            .padding(5)
-                            .background(card, in: Circle())
-                            .offset(x: 5, y: -6)
-                    }
-                }
-                Text(habit.name)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-                    .frame(width: 78)
+        VStack(spacing: 7) {
+            ZStack {
+                Circle().fill(tint.opacity(pressing ? 0.16 : 0.03))
+                Circle().stroke(tint.opacity(0.18), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.40), value: fraction)
+                Text(habit.icon).font(.system(size: 24))
+                    .saturation(completed ? 0 : 1)
             }
-            .frame(width: 78)
-            .contentShape(Rectangle())
+            .frame(width: 60, height: 60)
+            .padding(3)
+            .scaleEffect(pressing && !reduceMotion ? 0.90 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: pressing)
+            .overlay(alignment: .topTrailing) {
+                if completed {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.green).background(card, in: Circle())
+                        .offset(x: 4, y: -4)
+                        .transition(.scale.combined(with: .opacity))
+                } else if let nextWeekday, !scheduledToday {
+                    Text(nextWeekday)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                        .background(card, in: Capsule())
+                        .overlay { Capsule().stroke(tint.opacity(0.35), lineWidth: 1) }
+                        .offset(x: 6, y: -5)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: completed)
+            Text(habit.name)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1).foregroundStyle(.primary).frame(width: 78)
         }
-        .onTapGesture { selectedHabit = habit }
-        .onLongPressGesture(minimumDuration: 0.5) {
-            guard scheduledToday, amount < habit.targetCount else { return }
-            Task { await session.changeHabitAmount(habit, dateKey: HabitCalendar.todayKey, increment: true, amount: 1) }
-        }
+        .frame(width: 78)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 12, pressing: { active in
+            pressing = active && canComplete
+        }, perform: {
+            pressing = false
+            guard canComplete else { return }
+            onComplete()
+        })
+        .sensoryFeedback(.success, trigger: completed) { old, new in !old && new }
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { selectedHabit = habit }
+        .accessibilityAction { onOpen() }
+        .accessibilityAction(named: Text("Отметить выполнение")) { if canComplete { onComplete() } }
         .accessibilityLabel("Открыть привычку \(habit.name), выполнено \(amount) из \(habit.targetCount)")
     }
 }

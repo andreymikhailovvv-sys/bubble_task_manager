@@ -9,7 +9,8 @@ struct NativeOverviewIndex {
     let byUrgency: [RemoteTask]
     let byImportance: [RemoteTask]
     let activeBySphere: [String: Int]
-    let doneAll: Int
+    let doneRoots: Int
+    let allByDue: [RemoteTask]
 
     init(_ tasks: [RemoteTask]) {
         let actual = tasks.filter(\.isActualTask)
@@ -35,7 +36,11 @@ struct NativeOverviewIndex {
         byUrgency = sorted { $0.urgency ?? 3 }
         byImportance = sorted { $0.importance ?? 3 }
         activeBySphere = Dictionary(grouping: rootTasks.filter { !$0.isComplete }, by: { $0.sphereId ?? "" }).mapValues(\.count)
-        doneAll = actual.filter(\.isComplete).count
+        doneRoots = rootTasks.filter(\.isComplete).count
+        allByDue = actual.sorted {
+            let first = parsed[$0.id] ?? .distantFuture, second = parsed[$1.id] ?? .distantFuture
+            return first == second ? $0.id < $1.id : first < second
+        }
     }
 }
 
@@ -195,14 +200,22 @@ struct NativeTaskStatisticsSheet: View {
         }
         NavigationStack {
             List {
-                progress(todayOnly ? "Прогресс на сегодня" : "Общий прогресс", tasks)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 if todayOnly {
+                    progress("Прогресс на сегодня", tasks)
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                     rows("Выполнено", tasks.filter(\.isComplete))
                     rows("Осталось", tasks.filter { !$0.isComplete })
                 } else {
-                    progress("Сегодня", today).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                    progress("На этой неделе", week).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    Section("Основные задачи") {
+                        progress("Все задачи", tasks.filter { $0.parentTaskId == nil })
+                        progress("Сегодня", today.filter { $0.parentTaskId == nil })
+                        progress("На этой неделе", week.filter { $0.parentTaskId == nil })
+                    }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    Section("Подзадачи") {
+                        progress("Все подзадачи", tasks.filter { $0.parentTaskId != nil })
+                        progress("Сегодня", today.filter { $0.parentTaskId != nil })
+                        progress("На этой неделе", week.filter { $0.parentTaskId != nil })
+                    }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
                 Text("Учитываются задачи и подзадачи. Дневной и недельный прогресс рассчитан по срокам выполнения, а не по времени смены статуса.")
                     .font(.caption).foregroundStyle(.secondary)
