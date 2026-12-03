@@ -499,7 +499,7 @@ test('follow-up polish retains two overview columns and functional attachments',
  assert.match(testPage,/<SectorEditor testPage/);
  assert.match(testPage,/<TestPageHabits[\s\S]*?<TestPageRating/);
  assert.doesNotMatch(testPage,/tp-board-task-column/);
- assert.match(testPage,/if\(event.pointerType==='mouse'&&!assistantOpen&&!wardrobe.open\)/);
+ assert.match(testPage,/aria-expanded=\{assistantOpen\}/);
  assert.match(testPage,/<TestPageFocusAttachments/);
  assert.match(read('../src/TestPageSubtaskFocus.tsx'),/<TestPageFocusAttachments/);
  assert.match(focusAttachments,/api.getTaskAttachments\(taskId\)/);
@@ -568,4 +568,15 @@ test('simple focus uses author filtering, shared timeline preview and drag-and-d
  assert.match(achievements,/tp-achievement-confetti/);
  for(const path of ['TestPageDeadlineDialog','TestPageTaskDialog','TestPageEventDialog'])assert.match(read('../src/'+path+'.tsx'),/<TestPageTimelinePick/);
  assert.match(read('../src/TestPageTimelinePick.tsx'),/<DateTimePickerWithApply timelinePreviewOnly/);
+});
+
+test('simple chat uses the durable quick history and no hover launcher',()=>{
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(chat,/chatId:QUICK_CHAT_ID/);
+ assert.match(chat,/api.getGeneralAssistantHistory\(\)/);
+ assert.match(chat,/reconcileSimpleQuickHistory\(current,remote,optimisticIds.current\)/);
+ assert.match(testPage,/incomingMessage=\{manualCheckup\}/);
+ assert.doesNotMatch(testPage,/assistantCloseTimer|assistantHover/);
+ assert.doesNotMatch(styles,/\.tp-root \.tp-shell\{max-width:none/);
+ assert.match(styles,/max-width:1790px/);
 });

@@ -67,6 +67,8 @@ try {
   });
   let writes=0;
   let wardrobeWrites=0;
+  const quickHistory=[];
+  let quickWrites=0;
   const modeWrites=[];
   const wardrobe={userId:user.id,rank:2,expiresAt:'2099-01-01T00:00:00.000Z',selected:{planner:'classic',economic:'classic'},catalog:[{id:'classic',variant:'planner',name:'Верный помощник',description:'Базовый',rank:0},{id:'cat',variant:'planner',name:'Котик концентрации',description:'Ушки',rank:0},{id:'northern',variant:'planner',name:'Полярник фокуса',description:'Шарф и варежки',rank:2},{id:'maestro',variant:'planner',name:'Маэстро привычек',description:'Берет',rank:0},{id:'zoomer',variant:'planner',name:'Зумер рабочего потока',description:'Телефон',rank:2},{id:'pirate',variant:'planner',name:'Расхититель задач',description:'Карта сокровищ',rank:2},{id:'wizard',variant:'planner',name:'Астролог приоритетов',description:'Шляпа',rank:3},{id:'ninja',variant:'planner',name:'Ниндзя дедлайнов',description:'Дым',rank:3},{id:'space',variant:'planner',name:'Космонавт продуктивности',description:'Спутник',rank:3},{id:'classic',variant:'economic',name:'Верный казначей',description:'Базовый',rank:0},{id:'cat',variant:'economic',name:'Котик накоплений',description:'Ушки',rank:0},{id:'banker',variant:'economic',name:'Хранитель бюджета',description:'Портфель',rank:2},{id:'king',variant:'economic',name:'Король',description:'Корона',rank:3}]};
   await page.route('**/api/**',async route=>{
@@ -122,7 +124,13 @@ try {
     else if(path==='/api/spheres')payload=spheres;
     else if(path==='/api/habits'||path==='/api/notes'||path==='/api/note-groups')payload=[];
     else if(path==='/api/ai-chat/projects')payload={projects:[]};
-    else if(path==='/api/ai-general-chat')payload={messages:[]};
+    else if(path==='/api/ai-general-chat')payload={messages:quickHistory};
+    else if(path==='/api/ai-chat'&&method==='POST'){
+      const body=request.postDataJSON();
+      assert.equal(body.chatId,'quick-ai-requests');quickWrites++;
+      quickHistory.push({id:'smoke-saved-user',role:'user',content:body.question,createdAt:new Date().toISOString()},{id:'smoke-saved-answer',role:'assistant',content:'Ответ из сохранённой истории',createdAt:new Date(Date.now()+1).toISOString()});
+      await route.fulfill({status:200,contentType:'application/x-ndjson',body:JSON.stringify({type:'result',result:{answer:'Ответ из сохранённой истории'}})+'\n'});return;
+    }
     else if(path==='/api/system-notifications')payload={notifications:[]};
     else if(/\/api\/tasks\/[^/]+\/ai-chat$/.test(path))payload={messages:[]};
     else if(/\/api\/tasks\/[^/]+\/monitoring\/triggers$/.test(path))payload=[];
@@ -427,6 +435,23 @@ try {
   await page.getByRole('dialog',{name:'Фокус задачи'}).waitFor({state:'visible'});
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().locator('.tp-shared-icon').waitFor({state:'visible'});
   console.log('[Simple collaboration] PASS: share, invitation, row icon and chat above description');
+  await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
+  await page.locator('.tp-main .tp-board').waitFor({state:'visible'});
+  quickHistory.push({id:'smoke-checkup',role:'assistant',content:'Плановый ИИ-чекап из истории',createdAt:new Date().toISOString()});
+  await simpleLauncher.click();
+  await simpleChat.getByText('Плановый ИИ-чекап из истории',{exact:true}).waitFor();
+  await simpleChat.locator('textarea').fill('Проверка сохранения сообщения');
+  await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
+  await simpleChat.getByText('Ответ из сохранённой истории',{exact:true}).waitFor();
+  assert.equal(quickWrites,1);
+  await page.locator('.tp-topbar h1').click();
+  await simpleChat.waitFor({state:'hidden'});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await simpleLauncher.click();
+  await simpleChat.getByText('Проверка сохранения сообщения',{exact:true}).waitFor();
+  await simpleChat.getByText('Плановый ИИ-чекап из истории',{exact:true}).waitFor();
+  assert.equal(await simpleChat.getByText('Ответ из сохранённой истории',{exact:true}).count(),1);
+  console.log('[Simple quick chat] PASS: persisted history, checkup, click dismissal and reload');
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
 }catch(error){
   console.error('[Guided browser] FAIL '+(error.stack??error));

@@ -130,7 +130,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         const {messages:remote}=await api.getGeneralAssistantHistory();
         if(!active||inFlight.current||version!==historyVersion.current)return;
         setMessages(current=>reconcileSimpleQuickHistory(current,remote,optimisticIds.current));
-        historyReady.current=true;setError('');
+        historyReady.current=true;
       }catch(cause){if(active&&!historyReady.current)setError(messageError(cause));}
       finally{pending=false;if(active)setLoading(false);}
     };
