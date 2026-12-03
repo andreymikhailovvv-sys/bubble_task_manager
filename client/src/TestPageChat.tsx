@@ -8,6 +8,7 @@ import { AiAttachmentTiles, AiMessageAttachments, splitAiMessageAttachments, mak
 import { AiProgress } from './components/AiProgress';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { formatCreditsSpent } from './lib/credits';
+import { reconcileSimpleQuickHistory, QUICK_CHAT_ID } from './lib/simpleQuickHistory';
 import { TelegramMessageQuickShare } from './components/TelegramMessageQuickShare';
 import { VoiceInputButton } from './components/VoiceInputButton';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
@@ -34,8 +35,7 @@ type Props = {
   onClose: () => void;
   onOpenTask: (task: Task) => void;
   onDataChanged: () => void;
-  initialMessages?: ChatMessage[];
-  onMessagesChange?: (messages: ChatMessage[]) => void;
+  incomingMessage?: ChatMessage | null;
 };
 const model: AiChatModel = 'gpt-6-luna';
 const TASK_REF = /\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]/g;
@@ -46,11 +46,14 @@ function refs(content:string, tasks:Task[]):Task[] {
 }
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,initialMessages,onMessagesChange,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
-  const [messages,setMessages]=useState<ChatMessage[]>(initialMessages||[]);
+  const [messages,setMessages]=useState<ChatMessage[]>([]);
+  const optimisticIds=useRef(new Set<string>());
+  const historyReady=useRef(false);
+  const historyVersion=useRef(0);
   const [busy,setBusy]=useState(false);
   const [progress,setProgress]=useState<AiChatProgressStatus|TaskAiProgressStatus>('analyzing_request');
   const [pendingFiles,setPendingFiles]=useState<File[]>([]);
@@ -101,7 +104,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     setDraft('');
     setReplyTo(null);
     setError('');
-    if(!task){setMessages(initialMessages||[]);setLoading(false);return;}
+    if(!task){setLoading(false);return;}
     let active=true;
     setMessages([]);setLoading(true);
     void api.getTaskAssistantHistory(task.id).then(({messages})=>{
@@ -110,7 +113,32 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     return()=>{active=false;};
   },[task?.id]);
 
-  useEffect(()=>{if(!task&&initialMessages&&!inFlight.current)setMessages(initialMessages);},[initialMessages,task?.id]);
+  useEffect(()=>{
+    if(task||!incomingMessage)return;
+    setMessages(current=>current.some(item=>item.id&&item.id===incomingMessage.id)?current:[...current,incomingMessage]);
+  },[incomingMessage,task?.id]);
+  // Quick requests share the same persisted dialog as classic Planner and Android.
+  // Never apply a read started before a send, or replace the transcript on a failed read.
+  useEffect(()=>{
+    if(task||!visible)return;
+    let active=true,pending=false;
+    const pull=async()=>{
+      if(pending||inFlight.current||document.visibilityState==='hidden')return;
+      pending=true;const version=historyVersion.current;
+      if(!historyReady.current)setLoading(true);
+      try{
+        const {messages:remote}=await api.getGeneralAssistantHistory();
+        if(!active||inFlight.current||version!==historyVersion.current)return;
+        setMessages(current=>reconcileSimpleQuickHistory(current,remote,optimisticIds.current));
+        historyReady.current=true;
+      }catch(cause){if(active&&!historyReady.current)setError(messageError(cause));}
+      finally{pending=false;if(active)setLoading(false);}
+    };
+    void pull();const timer=window.setInterval(pull,10000);
+    window.addEventListener('focus',pull);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
+  },[task?.id,visible]);
+
   // Layout-time positioning prevents the first paint from starting at the top.
   useLayoutEffect(()=>{
     if(visible&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
@@ -124,7 +152,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const submit=async (message=draft)=>{
     const question=message.trim();
     if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
-    inFlight.current=true;setBusy(true);setError('');setProgress('analyzing_request');
+    inFlight.current=true;historyVersion.current++;setBusy(true);setError('');setProgress('analyzing_request');
     setUploadProgress(null);setStreamText('');
     const forAi=serializeAiReply(question||'Проанализируй прикреплённые файлы.',replyTo);
     const sendingFiles=[...pendingFiles];setPendingFiles([]);
@@ -138,7 +166,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       content:forAi+(names.length?'\n\n📎 Файлы: '+names.join(', '):''),
       attachmentPreviews:attachmentsPreview};
     setMessages(old=>[...old,userMessage]);
-    if(!task)onMessagesChange?.([...previous,userMessage]);
+    if(!task)optimisticIds.current.add(requestId);
     try{
       const attachments=sendingFiles.length?await Promise.all(sendingFiles.map(encodeFile)):undefined;
       if(task){
@@ -163,12 +191,12 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         }else setMessages(old=>[...old,responseMessage]);
         onDataChanged();
       }else{
-        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,clientSurface:'web',attachments},
+        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',attachments},
           {onStatus:setProgress,onUploadProgress:setUploadProgress,
             onTextDelta:delta=>setStreamText(current=>current+delta),
             onTextReset:()=>setStreamText('')});
         const responseMessage:ChatMessage={
-          id:crypto.randomUUID(),role:'assistant',content:answer.answer,creditsSpentMilli:answer.billing?.creditsSpentMilli,
+          id:crypto.randomUUID(),createdAt:new Date().toISOString(),role:'assistant',content:answer.answer,creditsSpentMilli:answer.billing?.creditsSpentMilli,
           taskProposal:answer.taskProposal||null,
           economicProposals:answer.economicProposals,
           generatedDocument:answer.generatedDocument||undefined,
@@ -177,12 +205,17 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           telegramSendDraft:answer.telegramSendDraft||undefined,
           mailSendDraft:answer.mailSendDraft||undefined
         };
-        setMessages(old=>[...old,responseMessage]);
-        onMessagesChange?.([...previous,userMessage,responseMessage]);
+        if(responseMessage.id)optimisticIds.current.add(responseMessage.id);
+        const latest=await api.getGeneralAssistantHistory().catch(()=>null);
+        setMessages(old=>{
+          const next=[...old,responseMessage];
+          return latest?reconcileSimpleQuickHistory(next,latest.messages,optimisticIds.current):next;
+        });
+        if(latest)historyReady.current=true;
         onDataChanged();
       }
       setPendingFiles([]);
-    }catch(cause){setMessages(previous);if(!task)onMessagesChange?.(previous);setDraft(question);setPendingFiles(sendingFiles);setError(messageError(cause));}
+    }catch(cause){optimisticIds.current.delete(requestId);setMessages(current=>current.filter(item=>item.id!==requestId));setDraft(question);setPendingFiles(sendingFiles);setError(messageError(cause));}
     finally{inFlight.current=false;setBusy(false);setUploadProgress(null);setStreamText('');}
   };
   const copy=async(content:string,index:number)=>{

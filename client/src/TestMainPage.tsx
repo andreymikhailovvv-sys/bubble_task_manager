@@ -4,7 +4,7 @@ import {
   ListTodo, Loader2, MessageCircle, Plus, RotateCcw, Search, Sparkles, StickyNote, X
 } from 'lucide-react';
 import { api, type CurrentUser } from './lib/api';
-import type { ChatMessage, Sphere, Task } from './lib/types';
+import type { Sphere, Task } from './lib/types';
 import { BubbleField } from './components/BubbleField';
 import { FullscreenUpcomingTasksPanel } from './components/FullscreenUpcomingTasksPanel';
 import { StandaloneNotesWorkspace } from './components/StandaloneNotesWorkspace';
@@ -50,7 +50,6 @@ export default function TestMainPage() {
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [bubbleMode, setBubbleMode] = useState<'global' | 'sectors'>('global');
   const [subtaskFilter, setSubtaskFilter] = useState(false);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -289,9 +288,8 @@ export default function TestMainPage() {
         <StandaloneNotesWorkspace key={user!.id} userId={user!.id} mode="inline" editorOutsideInline />
       </div>;
       case 'chat': return <div className="tm-chat-host">
-        <TestPageChat theme={theme} tasks={tasks} spheres={spheres} onClose={() => deleteBlock(block.id)}
-          onOpenTask={task => setEditing({ task })} onDataChanged={() => void refresh()}
-          initialMessages={chatMessages} onMessagesChange={setChatMessages}/>
+        <TestPageChat key={user!.id} theme={theme} tasks={tasks} spheres={spheres} onClose={() => deleteBlock(block.id)}
+          onOpenTask={task => setEditing({ task })} onDataChanged={() => void refresh()}/>
       </div>;
       case 'habits': return <div className="tm-habits-host"><TestPageHabits timeZone={timeZone}/></div>;
       case 'upcoming': return <div className="tm-upcoming-host">
