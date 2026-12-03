@@ -2122,3 +2122,9 @@ body[data-theme=dark]:has(.tp-root) .notes-editor-panel .notes-editor-save{color
   .tp-root .tp-global-search{min-width:90px;}
 }
 @media(max-width:900px){.tp-root .tp-overview-task-list,.tp-root .tp-upcoming-list{max-height:420px;}}
+
+.tp-root .tp-account-dialog{height:auto;max-height:92dvh;}
+.tp-root .tp-account-heading,.tp-root .tp-account-edit-actions,.tp-root .tp-account-verification{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.tp-root .tp-account-heading strong{display:flex;align-items:center;gap:7px;}
+.tp-root .tp-profile-form input[readonly]{background:var(--tp-panel2);cursor:default;}
+.tp-root .tp-account-verification{color:var(--tp-muted);font-size:12px;}
