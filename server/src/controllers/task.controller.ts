@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Request, Response } from 'express';
 import { taskService } from '../services/task.service.js';
+import { onboardingService } from '../services/onboarding.service.js';
 
 export const taskController = {
   list: async (req: Request, res: Response) => {
+    // Both web modes and native clients load this authenticated workspace feed.
+    await onboardingService.completeWorkspaceEntry(req.user!.id);
     const data = await taskService.list(req.user!.id);
     const userAgent = req.get('user-agent') ?? 'unknown';
     const isTelegramMiniApp = /Telegram/i.test(userAgent) || /MiniApp/i.test(userAgent);
