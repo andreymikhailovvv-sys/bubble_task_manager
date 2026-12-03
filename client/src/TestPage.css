@@ -78,7 +78,7 @@
 .tp-credit-card>strong {font-size:28px;margin:11px 0 1px;letter-spacing:-.7px;}
 .tp-credit-card>span:nth-of-type(2) {color:var(--tp-muted);font-size:11px;}
 .tp-credit-card .tp-card-link {display:flex;align-items:center;gap:5px;color:var(--tp-accent);font-size:11px;font-weight:700;margin-top:auto;padding-top:12px;}
-.tp-board {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start;}
+.tp-board {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;}
 .tp-card-head {display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:18px;}
 .tp-card-head h2 {font-size:17px;font-weight:750;letter-spacing:-.3px;margin:0;}
 .tp-card-head p {font-size:11px;color:var(--tp-muted);margin-top:6px;}
@@ -965,13 +965,14 @@ body:has(.tp-root.tp-light) .notes-editor-backdrop:not(.notes-editor-inline) {
   position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
   padding:16px;z-index:2147483646;background:#130d20b8;backdrop-filter:blur(8px);
 }
-body:has(.tp-root.tp-dark) .notes-editor-panel:not(.notes-editor-inline .notes-editor-panel) {
-  --panel-bg:#fff;--panel-border:#dddae4;--popover-bg:#fff;
-  --muted-bg:#f4f2f7;--text-primary:#2a2533;--text-muted:#615a70;
-  --field-bg:#fff;--field-border:#dddae4;
-  --input-bg:#fff;--field-placeholder:#70697f;--accent:#6045b5;
-  background:#fff;color:#2a2533;border-color:#dddae4;
-  color-scheme:light;
+body:has(.tp-root.tp-dark) .notes-editor-panel {
+  --panel-bg:#1d2027;--panel-border:#414752;--popover-bg:#252932;
+  --muted-bg:#252932;--text-primary:#f4f5f7;--text-muted:#b9bec9;
+  --text-secondary:#b9bec9;--field-bg:#181b21;--field-border:#414752;
+  --input-bg:#181b21;--field-placeholder:#a2a9b7;--accent:#c2b5f7;
+  --accent-soft:#39334d;--focus-ring:#ab9aea55;
+  background:var(--panel-bg);color:var(--text-primary);border-color:var(--panel-border);
+  color-scheme:dark;
 }
 body:has(.tp-root.tp-light) .notes-editor-panel:not(.notes-editor-inline .notes-editor-panel) {
   --panel-bg:#fff;--panel-border:#d6dae2;--popover-bg:#fff;
@@ -2038,7 +2039,8 @@ body:has(.tp-root) .notes-editor-content, .tp-root .tp-focus-description-editor,
 .tp-root .tp-board{align-items:stretch;}
 .tp-root .tp-upcoming-card{display:flex;flex-direction:column;min-height:0;position:relative;}
 .tp-root .tp-upcoming-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
-@media(min-width:901px){.tp-root .tp-upcoming-list{height:0;flex:1;}.tp-root .tp-upcoming-card{min-height:180px;}}
+/* The overview cards are independent full-width rows, not equal-height columns. */
+.tp-root .tp-upcoming-card{min-height:0;}
 @media(max-width:900px){.tp-root .tp-upcoming-list{max-height:420px;}}
 .tp-root .tp-habit-detail .miniapp-habit-tracker-readonly .miniapp-habit-tracker-day-scheduled:disabled{opacity:1;cursor:default;}
 .tp-root .tp-actions>.tp-calendar-add{display:inline-flex;flex-shrink:0;}
@@ -2109,7 +2111,7 @@ body:has(.mascot-wardrobe-dialog[open]) .tp-root .mascot-wardrobe-anchor.tp-masc
 .tp-root .tp-assistant:not(.tp-task-chat){z-index:2147483646;}
 .tp-root .mascot-wardrobe-anchor.tp-mascot-dressing{z-index:2147483647;}
 body:has(.tp-root) .notes-editor-panel .notes-editor-save{color:#16803c!important;border-color:#76b98c!important;background:#edf9ef!important;}
-body[data-theme=dark]:has(.tp-root) .notes-editor-panel .notes-editor-save{color:#76e3a1!important;border-color:#3b9862!important;background:#173c2a!important;}
+body:has(.tp-root.tp-dark) .notes-editor-panel .notes-editor-save{color:#76e3a1!important;border-color:#3b9862!important;background:#173c2a!important;}
 @media(min-width:1200px){
   .tp-root .tp-topbar{gap:10px;}
   .tp-root .tp-actions{flex-wrap:nowrap;gap:5px;min-width:0;}
@@ -2191,10 +2193,7 @@ body:has(.mascot-wardrobe-dialog[open]) .tp-floating-layer .tp-assistant{visibil
 .tp-root .tp-task-open strong{min-width:0;}
 .tp-root .tp-task-open .tp-shared-icon{flex:none;color:var(--tp-accent-strong);}
 
-/* Keep the original centered workspace; only extend the subtask scroll area. */
-@media(min-width:901px){
-  .tp-root .tp-upcoming-list{height:0;flex:1 1 0;max-height:none;}
-}
+/* Each overview list now has its own natural height and bounded scrolling. */
 .tp-root .tp-focus-dialog{height:auto;max-height:90dvh;min-height:0;}
 .tp-root .tp-focus-dialog .tp-focus-subtasks{flex:0 1 auto;min-height:0;max-height:42dvh;}
 .tp-root .tp-focus-title-line{display:flex;align-items:center;gap:7px;min-width:0;}
@@ -2247,3 +2246,18 @@ body:has(.tp-root) .tp-timeline-preview-overlay .timeline-preview-panel-day{over
 .tp-root .tp-focus-filter .tp-filter-active{border-color:var(--tp-accent);color:var(--tp-accent-strong);background:color-mix(in srgb,var(--tp-accent) 15%,var(--tp-panel));}
 .tp-root .tp-task-row.tp-importance-filtered{border-inline-start:3px solid var(--tp-importance-color);}
 .tp-root .tp-achievement-celebration-card{overflow:visible;}
+
+/* Simplified planner: a single viewport-wide canvas, like Economych.
+   Keep the existing centered shell and its side gutters; only the canvas fills the screen. */
+body:has(.tp-workspace.tp-dark){--tp-workspace-background:radial-gradient(ellipse at 73% -6%,rgba(142,116,218,.11),transparent 40%),linear-gradient(160deg,#191a22,#131419 75%);}
+body:has(.tp-workspace.tp-light){--tp-workspace-background:radial-gradient(ellipse at 73% 0%,rgba(142,116,218,.08),transparent 40%),linear-gradient(160deg,#faf9fc,#f4f5f8 75%);}
+body:has(.tp-workspace){background:var(--tp-workspace-background);background-attachment:fixed;}
+#root:has(> .tp-workspace),.tp-root.tp-workspace{background:transparent;}
+.tp-root.tp-workspace{width:100%;max-width:none;}
+.tp-root.tp-workspace .tp-shell,.tp-root.tp-workspace .tp-main,.tp-root.tp-workspace .tp-sidebar{background:transparent;}
+.tp-root.tp-workspace .tp-board{grid-template-columns:minmax(0,1fr);}
+.tp-root.tp-workspace .tp-board>.tp-card{width:100%;min-width:0;}
+body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-dropdown{background:var(--popover-bg);color:var(--text-primary);border-color:var(--panel-border);}
+body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-tool:hover,
+body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-close:hover,
+body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:hover{background:var(--accent-soft);border-color:var(--accent);}
