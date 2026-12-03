@@ -23,10 +23,33 @@ test('message cards require explicit action and financial rendering keeps the sh
   assert.match(timeline,/AnimatedVisibility\(visibleState=visibility/);
 });
 
-test('Android 1.0.28 release has the correct version and retains prior one-time announcement',async()=>{
+test('Android 1.0.29 release has the correct version and retains prior one-time announcement',async()=>{
   const [gradle,home]=await Promise.all([read('../../android-app/app/build.gradle.kts'),read(root+'feature/home/HomeScreen.kt')]);
-  assert.match(gradle,/versionCode = 30\b/);
-  assert.match(gradle,/versionName = "1\.0\.28"/);
+  assert.match(gradle,/versionCode = 31\b/);
+  assert.match(gradle,/versionName = "1\.0\.29"/);
   assert.match(home,/getBoolean\("android_release_1_0_27_seen",false\)/);
   assert.match(home,/putBoolean\("android_release_1_0_27_seen",true\)/);
+});
+
+
+test('Android interactive dashboard matches iOS task and AI capabilities',async()=>{
+  const [workspace,detail,general,task,ios]=await Promise.all([
+    read(root+'feature/home/ModernWorkspace.kt'),read(root+'feature/home/NativeDashboardDetails.kt'),
+    read(root+'feature/home/NativeGeneralAiChat.kt'),read(root+'feature/home/NativeTaskAiChat.kt'),
+    read('../../ios-app/Planirovych/NativeDashboardSheets.swift')]);
+  assert.match(workspace,/onAbout=\{dashboardDetail=DashboardDetail\.ABOUT\}/);
+  assert.match(workspace,/onClick=\{dashboardDetail=DashboardDetail\.ALL\}/);
+  assert.match(workspace,/onClick=\{dashboardDetail=DashboardDetail\.TODAY\}/);
+  assert.match(workspace,/onOpenTask=\{id->dashboardDetail=null;onOpenTask\(id\)\}/);
+  assert.match(detail,/tasks\.filter\{it\.taskType==TaskType\.TASK\}/);
+  assert.match(detail,/raw\?\.let\{value->\s*runCatching\{Instant\.parse\(value\)\}\s*\.recoverCatching\{OffsetDateTime\.parse\(value\)\.toInstant\(\)\}/);
+  assert.match(detail,/TemporalAdjusters\.previousOrSame\(DayOfWeek\.MONDAY\)/);
+  assert.match(detail,/actual\.filter\{\(it\.parentTaskId==null\)==root\}/);
+  assert.match(detail,/today\.filter\{\(it\.status==TaskStatus\.DONE\)==done\}/);
+  assert.match(detail,/Surface\(onClick=\{onOpenTask\(task\.id\)\}/);
+  for(const label of ['Основные задачи','Подзадачи','На этой неделе','Прогресс на сегодня','Выполнено','Осталось']){
+    assert.ok(ios.includes(label));assert.ok(detail.includes(label));
+  }
+  assert.match(general,/NativeCapabilitiesDialog\(CapabilitiesKind\.GENERAL,dark\)/);
+  assert.match(task,/NativeCapabilitiesDialog\(CapabilitiesKind\.TASK,dark\)/);
 });

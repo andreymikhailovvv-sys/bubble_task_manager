@@ -83,6 +83,8 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     LaunchedEffect(adjustmentNotice){if(adjustmentNotice.isNotBlank()){kotlinx.coroutines.delay(5000);adjustmentNotice=""}}
     var revision by remember(userId) { mutableIntStateOf(0) }
     var section by remember(userId) { mutableStateOf("overview") }
+    var showAbout by remember(userId){mutableStateOf(false)}
+    var metricDetail by remember(userId){mutableStateOf<EconomicMetricKind?>(null)}
     var editor by remember(userId) { mutableStateOf<EcoEditorRequest?>(null) }
     var consumedLoanNotification by remember(userId){mutableIntStateOf(0)}
     LaunchedEffect(active,snapshot,notificationLoanId,notificationRequestId){
@@ -243,7 +245,8 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .clickable(onClickLabel="О модуле Экономыч AI"){showAbout=true}) {
                             Text("ФИНАНСОВЫЙ ПОМОЩНИК",fontSize=10.sp,
                                 fontWeight=FontWeight.Bold,letterSpacing=1.3.sp,color=colors.goldSoft)
                             Spacer(Modifier.height(3.dp))
@@ -306,18 +309,18 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                                 horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 EcoStat("Общий баланс",current.ecoObject("totals").ecoText("balanceMinor"),
-                                    "Денежные счета без кредитного лимита",colors,Modifier.weight(1f).fillMaxHeight(),false)
+                                    "Денежные счета без кредитного лимита",colors,Modifier.weight(1f).fillMaxHeight(),false){metricDetail=EconomicMetricKind.BALANCE}
                                 EcoStat("Доходы за месяц",current.ecoObject("totals").ecoText("monthIncomeMinor"),
-                                    "Без переводов между счетами",colors,Modifier.weight(1f).fillMaxHeight(),true)
+                                    "Без переводов между счетами",colors,Modifier.weight(1f).fillMaxHeight(),true){metricDetail=EconomicMetricKind.INCOME}
                             }
                         }
                         item {
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 EcoStat("Расходы за месяц",current.ecoObject("totals").ecoText("monthExpenseMinor"),
-                                    "Без переводов между счетами",colors,Modifier.weight(1f).fillMaxHeight(),false)
+                                    "Без переводов между счетами",colors,Modifier.weight(1f).fillMaxHeight(),false){metricDetail=EconomicMetricKind.EXPENSE}
                                 EcoTopCategoryStat(current.ecoObject("totals").ecoText("topExpenseCategory"),
                                     current.ecoObject("totals").ecoText("topExpenseCategoryMinor"),
-                                    colors,Modifier.weight(1f).fillMaxHeight())
+                                    colors,Modifier.weight(1f).fillMaxHeight()){metricDetail=EconomicMetricKind.CATEGORY}
                             }
                         }
                         item {
@@ -337,7 +340,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                         item {
                             Box(Modifier.padding(top=8.dp)) {
-                                EcoReportPanel(api,colors,revision,preview=true)
+                                EcoReportPanel(api,colors,revision,preview=true,onOpenReport={section="report"})
                             }
                         }
                         item {
@@ -627,6 +630,10 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 }
             }
         }
+        if(showAbout)NativeCapabilitiesDialog(CapabilitiesKind.ECONOMIC,dark){showAbout=false}
+        metricDetail?.let { kind ->
+            if(current!=null) NativeEconomicMetricDialog(kind,current,api,colors,dark,onClose={metricDetail=null})
+        }
         if(filtersOpen && current!=null) {
             // Separate anchored sheet: filter controls do not alter the operations list height.
             ModalBottomSheet(
@@ -736,12 +743,12 @@ private fun EcoHero(colors: EcoColors) {
 }
 @Composable
 private fun EcoStat(title:String,minor:String,subtitle:String,colors:EcoColors,
-    modifier:Modifier,positive:Boolean) {
+    modifier:Modifier,positive:Boolean,onClick:()->Unit) {
     val light=colors.background==Color(0xFFF7F8FA)
     val expense=title.startsWith("Расходы")
     Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
         .semantics { contentDescription = subtitle }
-        .background(colors.panel)
+        .background(colors.panel).clickable(onClick=onClick)
         .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
         .padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Icon(when {positive->Icons.Default.SouthWest;expense->Icons.Default.NorthEast
@@ -754,10 +761,10 @@ private fun EcoStat(title:String,minor:String,subtitle:String,colors:EcoColors,
     }
 }
 @Composable
-private fun EcoTopCategoryStat(category:String,minor:String,colors:EcoColors,modifier:Modifier) {
+private fun EcoTopCategoryStat(category:String,minor:String,colors:EcoColors,modifier:Modifier,onClick:()->Unit) {
     val light=colors.background==Color(0xFFF7F8FA)
     Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
-        .background(colors.panel)
+        .background(colors.panel).clickable(onClick=onClick)
         .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
         .padding(15.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
         Icon(Icons.Default.PieChart,null,tint=colors.gold,modifier=Modifier.size(25.dp))

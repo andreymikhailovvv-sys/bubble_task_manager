@@ -117,6 +117,7 @@ internal fun NativeGeneralAiChatPage(
     val draftFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
     var handledQuickLaunch by remember { mutableIntStateOf(0) }
+    var showCapabilities by remember(userId){mutableStateOf(false)}
     var menuOpen by remember{mutableStateOf(false)}
     var modelMenu by remember{mutableStateOf(false)}
     var chatMenu by remember{mutableStateOf(false)}
@@ -375,6 +376,9 @@ internal fun NativeGeneralAiChatPage(
                         },contentAlignment=Alignment.Center){
                         Icon(Icons.Default.Menu,"Проекты",tint=c.text,modifier=Modifier.size(20.dp))
                     }
+                    IconButton(onClick={keyboard?.hide();showCapabilities=true},modifier=Modifier.size(32.dp)) {
+                        Icon(Icons.Default.AutoAwesome,"Возможности ИИ",tint=c.accent,modifier=Modifier.size(19.dp))
+                    }
                     Box(Modifier.weight(1.18f)){
                         Row(Modifier.fillMaxWidth().height(53.dp)
                             .clip(RoundedCornerShape(14.dp))
@@ -496,6 +500,7 @@ internal fun NativeGeneralAiChatPage(
                         Text("Задайте вопрос, обсудите идею или попросите составить план.",
                             color=c.secondary,fontSize=12.sp,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        TextButton(onClick={keyboard?.hide();showCapabilities=true}){Text("Возможности ИИ",color=c.accent)}
                     }
                 }
                 val bottomPadding=with(LocalDensity.current){
@@ -732,6 +737,7 @@ internal fun NativeGeneralAiChatPage(
         }
     }
 
+    if(showCapabilities && chatVisible)NativeCapabilitiesDialog(CapabilitiesKind.GENERAL,dark){showCapabilities=false}
     if(projectForm){
         GeneralAiProjectForm(
             initial=projectEdit,c=c,busy=state.saving,onClose={projectForm=false},

@@ -126,6 +126,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
     val listState= rememberLazyListState()
     var draft by remember(task.id){mutableStateOf("")}
     var model by rememberSaveable(task.id){mutableStateOf("gpt-6-luna")}
+    var showCapabilities by remember(task.id){mutableStateOf(false)}
     var modelMenu by remember{mutableStateOf(false)}
     var reply by remember{mutableStateOf<ReplyTarget?>(null)}
     val files=remember(task.id){mutableStateListOf<TaskAiFile>()}
@@ -419,6 +420,9 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                             enabled=canMonitor&&!home.taskBusy,
                             modifier=Modifier.scale(.72f).width(39.dp))
                     }
+                    IconButton(onClick={showCapabilities=true},modifier=Modifier.size(32.dp)) {
+                        Icon(Icons.Default.AutoAwesome,"Возможности ИИ",tint=c.accent,modifier=Modifier.size(19.dp))
+                    }
                     Box(Modifier.size(33.dp).clip(CircleShape)
                         .background(controlBg).border(1.dp,controlBorder,CircleShape)
                         .clickable(onClick=onClose),contentAlignment=Alignment.Center){
@@ -441,6 +445,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                             Text("ИИ видит контекст задачи и может помогать с её выполнением.",
                                 color=c.secondary,fontSize=12.sp,
                                 textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            TextButton(onClick={showCapabilities=true}){Text("Возможности ИИ",color=c.accent)}
                         }
                     }
                     LazyColumn(state=listState,
@@ -606,6 +611,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
             }
         }
     }
+    if(showCapabilities)NativeCapabilitiesDialog(CapabilitiesKind.TASK,dark){showCapabilities=false}
     if(monitoringPanelOpen){
         AlertDialog(onDismissRequest={monitoringPanelOpen=false},
             containerColor=c.panel,
