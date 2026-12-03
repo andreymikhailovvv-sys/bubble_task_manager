@@ -1,3 +1,4 @@
+import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BellRing, CalendarClock, Check, ClipboardList, Loader2, Settings2, UserRound, X } from 'lucide-react';
 import { api, type CurrentUser } from './lib/api';
@@ -17,6 +18,7 @@ const booleanOptions = [{ value: 'enabled', label: 'Включены' }, { value
 
 type Props = {
   user: CurrentUser;
+  initialProfileOpen?: boolean;
   themeMode: ThemePreference;
   onThemeMode: (next: ThemePreference) => void;
   onUserUpdated: (user: CurrentUser) => void;
@@ -24,11 +26,11 @@ type Props = {
   onClose: () => void;
 };
 
-export function TestPageSettings({ user, themeMode, onThemeMode, onUserUpdated, onCheckup, onClose }: Props) {
+export function TestPageSettings({ user, initialProfileOpen=false, themeMode, onThemeMode, onUserUpdated, onCheckup, onClose }: Props) {
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
   const [checkupBusy, setCheckupBusy] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(initialProfileOpen);
   const [profile, setProfile] = useState({
     name: user.name || '', email: user.email || '', username: user.username || '',
     currentPassword: '', newPassword: ''
@@ -81,9 +83,10 @@ export function TestPageSettings({ user, themeMode, onThemeMode, onUserUpdated, 
 
   return <div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="tp-dialog tp-settings-dialog" role="dialog" aria-label="Настройки Планировыча" aria-modal="true">
-      <header><div><span className="tp-eyebrow">ПРЕДПОЧТЕНИЯ И АККАУНТ</span><h2>Настройки Планировыча</h2></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
+      <header><div><span className="tp-eyebrow">ПРЕДПОЧТЕНИЯ И АККАУНТ</span><h2>{initialProfileOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-settings-content">
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')}><X size={15}/></button></div>}
+        <div className="tp-setting-row"><div><strong>Режим интерфейса</strong><p>Выбор сохраняется в аккаунте на всех устройствах.</p></div><PlannerModeSwitch mode="simple"/></div>
         <div className="tp-setting-row">
           <div><strong><Settings2 size={16}/> Тема интерфейса</strong><p>Автоматическая тема переключается в 20:00 и 05:00 по выбранному часовому поясу.</p></div>
           <div className="tp-theme-switch" role="group" aria-label="Тема интерфейса">
@@ -120,7 +123,7 @@ export function TestPageSettings({ user, themeMode, onThemeMode, onUserUpdated, 
             <p className="tp-hint">ИИ-чекап использует реальные задачи и списывает кредиты за фактическое использование модели.</p>
           </AiCheckupScheduleSettings>
         </div>
-        <div className="tp-setting-row">
+        <div className={'tp-setting-row'+(initialProfileOpen?' tp-profile-priority':'')}>
           <button className="tp-setting-expand" type="button" aria-expanded={profileOpen} onClick={() => setProfileOpen(value => !value)}>
             <UserRound size={17}/><span>Настройки профиля</span><span>{profileOpen ? 'Свернуть' : 'Изменить'}</span>
           </button>
@@ -132,6 +135,7 @@ export function TestPageSettings({ user, themeMode, onThemeMode, onUserUpdated, 
             <label>Новый пароль<input type="password" autoComplete="new-password" value={profile.newPassword} onChange={e => setProfile(p => ({...p,newPassword:e.target.value}))}/></label>
             <button type="submit" className="tp-primary" disabled={saving === 'profile'}>{saving === 'profile' ? 'Сохраняем…' : 'Сохранить профиль'}</button>
           </form>}
+          {!user.isGuest&&<button type="button" className="tp-secondary" disabled={!!saving} onClick={()=>{setSaving('logout');void api.logout().then(()=>window.location.assign('/')).catch(cause=>{setError(cause instanceof Error?cause.message:'Не удалось выйти из аккаунта.');setSaving('');});}}>Выйти из аккаунта</button>}
         </div>
       </div>
     </section>

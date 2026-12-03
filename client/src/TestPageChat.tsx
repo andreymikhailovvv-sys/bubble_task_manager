@@ -48,6 +48,8 @@ const messageError=(error:unknown)=>error instanceof Error?error.message:'Не �
 
 export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,initialMessages,onMessagesChange,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false}:Props) {
   const [draft,setDraft]=useState('');
+  const composerRef=useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
   const [messages,setMessages]=useState<ChatMessage[]>(initialMessages||[]);
   const [busy,setBusy]=useState(false);
   const [progress,setProgress]=useState<AiChatProgressStatus|TaskAiProgressStatus>('analyzing_request');
@@ -245,13 +247,13 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         accept=".pdf,.docx,.xls,.xlsx,.txt,image/png,image/jpeg,image/webp,image/gif"
         onChange={event=>{addFiles(Array.from(event.target.files||[]));event.target.value='';}}/>
       <button type="button" className="tp-chat-attach-button" disabled={busy} onClick={()=>fileInputRef.current?.click()}
-        title="Прикрепить файл" aria-label="Прикрепить файл"><Paperclip size={18}/></button>
-      <textarea rows={2} aria-label="Сообщение" placeholder="Спросите ИИ…" value={draft} disabled={busy}
+        title="Прикрепить файл" aria-label="Прикрепить файл"><Paperclip size={17}/></button>
+      <textarea ref={composerRef} rows={1} aria-label="Сообщение" placeholder="Спросите ИИ…" value={draft} disabled={busy}
         onChange={event=>setDraft(event.target.value)}
         onPaste={event=>{const images=clipboardImageFiles(event.clipboardData);
           if(images.length){event.preventDefault();addFiles(images);}}}
         onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void submit();}}}/>
-      <VoiceInputButton small activationMode="transcription" disabled={busy}
+      <VoiceInputButton small activationMode="transcription" className="tp-chat-voice-trigger" disabled={busy}
         liveContext={task?{type:'task',taskId:task.id,model}:undefined}
         onTranscript={(text,immediately)=>{if(immediately)void submit([draft,text].filter(Boolean).join(' '));else setDraft(current=>(current?current+' ':'')+text);}}/>
       <button type="submit" disabled={busy||loading||(!draft.trim()&&!pendingFiles.length)} aria-label="Отправить"><Send size={18}/></button>

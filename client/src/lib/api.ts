@@ -309,6 +309,7 @@ export type CurrentUser = {
   morningAiCheckupEnabled?: boolean;
   offerTaskCompletionReport?: boolean;
   browserNotificationsEnabled?: boolean;
+  plannerWorkspaceMode?: 'simple' | 'professional';
   morningAiCheckupTime?: string;
   aiCheckupSchedules?: AiCheckupSchedule[];
   efficiencyResetAt?: string;
@@ -687,7 +688,7 @@ export const api = {
   getPrimarySidebarOrder: () => request<{ order: string[] }>('/api/user/primary-sidebar-order'),
   savePrimarySidebarOrder: (order: string[], initialize = false) =>
     request<{ order: string[] }>('/api/user/primary-sidebar-order', { method: 'PUT', body: JSON.stringify({ order, initialize }) }),
-  updateUserSettings: (payload: { timeZone?: string; morningAiCheckupEnabled?: boolean; browserNotificationsEnabled?: boolean; morningAiCheckupTime?: string; aiCheckupSchedules?: AiCheckupSchedule[]; offerTaskCompletionReport?: boolean }) =>
+  updateUserSettings: (payload: { plannerWorkspaceMode?: 'simple' | 'professional'; timeZone?: string; morningAiCheckupEnabled?: boolean; browserNotificationsEnabled?: boolean; morningAiCheckupTime?: string; aiCheckupSchedules?: AiCheckupSchedule[]; offerTaskCompletionReport?: boolean }) =>
     request<{ user: CurrentUser }>('/api/user/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
   register: (payload: { login: string; email: string; password: string; name?: string; consentAccepted: boolean }) => request<{ user: CurrentUser; emailDelivery?: 'SENT' | 'FAILED' | 'NOT_REQUESTED' }>('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   requestEmailVerification: () => request<{ status: 'SENT' | 'ALREADY_VERIFIED' | 'NO_EMAIL' }>('/api/auth/email/request-verification', { method: 'POST' }),
@@ -778,7 +779,7 @@ export const api = {
   claimBasicTrainingOffer: () => request<{ show: boolean }>('/api/training/basic/claim', { method: 'POST' }),
   completeTrainingLesson: (lessonId: string) =>
     request<{ awarded: boolean; reward: number; user: CurrentUser }>(`/api/training/lessons/${lessonId}/complete`, { method: 'POST' }),
-  getHabits: () => request<Habit[]>('/api/habits'),
+  getHabits: (includeCompleted = false) => request<Habit[]>('/api/habits' + (includeCompleted ? '?includeCompleted=1' : '')),
   getHabitHistory: (id: string) => request<Habit['stats']>(`/api/habits/${encodeURIComponent(id)}/history`),
   createHabit: (payload: Partial<Habit>) => request<Habit>('/api/habits', { method: 'POST', body: JSON.stringify(payload) }),
   updateHabit: (id: string, payload: Partial<Habit>) => request<Habit>(`/api/habits/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

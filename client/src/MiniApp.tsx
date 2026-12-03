@@ -1,3 +1,4 @@
+import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, subscriptionDailyRemaining, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
@@ -4564,6 +4565,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               <button type="button" className="surface-muted rounded-xl p-2 text-muted hover:text-primary" onClick={() => setIsSettingsOpen(false)} aria-label="Закрыть настройки"><X size={18} /></button>
             </div>
             <div className="settings-modal-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-6 pt-4 sm:px-6">
+              {isWebRuntime&&window.location.pathname!=='/android-planik'&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-setting"/>}
             <div className="space-y-4">
               <div>
                 <p className="mb-2 text-sm font-semibold text-primary">Тема интерфейса</p>
@@ -4682,6 +4684,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                 <small title={accountDisplayName}>{accountDisplayName}</small>
               </span>
             </div>
+            {isWebRuntime&&window.location.pathname==='/professional'&&<PlannerModeSwitch mode="professional"/>}
             <button type="button" className="miniapp-unified-icon-button is-account" onClick={() => setIsAccountOpen(true)} title="Управление аккаунтом" aria-label="Управление аккаунтом">
               <UserCircle size={21} />
             </button>

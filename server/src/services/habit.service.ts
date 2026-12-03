@@ -129,7 +129,7 @@ const toCompletedAt = (value: unknown) => {
 };
 
 const ensureHabitDurationCompletion = async (habit: Awaited<ReturnType<typeof prisma.habit.findFirstOrThrow>>) => {
-  if (habit.isAutoCompleted) return habit;
+  if (habit.isAutoCompleted || habit.isArchived || habit.finishedAt) return habit;
 
   if (habit.durationMode === 'UNTIL_DATE' && habit.endDate && habit.endDate.getTime() <= Date.now()) {
     const existingAutoCompletion = await prisma.habitCompletion.findFirst({
@@ -245,15 +245,15 @@ export const habitService = {
       autoCompleted: automaticDates.has(item.dateKey)
     }));
   },
-  list: async (userId: string) => {
+  list: async (userId: string, includeCompleted = false) => {
     const habits = await prisma.habit.findMany({
-      where: { userId, isArchived: false },
+      where: { userId, ...(includeCompleted ? {} : { isArchived: false }) },
       orderBy: [{ createdAt: 'asc' }]
     });
     // Serialization also checks duration limits and persists automatic
     // completion. Only habits that remain active should be returned to clients.
     const serializedHabits = await Promise.all(habits.map((habit) => serializeHabit(habit)));
-    return serializedHabits.filter((habit) => !habit.isAutoCompleted);
+    return includeCompleted ? serializedHabits : serializedHabits.filter((habit) => !habit.isAutoCompleted);
   },
 
   create: async (userId: string, input: HabitInput) => {

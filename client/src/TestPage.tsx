@@ -1,3 +1,5 @@
+import { PlannerModeSwitch, ModuleSwitcher } from './components/PlannerNavigation';
+import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
 import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
 import { createPortal } from 'react-dom';
@@ -9,7 +11,7 @@ import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
-  TrendingUp, UserPlus, X
+  TrendingUp, UserPlus, UserRound, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
 import { showBrowserSystemNotification } from './lib/browser-system-notifications';
@@ -55,7 +57,6 @@ type AuthMode = 'login' | 'register';
 const navigation = [
   { key: 'overview', title: 'Обзор', icon: LayoutDashboard },
   { key: 'tasks', title: 'Задачи', icon: ListTodo },
-  { key: 'calendar', title: 'Календарь', icon: CalendarDays },
   { key: 'sectors', title: 'Сектора', icon: FolderKanban },
   { key: 'notes', title: 'Заметки', icon: BookOpenText }
 ] as const;
@@ -134,6 +135,7 @@ export default function TestPage() {
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const completionInFlightRef = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileSettings, setProfileSettings] = useState(false);
   const [collaborationComplete, setCollaborationComplete] = useState<Task | null>(null);
   const [parentCompletionId, setParentCompletionId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -227,6 +229,16 @@ export default function TestPage() {
     const timer = window.setInterval(apply, 60_000);
     return () => window.clearInterval(timer);
   }, [themeMode, timeZone]);
+  // Shared integration and note dialogs are portalled to document.body.
+  useEffect(() => {
+    const body=document.body, html=document.documentElement;
+    const previousBody=body.dataset.theme, previousHtml=html.dataset.theme;
+    body.dataset.theme=theme; html.dataset.theme=theme;
+    return()=>{
+      if(previousBody===undefined)delete body.dataset.theme;else body.dataset.theme=previousBody;
+      if(previousHtml===undefined)delete html.dataset.theme;else html.dataset.theme=previousHtml;
+    };
+  },[theme]);
   const changeThemeMode = (next: ThemePreference) => {
     setThemeMode(next);
     if (user) localStorage.setItem('btm:' + user.id + ':theme-mode', next);
@@ -511,6 +523,7 @@ export default function TestPage() {
         : await api.login({ login: authForm.login.trim(), password: authForm.password });
       setUser(result.user);
       setAuthMode(null);
+      if(result.user.plannerWorkspaceMode==='professional'&&window.location.pathname==='/'){window.location.assign('/professional');return;}
       await refresh();
     } catch (cause) { setError(errorText(cause)); }
     finally { setAuthBusy(false); }
@@ -657,7 +670,7 @@ export default function TestPage() {
       <main className="tp-main">
         <header className="tp-topbar">
           <div className="tp-heading"><button type="button" className="tp-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Разделы"><Menu size={21}/></button>
-            <div><div className="tp-eyebrow">ПЛАНИРОВЫЧ AI</div><h1>{section === 'overview' ? 'Планировыч AI' : navigation.find(item => item.key === section)?.title}</h1></div></div>
+            <div><div className="tp-eyebrow"><ModuleSwitcher active="planner"/></div><h1>{section === 'overview' ? 'Планировыч AI' : navigation.find(item => item.key === section)?.title}</h1></div></div>
           <div className="tp-actions">
             {user&&<div className="tp-global-search">
               <WorkspaceGlobalSearch key={user.id} userId={user.id} value={globalSearch} onChange={setGlobalSearch}
@@ -665,8 +678,10 @@ export default function TestPage() {
                 onOpenTask={openCalendarItem} onOpenSubtask={task=>setSubtaskFocusId(task.id)}
                 onOpenNote={id=>{setRequestedNote({id,serial:Date.now()});setSection('notes');}}/>
             </div>}
-            <button type="button" className="tp-primary" onClick={() => user ? setTestTaskDialog({}) : setAuthMode('login')}><Plus size={18}/> <span>Новая задача</span></button>
-            {user && <button type="button" className="tp-settings-action" onClick={() => setSettingsOpen(true)}><Settings size={17}/><span>Настройки</span></button>}
+            <TestPageCalendarAdd global onCreate={kind=>{if(!user){setAuthMode('login');return;}if(kind==='TASK')setTestTaskDialog({});else setEventDialog({day:today,kind});}}/>
+            {user && <><button type="button" className="tp-settings-action" onClick={() => {setProfileSettings(false);setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>
+              <button type="button" className="tp-account-action" onClick={()=>{setProfileSettings(true);setSettingsOpen(true);}}><UserRound size={17}/><span>Аккаунт</span></button>
+              <PlannerModeSwitch mode="simple"/></>}
             {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionDailyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
             {(!user||user.isGuest) && <><button className="auth-login-button" type="button" onClick={() => setAuthMode('login')}><LogIn size={16}/> Войти</button><button className="auth-register-button" type="button" onClick={() => setAuthMode('register')}><UserPlus size={16}/> Регистрация</button></>}
             <a href="/about"><CircleHelp size={16}/> <span>О сервисе</span></a>
@@ -715,14 +730,14 @@ export default function TestPage() {
                   <button type="button" onClick={() => setSection('tasks')}>Все задачи <ChevronRight size={16}/></button>
                 </div></div>
 
-                {overviewCalendar==='tasks'?calendar([...overviewTasks,...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
+                {overviewCalendar==='tasks'?calendar([...overviewTasks,...subtasks.filter(item=>!overviewQuery.trim()||matchesWorkspaceText(item.title+' '+(item.description||''),overviewQuery)),...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
                 {overviewTasks.slice(0,6).map(task=>taskRow(task))}
                 {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Активных задач нет. Можно заняться чем-то приятным.'}</p>}
                 <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button></>}
               </section>
-              <section className="tp-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>Конкретные следующие шаги</p></div></div>
-                {upcomingSubtasks.slice(0, 6).map(task => taskRow(task, true))}
-                {!upcomingSubtasks.length && <p className="tp-empty">Подзадач с установленным сроком пока нет.</p>}
+              <section className="tp-card tp-upcoming-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>Конкретные следующие шаги</p></div></div>
+                <div className="tp-upcoming-list">{upcomingSubtasks.map(task => taskRow(task, true))}
+                {!upcomingSubtasks.length && <p className="tp-empty">Подзадач с установленным сроком пока нет.</p>}</div>
               </section>
             </div>
           </>}
@@ -850,8 +865,8 @@ export default function TestPage() {
       onClose={() => setFocusChatId(null)}
       onOpenTask={task => { setFocusChatId(null); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}/>}</TestPageWindowPresence>
 
-    <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} themeMode={themeMode} onThemeMode={changeThemeMode}
-      onUserUpdated={setUser} onClose={() => setSettingsOpen(false)}
+    <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} initialProfileOpen={profileSettings} themeMode={themeMode} onThemeMode={changeThemeMode}
+      onUserUpdated={setUser} onClose={() => {setSettingsOpen(false);setProfileSettings(false);}}
       onCheckup={message => { setAssistantMessages(current => [...current,message]); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
       <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">
@@ -961,6 +976,7 @@ export default function TestPage() {
       {authMode==='login'&&<a className="tp-forgot-password" href="/auth/email?mode=forgot">Забыли пароль?</a>}
       {authMode==='register'&&<p className="tp-auth-password-hint">Пароль: не менее 6 символов.</p>}
       {authMode === 'register' && <label className="tp-consent"><input type="checkbox" checked={authForm.consent} onChange={event => setAuthForm(f => ({...f,consent:event.target.checked}))}/> Согласен с <a href="/legal/terms" target="_blank" rel="noreferrer">условиями сервиса</a> и <a href="/legal/privacy" target="_blank" rel="noreferrer">обработкой данных</a></label>}
+      <button type="button" className="tp-secondary" onClick={()=>api.loginWithGoogle()}>Войти через Google</button>
       <button type="submit" className="tp-primary" disabled={authBusy}>{authBusy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
       <button type="button" className="tp-auth-switch" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Создать аккаунт' : 'Уже есть аккаунт? Войти'}</button>
       </form></section></div>}</TestPageWindowPresence>

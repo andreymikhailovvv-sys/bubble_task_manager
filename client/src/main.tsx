@@ -16,6 +16,7 @@ import CookieBanner from './components/CookieBanner';
 const TelegramAuthPage = React.lazy(() => import('./TelegramAuthPage'));
 const AuthEmailPage = React.lazy(() => import('./AuthEmailPage'))
 import { api } from './lib/api';
+import { isDefaultPlannerLocation, resolvePlannerWorkspaceMode } from './lib/plannerWorkspaceMode';
 import { startUiPerformanceDiagnostics } from './lib/ui-performance-diagnostics';
 import './styles.css';
 
@@ -103,7 +104,7 @@ const isWorkPreview = import.meta.env.DEV && ['localhost','127.0.0.1'].includes(
 const isBusinessRoute = isWorkHost || isWorkPreview;
 const isMiniAppRoute = window.location.pathname.startsWith('/miniapp');
 const isEconomicRoute = window.location.pathname === '/economic' || window.location.pathname === '/economic/';
-// Public experiment, deliberately separate from the production planner workspace.
+// The simplified workspace also retains the historical /test-page direct link.
 const isTestPageRoute = /^\/(?:test-page|test%20page)\/?$/i.test(window.location.pathname);
 const isClassicTimelineFrame = isTestPageRoute && window.parent !== window && new URLSearchParams(window.location.search).get('classicTimeline') === '1';
 const isTestMainPageRoute = /^\/(?:test-main-page|test%20main%20page)\/?$/i.test(window.location.pathname);
@@ -129,6 +130,26 @@ const isPublicRoute = window.location.pathname === '/android'
   || window.location.pathname === '/legal/offer';
 // Choose the workspace once at startup so resizing does not unmount it and lose state.
 const isCompactWorkspaceViewport = window.matchMedia('(max-width: 1024px)').matches;
+const isDefaultPlannerRoute = !isBusinessRoute && isDefaultPlannerLocation(window.location.pathname, window.location.search, window.location.hash);
+
+// Reuse a single session lookup under StrictMode; preference belongs to the
+// account, not the browser. The legacy deep links and embedded routes bypass this.
+let initialPlannerMode: Promise<'simple'|'professional'> | undefined;
+function DefaultPlannerWorkspace() {
+  const [mode,setMode]=React.useState<'simple'|'professional'|null>(null);
+  React.useEffect(()=>{
+    let active=true;
+    initialPlannerMode ??= api.getMe().then(({user})=>resolvePlannerWorkspaceMode(user.plannerWorkspaceMode)).catch(()=> 'simple' as const);
+    void initialPlannerMode.then(value=>{
+      if(!active)return;
+      if(value==='simple')document.documentElement.classList.remove('web-workspace-preload');
+      setMode(value);
+    });
+    return()=>{active=false;};
+  },[]);
+  if(mode===null)return <main className="app-shell flex min-h-screen items-center justify-center p-4" role="status">Загружаем Планировыч…</main>;
+  return mode==='simple'?<TestPage/>:isCompactWorkspaceViewport?<MiniApp runtime="web"/>:<App/>;
+}
 // Small, opt-in-free production diagnostics for UI stalls, aggregated and
 // reported only when interactions are measurably slow.
 if (!isAndroidMascotRoute && !isBusinessRoute && !isPublicRoute && !isAdminRoute &&
@@ -173,7 +194,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           ? <MiniApp runtime="web" />
           : isPublicRoute
             ? <PublicPages />
-            : isCompactWorkspaceViewport
+            : isDefaultPlannerRoute
+              ? <DefaultPlannerWorkspace />
+              : isCompactWorkspaceViewport
               ? <MiniApp runtime="web" />
               : <App />}
       </React.Suspense>

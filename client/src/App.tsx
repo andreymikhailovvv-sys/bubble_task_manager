@@ -1,3 +1,4 @@
+import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { ClassicTimelineReminderDialog } from './components/ClassicTimelineReminderDialog';
 import { announcePlanikSend } from './components/PlanikSendGesture';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
@@ -7077,6 +7078,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 onClick={() => setIsSettingsOpen(false)}><X size={18} /></button>
             </div>
             <div className="settings-modal-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-6 pt-4 sm:px-6">
+              {!timelineOnly&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-setting"/>}
               <div className="surface-card light-dropdown-panel mb-3 rounded-lg border p-2">
                 <div className="mb-2 text-xs font-medium text-primary">Тема интерфейса</div>
                 <div className="theme-preference-switch grid grid-cols-3 gap-1 rounded-lg surface-muted p-1 text-xs" role="group" aria-label="Тема интерфейса">
@@ -7301,6 +7303,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             <button type="button" data-tour="feature-focus-button" className="focus-mode-button topbar-action-button inline-flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-white shadow-lg transition hover:-translate-y-0.5 hover:scale-105 focus-visible:ring-2 focus-visible:ring-violet-300" onClick={advancedTraining?.step === 'feature-focus-button' ? advanceAdvancedTraining : openFocusSetup} aria-label="Режим концентрации" title="Режим концентрации"><Bot size={17}/></button>
         <div data-tour="feature-telegram-button"><TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} /></div>
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
+        <PlannerModeSwitch mode="professional"/>
         <div className="auth-actions" aria-label="Управление аккаунтом">
           {hasAccount ? (
             <>
@@ -7371,6 +7374,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         />
         <TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} />
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
+        <PlannerModeSwitch mode="professional"/>
         <div className="auth-actions" aria-label="Управление аккаунтом">
           {hasAccount ? (
             <>

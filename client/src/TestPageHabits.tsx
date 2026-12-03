@@ -39,11 +39,11 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
   const [error,setError]=useState('');
   const [selected,setSelected]=useState<Habit|null>(null);
   const [editing,setEditing]=useState<Habit | 'new' | null>(null);
-  const [expanded,setExpanded]=useState(false);
+  const [allOpen,setAllOpen]=useState(false);
   const [clock,setClock]=useState(()=>new Date());
   useEffect(()=>{
     let active=true;
-    void api.getHabits().then(items=>{if(active)setHabits(items);})
+    void api.getHabits(true).then(items=>{if(active)setHabits(items);})
       .catch(cause=>{if(active)setError(cause instanceof Error?cause.message:'Не удалось загрузить привычки.');})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
@@ -53,7 +53,7 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
     return()=>window.clearInterval(interval);
   },[]);
   const key=dateKey(timeZone,clock);
-  const items=useMemo(()=>habits.filter(h=>!h.isArchived&&!h.finishedAt),[habits]);
+  const items=useMemo(()=>habits.filter(h=>!h.isArchived&&!h.finishedAt&&!h.isAutoCompleted),[habits]);
   const eligible=items.filter(h=>scheduled(h,key,timeZone,clock));
   const complete=eligible.filter(h=>getAmount(h,key)>=Math.max(1,h.targetCount)).length;
   const saveHabit=async(payload:Partial<Habit>)=>{
@@ -74,8 +74,9 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
   };
   const finishHabit=async()=>{
     if(!editing||editing==='new')return;
-    await api.finishHabit(editing.id);
-    setHabits(current=>current.filter(h=>h.id!==editing.id));
+    const finished=await api.finishHabit(editing.id);
+    setHabits(current=>current.map(h=>h.id===editing.id?{...h,isArchived:true,finishedAt:finished.finishedAt}:h));
+    onProgressChange?.();
     setSelected(null);setEditing(null);
   };
   const change=async(habit:Habit,amount:1|-1)=>{
@@ -105,7 +106,7 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
       !items.length?<p className="tp-empty">Пока нет привычек. Создать их можно в основном Планировыче.</p>:<>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
         <div className="tp-habits-grid">
-          {(expanded?items:items.slice(0,6)).map(habit=>{
+          {items.slice(0,6).map(habit=>{
             const amount=getAmount(habit,key), target=Math.max(1,habit.targetCount);
             const progress=Math.min(1,amount/target);
             const isToday=scheduled(habit,key,timeZone,clock);
@@ -127,18 +128,23 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
             </article>;
           })}
         </div>
-        {items.length>6&&<button type="button" className="tp-habits-show-more" onClick={()=>setExpanded(x=>!x)}>
-          {expanded?'Свернуть':'Показать все привычки ('+items.length+')'}<ChevronDown size={16} className={expanded?'rotate-180':''}/>
-        </button>}
       </>}
+    {!loading&&<button type="button" className="tp-habits-show-more" onClick={()=>setAllOpen(true)}>Посмотреть все привычки ({habits.length})<ChevronDown size={16}/></button>}
+    <TestPageWindowPresence>{allOpen&&<div className="tp-overlay tp-all-habits-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setAllOpen(false);}}>
+      <section className="tp-dialog tp-all-habits-dialog" role="dialog" aria-modal="true" aria-label="Все привычки"><header><div><span className="tp-eyebrow">ИСТОРИЯ И ПРОГРЕСС</span><h2>Все привычки</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setAllOpen(false)}><X size={19}/></button></header>
+        <div className="tp-dialog-content">{[{title:'Активные',items},{title:'Завершённые',items:habits.filter(h=>h.isArchived||h.finishedAt||h.isAutoCompleted)}].map(group=><section key={group.title}><h3>{group.title} · {group.items.length}</h3>
+          {!group.items.length&&<p className="tp-empty">Нет привычек</p>}
+          {group.items.map(habit=><button type="button" key={habit.id} className="tp-all-habit-row" onClick={()=>setSelected(habit)}><span className="tp-all-habit-icon" style={{color:habit.color||'var(--tp-accent)'}}>{habit.icon||'✓'}</span><span><strong>{habit.name}</strong><small>Выполнений: {habit.completedTotal??0}</small></span><ChevronRight size={16}/></button>)}</section>)}</div>
+      </section>
+    </div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{selected&&<div className="tp-overlay tp-habit-detail-overlay" onMouseDown={e=>{if(e.currentTarget===e.target)setSelected(null);}}>
       <section className="tp-dialog tp-habit-detail" role="dialog" aria-modal="true" aria-label={'Статистика '+selected.name}>
         <header><div><span className="tp-eyebrow">ПРИВЫЧКА</span><h2>{selected.name}</h2></div>
           <div className="tp-habit-detail-actions">
-            <button type="button" className="tp-secondary" onClick={()=>setEditing(selected)}><Settings2 size={16}/> Настроить привычку</button>
+            {!selected.isArchived&&!selected.finishedAt&&!selected.isAutoCompleted&&<button type="button" className="tp-secondary" onClick={()=>setEditing(selected)}><Settings2 size={16}/> Настроить привычку</button>}
             <button type="button" onClick={()=>setSelected(null)} aria-label="Закрыть"><X size={19}/></button>
           </div></header>
-        <div className="tp-habit-detail-content"><MiniAppHabitTracker habit={selected} onHabitChanged={updated=>{
+        <div className="tp-habit-detail-content"><MiniAppHabitTracker habit={selected} readOnly={!!(selected.isArchived||selected.finishedAt||selected.isAutoCompleted)} onHabitChanged={updated=>{
           setSelected(updated);setHabits(current=>current.map(h=>h.id===updated.id?updated:h));
         }}/></div>
       </section>
