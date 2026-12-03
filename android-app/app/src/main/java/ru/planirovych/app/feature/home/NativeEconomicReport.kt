@@ -64,7 +64,7 @@ private fun ReportDatePicker(label:String,date:String,colors:EcoColors,onChange:
 
 /** Fully native Compose report. Its amounts come from the same server aggregation as the web app. */
 @Composable
-internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, preview:Boolean = false) {
+internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, preview:Boolean = false, onOpenReport:(()->Unit)?=null) {
     var period by remember { mutableStateOf("month") }
     var kind by remember { mutableStateOf("expense") }
     var expanded by remember { mutableStateOf(!preview) }
@@ -105,6 +105,9 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
                 horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                 Icon(Icons.Default.PieChart,null,tint=colors.gold,modifier=Modifier.size(19.dp))
                 Text("Финансовый отчёт",color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=17.sp)
+            }
+            if(preview && onOpenReport!=null) TextButton(onClick=onOpenReport,contentPadding=PaddingValues(horizontal=4.dp)) {
+                Text("Отчёт",color=colors.goldSoft,fontSize=12.sp)
             }
             if(preview) IconButton(onClick={expanded=!expanded}) {
                 Icon(if(expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,

@@ -202,7 +202,7 @@ test('native Economic overview tiles are compact and emphasize the leading categ
 test('Economic preview report follows accounts and starts collapsed on Android and Mini App',()=>{
   const overview=native.slice(native.indexOf('"overview" -> {'),native.indexOf('"report" -> {'));
   const accounts=overview.indexOf('EcoPanelHeader("Мои счета"');
-  const reportPosition=overview.indexOf('EcoReportPanel(api,colors,revision,preview=true)');
+  const reportPosition=overview.indexOf('EcoReportPanel(api,colors,revision,preview=true,onOpenReport={section="report"})');
   assert.ok(accounts>=0 && reportPosition>accounts);
   assert.match(report,/var expanded by remember \{ mutableStateOf\(!preview\) \}/);
   assert.match(report,/if\(preview && !expanded\)/);

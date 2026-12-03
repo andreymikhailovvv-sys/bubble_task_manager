@@ -157,6 +157,7 @@ fun ModernWorkspace(
     // precomposed search fields request focus and dragged the pager to AI Chat.
     // Only one page can own an open search (and its keyboard focus) at a time.
     var searchOpenedOnPage by rememberSaveable { mutableIntStateOf(-1) }
+    var dashboardDetail by remember(state.user?.id) { mutableStateOf<DashboardDetail?>(null) }
     var scoreOpen by remember { mutableStateOf(false) }
     var creditsOpen by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
@@ -234,7 +235,7 @@ fun ModernWorkspace(
                                     searchOpenedOnPage=page
                                 }
                                 searchExpanded=false
-                            },settings=settings,onCredits={creditsOpen=true},updateAvailable=updateAvailable)
+                            },settings=settings,onCredits={creditsOpen=true},updateAvailable=updateAvailable,onAbout={dashboardDetail=DashboardDetail.ABOUT})
                         if(searchActiveHere) {
                             Spacer(Modifier.height(8.dp))
                             WorkspaceSearchField(state.query,colors,search,
@@ -340,7 +341,7 @@ fun ModernWorkspace(
                             searchOpenedOnPage=page
                         }
                         searchExpanded=false
-                    },settings=settings,onCredits={creditsOpen=true},updateAvailable=updateAvailable)
+                    },settings=settings,onCredits={creditsOpen=true},updateAvailable=updateAvailable,onAbout={dashboardDetail=DashboardDetail.ABOUT})
                 if(searchActiveHere) {
                     Spacer(Modifier.height(8.dp))
                     WorkspaceSearchField(state.query,colors,search,
@@ -378,9 +379,9 @@ fun ModernWorkspace(
                 val plannedDone=planned.count { it.status==TaskStatus.DONE }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     WorkspaceProgressCard("Все задачи",Icons.Default.CheckCircle,
-                        completed,actual.size,colors,Modifier.weight(1f))
+                        completed,actual.size,colors,Modifier.weight(1f),onClick={dashboardDetail=DashboardDetail.ALL})
                     WorkspaceProgressCard("За сегодня",Icons.Default.Today,
-                        plannedDone,planned.size,colors,Modifier.weight(1f))
+                        plannedDone,planned.size,colors,Modifier.weight(1f),onClick={dashboardDetail=DashboardDetail.TODAY})
                 }
             }
             item {
@@ -490,6 +491,13 @@ fun ModernWorkspace(
     }
             }
         }
+    }
+    when(dashboardDetail) {
+        DashboardDetail.ABOUT -> NativeCapabilitiesDialog(CapabilitiesKind.PLANNER,dark){dashboardDetail=null}
+        DashboardDetail.ALL, DashboardDetail.TODAY -> NativeTaskStatisticsDialog(state.tasks,
+            todayOnly=dashboardDetail==DashboardDetail.TODAY,dark=dark,onClose={dashboardDetail=null},
+            onOpenTask={id->dashboardDetail=null;onOpenTask(id)})
+        null -> Unit
     }
     if (notesVisible) {
         Dialog(onDismissRequest={notesVisible=false},
@@ -616,18 +624,19 @@ fun ModernWorkspace(
 private fun WorkspaceTopbar(
     state:HomeState,colors:WorkspaceColors,dark:Boolean,
     onAccount:()->Unit,onSearchToggle:()->Unit,settings:()->Unit,
-    onCredits:()->Unit,updateAvailable:Boolean=false
+    onCredits:()->Unit,updateAvailable:Boolean=false,onAbout:()->Unit={}
 ) {
     val shape=RoundedCornerShape(13.dp)
     Row(Modifier.fillMaxWidth().height(54.dp),
         verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(5.dp)) {
         Box(Modifier.size(40.dp).clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF7657CD),Color(0xFF3BA6CE)))),
+            .background(Brush.linearGradient(listOf(Color(0xFF7657CD),Color(0xFF3BA6CE))))
+            .clickable(onClickLabel="О Планировыче",onClick=onAbout),
             contentAlignment=Alignment.Center) {
             Icon(Icons.Default.AutoAwesome,"Планировыч",Modifier.size(24.dp),tint=Color.White)
         }
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f).clip(shape).clickable(onClickLabel="О Планировыче",onClick=onAbout),verticalArrangement=Arrangement.spacedBy(1.dp)) {
             Text("Планировыч",color=colors.text,fontSize=17.sp,lineHeight=20.sp,
                 fontWeight=FontWeight.ExtraBold,maxLines=1,
                 overflow=TextOverflow.Ellipsis)
@@ -1119,9 +1128,9 @@ private fun TaskCompletionConfetti() {
 @Composable
 private fun WorkspaceProgressCard(
     label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,
-    completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier
+    completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier,onClick:()->Unit
 ) {
-    Surface(modifier,shape=RoundedCornerShape(21.dp),color=colors.card,
+    Surface(modifier=modifier,onClick=onClick,shape=RoundedCornerShape(21.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,
