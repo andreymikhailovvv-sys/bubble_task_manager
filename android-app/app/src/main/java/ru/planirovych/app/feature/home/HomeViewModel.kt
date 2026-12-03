@@ -912,7 +912,7 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
             val user=repository.establishSession()
             if(user.id!=account)return@launch
             val workspace=repository.loadWorkspace()
-            mutable.update{current->if(current.user?.id!=account || current.taskBusy || current.habitBusy)current else current.copy(
+            mutable.update{current->if(current.user?.id!=account || current.taskBusy || current.habitBusy || current.tasks!=previous.tasks || current.habits!=previous.habits || current.spheres!=previous.spheres)current else current.copy(
                 user=user,tasks=workspace.tasks,spheres=workspace.spheres,habits=workspace.habits,taskError=null)}
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:Exception){mutable.update{if(it.user?.id==account)it.copy(taskError=e.userMessage())else it}}

@@ -518,6 +518,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         PlanikVoiceReleaseIntro(onDismiss={dismissPlanikIntro()})
     }
 
+    var editingReminderId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openedTaskId) { if(editingReminderId!=openedTaskId)editingReminderId=null }
     val openedTask = state.tasks.firstOrNull { it.id == openedTaskId }
     val parent = when {
         newSubtaskParentId != null -> state.tasks.firstOrNull { it.id == newSubtaskParentId }
@@ -528,19 +530,20 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         (newSubtaskParentId != null && parent != null)
     if (editorVisible) {
         val back: () -> Unit = {
+            editingReminderId=null
             openedTaskId = subtaskReturnToTaskId
             subtaskReturnToTaskId = null
             newSubtaskParentId = null
             vm.clearTaskError()
         }
-        if(openedTask!=null && openedTask.taskType==TaskType.REMINDER) {
+        if(openedTask!=null && openedTask.taskType==TaskType.REMINDER && editingReminderId!=openedTask.id) {
             AlertDialog(onDismissRequest=back,title={Text("Напоминание")},
                 text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(openedTask.title,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
                     if(!openedTask.description.isNullOrBlank()) Text(android.text.Html.fromHtml(openedTask.description,android.text.Html.FROM_HTML_MODE_LEGACY).toString())
                     if(openedTask.dueDate!=null) Text(formatDate(openedTask.dueDate),color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }},confirmButton={TextButton(onClick=back){Text("Закрыть")}},
-                dismissButton={TextButton(onClick={vm.changeStatus(openedTask.id,TaskStatus.DONE,back)},enabled=!state.taskBusy){Text("Выполнено")}})
+                dismissButton={TextButton(onClick={editingReminderId=openedTask.id}){Text("Изменить")}})
         } else if (openedTask != null && parent == null && openedTask.taskType != TaskType.REMINDER) {
             MiniAppTaskFocusSheet(
                 task = openedTask,

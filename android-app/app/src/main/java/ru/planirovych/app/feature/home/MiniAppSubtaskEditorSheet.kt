@@ -1,6 +1,9 @@
 package ru.planirovych.app.feature.home
 
 import android.app.DatePickerDialog
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
@@ -89,6 +92,20 @@ fun MiniAppSubtaskEditorSheet(
     var pendingAction by remember(key){mutableStateOf<String?>(null)}
     var saving by remember(key){mutableStateOf(false)}
     val maxHeight=(LocalConfiguration.current.screenHeightDp*.79f).dp
+    val closingScale=remember(key){Animatable(1f)}
+    val closingAlpha=remember(key){Animatable(1f)}
+    var closing by remember(key){mutableStateOf(false)}
+    val animatedClose:()->Unit={
+        if(!closing){
+            closing=true
+            keyboard?.hide()
+            scope.launch {
+                launch { closingScale.animateTo(.94f,tween(160)) }
+                closingAlpha.animateTo(0f,tween(160))
+                onBack()
+            }
+        }
+    }
 
     val saveThen:((()->Unit)->Unit)={after->
         if(!busy && !saving && title.isNotBlank()) {
@@ -147,7 +164,7 @@ fun MiniAppSubtaskEditorSheet(
         }
     }
     Dialog(
-        onDismissRequest={if(isNew || title.isBlank())onBack() else saveThen(onBack)},
+        onDismissRequest={if(isNew || title.isBlank())animatedClose() else saveThen(animatedClose)},
         properties=DialogProperties(usePlatformDefaultWidth=false)
     ) {
         // Unlike the activity, a Dialog owns a separate Window. Explicitly
@@ -175,7 +192,9 @@ fun MiniAppSubtaskEditorSheet(
                 .coerceAtLeast(180.dp)
             Surface(
                 modifier=Modifier.fillMaxWidth(.94f)
-                    .heightIn(max=visibleMaxHeight),
+                    .heightIn(max=visibleMaxHeight).graphicsLayer {
+                        scaleX=closingScale.value;scaleY=closingScale.value;alpha=closingAlpha.value
+                    },
                 shape=RoundedCornerShape(24.dp),
                 color=c.bg,
                 contentColor=c.ink,
@@ -218,7 +237,7 @@ fun MiniAppSubtaskEditorSheet(
                         }
                     }
                     ChildRoundIcon(Icons.Default.Close,c,"Сохранить и закрыть"){
-                        if(isNew || title.isBlank())onBack() else saveThen(onBack)
+                        if(isNew || title.isBlank())animatedClose() else saveThen(animatedClose)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -236,7 +255,7 @@ fun MiniAppSubtaskEditorSheet(
                         Text("Выбрать дату",fontSize=13.sp,fontWeight=FontWeight.SemiBold,
                             color=c.purple,maxLines=1)
                     }
-                    Text(if(dueDate==null)"Срок не задан" else childRemaining(dueDate),
+                    Text(if(task?.aiMonitoringEnabled==true)"Ⓐ Дедлайн на усмотрении ИИ" else if(dueDate==null)"Срок не задан" else childRemaining(dueDate),
                         Modifier.weight(1f),
                         color=if(childMillis(dueDate)?.let{it<System.currentTimeMillis()}==true)
                             c.danger else c.muted,
@@ -333,7 +352,7 @@ fun MiniAppSubtaskEditorSheet(
                             ChildAction("Создать подзадачу",Icons.Default.Add,Color(0xFF059669),
                                 Modifier.fillMaxWidth(),
                                 enabled=!busy && title.isNotBlank() && !saving){
-                                saveThen(onBack)
+                                saveThen(animatedClose)
                             }
                         }else if(task!=null){
                             Row(Modifier.fillMaxWidth(),
@@ -342,7 +361,7 @@ fun MiniAppSubtaskEditorSheet(
                                     Icons.Default.CheckCircle,Color(0xFF059669),
                                     Modifier.weight(1.9f),enabled=!busy){
                                     if(task.status==TaskStatus.DONE)
-                                        saveThen{onChangeStatus(task.id,TaskStatus.TODO,onBack)}
+                                        saveThen{onChangeStatus(task.id,TaskStatus.TODO,animatedClose)}
                                     else pendingAction="complete"
                                 }
                                 ChildAction("Удалить",Icons.Default.DeleteOutline,c.danger,
@@ -374,8 +393,8 @@ fun MiniAppSubtaskEditorSheet(
                 TextButton(onClick={
                     pendingAction=null
                     if(isFile && task!=null)vm.removeTaskAttachment(task.id,action.removePrefix("file:"))
-                    else if(task!=null && action=="delete")onDelete(task.id,onBack)
-                    else if(task!=null)saveThen{onChangeStatus(task.id,TaskStatus.DONE,onBack)}
+                    else if(task!=null && action=="delete")onDelete(task.id,animatedClose)
+                    else if(task!=null)saveThen{onChangeStatus(task.id,TaskStatus.DONE,animatedClose)}
                 }){Text(if(isFile || action=="delete")"Удалить" else "Выполнить")}
             },dismissButton={TextButton(onClick={pendingAction=null}){Text("Отмена")}})
     }

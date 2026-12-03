@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -500,6 +501,8 @@ fun MiniAppTaskFocusSheet(
                                                 animationScope.launch {
                                                     delay(280)
                                                     onChangeStatus(item.id,TaskStatus.DONE){completing.remove(item.id)}
+                                                    delay(1500)
+                                                    completing.remove(item.id)
                                                 }
                                             }
                                         },
