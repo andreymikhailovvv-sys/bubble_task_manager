@@ -1,9 +1,15 @@
 import { useTestPageWindowExiting } from './TestPageWindowPresence';
 import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Crown, ShieldCheck, Sparkles, Star, Zap, X } from 'lucide-react';
 import { generalGroups, taskGroups } from './components/AiChatWelcome';
 
+// Minimum advertised subscription tier; credit-based access may also exist.
+const tierFor=(title:string)=>{
+  if(title==='Telegram-ассистент')return {name:'Макс',Icon:Crown,key:'max'};
+  if(title==='Изображения'||title==='Почтовый ассистент')return {name:'Про',Icon:Star,key:'pro'};
+  return {name:'Старт',Icon:Zap,key:'start'};
+};
 const TelegramSettings=lazy(()=>import('./components/TelegramAiAssistantSettings')
   .then(module=>({default:module.TelegramAiAssistantSettings})));
 const MailSettings=lazy(()=>import('./components/MailAssistantSettings')
@@ -45,8 +51,9 @@ export function TestPageCapabilities({kind,theme,onClose,onOpenCheckups}:Props) 
             <h3>{group.label}</h3>
             <div className="tp-capabilities-grid">{group.items.map(item=>{
               const Icon=item.icon;
+              const tier=tierFor(item.title),TierIcon=tier.Icon;
               return <article className="tp-capability" key={item.title}>
-                <span className="tp-capability-icon"><Icon size={20}/></span>
+                <span className="tp-capability-icon"><Icon size={20}/></span><span className={'tp-capability-tier tp-tier-'+tier.key} title={'В подписке от тарифа «'+tier.name+'»'} aria-label={'От тарифа '+tier.name}><TierIcon size={13}/>{tier.name}</span>
                 <div><strong>{item.title}</strong><p>{item.description}</p>
                   {item.action&&(item.action!=='checkups'||onOpenCheckups)&&
                     <button type="button" onClick={()=>open(item.action!)}>{item.action==='checkups'?'Настроить чекапы':'Настроить интеграцию'}<ArrowUpRight size={14}/></button>}

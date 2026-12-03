@@ -394,6 +394,7 @@ model User {
   aiTaskAutoApply Boolean @default(false)
   aiTaskProposals AiTaskProposal[]
   browserNotificationsEnabled Boolean @default(true)
+  plannerWorkspaceMode String @default("simple")
   offerTaskCompletionReport Boolean @default(true)
   morningAiCheckupEnabled Boolean @default(false)
   morningAiCheckupTime String @default("10:00")

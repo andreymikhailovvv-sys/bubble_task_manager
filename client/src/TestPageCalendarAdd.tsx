@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, CalendarDays, ListTodo, Plus } from 'lucide-react';
+import { Bell, CalendarDays, ChevronDown, ListTodo, Plus } from 'lucide-react';
 import type { CalendarCreateKind } from './TestPageCalendar';
 import { TestPageWindowPresence, useTestPageWindowExiting } from './TestPageWindowPresence';
 const options=[{kind:'TASK',title:'Задачу',Icon:ListTodo},{kind:'EVENT',title:'Событие',Icon:CalendarDays},{kind:'REMINDER',title:'Напоминание',Icon:Bell}] as const;
@@ -12,7 +12,7 @@ function Menu({id,style,onCreate,onClose,menuRef}:{id:string;style:CSSProperties
       {options.map(({kind,title,Icon})=><button key={kind} type="button" onClick={()=>{onClose();onCreate(kind);}}><Icon size={16}/>{title}</button>)}
     </div>;
 }
-export function TestPageCalendarAdd({onCreate}:{onCreate:(kind:CalendarCreateKind)=>void}){
+export function TestPageCalendarAdd({onCreate,global=false}:{onCreate:(kind:CalendarCreateKind)=>void;global?:boolean}){
   const id=useId(),button=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDivElement|null>(null);
   const [open,setOpen]=useState(false),[style,setStyle]=useState<CSSProperties>({});
   useLayoutEffect(()=>{
@@ -33,7 +33,7 @@ export function TestPageCalendarAdd({onCreate}:{onCreate:(kind:CalendarCreateKin
     document.addEventListener('pointerdown',closeOutside);document.addEventListener('keydown',key);
     return()=>{window.removeEventListener('resize',position);document.removeEventListener('scroll',position,true);document.removeEventListener('pointerdown',closeOutside);document.removeEventListener('keydown',key);};
   },[open]);
-  return <span className="tp-calendar-add"><button type="button" ref={button} className="tp-calendar-add-button" aria-label="Что добавить" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}><Plus size={15}/></button>
+  return <span className="tp-calendar-add"><button type="button" ref={button} className={global?'tp-primary tp-global-add-button':'tp-calendar-add-button'} aria-label="Что добавить" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}><Plus size={global?18:15}/>{global&&<><span>Добавить</span><ChevronDown size={14}/></>}</button>
     <TestPageWindowPresence>{open&&createPortal(<Menu id={id} style={style} menuRef={menu} onCreate={onCreate} onClose={()=>setOpen(false)}/>,document.body)}</TestPageWindowPresence>
   </span>;
 }

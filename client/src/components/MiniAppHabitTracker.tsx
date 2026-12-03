@@ -105,8 +105,8 @@ export function computeHabitTracker(habit: Habit, month: Date, todayDate = new D
 
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-export function MiniAppHabitTracker({ habit, onHabitChanged }: { habit: Habit; onHabitChanged?: (updated: Habit) => void }) {
-  const today = new Date();
+export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: { habit: Habit; onHabitChanged?: (updated: Habit) => void; readOnly?: boolean }) {
+  const today = readOnly && (habit.finishedAt || habit.autoCompletedAt) ? new Date((habit.finishedAt || habit.autoCompletedAt)!) : new Date();
   const [monthOffset, setMonthOffset] = useState(0);
   const [history, setHistory] = useState<Habit['stats'] | null>(null);
   const [historyError, setHistoryError] = useState(false);
@@ -171,7 +171,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged }: { habit: Habit; o
   const toggleDay = async (day: HabitDay) => {
     // Only a planned day which has already begun can be changed. The full
     // history must be loaded first, otherwise old completions could be lost.
-    if (history === null || pendingDayKey || !day.scheduled || day.date > tracker.today) return;
+    if (readOnly || history === null || pendingDayKey || !day.scheduled || day.date > tracker.today) return;
     setPendingDayKey(day.key);
     setEditError(null);
     // Optimistic toggle: the date changes visually on this very tap instead
@@ -209,7 +209,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged }: { habit: Habit; o
   };
 
   return (
-    <div className="miniapp-habit-tracker space-y-4" style={{ '--tracker-accent': habit.color || '#22c55e' } as CSSProperties}>
+    <div className={`miniapp-habit-tracker space-y-4${readOnly?' miniapp-habit-tracker-readonly':''}`} style={{ '--tracker-accent': habit.color || '#22c55e' } as CSSProperties}>
       <section className="miniapp-habit-tracker-calendar rounded-[1.6rem] border p-3 sm:p-4" aria-label="Календарь выполнения привычки">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -242,7 +242,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged }: { habit: Habit; o
                 ].filter(Boolean).join(' ')}
                 style={{ '--day-fill': (belongsToMonth && day.scheduled ? Math.min(100, Math.max(0, day.amount / Math.max(1, habit.targetCount) * 100)) : 0) + '%' } as CSSProperties}
                 title={belongsToMonth ? `${day.date.toLocaleDateString('ru-RU')}: ${day.amount} из ${habit.targetCount}${day.scheduled ? '' : ' · не запланировано'}` : undefined}
-                disabled={!active || history === null || pendingDayKey !== null}
+                disabled={readOnly || !active || history === null || pendingDayKey !== null}
                 aria-pressed={active ? day.done : undefined}
                 aria-busy={pendingDayKey === day.key}
                 onClick={(event) => { event.currentTarget.blur(); void toggleDay(day); }}
@@ -255,7 +255,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged }: { habit: Habit; o
         </div>
         {history === null ? <p role="status" className="mt-2 text-[11px] text-muted">{historyError ? 'Полную историю получить не удалось. Изменение дат временно недоступно.' : 'Загружаем историю выполнения…'}</p> : null}
         {editError ? <p role="alert" className="mt-2 text-[11px] text-rose-500">{editError}</p> : null}
-        <p className="mt-2 text-[11px] text-muted">Нажмите на прошедший плановый день, чтобы отметить выполнение или снять отметку.</p>
+        <p className="mt-2 text-[11px] text-muted">{readOnly?'История завершённой привычки доступна только для просмотра.':'Нажмите на прошедший плановый день, чтобы отметить выполнение или снять отметку.'}</p>
         <div className="miniapp-habit-tracker-legend mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
           <span><i className="miniapp-habit-tracker-legend-dot miniapp-habit-tracker-legend-done" />Выполнено</span>
           <span><i className="miniapp-habit-tracker-legend-dot miniapp-habit-tracker-legend-partial" />Частично</span>

@@ -1,0 +1,111 @@
+.planner-module-switcher{position:relative;display:inline-flex;max-width:100%;color:inherit}
+.planner-module-trigger{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;padding:0;cursor:pointer;text-align:left}
+.planner-module-trigger[aria-expanded=true]>svg{transform:rotate(180deg)}
+.planner-module-menu{position:absolute;z-index:180;top:calc(100% + 9px);left:0;min-width:195px;max-width:calc(100vw - 24px);display:grid;gap:3px;padding:5px;border:1px solid var(--tp-border,var(--ec-border,#64748b));border-radius:12px;background:var(--tp-panel,var(--ec-panel,var(--panel-bg,#24232b)));color:var(--tp-text,var(--ec-text,var(--text-primary,#eee)));box-shadow:0 10px 24px #0002;letter-spacing:0;font:500 13px/1.4 Inter,system-ui,sans-serif}
+.planner-module-menu>a{display:flex;align-items:center;gap:8px;padding:9px;border-radius:8px;color:inherit;text-decoration:none;white-space:nowrap}
+.planner-module-menu>a:hover,.planner-module-menu>a[aria-current=page]{background:color-mix(in srgb,currentColor 8%,transparent)}
+.planner-module-menu>a>svg:last-child{margin-left:auto;opacity:.65}
+.planner-mode-switch{display:grid;gap:4px;max-width:100%}
+.planner-mode-switch-button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:36px;border:1px solid var(--tp-border,var(--panel-border,#64748b66));background:var(--tp-panel2,var(--muted-bg,transparent));color:var(--tp-text,var(--text-primary,inherit));border-radius:10px;padding:7px 10px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.planner-mode-switch-button:hover{border-color:var(--tp-accent,var(--accent,#8b7bd5))}
+.planner-mode-switch-button:disabled{opacity:.55;cursor:wait}
+.planner-mode-switch small[role=alert]{color:#e06b76;max-width:240px;font-size:11px}
+.planner-mode-switch-setting{margin:0 0 12px}
+.planner-mode-switch-setting .planner-mode-switch-button{justify-content:flex-start;width:100%}
+
+.planner-mode-switch-compact .planner-mode-switch-button{padding:7px;min-width:36px;}
+.planner-mode-switch-compact .planner-mode-switch-button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+
+/* The added workspace switch must never squeeze the fixed-width mode picker
+   underneath the action group. Keep one row when it fits; wrap whole groups
+   instead of overlapping controls on narrower desktops or with long names. */
+.app-shell.bubble-fullscreen-shell > .fullscreen-workspace-toolbar--one-row {
+  flex-wrap: wrap;
+}
+.app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-main {
+  flex: 1 1 auto;
+  min-width: min-content;
+}
+.app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-actions {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+.fullscreen-workspace-toolbar--one-row .planner-mode-switch {
+  flex: 0 0 auto;
+  position: relative;
+}
+.fullscreen-workspace-toolbar--one-row .planner-mode-switch small[role=alert] {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 220px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--popover-bg);
+  border: 1px solid var(--panel-border);
+  z-index: 60;
+}
+@media (max-width: 1830px) {
+  .fullscreen-workspace-toolbar--one-row .planner-mode-switch-button {
+    position: relative;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+  }
+  .fullscreen-workspace-toolbar--one-row .planner-mode-switch-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .fullscreen-workspace-toolbar--one-row .planner-mode-switch-button svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 1500px) {
+  .app-shell .fullscreen-workspace-toolbar--one-row .workspace-global-search-anchor {
+    flex-basis: 145px !important;
+    min-width: 100px !important;
+    max-width: 155px !important;
+    width: 145px;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .integration-menu__trigger {
+    font-size: 0;
+    padding-inline: 6px;
+    gap: 2px;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .public-nav-link[href="/about"] {
+    font-size: 0;
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .public-nav-link[href="/about"]::before {
+    content: 'ⓘ';
+    font-size: 21px;
+    line-height: 1;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-logout-button {
+    font-size: 0;
+    min-width: 34px;
+    padding-inline: 6px;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-logout-button::before {
+    content: '⇥';
+    font-size: 19px;
+    line-height: 1;
+  }
+}
+@media (max-width: 1300px) {
+  .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-mode-picker-option {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+}

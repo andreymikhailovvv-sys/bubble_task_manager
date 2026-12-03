@@ -2030,3 +2030,61 @@ body:has(.tp-root) .notes-editor-content, .tp-root .tp-focus-description-editor,
 .tp-achievement.is-complete svg{color:var(--tp-positive);}
 .tp-achievements-card>small{font-size:10px;color:var(--tp-muted);}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-calendar-entry{transition:none;translate:none;}}
+
+
+/* Simplified planner production shell: shared theme, modal layering and controls. */
+.tp-root .tp-global-add-button{min-height:36px;}
+.tp-root .tp-actions .planner-mode-switch-button{min-height:36px;}
+.tp-root .tp-board{align-items:stretch;}
+.tp-root .tp-upcoming-card{display:flex;flex-direction:column;min-height:0;position:relative;}
+.tp-root .tp-upcoming-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+@media(min-width:901px){.tp-root .tp-upcoming-list{height:0;flex:1;}.tp-root .tp-upcoming-card{min-height:180px;}}
+@media(max-width:900px){.tp-root .tp-upcoming-list{max-height:420px;}}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-readonly .miniapp-habit-tracker-day-scheduled:disabled{opacity:1;cursor:default;}
+.tp-root .tp-actions>.tp-calendar-add{display:inline-flex;flex-shrink:0;}
+.tp-root .tp-calendar-section-actions .tp-calendar-view-switch button:first-child{color:var(--tp-positive);}
+.tp-root .tp-calendar-section-actions .tp-calendar-view-switch button:last-child{color:var(--tp-accent);}
+.tp-root .tp-calendar-section-actions .tp-calendar-view-switch button[aria-pressed=true]:first-child{border-color:color-mix(in srgb,var(--tp-positive) 45%,var(--tp-border));background:color-mix(in srgb,var(--tp-positive) 13%,var(--tp-panel));}
+.tp-root .tp-calendar-section-actions .tp-calendar-view-switch button[aria-pressed=true]:last-child{border-color:color-mix(in srgb,var(--tp-accent) 45%,var(--tp-border));background:color-mix(in srgb,var(--tp-accent) 13%,var(--tp-panel));}
+.tp-root .tp-rating-tasks{--tp-rating-color:var(--tp-positive);}
+.tp-root .tp-rating-habits{--tp-rating-color:var(--tp-credit-accent);}
+.tp-root .tp-rating-ai{--tp-rating-color:var(--tp-accent);}
+.tp-root .tp-rating-focus{--tp-rating-color:#5288ce;}
+.tp-root.tp-light .tp-rating-focus{--tp-rating-color:#3569b4;}
+.tp-root .tp-rating-local .tp-rating-detail{background:color-mix(in srgb,var(--tp-rating-color) 12%,var(--tp-panel));border-color:color-mix(in srgb,var(--tp-rating-color) 33%,var(--tp-border));}
+.tp-root .tp-rating-local .tp-rating-detail-label svg,.tp-root .tp-rating-local .tp-rating-detail strong{color:var(--tp-rating-color);}
+.tp-root .tp-achievements-trigger{display:block;width:100%;text-align:left;color:var(--tp-text);cursor:pointer;}
+.tp-root .tp-achievements-trigger:hover{border-color:var(--tp-accent);}
+.tp-achievements-level{display:inline-flex;align-items:center;gap:5px;}
+.tp-achievements-dialog .tp-dialog-content{display:grid;gap:12px;}
+.tp-achievements-instructions{border-top:1px solid var(--tp-border);padding-top:12px;}
+.tp-achievements-instructions h3,.tp-all-habits-dialog h3{font-size:14px;font-weight:700;color:var(--tp-text);}
+.tp-achievements-instructions p{margin:7px 0;color:var(--tp-muted);font-size:13px;}
+.tp-root .tp-all-habits-overlay{z-index:400;}
+.tp-root .tp-habit-detail-overlay{z-index:420;}
+.tp-all-habits-dialog .tp-dialog-content{display:grid;gap:18px;}
+.tp-all-habit-row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 0;border-bottom:1px solid var(--tp-border);text-align:left;color:var(--tp-text);}
+.tp-all-habit-row>span:nth-child(2){flex:1;min-width:0;}
+.tp-all-habit-row strong,.tp-all-habit-row small{display:block;}
+.tp-all-habit-row small{color:var(--tp-muted);font-size:12px;}
+.tp-all-habit-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--tp-panel2);}
+.tp-root .tp-chat-compose{align-items:flex-end;gap:7px;border-top:0;padding:10px 11px;}
+.tp-root .tp-chat-compose textarea{min-height:40px;max-height:130px;resize:none;padding:10px;line-height:1.4;scrollbar-width:none;}
+.tp-root .tp-chat-compose>button,.tp-root .tp-chat-compose .voice-input-trigger{width:37px;height:40px;display:grid;place-items:center;flex:none;border-radius:11px;padding:0;}
+.tp-root .tp-chat-compose .voice-mode-anchor{display:inline-flex;flex:none;}
+.tp-root .tp-chat-compose .voice-input-trigger{background:var(--tp-panel2);border:1px solid var(--tp-border);color:var(--tp-text);}
+.tp-root .tp-chat-compose .voice-input-trigger svg{width:17px;height:17px;}
+.tp-root .tp-chat-compose>button[type=submit]{background:var(--tp-button-bg);color:var(--tp-button-text);}
+.tp-capabilities-overlay .tp-capability{position:relative;padding-right:60px;}
+.tp-capabilities-overlay .tp-capability-tier{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;gap:3px;color:var(--tp-accent);font-size:10px;font-weight:700;}
+.tp-capabilities-overlay .tp-tier-pro{color:var(--tp-positive);}
+.tp-capabilities-overlay .tp-tier-max{color:var(--tp-credit-accent);}
+body:has(.tp-root) .telegram-integrations-modal,body:has(.tp-root) .integration-menu__popup{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;}
+body:has(.tp-root) .telegram-integrations-modal :is(button,input,textarea,select){font-family:inherit;}
+.tp-root .tp-embedded-integrations-menu :is(button,input,textarea,select){font-family:inherit;}
+/* One launcher stays on top of every centered portal; native accessory dialog
+   remains in the browser top layer and therefore takes precedence. */
+body:has(.notes-editor-backdrop:not(.notes-editor-inline),.telegram-integrations-modal,.standalone-group-manager-backdrop,.tp-capabilities-overlay) .tp-root .mascot-wardrobe-anchor.tp-mascot-dressing{z-index:2147483647;}
+body:has(.mascot-wardrobe-dialog[open]) .tp-root .mascot-wardrobe-anchor.tp-mascot-dressing{visibility:hidden;}
+.tp-root .tp-settings-content{display:flex;flex-direction:column;}
+.tp-root .tp-profile-priority{order:-1;}

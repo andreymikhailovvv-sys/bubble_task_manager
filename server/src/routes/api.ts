@@ -332,6 +332,7 @@ const toAuthUser = async (user: {
   timeZone?: string | null;
   morningAiCheckupEnabled?: boolean;
   browserNotificationsEnabled?: boolean;
+  plannerWorkspaceMode?: string;
   offerTaskCompletionReport?: boolean;
   morningAiCheckupTime?: string;
   aiCheckupSchedules?: unknown;
@@ -382,6 +383,7 @@ const toAuthUser = async (user: {
   timeZone: user.timeZone ?? DEFAULT_TIMEZONE,
   morningAiCheckupEnabled: user.morningAiCheckupEnabled ?? false,
   browserNotificationsEnabled: user.browserNotificationsEnabled ?? true,
+  plannerWorkspaceMode: user.plannerWorkspaceMode === 'professional' ? 'professional' : 'simple',
   offerTaskCompletionReport: user.offerTaskCompletionReport ?? true,
   morningAiCheckupTime: CHECKUP_TIME_PATTERN.test(user.morningAiCheckupTime ?? '') ? user.morningAiCheckupTime : '10:00',
   aiCheckupSchedules: resolveAiCheckupSchedules(user.aiCheckupSchedules, user.morningAiCheckupTime),
@@ -1411,6 +1413,7 @@ apiRouter.patch('/user/settings', requireAuth, async (req, res) => {
     timeZone?: string;
     morningAiCheckupEnabled?: boolean;
     browserNotificationsEnabled?: boolean;
+  plannerWorkspaceMode?: string;
     offerTaskCompletionReport?: boolean;
     morningAiCheckupTime?: string;
     aiCheckupSchedules?: ReturnType<typeof validateAiCheckupSchedules>;
@@ -1435,6 +1438,14 @@ apiRouter.patch('/user/settings', requireAuth, async (req, res) => {
       return;
     }
     data.browserNotificationsEnabled = req.body.browserNotificationsEnabled;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(req.body ?? {}, 'plannerWorkspaceMode')) {
+    if (req.body?.plannerWorkspaceMode !== 'simple' && req.body?.plannerWorkspaceMode !== 'professional') {
+      res.status(400).json({ error: 'Некорректный режим Планировыча' });
+      return;
+    }
+    data.plannerWorkspaceMode = req.body.plannerWorkspaceMode;
   }
 
   if (Object.prototype.hasOwnProperty.call(req.body ?? {}, 'offerTaskCompletionReport')) {
@@ -1482,6 +1493,7 @@ apiRouter.patch('/user/settings', requireAuth, async (req, res) => {
       timeZone: true,
       morningAiCheckupEnabled: true,
       browserNotificationsEnabled: true,
+      plannerWorkspaceMode: true,
       offerTaskCompletionReport: true,
       morningAiCheckupTime: true,
       aiCheckupSchedules: true,

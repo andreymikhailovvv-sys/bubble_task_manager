@@ -3,7 +3,7 @@ import { habitService } from '../services/habit.service.js';
 
 export const habitController = {
   list: async (req: Request, res: Response) => {
-    res.json(await habitService.list(req.user!.id));
+    res.json(await habitService.list(req.user!.id, req.query.includeCompleted === '1'));
   },
   history: async (req: Request, res: Response) => {
     res.json(await habitService.history(req.params.id, req.user!.id));
