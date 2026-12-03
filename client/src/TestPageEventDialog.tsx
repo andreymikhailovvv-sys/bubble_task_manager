@@ -1,9 +1,10 @@
+import { TestPageTimelinePick } from './TestPageTimelinePick';
 import { useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
 import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
-export function TestPageEventDialog({task,day,initialKind='EVENT',timeZone,spheres,onSave,onDelete,onClose}:{
-  task?:Task;day:string;initialKind?:'EVENT'|'REMINDER';timeZone:string;spheres:Sphere[];onSave:(payload:Partial<Task>)=>Promise<void>;onDelete?:()=>Promise<void>;onClose:()=>void;
+export function TestPageEventDialog({task,day,initialKind='EVENT',timeZone,spheres,tasks,onSave,onDelete,onClose}:{
+  task?:Task;day:string;initialKind?:'EVENT'|'REMINDER';timeZone:string;spheres:Sphere[];tasks?:Task[];onSave:(payload:Partial<Task>)=>Promise<void>;onDelete?:()=>Promise<void>;onClose:()=>void;
 }){
   const [title,setTitle]=useState(task?.title||''),[description,setDescription]=useState(task?.description||'');
   const [date,setDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):day+'T09:00');
@@ -18,7 +19,7 @@ export function TestPageEventDialog({task,day,initialKind='EVENT',timeZone,spher
       <form id="tp-event-form" className="tp-dialog-content tp-event-form" onSubmit={submit}>
         <label>Тип<select value={kind} disabled={!!task} onChange={event=>setKind(event.target.value as 'EVENT'|'REMINDER')}><option value="EVENT">Событие</option><option value="REMINDER">Напоминание</option></select></label>
         <label>Название<input required value={title} onChange={event=>setTitle(event.target.value)}/></label>
-        <label>Дата и время<input required type="datetime-local" value={date} onChange={event=>setDate(event.target.value)}/></label>
+        <label>Дата и время<input required type="datetime-local" value={date} onChange={event=>setDate(event.target.value)}/></label><TestPageTimelinePick value={date} timeZone={timeZone} tasks={tasks} spheres={spheres} excludeId={task?.id} disabled={busy} onPick={setDate}/>
         {task?.isRecurring&&<p>Изменение даты переносит ближайшее повторение, не меняя расписание.</p>}
         {kind==='EVENT'&&<label>Сектор<select value={sphere} onChange={event=>setSphere(event.target.value)}><option value="">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         {kind==='EVENT'&&<label>Место<input value={location} onChange={event=>setLocation(event.target.value)}/></label>}

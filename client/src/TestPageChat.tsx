@@ -1,6 +1,6 @@
 import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowUpRight, Check, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Send, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Check, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api, type AiChatProgressStatus, type TaskAiProgressStatus } from './lib/api';
 import { prepareAiChatImageFile } from './lib/ai-image-upload';
 import { clipboardImageFiles } from './lib/aiClipboard';
@@ -54,6 +54,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const [busy,setBusy]=useState(false);
   const [progress,setProgress]=useState<AiChatProgressStatus|TaskAiProgressStatus>('analyzing_request');
   const [pendingFiles,setPendingFiles]=useState<File[]>([]);
+  const [dragActive,setDragActive]=useState(false);
   const [uploadProgress,setUploadProgress]=useState<number|null>(null);
   const [streamText,setStreamText]=useState('');
   const fileInputRef=useRef<HTMLInputElement|null>(null);
@@ -126,7 +127,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     inFlight.current=true;setBusy(true);setError('');setProgress('analyzing_request');
     setUploadProgress(null);setStreamText('');
     const forAi=serializeAiReply(question||'Проанализируй прикреплённые файлы.',replyTo);
-    const sendingFiles=[...pendingFiles];
+    const sendingFiles=[...pendingFiles];setPendingFiles([]);
     setReplyTo(null);setDraft('');
     const previous=messages;
     // Previews are display-only; the original bytes travel in attachments.
@@ -181,7 +182,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         onDataChanged();
       }
       setPendingFiles([]);
-    }catch(cause){setMessages(previous);if(!task)onMessagesChange?.(previous);setDraft(question);setError(messageError(cause));}
+    }catch(cause){setMessages(previous);if(!task)onMessagesChange?.(previous);setDraft(question);setPendingFiles(sendingFiles);setError(messageError(cause));}
     finally{inFlight.current=false;setBusy(false);setUploadProgress(null);setStreamText('');}
   };
   const copy=async(content:string,index:number)=>{
@@ -189,9 +190,14 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   };
   const title=task?'ИИ по задаче':'Планик AI';
   const visibility=useTestPageVisibility(visible);
+  useEffect(()=>{if(!visible||busy)setDragActive(false);},[visible,busy]);
   return <>
     {task&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
-    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}>
+    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}
+      onDragOver={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect=busy?'none':'copy';if(!busy)setDragActive(true);}}
+      onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setDragActive(false);}}
+      onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setDragActive(false);if(!busy)addFiles(Array.from(event.dataTransfer.files));}}>
+      {dragActive&&<div className="tp-chat-drop-overlay"><Plus size={32}/>Перетащите файлы, чтобы прикрепить</div>}
       <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong><small title={task?.title}>{task?task.title:'Помощник по задачам'}</small></div>
         <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>

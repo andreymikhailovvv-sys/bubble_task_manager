@@ -1,6 +1,7 @@
 import { BellRing, CalendarDays, Check, PanelsTopLeft, Ticket, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { calendarInstant, calendarLocalValue } from '../lib/testPageCalendar';
 
 const DEFAULT_TIMELINE_PREVIEW_SCROLL_HOUR = 10;
 
@@ -19,12 +20,16 @@ type Props = {
   onOpenChange?: (isOpen: boolean) => void;
   timelineTasks?: Array<{ id: string; title: string; dueDate?: string | null; isSubtask?: boolean; sphereColor?: string | null; taskType?: 'TASK' | 'EVENT' | 'REMINDER' }>;
   openTimelinePreviewSignal?: number;
+  timelineTimeZone?: string;
+  timelinePreviewOnly?: boolean;
+  onTimelinePreviewClose?: () => void;
 };
 
-function toLocalParts(value?: string | null) {
+function toLocalParts(value?: string | null, timeZone?: string) {
   if (!value) return { date: '', time: '' };
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return { date: '', time: '' };
+  if(timeZone){const civil=calendarLocalValue(value,timeZone);return {date:civil.slice(0,10),time:civil.slice(11)};}
   const local = new Date(parsed.getTime() - parsed.getTimezoneOffset() * 60_000);
   const isoLocal = local.toISOString();
   return {
@@ -64,7 +69,7 @@ export function DateTimePickerWithApply({
   onChange,
   onOpenChange,
   timelineTasks = [],
-  openTimelinePreviewSignal
+  openTimelinePreviewSignal, timelineTimeZone, timelinePreviewOnly=false, onTimelinePreviewClose
 }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [draftDate, setDraftDate] = useState('');
@@ -74,6 +79,7 @@ export function DateTimePickerWithApply({
   const popupRef = useRef<HTMLDivElement | null>(null);
   const [detachedPosition, setDetachedPosition] = useState<{ top: number; left: number } | null>(null);
   const [isTimelinePreviewOpen, setIsTimelinePreviewOpen] = useState(false);
+  const [timelineError,setTimelineError]=useState('');
   const [previewMonthDate, setPreviewMonthDate] = useState(new Date());
   const [selectedPreviewDate, setSelectedPreviewDate] = useState<Date | null>(null);
   const [previewMode, setPreviewMode] = useState<'month' | 'day'>('month');
@@ -92,22 +98,23 @@ export function DateTimePickerWithApply({
   }, [isOpen]);
   useEffect(() => {
     if (!isOpen) return;
-    const parts = toLocalParts(value);
+    const parts = toLocalParts(value,timelineTimeZone);
     setDraftDate(parts.date);
     setDraftTime(parts.time);
-  }, [isOpen, value]);
+  }, [isOpen, value, timelineTimeZone]);
 
   useEffect(() => {
     if (openTimelinePreviewSignal === undefined) return;
-    const parts = toLocalParts(value);
-    const baseDate = parts.date ? new Date(`${parts.date}T00:00`) : new Date();
+    const parts = toLocalParts(value,timelineTimeZone);
+    const todayKey=timelineTimeZone?calendarLocalValue(new Date().toISOString(),timelineTimeZone).slice(0,10):getLocalDateKey(new Date());
+    const baseDate = new Date(`${parts.date||todayKey}T12:00`);
     setDraftDate(parts.date);
     setDraftTime(parts.time);
     setSelectedPreviewDate(baseDate);
     setPreviewMonthDate(baseDate);
     setPreviewMode('month');
     setIsTimelinePreviewOpen(true);
-  }, [openTimelinePreviewSignal, value]);
+  }, [openTimelinePreviewSignal, value, timelineTimeZone]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -194,7 +201,7 @@ export function DateTimePickerWithApply({
   }, [isTimelinePreviewOpen, previewMode, selectedPreviewDate]);
 
   const popupPositionClass = popupAlign === 'right' ? 'right-0' : 'left-0';
-  const today = useMemo(() => new Date(), []);
+  const today = useMemo(() => timelineTimeZone?new Date(calendarLocalValue(new Date().toISOString(),timelineTimeZone).slice(0,10)+'T12:00'):new Date(), [timelineTimeZone]);
   const monthCells = useMemo(() => {
     const monthStart = new Date(previewMonthDate.getFullYear(), previewMonthDate.getMonth(), 1);
     const monthEnd = new Date(previewMonthDate.getFullYear(), previewMonthDate.getMonth() + 1, 1);
@@ -221,7 +228,7 @@ export function DateTimePickerWithApply({
       if (!task.dueDate) return;
       const date = new Date(task.dueDate);
       if (Number.isNaN(date.getTime())) return;
-      const key = getLocalDateKey(date);
+      const key = timelineTimeZone?calendarLocalValue(task.dueDate,timelineTimeZone).slice(0,10):getLocalDateKey(date);
       const current = grouped.get(key);
       if (current) {
         current.push(task);
@@ -231,7 +238,7 @@ export function DateTimePickerWithApply({
     });
     grouped.forEach((tasks) => tasks.sort((a, b) => new Date(a.dueDate ?? '').getTime() - new Date(b.dueDate ?? '').getTime()));
     return grouped;
-  }, [timelineTasks]);
+  }, [timelineTasks,timelineTimeZone]);
   const selectedDayTasks = useMemo(() => (
     selectedPreviewDate ? timelineTasksByDate.get(getLocalDateKey(selectedPreviewDate)) ?? [] : []
   ), [selectedPreviewDate, timelineTasksByDate]);
@@ -247,11 +254,14 @@ export function DateTimePickerWithApply({
       if (!task.dueDate) return;
       const date = new Date(task.dueDate);
       if (Number.isNaN(date.getTime())) return;
-      const quarterIndex = Math.min(3, Math.floor(date.getMinutes() / 15));
-      groupedByHour[date.getHours()].quarters[quarterIndex].tasks.push(task);
+      const civil=timelineTimeZone?calendarLocalValue(task.dueDate,timelineTimeZone):null;
+      const hour=civil?Number(civil.slice(11,13)):date.getHours();
+      const minute=civil?Number(civil.slice(14,16)):date.getMinutes();
+      const quarterIndex = Math.min(3, Math.floor(minute / 15));
+      groupedByHour[hour].quarters[quarterIndex].tasks.push(task);
     });
     return groupedByHour;
-  }, [selectedDayTasks]);
+  }, [selectedDayTasks,timelineTimeZone]);
 
   const popupContent = (
     <div
@@ -333,7 +343,7 @@ export function DateTimePickerWithApply({
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      <button
+      {!timelinePreviewOnly&&<button
         ref={triggerRef}
         type="button"
         className={`date-time-trigger flex ${iconOnly ? 'w-auto' : 'w-full'} items-center justify-between gap-2 rounded px-2 py-2 text-sm ${buttonClassName}`}
@@ -353,17 +363,17 @@ export function DateTimePickerWithApply({
         {iconOnly ? null : <span className="truncate text-left">{formattedValue}</span>}
         <CalendarDays size={14} className="date-time-trigger-icon shrink-0" />
         {iconOnly && buttonLabel ? <span className="whitespace-nowrap">{buttonLabel}</span> : null}
-      </button>
+      </button>}
 
       {isOpen
         ? (detachedPopup && detachedPosition ? createPortal(popupContent, document.body) : popupContent)
         : null}
       {isTimelinePreviewOpen ? createPortal(
-        <div className="timeline-preview-overlay fixed inset-0 z-[210] flex items-center justify-center p-4 backdrop-blur-sm">
+        <div className={"timeline-preview-overlay fixed inset-0 z-[210] flex items-center justify-center p-4 backdrop-blur-sm"+(timelinePreviewOnly?" tp-timeline-preview-overlay":"")} role={timelinePreviewOnly?"dialog":undefined} aria-label={timelinePreviewOnly?"Предпросмотр таймлайна":undefined}>
           <div className={`timeline-preview-panel w-full max-w-4xl overflow-hidden rounded-2xl border p-4 ${previewMode === 'day' ? 'timeline-preview-panel-day flex max-h-[calc(100dvh-2rem)] flex-col' : ''}`}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="timeline-title text-sm font-semibold">Предпросмотр таймлайна ({previewMode === 'month' ? 'месяц' : 'день'})</h3>
-              <button type="button" className="secondary-button rounded px-2 py-1 text-xs" onClick={() => setIsTimelinePreviewOpen(false)}>Закрыть</button>
+              <button type="button" className="secondary-button rounded px-2 py-1 text-xs" onClick={() => {setIsTimelinePreviewOpen(false);onTimelinePreviewClose?.();}}>Закрыть</button>
             </div>
             <div className="mb-2 flex items-center justify-between text-sm">
               <button type="button" className="timeline-nav-button rounded border px-2 py-1" onClick={() => setPreviewMonthDate((p) => new Date(p.getFullYear(), p.getMonth() - 1, 1))}>←</button>
@@ -418,6 +428,7 @@ export function DateTimePickerWithApply({
                   <button type="button" className="timeline-nav-button rounded border px-2 py-1 text-xs" onClick={() => setPreviewMode('month')}>← К месяцу</button>
                   <p className="text-xs text-muted">{selectedPreviewDate?.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                 </div>
+                {timelineError&&<p role="alert" className="text-sm text-red-500">{timelineError}</p>}
                 <div ref={previewDayScrollRef} className="timeline-preview-day-scroll min-h-0 min-w-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto pr-1">
                   {selectedDayTasksByHour.map(({ hour, quarters }) => (
                     <div key={hour} className="timeline-preview-hour-row flex w-full min-w-0 items-start gap-2 rounded border p-2 text-left">
@@ -430,14 +441,16 @@ export function DateTimePickerWithApply({
                             className="timeline-preview-slot flex w-full min-w-0 items-start gap-2 overflow-hidden rounded px-1.5 py-1 text-left transition"
                             onClick={() => {
                               if (!selectedPreviewDate) return;
-                              const picked = new Date(selectedPreviewDate);
-                              picked.setHours(hour, minute, 0, 0);
-                              const parts = toLocalParts(picked.toISOString());
-                              setDraftDate(parts.date);
-                              setDraftTime(parts.time);
-                              void onChange(picked.toISOString());
-                              setIsTimelinePreviewOpen(false);
-                              setIsOpen(false);
+                              try {
+                                const picked = new Date(selectedPreviewDate);
+                                picked.setHours(hour, minute, 0, 0);
+                                const civil=getLocalDateKey(selectedPreviewDate)+'T'+String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
+                                const iso=timelineTimeZone?calendarInstant(civil,timelineTimeZone):picked.toISOString();
+                                const parts = toLocalParts(iso,timelineTimeZone);
+                                setDraftDate(parts.date);setDraftTime(parts.time);setTimelineError('');
+                                void onChange(iso);
+                                setIsTimelinePreviewOpen(false);setIsOpen(false);
+                              }catch(cause){setTimelineError(cause instanceof Error?cause.message:'Не удалось выбрать время');}
                             }}
                           >
                             <span className="timeline-today-text w-10 shrink-0 text-[11px] font-medium">{`:${minute.toString().padStart(2, '0')}`}</span>
