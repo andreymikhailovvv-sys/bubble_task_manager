@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -749,6 +751,7 @@ private fun EcoStat(title:String,minor:String,subtitle:String,colors:EcoColors,
     val light=colors.background==Color(0xFFF7F8FA)
     val expense=title.startsWith("Расходы")
     Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
+        .semantics { contentDescription = subtitle }
         .background(colors.panel)
         .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
         .padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -965,6 +968,8 @@ private fun EcoObligationCard(resource:String,record:JsonObject,colors:EcoColors
         Text(if(debt){if(record.ecoText("direction")=="OWE")"Я должен" else "Мне должны"}
             else "Тело кредита: "+ecoRubles(record.ecoText("principalMinor")),
             fontSize=13.sp,color=if(debt)colors.muted else colors.text)
+        if(!debt) Text((record.ecoNumber("annualRateBps")/100.0).toString()+"% годовых",
+            fontSize=12.sp,color=colors.muted)
         Spacer(Modifier.height(8.dp))
         EcoPaymentProgress(record.ecoText("paidMinor"),
             if(debt)record.ecoText("amountMinor") else estimate!!.total.toString(),colors)
