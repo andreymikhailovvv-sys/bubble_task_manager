@@ -680,13 +680,13 @@ export default function TestPage() {
                 onOpenNote={id=>{setRequestedNote({id,serial:Date.now()});setSection('notes');}}/>
             </div>}
             <TestPageCalendarAdd global onCreate={kind=>{if(!user){setAuthMode('login');return;}if(kind==='TASK')setTestTaskDialog({});else setEventDialog({day:today,kind});}}/>
-            {user && <><button type="button" className="tp-settings-action" onClick={() => {setProfileSettings(false);setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>
-              <button type="button" className="tp-account-action" onClick={()=>{setProfileSettings(true);setSettingsOpen(true);}}><UserRound size={17}/><span>Аккаунт</span></button>
+            {user && <><button type="button" className="tp-settings-action" aria-label="Настройки" title="Настройки" onClick={() => {setProfileSettings(false);setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>
+              <button type="button" className="tp-account-action" aria-label="Аккаунт" title="Аккаунт" onClick={()=>{setProfileSettings(true);setSettingsOpen(true);}}><UserRound size={17}/><span>Аккаунт</span></button>
               <PlannerModeSwitch mode="simple"/></>}
             {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionDailyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
             {(!user||user.isGuest) && <><button className="auth-login-button" type="button" onClick={() => setAuthMode('login')}><LogIn size={16}/> Войти</button><button className="auth-register-button" type="button" onClick={() => setAuthMode('register')}><UserPlus size={16}/> Регистрация</button></>}
-            <a href="/about"><CircleHelp size={16}/> <span>О сервисе</span></a>
-            <button type="button" onClick={() => setIntegrationOpen(true)}><SlidersHorizontal size={16}/><span>Интеграции</span></button>
+            <a href="/about" aria-label="О сервисе" title="О сервисе"><CircleHelp size={16}/> <span>О сервисе</span></a>
+            <button type="button" aria-label="Интеграции" title="Интеграции" onClick={() => setIntegrationOpen(true)}><SlidersHorizontal size={16}/><span>Интеграции</span></button>
           </div>
         </header>
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="Скрыть"><X size={16}/></button></div>}

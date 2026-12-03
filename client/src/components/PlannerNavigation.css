@@ -127,3 +127,11 @@
   .app-shell .fullscreen-workspace-toolbar--one-row .workspace-global-search-anchor{flex-basis:110px!important;min-width:80px!important;width:110px;}
   .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-mode-picker-option{padding-inline:5px;gap:3px;}
 }
+
+/* Preserve one line on common laptop widths by compressing secondary labels
+   before letting the entire toolbar wrap at genuinely narrow viewports. */
+@media(min-width:1101px) and (max-width:1420px){
+  .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-mode-picker-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .topbar-overdue-trigger>span:not(.topbar-overdue-counter){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-user-pill{max-width:68px;}
+}

@@ -518,3 +518,19 @@ test('follow-up focus, calendar and achievements use actual state',()=>{
  assert.match(styles,/mascot-wardrobe-anchor.tp-mascot-dressing \{position:fixed/);
  assert.match(read('../src/TestPageAchievements.tsx'),/api.getPlannerAchievements/);
 });
+
+test('overview and account controls retain the new compact accessible interaction',()=>{
+ const settings=read('../src/TestPageSettings.tsx');
+ const navigation=read('../src/components/PlannerNavigation.tsx');
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(testPage,/Обзор продуктивности/);
+ assert.match(testPage,/overviewTasks\.map\(task=>taskRow\(task\)\)/);
+ assert.match(navigation,/aria-label="Режим"/);
+ assert.match(navigation,/onPointerEnter/);
+ assert.match(navigation,/api\.updateUserSettings\(\{plannerWorkspaceMode:target\}\)/);
+ assert.match(settings,/readOnly=\{!profileEditing\}/);
+ assert.match(settings,/window\.confirm\(/);
+ assert.match(settings,/<EmailVerificationDialog/);
+ assert.match(settings,/api\.requestEmailVerification\(\)/);
+ assert.match(chat,/data-chat-capabilities-open/);
+});
