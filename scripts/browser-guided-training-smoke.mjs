@@ -142,6 +142,17 @@ try {
   await cookieNotice.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>localStorage.getItem('planirovych_cookie_consent')),'v1');
 
+  // Real pointer hit-testing at laptop and desktop widths: no force clicks.
+  for (const width of [1440,1280,1100]) {
+    await page.setViewportSize({width,height:900});
+    const toolbar=page.locator('.fullscreen-workspace-toolbar--one-row');
+    await toolbar.locator('[data-tour="feature-focus-button"]').click({trial:true});
+    await toolbar.getByRole('button',{name:'Упрощённый режим',exact:true}).click({trial:true});
+    await toolbar.locator('[data-tour="feature-telegram-button"] button').first().click({trial:true});
+    console.log('[Workspace toolbar] '+width+'px PASS');
+  }
+  await page.setViewportSize({width:1440,height:900});
+
   const overlay = page.locator('[data-basic-training-overlay]');
   const waitStep = async id => {
     await page.locator('[data-training-step="' + id + '"]').waitFor({state:'visible'});
@@ -367,7 +378,7 @@ try {
   await primary.waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await primary.waitFor({state:'visible',timeout:30000});
-  await page.locator('.planner-mode-switch-button:visible').filter({hasText:'Упрощённый режим'}).first().click();
+  await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Упрощённый режим',exact:true}).click();
   await page.waitForURL('**/test-page');
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});

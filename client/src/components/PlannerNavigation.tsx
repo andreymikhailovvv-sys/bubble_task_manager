@@ -17,8 +17,9 @@ export function PlannerModeSwitch({mode,className=''}:{mode:PlannerWorkspaceMode
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось переключить режим.');setBusy(false);}
   };
   const Icon=target==='professional'?LayoutDashboard:ListTodo;
+  const label=target==='professional'?'Профессиональный режим':'Упрощённый режим';
   return <div className={'planner-mode-switch '+className}>
-    <button type="button" className="planner-mode-switch-button" disabled={busy} onClick={()=>void switchMode()}><Icon size={16}/><span>{busy?'Переключаем…':target==='professional'?'Профессиональный режим':'Упрощённый режим'}</span><ArrowUpRight size={14}/></button>
+    <button type="button" className="planner-mode-switch-button" disabled={busy} title={label} aria-label={busy?'Переключаем…':label} onClick={()=>void switchMode()}><Icon size={16}/><span>{busy?'Переключаем…':label}</span><ArrowUpRight size={14}/></button>
     {error&&<small role="alert">{error}</small>}
   </div>;
 }

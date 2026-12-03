@@ -15,3 +15,97 @@
 
 .planner-mode-switch-compact .planner-mode-switch-button{padding:7px;min-width:36px;}
 .planner-mode-switch-compact .planner-mode-switch-button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+
+/* The added workspace switch must never squeeze the fixed-width mode picker
+   underneath the action group. Keep one row when it fits; wrap whole groups
+   instead of overlapping controls on narrower desktops or with long names. */
+.app-shell.bubble-fullscreen-shell > .fullscreen-workspace-toolbar--one-row {
+  flex-wrap: wrap;
+}
+.app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-main {
+  flex: 1 1 auto;
+  min-width: min-content;
+}
+.app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-actions {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+.fullscreen-workspace-toolbar--one-row .planner-mode-switch {
+  flex: 0 0 auto;
+  position: relative;
+}
+.fullscreen-workspace-toolbar--one-row .planner-mode-switch small[role=alert] {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 220px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--popover-bg);
+  border: 1px solid var(--panel-border);
+  z-index: 60;
+}
+@media (max-width: 1830px) {
+  .fullscreen-workspace-toolbar--one-row .planner-mode-switch-button {
+    position: relative;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+  }
+  .fullscreen-workspace-toolbar--one-row .planner-mode-switch-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .fullscreen-workspace-toolbar--one-row .planner-mode-switch-button svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 1500px) {
+  .app-shell .fullscreen-workspace-toolbar--one-row .workspace-global-search-anchor {
+    flex-basis: 145px !important;
+    min-width: 100px !important;
+    max-width: 155px !important;
+    width: 145px;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .integration-menu__trigger {
+    font-size: 0;
+    padding-inline: 6px;
+    gap: 2px;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .public-nav-link[href="/about"] {
+    font-size: 0;
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .public-nav-link[href="/about"]::before {
+    content: 'ⓘ';
+    font-size: 21px;
+    line-height: 1;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-logout-button {
+    font-size: 0;
+    min-width: 34px;
+    padding-inline: 6px;
+  }
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-logout-button::before {
+    content: '⇥';
+    font-size: 19px;
+    line-height: 1;
+  }
+}
+@media (max-width: 1300px) {
+  .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-mode-picker-option {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+}
