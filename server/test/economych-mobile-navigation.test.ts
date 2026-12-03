@@ -382,3 +382,23 @@ test('Android Economic filter reset belongs to the sheet header, not the operati
   assert.match(operations,/TextButton\(onClick=\{filtersOpen=true\}/);
   assert.match(operations,/Text\(if\(filterCount>0\)"Фильтры/);
 });
+
+
+test('Android finance overview opens all four iOS metric details with authoritative month data',()=>{
+  const detail=read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/NativeDashboardDetails.kt');
+  for(const kind of ['BALANCE','INCOME','EXPENSE','CATEGORY']){
+    assert.ok(native.includes('metricDetail=EconomicMetricKind.'+kind));
+  }
+  assert.match(native,/NativeCapabilitiesDialog\(CapabilitiesKind\.ECONOMIC,dark\)/);
+  assert.match(native,/NativeEconomicMetricDialog\(kind,current,api,colors,dark/);
+  assert.match(detail,/LocalDate\.now\(ZoneOffset\.UTC\)\.withDayOfMonth\(1\)/);
+  assert.match(detail,/api\.economicReport\("month",0,null,null\)/);
+  assert.match(detail,/api\.economicOperations\("EXPENSE",null,category\.takeUnless/);
+  assert.match(detail,/!op\.ecoBool\("isAdjustment"\)/);
+  assert.match(detail,/date\.isBefore\(end\)/);
+  assert.match(detail,/next!=null&&next!=cursor/);
+  assert.match(detail,/accountType"\)=="CREDIT_CARD"/);
+  assert.match(detail,/operations=\(operations\+filtered\)\.distinctBy/);
+  assert.match(report,/Modifier\.clickable\(onClick=onOpenReport\)/);
+  assert.match(report,/if\(preview\) IconButton\(onClick=\{expanded=!expanded\}\)/);
+});

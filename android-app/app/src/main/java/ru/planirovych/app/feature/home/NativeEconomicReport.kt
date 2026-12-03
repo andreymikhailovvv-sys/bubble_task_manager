@@ -98,7 +98,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
     val last=runCatching {LocalDate.parse(report.ecoText("end").take(10)).minusDays(1).toString()}.getOrDefault("")
     val range=if(first.isNotBlank() && last.isNotBlank())
         "${reportDate(first)} – ${reportDate(last)}" else "Текущий месяц"
-    EcoPanel(colors) {
+    EcoPanel(colors,modifier=if(preview&&onOpenReport!=null)Modifier.clickable(onClick=onOpenReport) else Modifier) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.SpaceBetween) {
             Row(verticalAlignment=Alignment.CenterVertically,

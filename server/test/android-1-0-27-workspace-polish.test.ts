@@ -30,3 +30,25 @@ test('Android 1.0.29 release has the correct version and retains prior one-time 
   assert.match(home,/getBoolean\("android_release_1_0_27_seen",false\)/);
   assert.match(home,/putBoolean\("android_release_1_0_27_seen",true\)/);
 });
+
+
+test('Android interactive dashboard matches iOS task and AI capabilities',async()=>{
+  const [workspace,detail,general,task,ios]=await Promise.all([
+    read(root+'feature/home/ModernWorkspace.kt'),read(root+'feature/home/NativeDashboardDetails.kt'),
+    read(root+'feature/home/NativeGeneralAiChat.kt'),read(root+'feature/home/NativeTaskAiChat.kt'),
+    read('../../ios-app/Planirovych/NativeDashboardSheets.swift')]);
+  assert.match(workspace,/onAbout=\{dashboardDetail=DashboardDetail\.ABOUT\}/);
+  assert.match(workspace,/onClick=\{dashboardDetail=DashboardDetail\.ALL\}/);
+  assert.match(workspace,/onClick=\{dashboardDetail=DashboardDetail\.TODAY\}/);
+  assert.match(workspace,/onOpenTask=\{id->dashboardDetail=null;onOpenTask\(id\)\}/);
+  assert.match(detail,/tasks\.filter\{it\.taskType==TaskType\.TASK\}/);
+  assert.match(detail,/TemporalAdjusters\.previousOrSame\(DayOfWeek\.MONDAY\)/);
+  assert.match(detail,/actual\.filter\{\(it\.parentTaskId==null\)==root\}/);
+  assert.match(detail,/today\.filter\{\(it\.status==TaskStatus\.DONE\)==done\}/);
+  assert.match(detail,/Surface\(onClick=\{onOpenTask\(task\.id\)\}/);
+  for(const label of ['Основные задачи','Подзадачи','На этой неделе','Прогресс на сегодня','Выполнено','Осталось']){
+    assert.ok(ios.includes(label));assert.ok(detail.includes(label));
+  }
+  assert.match(general,/NativeCapabilitiesDialog\(CapabilitiesKind\.GENERAL,dark\)/);
+  assert.match(task,/NativeCapabilitiesDialog\(CapabilitiesKind\.TASK,dark\)/);
+});
