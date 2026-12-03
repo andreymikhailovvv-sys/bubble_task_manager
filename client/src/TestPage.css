@@ -2136,3 +2136,25 @@ body[data-theme=dark]:has(.tp-root) .notes-editor-panel .notes-editor-save{color
   .tp-root .tp-actions>button:not(.auth-login-button):not(.auth-register-button):not(.tp-top-credit)>span,.tp-root .tp-actions>a>span{display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
   .tp-root .tp-actions>button,.tp-root .tp-actions>a{position:relative;}
 }
+
+/* Direct body portal: no workspace stacking context above the assistant. */
+.tp-root.tp-floating-layer{display:contents;}
+.tp-root.tp-floating-layer .tp-assistant:not(.tp-task-chat),
+.tp-root.tp-floating-layer .mascot-wardrobe-anchor.tp-mascot-dressing{z-index:2147483647;}
+.tp-root.tp-floating-layer .tp-assistant:not(.tp-task-chat)[data-chat-capabilities-open=true]{z-index:2147483645;}
+body:has(.tp-floating-layer) .tp-capabilities-overlay,
+body:has(.tp-floating-layer) .telegram-integrations-modal,body:has(.tp-floating-layer) .telegram-quick-share{z-index:2147483647;}
+body:has(.mascot-wardrobe-dialog[open]) .tp-floating-layer .tp-assistant{visibility:hidden;}
+.tp-root .tp-achievements-trigger .tp-achievement{margin-top:12px;gap:7px;}
+.tp-root .tp-achievements-trigger .tp-achievement+.tp-achievement{margin-top:15px;}
+.tp-root .tp-habit-new{color:var(--tp-positive);background:color-mix(in srgb,var(--tp-positive) 15%,var(--tp-panel));border-color:color-mix(in srgb,var(--tp-positive) 48%,var(--tp-border));}
+.tp-root .tp-habit-new:hover{color:var(--tp-positive);background:color-mix(in srgb,var(--tp-positive) 24%,var(--tp-panel));border-color:var(--tp-positive);}
+.tp-root .tp-habit-item{background:color-mix(in srgb,var(--tp-habit-color) 9%,var(--tp-panel));border-color:color-mix(in srgb,var(--tp-habit-color) 28%,var(--tp-border));}
+.tp-root .tp-habit-item.is-complete{background:color-mix(in srgb,var(--tp-habit-color) 13%,var(--tp-panel));}
+.tp-root .tp-overview-task-list{margin-bottom:12px;}
+.tp-root .tp-actions .planner-mode-switch-button{font-size:12px;font-weight:730;}
+.tp-root .tp-actions .tp-settings-action{color:var(--tp-muted);}
+.tp-root .tp-actions .tp-account-action{color:var(--tp-accent-strong);background:color-mix(in srgb,var(--tp-accent) 10%,var(--tp-panel));}
+.tp-root .tp-actions .planner-mode-switch-button{color:var(--tp-accent-strong);border-color:color-mix(in srgb,var(--tp-accent) 40%,var(--tp-border));background:color-mix(in srgb,var(--tp-accent) 9%,var(--tp-panel));}
+.tp-root .tp-actions .tp-global-add-button{color:var(--tp-button-text);background:var(--tp-button-bg);}
+.tp-root .tp-actions .tp-top-credit{color:var(--tp-credit-accent);}

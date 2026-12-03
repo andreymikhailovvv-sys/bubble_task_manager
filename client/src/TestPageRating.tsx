@@ -1,4 +1,4 @@
-import { BrainCircuit, CheckCircle2, Flame, RefreshCw, Sparkles, Star } from 'lucide-react';
+import { BrainCircuit, CheckCircle2, Flame, Sparkles, Star } from 'lucide-react';
 import type { CurrentUser } from './lib/api';
 import { useState, type CSSProperties } from 'react';
 import { TestPageLocalDetails } from './TestPageLocalDetails';
@@ -8,7 +8,7 @@ const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFracti
   .format(Math.max(0, Number.isFinite(value) ? value : 0));
 
 /** The rating is the *server-supplied* efficiency score, not task completion %. */
-export function TestPageRating({ user, onRefresh }: { user: CurrentUser; onRefresh: () => void }) {
+export function TestPageRating({ user }: { user: CurrentUser }) {
   const score = clamp(user.efficiencyScore ?? 0);
   const [replay,setReplay]=useState(0);
   const grade = score < 30 ? 'Средний' : score < 70 ? 'Хороший' : 'Отличный';
@@ -21,8 +21,6 @@ export function TestPageRating({ user, onRefresh }: { user: CurrentUser; onRefre
   return <section className="tp-card tp-rating-card" aria-label="Рейтинг эффективности">
     <div className="tp-rating-title-row">
       <div className="tp-card-eyebrow"><Star size={17}/> Рейтинг эффективности</div>
-      <button type="button" aria-label="Обновить рейтинг" title="Обновить рейтинг"
-        className="tp-rating-refresh" onClick={onRefresh}><RefreshCw size={17}/></button>
     </div>
     <div className="tp-rating-content">
       <div className="tp-rating-summary">

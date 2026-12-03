@@ -714,7 +714,7 @@ export default function TestPage() {
               <TestPageAchievements key={user.id} revision={achievementRevision} tasks={tasks}/>
             </div>
             <TestPageHabits key={user.id} timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
-            <TestPageRating user={user} onRefresh={()=>void refresh()}/>
+            <TestPageRating user={user}/>
             {overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
             <div className="tp-board">
               <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
@@ -779,7 +779,16 @@ export default function TestPage() {
         </>}
       </main>
     </div>
-    {user && <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onPointerEnter={event=>{
+    {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
+      <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
+      notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}
+      onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
+      onOpenCheckups={() => { setAssistantOpen(false); setSettingsOpen(true); }}
+      initialMessages={assistantMessages} onMessagesChange={setAssistantMessages}
+      onClose={() => {assistantHover.current=false;setAssistantOpen(false);}}
+      onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
+      onDataChanged={() => void refresh()}/>
+      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onPointerEnter={event=>{
         if(event.pointerType==='mouse'&&!assistantOpen&&!wardrobe.open){
           assistantHover.current=true;setAssistantOpen(true);
         }
@@ -790,20 +799,13 @@ export default function TestPage() {
       }}>
       <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
         busy={taskAssistantActivity.busy||assistantActivity.busy} progress={taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
-    </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>}
+    </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
+    </div>,document.body)}
     <TestPageWindowPresence>{wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}</TestPageWindowPresence>
     {noticeToast&&createPortal(<button type="button" className={'tp-system-notice-toast tp-toast-'+theme} onClick={()=>openNotice(noticeToast)}
       aria-label="Открыть системное уведомление">
       {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
     </button>,document.body)}
-    {user && <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
-      notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}
-      onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
-      onOpenCheckups={() => { setAssistantOpen(false); setSettingsOpen(true); }}
-      initialMessages={assistantMessages} onMessagesChange={setAssistantMessages}
-      onClose={() => {assistantHover.current=false;setAssistantOpen(false);}}
-      onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
-      onDataChanged={() => void refresh()}/>}
     <TestPageWindowPresence>{deadlineTaskId&&taskLookup.get(deadlineTaskId)&&<TestPageDeadlineDialog key={deadlineTaskId} task={taskLookup.get(deadlineTaskId)!} timeZone={timeZone} onSave={value=>updateDueDate(taskLookup.get(deadlineTaskId)!,value)} onClose={()=>setDeadlineTaskId(null)}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{overdueOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverdueOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все просроченные задачи и подзадачи"><header><div><h2>Все просроченные</h2><p>{overdueItems.length} задач и подзадач</p></div><div className="tp-overdue-header-actions">{bulkPostpone()}<button type="button" onClick={()=>setOverdueOpen(false)} aria-label="Закрыть"><X size={19}/></button></div></header><div className="tp-dialog-content tp-overdue-dialog-list">{overdueItems.map(overdueRow)}{!overdueItems.length&&<p>Просроченных задач нет.</p>}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
