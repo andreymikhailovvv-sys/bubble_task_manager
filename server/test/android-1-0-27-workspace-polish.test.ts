@@ -42,6 +42,7 @@ test('Android interactive dashboard matches iOS task and AI capabilities',async(
   assert.match(workspace,/onClick=\{dashboardDetail=DashboardDetail\.TODAY\}/);
   assert.match(workspace,/onOpenTask=\{id->dashboardDetail=null;onOpenTask\(id\)\}/);
   assert.match(detail,/tasks\.filter\{it\.taskType==TaskType\.TASK\}/);
+  assert.match(detail,/raw\?\.let\{value->\s*runCatching\{Instant\.parse\(value\)\}\s*\.recoverCatching\{OffsetDateTime\.parse\(value\)\.toInstant\(\)\}/);
   assert.match(detail,/TemporalAdjusters\.previousOrSame\(DayOfWeek\.MONDAY\)/);
   assert.match(detail,/actual\.filter\{\(it\.parentTaskId==null\)==root\}/);
   assert.match(detail,/today\.filter\{\(it\.status==TaskStatus\.DONE\)==done\}/);

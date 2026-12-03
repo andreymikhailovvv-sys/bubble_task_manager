@@ -142,8 +142,9 @@ internal fun NativeCapabilitiesDialog(kind:CapabilitiesKind,dark:Boolean,onClose
     }
 }
 
-private fun dashboardDate(raw:String?):Instant?=raw?.let{
-    runCatching{Instant.parse(it)}.recoverCatching{OffsetDateTime.parse(it).toInstant()}.getOrNull()
+private fun dashboardDate(raw:String?):Instant?=raw?.let{value->
+    runCatching{Instant.parse(value)}
+        .recoverCatching{OffsetDateTime.parse(value).toInstant()}.getOrNull()
 }
 
 @Composable
