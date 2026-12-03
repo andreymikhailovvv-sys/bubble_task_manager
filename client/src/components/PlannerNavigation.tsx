@@ -5,22 +5,30 @@ import type { PlannerWorkspaceMode } from '../lib/plannerWorkspaceMode';
 import './PlannerNavigation.css';
 
 export function PlannerModeSwitch({mode,className=''}:{mode:PlannerWorkspaceMode;className?:string}) {
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const target=mode==='simple'?'professional':'simple';
-  const switchMode=async()=>{
-    if(busy)return;
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[open,setOpen]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!root.current?.contains(event.target))setOpen(false);};
+    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){setOpen(false);trigger.current?.focus();}};
+    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);
+    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);};
+  },[open]);
+  const switchMode=async(target:PlannerWorkspaceMode)=>{
+    if(busy||target===mode)return;
     setBusy(true);setError('');
     try{
-      // Write the account preference before leaving the page.
       await api.updateUserSettings({plannerWorkspaceMode:target});
       window.location.assign(target==='professional'?'/professional':'/test-page');
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось переключить режим.');setBusy(false);}
   };
-  const Icon=target==='professional'?LayoutDashboard:ListTodo;
-  const label=target==='professional'?'Профессиональный режим':'Упрощённый режим';
-  return <div className={'planner-mode-switch '+className}>
-    <button type="button" className="planner-mode-switch-button" disabled={busy} title={label} aria-label={busy?'Переключаем…':label} onClick={()=>void switchMode()}><Icon size={16}/><span>{busy?'Переключаем…':label}</span><ArrowUpRight size={14}/></button>
-    {error&&<small role="alert">{error}</small>}
+  return <div ref={root} className={'planner-mode-switch '+className} onPointerEnter={event=>{if(event.pointerType==='mouse')setOpen(true);}} onPointerLeave={event=>{if(event.pointerType==='mouse'&&!busy)setOpen(false);}}>
+    <button ref={trigger} type="button" className="planner-mode-switch-button" disabled={busy} title="Режим интерфейса" aria-label="Режим" aria-expanded={open} onClick={()=>setOpen(true)}><span>{busy?'…':'Режим'}</span><ChevronDown size={13}/></button>
+    {open&&<div className="planner-mode-menu" aria-label="Режим интерфейса">
+      {(['simple','professional'] as const).map(value=>{const Icon=value==='simple'?ListTodo:LayoutDashboard;return <button key={value} type="button" disabled={busy||value===mode} aria-current={value===mode?'true':undefined} onClick={()=>void switchMode(value)}><Icon size={16}/>{value==='simple'?'Упрощённый режим':'Профессиональный режим'}{value===mode&&<span aria-hidden="true">✓</span>}</button>;})}
+      {error&&<small role="alert">{error}</small>}
+    </div>}
   </div>;
 }
 

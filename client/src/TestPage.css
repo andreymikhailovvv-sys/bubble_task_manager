@@ -2088,3 +2088,37 @@ body:has(.notes-editor-backdrop:not(.notes-editor-inline),.telegram-integrations
 body:has(.mascot-wardrobe-dialog[open]) .tp-root .mascot-wardrobe-anchor.tp-mascot-dressing{visibility:hidden;}
 .tp-root .tp-settings-content{display:flex;flex-direction:column;}
 .tp-root .tp-profile-priority{order:-1;}
+
+/* Symmetric sidebar edges and a clean, unfilled global search input. */
+.tp-root .tp-sidebar{border-inline:0;box-shadow:none;}
+.tp-root .tp-global-search .workspace-global-search-field{background:var(--tp-panel)!important;border-color:var(--tp-border)!important;}
+.tp-root .tp-global-search .workspace-global-search-field input{background:transparent!important;box-shadow:none!important;}
+.tp-root .tp-heading{flex:none;}
+.tp-root .tp-topbar h1{font-size:clamp(19px,1.65vw,27px);white-space:nowrap;letter-spacing:-.7px;}
+.tp-root .tp-overview-tasks-card{display:flex;flex-direction:column;min-height:0;}
+.tp-root .tp-overview-task-list,.tp-root .tp-upcoming-list{height:auto;max-height:520px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;flex:0 1 auto;}
+.tp-root .tp-overview-tasks-card .tp-add-inline{margin-top:auto;}
+.tp-root .tp-rating-local .tp-rating-detail{background:color-mix(in srgb,var(--tp-rating-color) 25%,var(--tp-panel));border-color:color-mix(in srgb,var(--tp-rating-color) 52%,var(--tp-border));}
+.tp-root .tp-rating-local .tp-rating-detail-label span,.tp-root .tp-rating-local .tp-rating-detail strong{color:var(--tp-text);}
+.tp-root.tp-light .tp-rating-tasks{--tp-rating-color:#2b995a;}
+.tp-root.tp-light .tp-rating-habits{--tp-rating-color:#d58b23;}
+.tp-root.tp-light .tp-rating-ai{--tp-rating-color:#8861d7;}
+.tp-root.tp-light .tp-rating-focus{--tp-rating-color:#3982cf;}
+/* General chat must follow the launcher above every centered dialog, including
+   portalled notes and the task chat; keep the wardrobe's native top layer. */
+.tp-root .tp-assistant:not(.tp-task-chat){z-index:2147483646;}
+.tp-root .mascot-wardrobe-anchor.tp-mascot-dressing{z-index:2147483647;}
+body:has(.tp-root) .notes-editor-panel .notes-editor-save{color:#16803c!important;border-color:#76b98c!important;background:#edf9ef!important;}
+body[data-theme=dark]:has(.tp-root) .notes-editor-panel .notes-editor-save{color:#76e3a1!important;border-color:#3b9862!important;background:#173c2a!important;}
+@media(min-width:1200px){
+  .tp-root .tp-topbar{gap:10px;}
+  .tp-root .tp-actions{flex-wrap:nowrap;gap:5px;min-width:0;}
+  .tp-root .tp-global-search{flex:1 1 190px;width:190px;min-width:105px;}
+  .tp-root .tp-actions>button,.tp-root .tp-actions>a{padding:8px;white-space:nowrap;}
+  .tp-root .tp-main{padding-inline:clamp(14px,1.8vw,32px);}
+}
+@media(min-width:1200px) and (max-width:1750px){
+  .tp-root .tp-actions>button:not(.auth-login-button):not(.auth-register-button):not(.tp-top-credit)>span,.tp-root .tp-actions>a>span{display:none;}
+  .tp-root .tp-global-search{min-width:90px;}
+}
+@media(max-width:900px){.tp-root .tp-overview-task-list,.tp-root .tp-upcoming-list{max-height:420px;}}

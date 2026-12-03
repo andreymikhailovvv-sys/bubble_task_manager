@@ -367,7 +367,7 @@ try {
     await primary.waitFor({state:'visible',timeout:30000});
     const toolbar=page.locator('.fullscreen-workspace-toolbar--one-row');
     await toolbar.locator('[data-tour="feature-focus-button"]').click({trial:true});
-    await toolbar.getByRole('button',{name:'Упрощённый режим',exact:true}).click({trial:true});
+    await toolbar.getByRole('button',{name:'Режим',exact:true}).click({trial:true});
     await toolbar.locator('[data-tour="feature-telegram-button"] button').first().click({trial:true});
     console.log('[Workspace toolbar] '+width+'px PASS');
   }
@@ -380,11 +380,13 @@ try {
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   assert.equal(await page.locator('[data-bubble-task-id]').count(),0);
+  await page.locator('.tp-actions').getByRole('button',{name:'Режим',exact:true}).click();
   await page.locator('.tp-actions').getByRole('button',{name:'Профессиональный режим',exact:true}).click();
   await page.waitForURL('**/professional');
   await primary.waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await primary.waitFor({state:'visible',timeout:30000});
+  await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Режим',exact:true}).click();
   await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Упрощённый режим',exact:true}).click();
   await page.waitForURL('**/test-page');
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});

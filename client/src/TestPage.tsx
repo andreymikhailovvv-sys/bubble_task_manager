@@ -670,7 +670,7 @@ export default function TestPage() {
       <main className="tp-main">
         <header className="tp-topbar">
           <div className="tp-heading"><button type="button" className="tp-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Разделы"><Menu size={21}/></button>
-            <div><div className="tp-eyebrow"><ModuleSwitcher active="planner"/></div><h1>{section === 'overview' ? 'Планировыч AI' : navigation.find(item => item.key === section)?.title}</h1></div></div>
+            <div><div className="tp-eyebrow"><ModuleSwitcher active="planner"/></div><h1>{section === 'overview' ? 'Обзор продуктивности' : navigation.find(item => item.key === section)?.title}</h1></div></div>
           <div className="tp-actions">
             {user&&<div className="tp-global-search">
               <WorkspaceGlobalSearch key={user.id} userId={user.id} value={globalSearch} onChange={setGlobalSearch}
@@ -716,7 +716,7 @@ export default function TestPage() {
             <TestPageRating user={user} onRefresh={()=>void refresh()}/>
             {overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
             <div className="tp-board">
-              <section className="tp-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
+              <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
                   {overviewSearchOpen&&<label className="tp-overview-search-field tp-overview-search-inline">
                     <input type="text" autoFocus value={overviewQuery} onChange={event=>setOverviewQuery(event.target.value)}
@@ -731,7 +731,7 @@ export default function TestPage() {
                 </div></div>
 
                 {overviewCalendar==='tasks'?calendar([...overviewTasks,...subtasks.filter(item=>!overviewQuery.trim()||matchesWorkspaceText(item.title+' '+(item.description||''),overviewQuery)),...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
-                {overviewTasks.slice(0,6).map(task=>taskRow(task))}
+                <div className="tp-overview-task-list">{overviewTasks.map(task=>taskRow(task))}</div>
                 {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Активных задач нет. Можно заняться чем-то приятным.'}</p>}
                 <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button></>}
               </section>
