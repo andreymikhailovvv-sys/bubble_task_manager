@@ -2191,10 +2191,8 @@ body:has(.mascot-wardrobe-dialog[open]) .tp-floating-layer .tp-assistant{visibil
 .tp-root .tp-task-open strong{min-width:0;}
 .tp-root .tp-task-open .tp-shared-icon{flex:none;color:var(--tp-accent-strong);}
 
-/* Fill the available overview column and avoid the centering gutter. */
+/* Keep the original centered workspace; only extend the subtask scroll area. */
 @media(min-width:901px){
-  .tp-root .tp-shell{max-width:none;padding-left:0;}
-  .tp-root .tp-main{flex:1;max-width:none;margin:0;padding-left:18px;}
   .tp-root .tp-upcoming-list{height:0;flex:1 1 0;max-height:none;}
 }
 .tp-root .tp-focus-dialog{height:auto;max-height:90dvh;min-height:0;}

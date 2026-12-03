@@ -178,9 +178,8 @@ export default function TestPage() {
   });
   const [integrationOpen, setIntegrationOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const assistantHover=useRef(false);
-  const assistantCloseTimer=useRef<number|undefined>(undefined);
-  const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
+  const [manualCheckup,setManualCheckup]=useState<ChatMessage|null>(null);
+  useEffect(()=>{setManualCheckup(null);setAssistantOpen(false);},[user?.id]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
   const [noticeToast,setNoticeToast]=useState<SystemNotice|null>(null);
@@ -212,24 +211,16 @@ export default function TestPage() {
   },[planikCompletion]);
   useEffect(()=>{
     if(!assistantOpen)return;
-    const clear=()=>{window.clearTimeout(assistantCloseTimer.current);assistantCloseTimer.current=undefined;};
-    const schedule=()=>{
-      if(!assistantHover.current||assistantCloseTimer.current!==undefined)return;
-      assistantCloseTimer.current=window.setTimeout(()=>{
-        assistantCloseTimer.current=undefined;
-        if(document.querySelector('.tp-capabilities-overlay,.telegram-quick-share'))return;
-        assistantHover.current=false;setAssistantOpen(false);
-      },320);
-    };
-    const move=(event:PointerEvent)=>{
-      if(event.pointerType!=='mouse'||!assistantHover.current)return;
+    const dismiss=(event:PointerEvent)=>{
       const target=event.target;
-      if(target instanceof Element&&target.closest('.tp-mascot-dressing,.tp-assistant:not(.tp-task-chat),.tp-capabilities-overlay,.telegram-quick-share'))clear();
-      else schedule();
+      if(!(target instanceof Element))return;
+      // Portalled dialogs and controls owned by the chat are not outside clicks.
+      if(target.closest('.tp-mascot-dressing,.tp-assistant:not(.tp-task-chat),.tp-capabilities-overlay,.telegram-quick-share,.telegram-integrations-modal,.standalone-group-manager-backdrop'))return;
+      if(document.querySelector('.tp-capabilities-overlay,.telegram-quick-share'))return;
+      setAssistantOpen(false);
     };
-    const leave=(event:PointerEvent)=>{if(event.pointerType==='mouse'&&!event.relatedTarget)schedule();};
-    document.addEventListener('pointermove',move);document.addEventListener('pointerout',leave);
-    return()=>{clear();document.removeEventListener('pointermove',move);document.removeEventListener('pointerout',leave);assistantHover.current=false;};
+    document.addEventListener('pointerdown',dismiss,true);
+    return()=>document.removeEventListener('pointerdown',dismiss,true);
   },[assistantOpen]);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -843,19 +834,12 @@ export default function TestPage() {
       notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false); setSettingsOpen(true); }}
-      initialMessages={assistantMessages} onMessagesChange={setAssistantMessages}
-      onClose={() => {assistantHover.current=false;setAssistantOpen(false);}}
+      incomingMessage={manualCheckup}
+      onClose={() => setAssistantOpen(false)}
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>
-      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" onPointerEnter={event=>{
-        if(event.pointerType==='mouse'&&!assistantOpen&&!wardrobe.open){
-          assistantHover.current=true;setAssistantOpen(true);
-        }
-      }}
-      onClick={event=>{
-        if(event.detail===0||!assistantHover.current){assistantHover.current=false;setAssistantOpen(previous=>!previous);}
-        else {assistantHover.current=false;setAssistantOpen(true);}
-      }}>
+      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen}
+      onClick={()=>setAssistantOpen(previous=>!previous)}>
       <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
         busy={taskAssistantActivity.busy||assistantActivity.busy} progress={taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
@@ -934,7 +918,7 @@ export default function TestPage() {
 
     <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} initialProfileOpen={profileSettings} themeMode={themeMode} onThemeMode={changeThemeMode}
       onUserUpdated={setUser} onClose={() => {setSettingsOpen(false);setProfileSettings(false);}}
-      onCheckup={message => { setAssistantMessages(current => [...current,message]); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
+      onCheckup={message => { setManualCheckup(message); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
       <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">
         <header><div><span className="tp-eyebrow">ВСЕ ПОДЗАДАЧИ ВЫПОЛНЕНЫ</span><h2>Завершить основную задачу?</h2></div>

@@ -425,7 +425,9 @@ test('neutral backgrounds and classic completion progress replace the violet was
   assert.match(styles,/--tp-bg:#f5f6f8;--tp-panel:#fff/);
   assert.match(testPage,/completionProgress\(tasks,task,timeZone/);
   assert.match(testPage,/completion=\{planikCompletion\}/);
-  assert.match(testPage,/assistantHover\.current=true;setAssistantOpen\(true\)/);
+  assert.match(testPage,/onClick=\{\(\)=>setAssistantOpen\(previous=>!previous\)\}/);
+  assert.match(testPage,/document.addEventListener\('pointerdown',dismiss,true\)/);
+  assert.doesNotMatch(testPage,/assistantHover/);
   assert.match(styles,/\.tp-assistant\[hidden\] \{display:none!important/);
 });
 

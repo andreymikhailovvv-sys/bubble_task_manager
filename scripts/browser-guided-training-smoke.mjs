@@ -412,7 +412,10 @@ try {
   await page.getByRole('dialog',{name:'Участники задачи'}).getByRole('button',{name:'Закрыть',exact:true}).click();
   await focus.getByRole('button',{name:'Редактировать описание'}).click();
   await page.locator('.notes-editor-panel').waitFor({state:'visible'});
-  await page.locator('.tp-floating-layer .tp-mascot').hover();
+  const simpleLauncher=page.locator('.tp-floating-layer .tp-mascot');
+  await simpleLauncher.hover();
+  assert.equal(await page.locator('.tp-floating-layer .tp-assistant:visible').count(),0,'Hover must not open chat');
+  await simpleLauncher.click();
   const simpleChat=page.locator('.tp-floating-layer .tp-assistant:not([hidden])');
   await simpleChat.waitFor({state:'visible'});
   // Trial hit-testing verifies that the notes editor does not intercept clicks.
