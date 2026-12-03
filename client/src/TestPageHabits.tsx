@@ -103,7 +103,7 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
     </div>
     {loading?<div className="tp-loading tp-habits-loading"><Loader2 className="tp-spin" size={18}/> Загружаем привычки…</div>:
       error&&!items.length?<p className="tp-alert" role="alert">{error}</p>:
-      !items.length?<p className="tp-empty">Пока нет привычек. Создать их можно в основном Планировыче.</p>:<>
+      !items.length?<p className="tp-empty">Пока нет привычек. Создайте первую привычку.</p>:<>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
         <div className="tp-habits-grid">
           {items.slice(0,6).map(habit=>{

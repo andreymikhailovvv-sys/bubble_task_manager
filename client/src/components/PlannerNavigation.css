@@ -135,3 +135,27 @@
   .app-shell .fullscreen-workspace-toolbar--one-row .topbar-overdue-trigger>span:not(.topbar-overdue-counter){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
   .app-shell .fullscreen-workspace-toolbar--one-row .auth-user-pill{max-width:68px;}
 }
+
+/* Fit the professional bar using intrinsic widths. */
+.fullscreen-workspace-toolbar--one-row .planner-mode-switch-button{
+  font-size:.82rem;font-weight:600;min-height:36px;border-radius:12px;
+  color:var(--text-primary);background:var(--card-bg);border-color:var(--panel-border);
+}
+@media(min-width:1200px){
+   .app-shell.bubble-fullscreen-shell > .fullscreen-workspace-toolbar--one-row{flex-wrap:wrap;}
+  .app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-main{flex:1 1 0;min-width:min-content;}
+  .app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-actions{flex:0 0 auto;min-width:max-content;gap:4px;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .workspace-global-search-anchor{flex:1 1 0!important;min-width:70px!important;max-width:260px!important;width:auto;}
+}
+@media(min-width:1200px) and (max-width:1700px){
+  .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-workspace-brand{font-size:.87rem;gap:5px;margin-right:0;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-mode-picker-option{padding-inline:5px;gap:3px;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .fullscreen-mode-picker-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .integration-menu__trigger{font-size:0;padding-inline:5px;gap:2px;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .public-nav-link[href="/about"]{font-size:0;width:34px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .public-nav-link[href="/about"]::before{content:'ⓘ';font-size:20px;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-logout-button{font-size:0;min-width:32px;padding-inline:4px;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-logout-button::before{content:'⇥';font-size:19px;}
+  .app-shell .fullscreen-workspace-toolbar--one-row .topbar-overdue-trigger>span:not(.topbar-overdue-counter){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .app-shell .fullscreen-workspace-toolbar--one-row .auth-user-pill{max-width:65px;}
+}

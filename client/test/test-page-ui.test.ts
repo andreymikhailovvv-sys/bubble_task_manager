@@ -534,3 +534,20 @@ test('overview and account controls retain the new compact accessible interactio
  assert.match(settings,/api\.requestEmailVerification\(\)/);
  assert.match(chat,/data-chat-capabilities-open/);
 });
+
+test('simple workspace shares existing collaborative APIs and pins chat above the notes portal',()=>{
+ const collaboration=read('../src/TestPageCollaboration.tsx');
+ const calendar=read('../src/TestPageCalendar.tsx');
+ const achievements=read('../src/TestPageAchievements.tsx');
+ const rating=read('../src/TestPageRating.tsx');
+ assert.match(testPage,/<SharedTaskIcon task=\{task\}/);
+ assert.match(calendar,/<SharedTaskIcon task=\{task\}/);
+ for(const method of ['createTaskShare','getTaskShare','acceptTaskShare','updateTaskCollaboration','removeTaskCollaborator','disableTaskCollaboration','getTaskComments','createTaskComment','markTaskCommentsRead'])assert.ok(collaboration.includes('api.'+method+'('),method);
+ assert.match(testPage,/api\.deleteTask\(task\.id,scope\?\?'me'\)/);
+ assert.match(testPage,/tp-floating-layer/);
+ assert.match(styles,/\.tp-root\.tp-floating-layer\{display:contents;\}/);
+ assert.match(styles,/\.tp-root\.tp-floating-layer \.mascot-wardrobe-anchor\.tp-mascot-dressing\{z-index:2147483647;\}/);
+ assert.doesNotMatch(achievements,/<small>Учитываются/);
+ assert.doesNotMatch(rating,/RefreshCw|Обновить рейтинг/);
+ assert.match(styles,/\.tp-root \.tp-habit-item\{background:color-mix\(in srgb,var\(--tp-habit-color\)/);
+});

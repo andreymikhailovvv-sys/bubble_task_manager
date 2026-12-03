@@ -12,11 +12,11 @@ export function TestPageAchievements({revision,tasks}:{revision:number;tasks:Tas
  const progressBars=<>
  {error&&<small role="status">Не удалось обновить прогресс.</small>}
  {entries.map(({title,value,target,Icon})=>{const done=Math.min(value??0,target);return <div className={'tp-achievement'+(value!==undefined&&done===target?' is-complete':'')} key={title}><div className="tp-achievement-label"><Icon size={15}/><span>{title}</span><b>{value===undefined?'…':done+'/'+target}</b></div><div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={target} aria-valuenow={value===undefined?undefined:done}><span style={{width:100*done/target+'%'}}/></div></div>;})}
- <small>Учитываются только новые выполнения после запуска уровня.</small></>;
+ </>;
  return <>
  <button type="button" className="tp-card tp-achievements-card tp-achievements-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}><div className="tp-achievements-header"><span className="tp-card-eyebrow"><Sparkles size={17}/> Достижения</span><span className="tp-achievements-level">Уровень 1 <ChevronRight size={14}/></span></div>{progressBars}</button>
  <TestPageWindowPresence>{open&&<div className="tp-overlay tp-achievements-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
  <section className="tp-dialog tp-achievements-dialog" role="dialog" aria-modal="true" aria-label="Достижения"><header><div><span className="tp-eyebrow">УРОВЕНЬ 1</span><h2>Достижения</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setOpen(false)}><X size={19}/></button></header>
- <div className="tp-dialog-content">{progressBars}<div className="tp-achievements-instructions"><h3>Как повысить прогресс</h3><p><strong>Задачи:</strong> отметьте выполненными пять основных задач.</p><p><strong>Подзадачи:</strong> завершите десять отдельных подзадач.</p><p><strong>Привычки:</strong> выполните план привычки десять запланированных дней подряд.</p></div></div></section></div>}</TestPageWindowPresence>
+ <div className="tp-dialog-content">{progressBars}<div className="tp-achievements-instructions"><p>Учитываются только новые выполнения после запуска уровня.</p><h3>Как повысить прогресс</h3><p><strong>Задачи:</strong> отметьте выполненными пять основных задач.</p><p><strong>Подзадачи:</strong> завершите десять отдельных подзадач.</p><p><strong>Привычки:</strong> выполните план привычки десять запланированных дней подряд.</p></div></div></section></div>}</TestPageWindowPresence>
  </>;
 }
