@@ -14,7 +14,7 @@ import {
   TrendingUp, UserPlus, UserRound, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
-import { showBrowserSystemNotification } from './lib/browser-system-notifications';
+import { registerVisiblePlannerWorkspace, showBrowserSystemNotification } from './lib/browser-system-notifications';
 import type { ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { TaskEditor } from './components/TaskEditor';
 import { SectorEditor } from './components/SectorEditor';
@@ -91,6 +91,7 @@ export default function TestPage() {
   useTestPageModalScroll();
   const [section, setSection] = useState<Section>('overview');
   const [user, setUser] = useState<CurrentUser | null>(null);
+  useEffect(()=>{if(user?.id)return registerVisiblePlannerWorkspace(user.id);},[user?.id]);
   const wardrobe=useMascotWardrobe(user?.id,user?.subscriptionPlan,user?.subscriptionExpiresAt);
   const [spheres, setSpheres] = useState<Sphere[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);

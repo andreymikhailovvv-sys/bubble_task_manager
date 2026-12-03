@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import {
   browserNotificationPermission,
+  hasVisiblePlannerWorkspace,
   shouldShowBrowserNotification
 } from '../../client/src/lib/browser-system-notifications.js';
 
@@ -74,4 +75,21 @@ test('monitoring notifications are no longer hidden from the system toast and br
   assert.match(app, /deliverBrowserSystemNotifications\(newNotifications\)/);
   assert.match(app, /setSystemNotificationToast\(newestUnseen\)/);
   assert.match(app, /systemNotifications\.filter\(notification => !notification\.eventKey\?\.startsWith\('monitoring:'\)\)/);
+});
+
+test('visible workspace in another tab blocks delivery for either mode, not other accounts',()=>{
+  const now=100000;
+  const values=new Map<string,string>([
+    ['btm:planner-visible:alice:simple',String(now-1000)],
+    ['btm:planner-visible:alice:professional',String(now-16000)],
+    ['btm:planner-visible:bob:professional',String(now-2000)]
+  ]);
+  const storage={get length(){return values.size;},key:(index:number)=>[...values.keys()][index]??null,getItem:(key:string)=>values.get(key)??null,removeItem:(key:string)=>{values.delete(key);}};
+  assert.equal(hasVisiblePlannerWorkspace('alice',storage,now),true);
+  assert.equal(values.has('btm:planner-visible:alice:professional'),false);
+  assert.equal(shouldShowBrowserNotification(incoming,{enabled:true,pageHidden:true,permission:'granted',anotherWorkspaceVisible:true}),false);
+  values.delete('btm:planner-visible:alice:simple');
+  assert.equal(hasVisiblePlannerWorkspace('alice',storage,now),false);
+  assert.equal(hasVisiblePlannerWorkspace('bob',storage,now),true);
+  assert.equal(shouldShowBrowserNotification(incoming,{enabled:true,pageHidden:true,permission:'granted',anotherWorkspaceVisible:false}),true);
 });

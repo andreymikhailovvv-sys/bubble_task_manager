@@ -1,3 +1,4 @@
+import { registerVisiblePlannerWorkspace } from './lib/browser-system-notifications';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
@@ -1035,6 +1036,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const [newStandaloneNote, setNewStandaloneNote] = useState<StandaloneNote | null>(null);
   const [aiCredits, setAiCredits] = useState(0);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  useEffect(()=>{if(isWebRuntime&&window.location.pathname!=='/android-planik'&&currentUser?.id)return registerVisiblePlannerWorkspace(currentUser.id);},[isWebRuntime,currentUser?.id]);
   const wardrobe = useMascotWardrobe(currentUser?.id,currentUser?.subscriptionPlan,currentUser?.subscriptionExpiresAt);
   const userTimeZone = currentUser?.timeZone?.trim() || localStorage.getItem('btm:user-timezone')?.trim() || 'Europe/Moscow';
   const effectiveMiniTheme = useMemo(
