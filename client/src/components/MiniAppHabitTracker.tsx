@@ -209,7 +209,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: {
   };
 
   return (
-    <div className="miniapp-habit-tracker space-y-4" style={{ '--tracker-accent': habit.color || '#22c55e' } as CSSProperties}>
+    <div className={`miniapp-habit-tracker space-y-4${readOnly?' miniapp-habit-tracker-readonly':''}`} style={{ '--tracker-accent': habit.color || '#22c55e' } as CSSProperties}>
       <section className="miniapp-habit-tracker-calendar rounded-[1.6rem] border p-3 sm:p-4" aria-label="Календарь выполнения привычки">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">

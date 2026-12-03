@@ -12,3 +12,6 @@
 .planner-mode-switch small[role=alert]{color:#e06b76;max-width:240px;font-size:11px}
 .planner-mode-switch-setting{margin:0 0 12px}
 .planner-mode-switch-setting .planner-mode-switch-button{justify-content:flex-start;width:100%}
+
+.planner-mode-switch-compact .planner-mode-switch-button{padding:7px;min-width:36px;}
+.planner-mode-switch-compact .planner-mode-switch-button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}

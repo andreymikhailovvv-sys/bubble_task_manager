@@ -662,7 +662,7 @@ export default function TestPage() {
         <nav className="tp-nav" aria-label="Разделы Планировыча">
           {navigation.map(({key,title,icon:Icon}) => <button key={key} type="button"
             className={section === key ? 'selected' : ''} aria-current={section === key ? 'page' : undefined}
-            onClick={() => { if(section==='calendar'&&key!=='calendar')void refresh();setSection(key); setMenuOpen(false); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
+            onClick={() => { if(section==='calendar')void refresh();setSection(key); setMenuOpen(false); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
         </nav>
         <div className="tp-sidebar-footer"><span className="tp-avatar">{(user?.name || user?.username || 'П').slice(0, 1).toUpperCase()}</span>
           <div><strong>{user?.name || user?.username || 'Гость'}</strong><small>{user ? 'Личные задачи' : 'Войдите в аккаунт'}</small></div></div>

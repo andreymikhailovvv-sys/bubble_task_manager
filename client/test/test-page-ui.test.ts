@@ -165,7 +165,8 @@ test('task list filter selectors are portalled with explicit theme', () => {
 
 
 test('Test Page creates ordinary tasks with the same compact settings as task editing', () => {
-  assert.match(testPage, /onClick=\{\(\) => user \? setTestTaskDialog\(\{\}\)/);
+  assert.match(testPage, /<TestPageCalendarAdd global onCreate=\{kind=>/);
+  assert.match(testPage, /if\(kind==='TASK'\)setTestTaskDialog\(\{\}\);else setEventDialog/);
   assert.match(testPage, /onClick=\{\(\) => setTestTaskDialog\(\{\}\)\}/);
   assert.match(testPage, /<TestPageTaskDialog/);
   assert.match(styles, /\.tp-root \.tp-task-settings-dialog \{\s*height:auto/);

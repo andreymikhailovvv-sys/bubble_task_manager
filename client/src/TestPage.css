@@ -2038,8 +2038,10 @@ body:has(.tp-root) .notes-editor-content, .tp-root .tp-focus-description-editor,
 .tp-root .tp-board{align-items:stretch;}
 .tp-root .tp-upcoming-card{display:flex;flex-direction:column;min-height:0;position:relative;}
 .tp-root .tp-upcoming-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
-@media(min-width:701px){.tp-root .tp-upcoming-list{position:absolute;inset:79px 18px 15px;}.tp-root .tp-upcoming-card{min-height:180px;}}
-@media(max-width:700px){.tp-root .tp-upcoming-list{max-height:420px;}}
+@media(min-width:901px){.tp-root .tp-upcoming-list{height:0;flex:1;}.tp-root .tp-upcoming-card{min-height:180px;}}
+@media(max-width:900px){.tp-root .tp-upcoming-list{max-height:420px;}}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-readonly .miniapp-habit-tracker-day-scheduled:disabled{opacity:1;cursor:default;}
+.tp-root .tp-actions>.tp-calendar-add{display:inline-flex;flex-shrink:0;}
 .tp-root .tp-calendar-section-actions .tp-calendar-view-switch button:first-child{color:var(--tp-positive);}
 .tp-root .tp-calendar-section-actions .tp-calendar-view-switch button:last-child{color:var(--tp-accent);}
 .tp-root .tp-calendar-section-actions .tp-calendar-view-switch button[aria-pressed=true]:first-child{border-color:color-mix(in srgb,var(--tp-positive) 45%,var(--tp-border));background:color-mix(in srgb,var(--tp-positive) 13%,var(--tp-panel));}

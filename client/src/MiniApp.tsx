@@ -4684,7 +4684,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                 <small title={accountDisplayName}>{accountDisplayName}</small>
               </span>
             </div>
-            {isWebRuntime&&window.location.pathname==='/professional'&&<PlannerModeSwitch mode="professional"/>}
+            {isWebRuntime&&window.location.pathname!=='/android-planik'&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-compact"/>}
             <button type="button" className="miniapp-unified-icon-button is-account" onClick={() => setIsAccountOpen(true)} title="Управление аккаунтом" aria-label="Управление аккаунтом">
               <UserCircle size={21} />
             </button>
