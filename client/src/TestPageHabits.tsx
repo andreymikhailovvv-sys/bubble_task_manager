@@ -2,6 +2,7 @@ import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown, ChevronRight, Flame, Loader2, Minus, Plus, Settings2, X } from 'lucide-react';
 import { api } from './lib/api';
+import { shiftCalendarKey } from './lib/testPageCalendar';
 import type { Habit } from './lib/types';
 import { MiniAppHabitTracker } from './components/MiniAppHabitTracker';
 import { TestPageHabitDialog } from './TestPageHabitDialog';
@@ -30,6 +31,16 @@ function scheduled(habit:Habit,key:string,timeZone:string,day:Date) {
     return (dayNumber(key)-dayNumber(start))%Math.max(1,habit.intervalDays||1)===0;
   }
   return true;
+}
+function nextHabitWeekday(habit:Habit,key:string,timeZone:string){
+  const interval=habit.recurrenceType==='INTERVAL'?Math.max(1,habit.intervalDays||1):7;
+  for(let offset=1;offset<=interval;offset++){
+    const next=shiftCalendarKey(key,offset),day=new Date(next+'T12:00:00Z');
+    if(habit.durationMode==='UNTIL_DATE'&&habit.endDate&&next>habit.endDate.slice(0,10))return '';
+    if(habit.recurrenceType==='WEEKDAYS'&&!habit.weekdays.includes(day.getUTCDay()))continue;
+    if(habit.recurrenceType==='INTERVAL'&&habit.createdAt){const start=dateKey(timeZone,new Date(habit.createdAt));if((dayNumber(next)-dayNumber(start))%interval!==0)continue;}
+    return ['вс','пн','вт','ср','чт','пт','сб'][day.getUTCDay()];
+  }return '';
 }
 const getAmount=(habit:Habit,key:string)=>habit.stats.find(stat=>stat.dateKey===key)?.amount||0;
 export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onProgressChange?:()=>void}) {
@@ -110,11 +121,12 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
             const amount=getAmount(habit,key), target=Math.max(1,habit.targetCount);
             const progress=Math.min(1,amount/target);
             const isToday=scheduled(habit,key,timeZone,clock);
+            const nextDay=isToday?'':nextHabitWeekday(habit,key,timeZone);
             const style={'--tp-habit-color':habit.color||'#63aee9','--tp-habit-progress':Math.round(progress*100)+'%'} as CSSProperties;
             return <article className={'tp-habit-item'+(isToday?'':' tp-habit-not-today')+(amount>=target&&isToday?' is-complete':'')}
               key={habit.id} style={style}>
               <button type="button" className="tp-habit-open" onClick={()=>setSelected(habit)} aria-label={'Статистика привычки '+habit.name}>
-                <span className="tp-habit-ring"><span>{habit.icon||'✓'}</span>{amount>=target&&<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>}</span>
+                <span className="tp-habit-ring"><span>{habit.icon||'✓'}</span>{isToday&&amount>=target?<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>:nextDay?<span className="tp-habit-next-badge" aria-label={'Следующее выполнение: '+nextDay}>{nextDay}</span>:null}</span>
                 <span className="tp-habit-info"><strong>{habit.name}</strong>
                   <small>{isToday?amount+' из '+target+' за сегодня':'Не запланировано на сегодня'}</small></span>
                 <ChevronRight size={15} className="tp-habit-chevron"/>

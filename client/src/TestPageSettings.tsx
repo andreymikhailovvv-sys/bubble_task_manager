@@ -148,7 +148,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
         </div>
         </>:<div className="tp-setting-row tp-profile-priority">
           <div className="tp-account-heading"><strong><UserRound size={17}/> Данные профиля</strong>
-            {!profileEditing&&<button type="button" className="tp-secondary" disabled={!!saving} onClick={()=>{if(window.confirm('Изменение логина, почты или пароля влияет на вход в аккаунт. Убедитесь, что у вас есть доступ к указанной почте. Продолжить?')){setProfileEditing(true);setError('');}}}>Изменить</button>}
+            {!profileEditing&&<button type="button" className="tp-secondary tp-account-edit" disabled={!!saving} onClick={()=>{if(window.confirm('Изменение логина, почты или пароля влияет на вход в аккаунт. Убедитесь, что у вас есть доступ к указанной почте. Продолжить?')){setProfileEditing(true);setError('');}}}>Изменить</button>}
           </div>
           <form className="tp-profile-form" onSubmit={event => void saveProfile(event)}>
             <label>Имя<input value={profile.name} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,name:e.target.value}))}/></label>
@@ -162,7 +162,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
             <label>Новый пароль<input type="password" autoComplete="new-password" value={profile.newPassword} onChange={e => setProfile(p => ({...p,newPassword:e.target.value}))}/></label>
             <div className="tp-account-edit-actions"><button type="submit" className="tp-primary" disabled={saving === 'profile'}>{saving === 'profile' ? 'Сохраняем…' : 'Сохранить профиль'}</button><button type="button" className="tp-secondary" disabled={!!saving} onClick={cancelProfile}>Отмена</button></div></>:<label>Пароль<input readOnly type="password" value={user.hasPassword===false?'':'••••••••'} placeholder="Пароль не задан" autoComplete="off"/></label>}
           </form>
-          {!user.isGuest&&<button type="button" className="tp-secondary" disabled={!!saving} onClick={()=>{setSaving('logout');void api.logout().then(()=>window.location.assign('/')).catch(cause=>{setError(cause instanceof Error?cause.message:'Не удалось выйти из аккаунта.');setSaving('');});}}>Выйти из аккаунта</button>}
+          {!user.isGuest&&<button type="button" className="tp-secondary tp-account-logout" disabled={!!saving} onClick={()=>{setSaving('logout');void api.logout().then(()=>window.location.assign('/')).catch(cause=>{setError(cause instanceof Error?cause.message:'Не удалось выйти из аккаунта.');setSaving('');});}}>Выйти из аккаунта</button>}
         </div>}
       </div>
     </section>
