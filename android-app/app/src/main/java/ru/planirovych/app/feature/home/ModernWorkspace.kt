@@ -28,6 +28,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.window.Dialog
@@ -177,7 +178,12 @@ fun ModernWorkspace(
         }
     }
     val sectors = remember(state.spheres) { state.spheres.associateBy { it.id } }
-    val searchQuery = state.query.trim().lowercase(Locale.getDefault())
+    var settledQuery by remember(state.user?.id) { mutableStateOf("") }
+    LaunchedEffect(state.query) {
+        if(state.query.isNotBlank()) delay(300)
+        settledQuery=state.query
+    }
+    val searchQuery = settledQuery.trim().lowercase(Locale.getDefault())
     val now = System.currentTimeMillis()
     val overdueTasks = state.tasks.filter {
         it.status != TaskStatus.DONE && it.taskType != TaskType.EVENT &&
@@ -235,9 +241,9 @@ fun ModernWorkspace(
                                 onClose={search("");searchOpenedOnPage=-1;searchExpanded=false},
                                 onEdited={searchExpanded=it.isNotBlank()})
                         }
-                        if(searchActiveHere && searchExpanded && searchQuery.isNotEmpty()) {
+                        if(searchActiveHere && searchExpanded && searchQuery.isNotEmpty() && settledQuery==state.query) {
                             Spacer(Modifier.height(6.dp))
-                            NativeWorkspaceGlobalSearch(query=state.query,
+                            NativeWorkspaceGlobalSearch(query=settledQuery,
                                 tasks=state.tasks,notes=state.notes,
                                 notesLoading=state.notesLoading,dark=dark,
                                 onOpenTask={id->searchExpanded=false;onOpenTask(id)},
@@ -314,6 +320,8 @@ fun ModernWorkspace(
         else if(dark) listOf(Color(0xFF0E192B),Color(0xFF111C30))
         else listOf(Color(0xFFF3F8FF),Color(0xFFEEF6FF),Color(0xFFF5F9FF))
     ))){
+    PullToRefreshBox(isRefreshing=state.workspaceRefreshing,onRefresh={vm.refreshWorkspaceInPlace()},
+        modifier=Modifier.fillMaxSize()) {
     LazyColumn(
         state=workspaceScroll,
         modifier = Modifier.fillMaxSize(),
@@ -339,10 +347,10 @@ fun ModernWorkspace(
                         onClose={search("");searchOpenedOnPage=-1;searchExpanded=false},
                         onEdited={searchExpanded=it.isNotBlank()})
                 }
-                if(searchActiveHere && searchExpanded && searchQuery.isNotEmpty()) {
+                if(searchActiveHere && searchExpanded && searchQuery.isNotEmpty() && settledQuery==state.query) {
                     Spacer(Modifier.height(7.dp))
                     NativeWorkspaceGlobalSearch(
-                        query=state.query,tasks=state.tasks,notes=state.notes,
+                        query=settledQuery,tasks=state.tasks,notes=state.notes,
                         notesLoading=state.notesLoading,dark=dark,
                         onOpenTask={id->searchExpanded=false;onOpenTask(id)},
                         onOpenNote={id->
@@ -477,6 +485,7 @@ fun ModernWorkspace(
                 overdueCount=overdueTasks.size,
                 onOpenOverdue={overdueOpen=true})
         }
+    }
     }
     }
             }
@@ -959,12 +968,16 @@ private fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:
                         color=tinted(sectorColor,colors.text,if(dark).65f else .77f),
                         fontWeight=FontWeight.SemiBold,fontSize=11.sp,lineHeight=14.sp)
                 }
-                Text(task.title,color=colors.text,fontWeight=FontWeight.Bold,
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                Text(task.title,color=colors.text,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f,fill=false),
                     fontSize=16.sp,lineHeight=21.sp,letterSpacing=(-0.1).sp,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(task.isCollaborative) Icon(Icons.Default.Group,"Совместная задача",tint=colors.purple,modifier=Modifier.size(16.dp))
+                if(task.isRecurring) Icon(Icons.Default.Repeat,"Постоянная задача",tint=colors.secondaryText,modifier=Modifier.size(16.dp))
+                }
                 if(showImportance){
-                    Text(remainingDue(task.dueDate),fontSize=12.sp,
-                        color=if(isOverdue)Color(0xFFE11D48) else if(dark)Color(0xFF7DD3FC) else Color(0xFF0369A1))
+                    Text(if(task.aiMonitoringEnabled)"Ⓐ Дедлайн на усмотрении ИИ" else remainingDue(task.dueDate),fontSize=12.sp,
+                        color=if(task.aiMonitoringEnabled)colors.purple else if(isOverdue)Color(0xFFE11D48) else if(dark)Color(0xFF7DD3FC) else Color(0xFF0369A1))
                     Row(Modifier.clip(CircleShape).background(tinted(Color(0xFF8B5CF6),colors.card,.19f))
                         .border(1.dp,tinted(Color(0xFF8B5CF6),colors.card,.29f),CircleShape)
                         .padding(horizontal=7.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -977,12 +990,12 @@ private fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:
                     // Preserve the title gap, tighten only the two metadata rows.
                     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
-                            Icon(Icons.Default.DateRange,null,modifier=Modifier.size(13.dp),tint=colors.secondaryText)
+                            if(task.aiMonitoringEnabled) Text("Ⓐ",color=colors.purple,fontSize=14.sp) else Icon(Icons.Default.DateRange,null,modifier=Modifier.size(13.dp),tint=colors.secondaryText)
                             Spacer(Modifier.width(5.dp))
-                            Text("Дедлайн: "+friendlyDue(task.dueDate),fontSize=12.sp,
+                            Text(if(task.aiMonitoringEnabled)"Дедлайн на усмотрении ИИ" else "Дедлайн: "+friendlyDue(task.dueDate),fontSize=12.sp,
                                 color=colors.secondaryText)
                         }
-                        Row(verticalAlignment=Alignment.CenterVertically) {
+                        if(!task.aiMonitoringEnabled) Row(verticalAlignment=Alignment.CenterVertically) {
                             val tint=if(isOverdue) {if(dark)Color(0xFFFB7185) else Color(0xFFE11D48)}
                                 else if(dark)Color(0xFF7DD3FC) else Color(0xFF0369A1)
                             Icon(Icons.Default.Schedule,null,modifier=Modifier.size(13.dp),tint=tint)

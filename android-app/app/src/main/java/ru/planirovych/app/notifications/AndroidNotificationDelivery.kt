@@ -183,7 +183,10 @@ object AndroidNotificationDelivery {
         val lines=content.lines()
         val monitoring=eventKey?.startsWith("monitoring:")==true &&
             lines.size>=2 && lines[0].isNotBlank()
-        val headline=if(monitoring)lines[0].trim() else "Планировыч"
+        val habitName=if(spec.habitId!=null) lines.map{it.trim()}.firstOrNull{
+            it.isNotBlank()&&!it.contains("Напоминание о привычке",ignoreCase=true)&&!it.contains("Сегодня:")&&!it.startsWith("⏰")
+        }?.take(100) ?: "Привычка" else null
+        val headline=if(habitName!=null) "$habitName · ${spec.progress}/${spec.max}" else if(monitoring)lines[0].trim() else "Планировыч"
         val displayContent=content+listOfNotNull(spec.status,spec.preview).joinToString("\n",prefix=if(spec.status!=null||spec.preview!=null)"\n\n" else "")
         val contextLine=if(monitoring)lines[1].trim() else displayContent
         val notification=Notification.Builder(context,CHANNEL_ID)
@@ -201,12 +204,12 @@ object AndroidNotificationDelivery {
                     val intent=Intent(context,NotificationActionReceiver::class.java).apply{
                         data=android.net.Uri.parse("planirovych://notification-action/"+android.net.Uri.encode(id)+"/"+command)
                         putExtra("account",account);putExtra("id",id);putExtra("command",command)
-                        putExtra("taskId",taskId);putExtra("eventKey",eventKey);putExtra("replyHash",spec.replyHash);putExtra("actionHash",spec.actionHash)
+                        putExtra("taskId",taskId);putExtra("habitName",habitName);putExtra("eventKey",eventKey);putExtra("replyHash",spec.replyHash);putExtra("actionHash",spec.actionHash)
                     }
                     val target=PendingIntent.getBroadcast(context,(account+":"+id+":"+command).hashCode(),intent,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                     val button=Notification.Action.Builder(null,label,target)
-                    if(Build.VERSION.SDK_INT>=31)button.setAuthenticationRequired(true)
+                    if(Build.VERSION.SDK_INT>=31)button.setAuthenticationRequired(command!="habit_done")
                     addAction(button.build())
                 }
                 if(spec.loanId!=null)addAction(Notification.Action.Builder(null,"Отметить оплату",pending).build())

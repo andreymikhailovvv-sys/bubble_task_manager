@@ -278,13 +278,11 @@ internal fun NativeTimelineWorkspace(
                 Row(Modifier.fillMaxSize().padding(horizontal=8.dp),
                     verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.Center) {
-                    Icon(Icons.Default.Schedule,"Просроченные задачи",
-                        Modifier.size(20.dp),
-                        tint=if(dark)Color(0xFFF7A6C4) else Color(0xFFC65075))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Просроченные\nзадачи",fontSize=10.sp,lineHeight=12.sp,
-                        fontWeight=FontWeight.SemiBold,
-                        color=colors.text,maxLines=2)
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text("Просроченные",fontSize=11.sp,fontWeight=FontWeight.SemiBold,
+                            color=colors.text,maxLines=1,softWrap=false)
+                        Text("задачи",fontSize=10.sp,lineHeight=12.sp,color=colors.text,maxLines=1,softWrap=false)
+                    }
                 }
             }
             if(overdueCount>0) {
@@ -370,7 +368,7 @@ private fun DayTimelineCard(
             .clickable(enabled=entry.taskId!=null || (habit && entry.habit!=null) || reminder) {
                 when {
                     habit -> entry.habit?.id?.let(onOpenHabit)
-                    reminder -> onOpenDay()
+                    reminder -> entry.taskId?.let(onOpen) ?: onOpenDay()
                     else -> entry.taskId?.let(onOpen)
                 }
             }

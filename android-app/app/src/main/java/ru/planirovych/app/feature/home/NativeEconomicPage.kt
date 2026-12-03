@@ -34,20 +34,23 @@ internal fun EconomicSkeleton(dark:Boolean){
     val background=ecoColors(dark).background
     val panel=if(dark)Color(0xFF2C2F3B) else Color(0xFFE6E8EC)
     @Composable fun preview(width:Modifier=Modifier,height:androidx.compose.ui.unit.Dp){
-        Box(width.height(height).clip(RoundedCornerShape(17.dp))
+        Box(width.height(height).clip(RoundedCornerShape(21.dp))
             .background(panel.copy(alpha=shimmer)))
     }
     Column(Modifier.fillMaxSize().background(background).padding(15.dp),
         verticalArrangement=Arrangement.spacedBy(13.dp)){
-        Spacer(Modifier.height(12.dp))
+        preview(Modifier.fillMaxWidth(.43f),12.dp)
         preview(Modifier.fillMaxWidth(.63f),28.dp)
-        preview(Modifier.fillMaxWidth(),156.dp)
-        preview(Modifier.fillMaxWidth(),105.dp)
-        Row(horizontalArrangement=Arrangement.spacedBy(11.dp)){
-            preview(Modifier.weight(1f),82.dp)
-            preview(Modifier.weight(1f),99.dp)
+        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            repeat(4){preview(Modifier.weight(1f),35.dp)}
         }
-        preview(Modifier.fillMaxWidth(),80.dp)
-        preview(Modifier.fillMaxWidth(),80.dp)
+        preview(Modifier.fillMaxWidth(),116.dp)
+        repeat(2){
+            Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                preview(Modifier.weight(1f),136.dp)
+                preview(Modifier.weight(1f),136.dp)
+            }
+        }
+        preview(Modifier.fillMaxWidth(),160.dp)
     }
 }

@@ -54,9 +54,11 @@ data class GeneralAiChatState(
 }
 
 data class OverduePostponeNotice(val serial: Long, val count: Int)
+data class TaskCompletionNotice(val serial:Long,val title:String,val subtask:Boolean)
 
 data class HomeState(val loading: Boolean = true, val user: CurrentUser? = null, val spheres: List<Sphere> = emptyList(), val tasks: List<Task> = emptyList(), val habits: List<Habit> = emptyList(), val query: String = "", val error: String? = null, val authError: String? = null, val authBusy: Boolean = false, val taskBusy: Boolean = false, val taskError: String? = null,
     val postponeNotice: OverduePostponeNotice? = null,
+    val completionNotice:TaskCompletionNotice?=null, val workspaceRefreshing:Boolean=false,
     val recurrenceLoading:Boolean=false, val recurrenceError:String?=null, val habitBusy: Boolean = false,
     val habitHistoryId: String? = null,
     val habitHistory: List<HabitStat>? = null,
@@ -892,14 +894,51 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         mutateTask({ repository.createSubtask(parent, title, description, dueDate) }, done)
     }
 
-    fun changeStatus(id: String, status: TaskStatus, done: () -> Unit = {}) =
-        mutateTask({ repository.updateStatus(id, status) }, done)
+    fun changeStatus(id: String, status: TaskStatus, done: () -> Unit = {}) {
+        val task=mutable.value.tasks.firstOrNull{it.id==id}
+        mutateTask({ repository.updateStatus(id, status) }) {
+            if(status==TaskStatus.DONE && task!=null && task.status!=TaskStatus.DONE && task.taskType==TaskType.TASK)
+                mutable.update{it.copy(completionNotice=TaskCompletionNotice(System.nanoTime(),task.title,task.parentTaskId!=null))}
+            done()
+        }
+    }
+    fun dismissCompletionNotice(serial:Long) { mutable.update{if(it.completionNotice?.serial==serial)it.copy(completionNotice=null) else it} }
+    fun refreshWorkspaceInPlace()=viewModelScope.launch {
+        val previous=mutable.value
+        if(previous.loading || previous.workspaceRefreshing || previous.taskBusy || previous.habitBusy || previous.user==null)return@launch
+        val account=previous.user.id
+        mutable.update{it.copy(workspaceRefreshing=true)}
+        try {
+            val user=repository.establishSession()
+            if(user.id!=account)return@launch
+            val workspace=repository.loadWorkspace()
+            mutable.update{current->if(current.user?.id!=account || current.taskBusy || current.habitBusy)current else current.copy(
+                user=user,tasks=workspace.tasks,spheres=workspace.spheres,habits=workspace.habits,taskError=null)}
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:Exception){mutable.update{if(it.user?.id==account)it.copy(taskError=e.userMessage())else it}}
+        finally{mutable.update{if(it.user?.id==account)it.copy(workspaceRefreshing=false)else it}}
+    }
+    suspend fun syncNotificationHabits() {
+        val account=mutable.value.user?.id ?: return
+        if(mutable.value.habitBusy)return
+        try {
+            if(repository.establishSession().id!=account)return
+            val habits=repository.loadHabits()
+            mutable.update{if(it.user?.id==account&&!it.habitBusy)it.copy(habits=habits)else it}
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+    }
 
     fun deleteTask(id: String, done: () -> Unit) =
         mutateTask({ repository.deleteTask(id) }, done)
     // Mini App parity: a collaborative root owner may act on just their copy or everyone.
-    fun changeSharedTaskStatus(id: String, status: TaskStatus, scope: String, done: () -> Unit) =
-        mutateTask({ repository.updateStatus(id, status, scope) }, done)
+    fun changeSharedTaskStatus(id: String, status: TaskStatus, scope: String, done: () -> Unit) {
+        val task=mutable.value.tasks.firstOrNull{it.id==id}
+        mutateTask({ repository.updateStatus(id, status, scope) }) {
+            if(status==TaskStatus.DONE&&task!=null&&task.status!=TaskStatus.DONE&&task.taskType==TaskType.TASK)
+                mutable.update{it.copy(completionNotice=TaskCompletionNotice(System.nanoTime(),task.title,task.parentTaskId!=null))}
+            done()
+        }
+    }
     fun deleteSharedTask(id: String, scope: String, done: () -> Unit) =
         mutateTask({ repository.deleteTask(id, scope) }, done)
 

@@ -13,6 +13,14 @@ import ru.planirovych.app.PlanirovychApplication
 import ru.planirovych.app.R
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+internal object HabitNotificationUpdates {
+    private val mutable=MutableSharedFlow<String>(extraBufferCapacity=8)
+    val events=mutable.asSharedFlow()
+    fun publish(account:String){mutable.tryEmit(account)}
+}
 
 internal data class NotificationActionSpec(
     val habitId:String?=null,val chatId:String?=null,val openAi:Boolean=false,
@@ -64,7 +72,7 @@ class NotificationActionReceiver:BroadcastReceiver(){
         if(command !in setOf("task_done","habit_done","snooze","proposal_approve","proposal_reject","reply_send","economic_approve","economic_reject"))return
         if(context.getSharedPreferences("planirovych_native_notification_ids",Context.MODE_PRIVATE).getString("user",null)!=account)return
         val work=OneTimeWorkRequestBuilder<NotificationActionWorker>()
-            .setInputData(workDataOf("account" to account,"id" to id,"command" to command,"taskId" to intent.getStringExtra("taskId"),"replyHash" to intent.getStringExtra("replyHash"),"actionHash" to intent.getStringExtra("actionHash")))
+            .setInputData(workDataOf("account" to account,"id" to id,"command" to command,"taskId" to intent.getStringExtra("taskId"),"habitName" to intent.getStringExtra("habitName"),"replyHash" to intent.getStringExtra("replyHash"),"actionHash" to intent.getStringExtra("actionHash")))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(context).enqueueUniqueWork("notification-action:"+account+":"+id,ExistingWorkPolicy.KEEP,work)
     }
@@ -88,8 +96,9 @@ class NotificationActionWorker(context:Context,params:WorkerParameters):Coroutin
         fun show(message:String,progress:Int=0,max:Int=0){
             if(prefs.getString("user",null)==account&&AndroidNotificationDelivery.canNotify(applicationContext))
                 manager.notify(notificationId,Notification.Builder(applicationContext,"planirovych_system_events")
-                    .setSmallIcon(R.drawable.ic_stat_planirovych).setContentTitle("Планировыч")
-                    .setContentText(message).apply{if(max>0)setProgress(max,progress.coerceIn(0,max),false)}
+                    .setSmallIcon(R.drawable.ic_stat_planirovych).setContentTitle(
+                        if(command=="habit_done") (inputData.getString("habitName")?:"Привычка") + if(max>0)" · $progress/$max" else "" else "Планировыч")
+                    .setContentText(message).setStyle(Notification.BigTextStyle().bigText(message)).apply{if(max>0)setProgress(max,progress.coerceIn(0,max),false)}
                     .apply{if(open!=null){setContentIntent(open);addAction(Notification.Action.Builder(null,"Открыть",open).build())}}
                     .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setOnlyAlertOnce(true).build())
         }
@@ -100,6 +109,7 @@ class NotificationActionWorker(context:Context,params:WorkerParameters):Coroutin
             val progress=result["progress"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?:0
             val max=result["max"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?:0
             show(if(max>0)"$message · $progress/$max" else message,progress,max)
+            if(command=="habit_done")HabitNotificationUpdates.publish(account)
             return Result.success()
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:Exception){
