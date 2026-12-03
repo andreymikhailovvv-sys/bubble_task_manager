@@ -6,19 +6,7 @@ import {api} from './lib/api';
 import type {Task} from './lib/types';
 import type {CompletionProgress} from './lib/completionStatistics';
 type Progress=Awaited<ReturnType<typeof api.getPlannerAchievements>>;
-const achievementDefinitions=[
- {key:'tasks',title:'Выполнить 5 задач',target:5},
- {key:'subtasks',title:'Выполнить 10 подзадач',target:10},
- {key:'habitStreak',title:'Выполнить серию из 10 дней в любой привычке',target:10}
-] as const;
-export type AchievementChange={title:string;before:number;after:number;total:number};
-export function achievementChanges(previous:Progress|null,next:Progress):AchievementChange[]{
- if(!previous||previous.level!==next.level||previous.activatedAt!==next.activatedAt)return [];
- return achievementDefinitions.flatMap(({key,title,target})=>{
-   const before=Math.max(0,Math.min(previous[key],target)),after=Math.max(0,Math.min(next[key],target));
-   return after>before?[{title,before,after,total:target}]:[];
- });
-}
+import {achievementChanges,type AchievementChange} from './lib/achievementChanges';
 export function usePlannerAchievementProgress(userId:string|undefined,revision:number,tasks:Task[],onChange:(changes:AchievementChange[])=>void){
  const [progress,setProgress]=useState<Progress|null>(null),[error,setError]=useState(false);
  const previous=useRef<{userId:string;progress:Progress}|null>(null);

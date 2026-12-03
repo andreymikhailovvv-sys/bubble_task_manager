@@ -101,7 +101,7 @@ export function DateTimePickerWithApply({
     const parts = toLocalParts(value,timelineTimeZone);
     setDraftDate(parts.date);
     setDraftTime(parts.time);
-  }, [isOpen, value]);
+  }, [isOpen, value, timelineTimeZone]);
 
   useEffect(() => {
     if (openTimelinePreviewSignal === undefined) return;

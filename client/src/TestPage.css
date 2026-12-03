@@ -2245,3 +2245,7 @@ body:has(.mascot-wardrobe-dialog[open]) .tp-floating-layer .tp-assistant{visibil
 body:has(.tp-root) .tp-timeline-preview-overlay{z-index:2147483647;}
 body:has(.tp-root) .tp-timeline-preview-overlay .timeline-preview-panel{max-height:calc(100dvh - 2rem);overflow-y:auto;}
 body:has(.tp-root) .tp-timeline-preview-overlay .timeline-preview-panel-day{overflow:hidden;}
+
+.tp-root .tp-focus-filter .tp-filter-active{border-color:var(--tp-accent);color:var(--tp-accent-strong);background:color-mix(in srgb,var(--tp-accent) 15%,var(--tp-panel));}
+.tp-root .tp-task-row.tp-importance-filtered{border-inline-start:3px solid var(--tp-importance-color);}
+.tp-root .tp-achievement-celebration-card{overflow:visible;}

@@ -84,6 +84,7 @@ const percent = (completed: number, total: number) => total ? Math.round(complet
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить операцию.';
 const sortByDate = (a: Task, b: Task) => (a.dueDate ? Date.parse(a.dueDate) : Infinity) - (b.dueDate ? Date.parse(b.dueDate) : Infinity);
 const isOverdue = (task: Task) => !isDone(task) && !!task.dueDate && Number.isFinite(Date.parse(task.dueDate)) && Date.parse(task.dueDate) < Date.now();
+const FOCUS_IMPORTANCE_COLORS:Record<number,string>={1:'#67e8f9',2:'#0369a1',3:'#8b5cf6',4:'#f97316',5:'#f43f5e'};
 const focusSubtaskSort = (a: Task, b: Task) =>
   Number(isDone(a)) - Number(isDone(b)) || urgentFocusSubtaskFirst(a, b);
 const formatCredits = (credits: number) => credits.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
@@ -620,7 +621,7 @@ export default function TestPage() {
 
   const deadlineLabel=(task:Task)=>isOverdue(task)&&task.dueDate?overdueLabel(task.dueDate,clock):dateLabel(task.dueDate,timeZone);
   const taskRow = (task: Task, compact = false, insideParent=false) => (
-    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (isOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(task.parentTaskId?' tp-task-row-subtask':'')}>
+    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (isOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
         aria-label={isDone(task) ? 'Вернуть задачу в работу' : 'Выполнить задачу'}>
@@ -895,14 +896,14 @@ export default function TestPage() {
       </div>
       <div className="tp-focus-subtitle"><strong>Подзадачи</strong>
         <span>{focusSubtasks.filter(isDone).length} из {focusSubtasks.length} выполнено</span>
-        <div className="tp-focus-filter"><button type="button" className="tp-secondary" aria-expanded={subtaskFilterOpen} onClick={()=>setSubtaskFilterOpen(open=>!open)}>Фильтровать</button>
+        <div className="tp-focus-filter"><button type="button" className={'tp-secondary'+(subtaskFilterMode!=='none'||selectedSubtaskAuthor?' tp-filter-active':'')} aria-expanded={subtaskFilterOpen} onClick={()=>setSubtaskFilterOpen(open=>!open)}>Фильтровать</button>
           {subtaskFilterOpen&&<div className="tp-focus-filter-menu">{([{mode:'urgency',label:'По срочности'},{mode:'importance',label:'По важности'},{mode:'none',label:'Без фильтра'}] as const).map(option=><button type="button" key={option.mode} aria-pressed={subtaskFilterMode===option.mode} onClick={()=>{setSubtaskFilterMode(option.mode);if(option.mode==='none')setSubtaskAuthors(prev=>({...prev,[focusTask.id]:null}));setSubtaskFilterOpen(false);}}>{option.label}</button>)}
           {!!focusTask.collaborationMembers?.length&&<div className="tp-filter-authors"><small>По участнику</small><button type="button" aria-pressed={!selectedSubtaskAuthor} onClick={()=>{setSubtaskAuthors(prev=>({...prev,[focusTask.id]:null}));setSubtaskFilterOpen(false);}}>Все</button>{focusTask.collaborationMembers.map(member=><button type="button" key={member.userId} style={{'--author-color':member.color} as CSSProperties} aria-pressed={selectedSubtaskAuthor===member.userId} onClick={()=>{setSubtaskAuthors(prev=>({...prev,[focusTask.id]:selectedSubtaskAuthor===member.userId?null:member.userId}));setSubtaskFilterOpen(false);}}>{member.name}</button>)}</div>}</div>}</div>
         <button type="button" className="tp-focus-add-subtask" onClick={() => setTestTaskDialog({parentTask:focusTask})}>
           <Plus size={16}/> Добавить
         </button>
       </div>
-      <div className="tp-focus-subtasks">{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
+      <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
       <div className="tp-focus-actions"><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
         <button className="tp-primary" type="button" onClick={() => { void saveFocusDescription().then(() => { setAssistantOpen(false); setFocusChatId(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
