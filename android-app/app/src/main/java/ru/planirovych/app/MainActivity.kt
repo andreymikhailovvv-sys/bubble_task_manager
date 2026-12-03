@@ -215,6 +215,7 @@ class MainActivity:ComponentActivity(){
             LaunchedEffect(vm,accountId){
                 if(accountId==null)return@LaunchedEffect
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
+                    vm.syncNotificationHabits()
                     // Match the web client's minute refresh and refresh immediately
                     // when returning from another app or the live voice Activity.
                     while(isActive){

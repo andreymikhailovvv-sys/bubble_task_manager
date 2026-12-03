@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,10 +100,6 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     )
     var filtersOpen by remember(userId) { mutableStateOf(false) }
     var closedOpen by remember(userId) { mutableStateOf(false) }
-    val economicPreferences = remember(context) { context.getSharedPreferences("economic_ui",android.content.Context.MODE_PRIVATE) }
-    var bannerHidden by remember(userId) {
-        mutableStateOf(economicPreferences.getBoolean("hidden_banner_"+userId.orEmpty(),false))
-    }
     var removing by remember(userId) { mutableStateOf<EcoRemoval?>(null) }
     var busy by remember { mutableStateOf(false) }
     var kindFilter by remember { mutableStateOf("") }
@@ -122,6 +119,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             snapshot = null
             return@LaunchedEffect
         }
+        loading=true
         try {
             // Same first-party OkHttp cookie jar as all other native screens.
             val result = api.economicSnapshot()
@@ -220,6 +218,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 },
                 label="Economic tab transition"
             ) { visibleSection ->
+            PullToRefreshBox(isRefreshing=loading,onRefresh={refresh()},modifier=Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().pointerInput(visibleSection) {
                     // Horizontal drags switch tabs; vertical drags remain with LazyColumn.
@@ -302,18 +301,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 }
                 when(visibleSection) {
                     "overview" -> {
-                        if(!bannerHidden) item {
-                            Box {
-                                EcoHero(colors)
-                                TextButton(onClick={
-                                    bannerHidden=true
-                                    economicPreferences.edit().putBoolean(
-                                        "hidden_banner_"+userId.orEmpty(),true).apply()
-                                },modifier=Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=6.dp)) {
-                                    Text("Скрыть",fontSize=11.sp,color=colors.goldSoft)
-                                }
-                            }
-                        }
+                        item { EcoHero(colors) }
                         item {
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                                 horizontalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -601,6 +589,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 }
             }
             }
+            }
             if(economicScrimAlpha>0.001f && editor==null){
                 Box(Modifier.matchParentSize().background(
                     Color.Black.copy(alpha=economicScrimAlpha)))
@@ -742,7 +731,7 @@ private fun EcoHero(colors: EcoColors) {
         Spacer(Modifier.height(8.dp))
         Text("Все данные синхронизированы с вашим аккаунтом Планировыча.",
             color=colors.muted,fontSize=12.sp,lineHeight=17.sp,
-            modifier=Modifier.padding(bottom=24.dp))
+            modifier=Modifier)
     }
 }
 @Composable

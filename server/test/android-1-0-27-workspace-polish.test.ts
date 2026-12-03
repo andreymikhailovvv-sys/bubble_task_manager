@@ -23,10 +23,10 @@ test('message cards require explicit action and financial rendering keeps the sh
   assert.match(timeline,/AnimatedVisibility\(visibleState=visibility/);
 });
 
-test('Android 1.0.27 release has the correct version and one-time announcement',async()=>{
+test('Android 1.0.28 release has the correct version and retains prior one-time announcement',async()=>{
   const [gradle,home]=await Promise.all([read('../../android-app/app/build.gradle.kts'),read(root+'feature/home/HomeScreen.kt')]);
-  assert.match(gradle,/versionCode = 29\b/);
-  assert.match(gradle,/versionName = "1\.0\.27"/);
+  assert.match(gradle,/versionCode = 30\b/);
+  assert.match(gradle,/versionName = "1\.0\.28"/);
   assert.match(home,/getBoolean\("android_release_1_0_27_seen",false\)/);
   assert.match(home,/putBoolean\("android_release_1_0_27_seen",true\)/);
 });

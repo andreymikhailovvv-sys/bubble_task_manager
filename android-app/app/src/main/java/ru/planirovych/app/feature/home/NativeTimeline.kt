@@ -74,7 +74,8 @@ private data class TimelineEntry(
     val key:String,val time:LocalTime,val title:String,
     val kind:String,val color:Color,val taskId:String?=null,
     val habit:Habit?=null,val sectorName:String?=null,
-    val dueDate:String?=null,val completed:Boolean=false
+    val dueDate:String?=null,val completed:Boolean=false,
+    val aiMonitoring:Boolean=false,val collaborative:Boolean=false,val recurring:Boolean=false
 )
 private fun timelineEntries(date:LocalDate,tasks:List<Task>,allTasks:List<Task>,
     habits:List<Habit>,spheres:List<Sphere>,
@@ -97,7 +98,8 @@ private fun timelineEntries(date:LocalDate,tasks:List<Task>,allTasks:List<Task>,
         }
         TimelineEntry(task.id,due.toLocalTime(),task.title,kind,accent,task.id,
             sectorName=sectors[source.sphereId.orEmpty()]?.name,
-            dueDate=task.dueDate,completed=task.status==TaskStatus.DONE)
+            dueDate=task.dueDate,completed=task.status==TaskStatus.DONE,
+            aiMonitoring=task.aiMonitoringEnabled,collaborative=source.isCollaborative,recurring=task.isRecurring)
     }.toMutableList()
     habits.filter{timelineHabitScheduled(it,date)}.forEach{habit->
         val times=habit.reminderTimes.ifEmpty{listOfNotNull(habit.reminderTime)}
@@ -278,13 +280,11 @@ internal fun NativeTimelineWorkspace(
                 Row(Modifier.fillMaxSize().padding(horizontal=8.dp),
                     verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.Center) {
-                    Icon(Icons.Default.Schedule,"Просроченные задачи",
-                        Modifier.size(20.dp),
-                        tint=if(dark)Color(0xFFF7A6C4) else Color(0xFFC65075))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Просроченные\nзадачи",fontSize=10.sp,lineHeight=12.sp,
-                        fontWeight=FontWeight.SemiBold,
-                        color=colors.text,maxLines=2)
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text("Просроченные",fontSize=11.sp,fontWeight=FontWeight.SemiBold,
+                            color=colors.text,maxLines=1,softWrap=false)
+                        Text("задачи",fontSize=10.sp,lineHeight=12.sp,color=colors.text,maxLines=1,softWrap=false)
+                    }
                 }
             }
             if(overdueCount>0) {
@@ -333,7 +333,7 @@ private fun DayTimelineCard(
     )
     val outline=if(dark)Color(0xFF40506A) else Color(0xFFE5EAF2)
     val shape=RoundedCornerShape(18.dp)
-    val dueLabel=if(event||reminder||habit)shortTime(entry.time)
+    val dueLabel=if(entry.aiMonitoring)"Ⓐ Дедлайн на усмотрении ИИ" else if(event||reminder||habit)shortTime(entry.time)
         else timelineDueLabel(entry.dueDate)
     val overdue=entry.dueDate?.let {
         timelineDate(it)?.isBefore(ZonedDateTime.now())
@@ -370,7 +370,7 @@ private fun DayTimelineCard(
             .clickable(enabled=entry.taskId!=null || (habit && entry.habit!=null) || reminder) {
                 when {
                     habit -> entry.habit?.id?.let(onOpenHabit)
-                    reminder -> onOpenDay()
+                    reminder -> entry.taskId?.let(onOpen) ?: onOpenDay()
                     else -> entry.taskId?.let(onOpen)
                 }
             }
@@ -388,13 +388,17 @@ private fun DayTimelineCard(
                 .padding(start=12.dp,end=13.dp,top=12.dp,bottom=12.dp),
             verticalArrangement=Arrangement.spacedBy(5.dp)
         ){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Text(
-                entry.title,color=colors.text,
+                entry.title,color=colors.text,modifier=Modifier.weight(1f,fill=false),
                 fontSize=if(subtask)12.5.sp else 14.sp,
                 lineHeight=if(subtask)17.sp else 19.sp,
                 fontWeight=FontWeight.SemiBold,
                 maxLines=1,overflow=TextOverflow.Ellipsis
             )
+            if(entry.collaborative)Icon(Icons.Default.Group,"Совместная задача",tint=colors.purple,modifier=Modifier.size(14.dp))
+            if(entry.recurring)Icon(Icons.Default.Repeat,"Постоянная задача",tint=colors.secondaryText,modifier=Modifier.size(14.dp))
+            }
             if(dueLabel.isNotBlank()){
                 Text(
                     dueLabel,color=statusColor,

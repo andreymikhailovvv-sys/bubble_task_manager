@@ -107,10 +107,10 @@ test('mail card is editable but only submits after confirmation and checks SMTP 
   assert.ok(api.includes('api/mail-assistant/recent-recipients'));
 });
 
-test('next Android release is 1.0.27 with increasing versionCode=29',async()=>{
+test('next Android release is 1.0.28 with increasing versionCode=30',async()=>{
   const gradle=await read('../../android-app/app/build.gradle.kts');
-  assert.ok(gradle.includes('versionCode = 29'));
-  assert.ok(gradle.includes('versionName = "1.0.27"'));
+  assert.ok(gradle.includes('versionCode = 30'));
+  assert.ok(gradle.includes('versionName = "1.0.28"'));
   assert.ok(gradle.includes('applicationId = "ru.planirovych.app"'));
 });
 

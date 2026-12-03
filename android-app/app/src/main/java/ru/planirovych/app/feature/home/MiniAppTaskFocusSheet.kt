@@ -12,6 +12,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -301,7 +305,7 @@ fun MiniAppTaskFocusSheet(
                             maxLines=1)
                     }
                     val expired=focusEpoch(dueDate)?.let{it<System.currentTimeMillis()}==true
-                    Text(if(dueDate==null)"Дедлайн не задан" else focusRelative(dueDate),
+                    Text(if(task.aiMonitoringEnabled)"Ⓐ Дедлайн на усмотрении ИИ" else if(dueDate==null)"Дедлайн не задан" else focusRelative(dueDate),
                         Modifier.weight(1f),
                         fontWeight=FontWeight.SemiBold,fontSize=12.sp,
                         color=if(expired)c.red else c.muted,maxLines=2)
@@ -470,6 +474,8 @@ fun MiniAppTaskFocusSheet(
                     Spacer(Modifier.height(11.dp))
                     val completedCount=tasks.count{it.parentTaskId==task.id &&
                         it.status==TaskStatus.DONE}
+                    val completing=remember(task.id){mutableStateListOf<String>()}
+                    val animationScope=rememberCoroutineScope()
                     val subtasks=tasks.filter{it.parentTaskId==task.id}
                         .filter{showDone || it.status!=TaskStatus.DONE}
                         .sortedWith(compareBy<Task>{it.status==TaskStatus.DONE}
@@ -483,13 +489,31 @@ fun MiniAppTaskFocusSheet(
                     if(subtasks.isEmpty())Text(if(showDone)"Пока нет подзадач" else
                         "Активных подзадач пока нет",color=c.muted,fontSize=12.sp)
                     subtasks.forEach{item->
-                        FocusSubtask(item,c,busy,collaborative=task.isCollaborative,
-                            onToggle={onChangeStatus(item.id,if(item.status==TaskStatus.DONE)
-                                TaskStatus.TODO else TaskStatus.DONE){}},
-                            onOpen={saveThen{onOpenSubtask(item.id)}},
-                            onComments={commentSubtaskId=item.id})
-                        Spacer(Modifier.height(8.dp))
+                        key(item.id) {
+                            AnimatedVisibility(visible=item.id !in completing,
+                                exit=fadeOut(tween(220))+shrinkVertically(tween(280))) {
+                                Column {
+                                    FocusSubtask(item,c,busy||completing.isNotEmpty(),collaborative=task.isCollaborative,
+                                        onToggle={
+                                            if(item.status==TaskStatus.DONE)onChangeStatus(item.id,TaskStatus.TODO){}
+                                            else if(!busy && completing.isEmpty()) {
+                                                completing.add(item.id)
+                                                animationScope.launch {
+                                                    delay(280)
+                                                    onChangeStatus(item.id,TaskStatus.DONE){completing.remove(item.id)}
+                                                    delay(1500)
+                                                    completing.remove(item.id)
+                                                }
+                                            }
+                                        },
+                                        onOpen={saveThen{onOpenSubtask(item.id)}},
+                                        onComments={commentSubtaskId=item.id})
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                        }
                     }
+                    LaunchedEffect(busy,error){if(!busy&&error!=null)completing.clear()}
                     if(completedCount>0){
                         Box(Modifier.fillMaxWidth().padding(top=12.dp,bottom=6.dp),
                             contentAlignment=Alignment.Center){
@@ -863,7 +887,7 @@ private fun FocusTaskSettingsDialog(
                 color=if(task.status==TaskStatus.DONE)c.muted else c.text,
                 textDecoration=if(task.status==TaskStatus.DONE)
                     TextDecoration.LineThrough else TextDecoration.None)
-            task.dueDate?.let{
+            if(task.aiMonitoringEnabled) Text("Ⓐ ИИ",fontSize=11.sp,color=c.purple) else task.dueDate?.let{
                 Spacer(Modifier.width(5.dp))
                 Text(focusSubtaskRemaining(it),
                     fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,

@@ -3,6 +3,13 @@ package ru.planirovych.app.feature.home
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
@@ -62,6 +69,11 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     notificationAccount:String?=null,notificationRequestId:Int=0,notificationTaskChat:Boolean=false,notificationLoanId:String?=null) {
     val state by vm.state.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) {
+        ru.planirovych.app.notifications.HabitNotificationUpdates.events.collect { account ->
+            if(vm.state.value.user?.id==account)vm.syncNotificationHabits()
+        }
+    }
     val planikWake=rememberPlanikWake(state.user?.id,!state.loading && state.error==null)
     val context=LocalContext.current
     LaunchedEffect(vm) {
@@ -412,7 +424,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize()){
+        Box(Modifier.fillMaxSize().blur(if(state.completionNotice!=null)12.dp else 0.dp)){
         when {
             state.loading -> NativeLoadingSkeleton(Modifier.padding(padding),dark)
             state.error != null -> ErrorState(state.error!!, vm::refresh, Modifier.padding(padding))
@@ -506,6 +518,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         PlanikVoiceReleaseIntro(onDismiss={dismissPlanikIntro()})
     }
 
+    var editingReminderId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openedTaskId) { if(editingReminderId!=openedTaskId)editingReminderId=null }
     val openedTask = state.tasks.firstOrNull { it.id == openedTaskId }
     val parent = when {
         newSubtaskParentId != null -> state.tasks.firstOrNull { it.id == newSubtaskParentId }
@@ -516,12 +530,21 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         (newSubtaskParentId != null && parent != null)
     if (editorVisible) {
         val back: () -> Unit = {
+            editingReminderId=null
             openedTaskId = subtaskReturnToTaskId
             subtaskReturnToTaskId = null
             newSubtaskParentId = null
             vm.clearTaskError()
         }
-        if (openedTask != null && parent == null && openedTask.taskType != TaskType.REMINDER) {
+        if(openedTask!=null && openedTask.taskType==TaskType.REMINDER && editingReminderId!=openedTask.id) {
+            AlertDialog(onDismissRequest=back,title={Text("Напоминание")},
+                text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Text(openedTask.title,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                    if(!openedTask.description.isNullOrBlank()) Text(android.text.Html.fromHtml(openedTask.description,android.text.Html.FROM_HTML_MODE_LEGACY).toString())
+                    if(openedTask.dueDate!=null) Text(formatDate(openedTask.dueDate),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }},confirmButton={TextButton(onClick=back){Text("Закрыть")}},
+                dismissButton={TextButton(onClick={editingReminderId=openedTask.id}){Text("Изменить")}})
+        } else if (openedTask != null && parent == null && openedTask.taskType != TaskType.REMINDER) {
             MiniAppTaskFocusSheet(
                 task = openedTask,
                 vm = vm,
@@ -634,6 +657,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
             onClearError=vm::clearTaskError
         )
     }
+    state.completionNotice?.let { notice ->
+        key(notice.serial) { NativeCompletionCelebration(notice,dark){vm.dismissCompletionNotice(notice.serial)} }
+    }
     taskAiChatId?.let{id->
         state.tasks.firstOrNull{it.id==id}?.let{aiTask->
             NativeTaskAiChat(task=aiTask,vm=vm,dark=dark,
@@ -649,6 +675,43 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                         vm.clearTaskError()
                     }
                 })
+        }
+    }
+}
+
+@Composable
+private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean,onDismiss:()->Unit) {
+    val scale=remember { Animatable(.84f) }
+    val opacity=remember { Animatable(0f) }
+    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        val view=LocalView.current
+        val window=(view.parent as? DialogWindowProvider)?.window
+        DisposableEffect(window) {
+            window?.setDimAmount(.35f)
+            if(android.os.Build.VERSION.SDK_INT>=31) {
+                window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window?.let { win -> win.attributes=win.attributes.apply { blurBehindRadius=24 } }
+            }
+            onDispose {}
+        }
+        Surface(Modifier.padding(28.dp).widthIn(max=360.dp).graphicsLayer {
+            scaleX=scale.value;scaleY=scale.value;alpha=opacity.value
+        },shape=RoundedCornerShape(28.dp),color=if(dark)Color(0xFF252837) else Color.White) {
+            Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.CheckCircle,null,tint=Color(0xFF35C879),modifier=Modifier.size(58.dp))
+                Text(if(notice.subtask)"Подзадача выполнена!" else "Задача выполнена!",fontSize=21.sp,
+                    fontWeight=FontWeight.Bold,color=if(dark)Color.White else Color(0xFF202438))
+                Text(notice.title,fontSize=14.sp,color=if(dark)Color(0xFFBEC1CE) else Color(0xFF647181),
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis)
+            }
+        }
+        LaunchedEffect(notice.serial) {
+            launch { scale.animateTo(1f,tween(260)) }
+            opacity.animateTo(1f,tween(180))
+            delay(1100)
+            opacity.animateTo(0f,tween(180))
+            onDismiss()
         }
     }
 }

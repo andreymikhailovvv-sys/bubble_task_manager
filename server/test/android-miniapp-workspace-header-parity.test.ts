@@ -46,7 +46,7 @@ test('Android search focuses only the visible pager tab and never navigates to A
   // mount a focused search field when one tab's magnifier was tapped.
   assert.match(source, /val searchActiveHere = searchOpenedOnPage==page && pagerState\.currentPage==page/);
   assert.equal((source.match(/if\(searchActiveHere\) \{/g) ?? []).length, 2);
-  assert.equal((source.match(/if\(searchActiveHere && searchExpanded && searchQuery\.isNotEmpty\(\)\)/g) ?? []).length, 2);
+  assert.equal((source.match(/if\(searchActiveHere && searchExpanded && searchQuery\.isNotEmpty\(\) && settledQuery==state\.query\)/g) ?? []).length, 2);
   assert.equal((source.match(/if\(searchOpenedOnPage==page\)/g) ?? []).length, 2);
   assert.equal((source.match(/onClose=\{search\(""\);searchOpenedOnPage=-1;searchExpanded=false\}/g) ?? []).length, 2);
   assert.match(source, /if\(searchOpenedOnPage!=-1 && searchOpenedOnPage!=pagerState\.currentPage\)/);

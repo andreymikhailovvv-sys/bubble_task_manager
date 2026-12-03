@@ -22,11 +22,11 @@ import androidx.compose.ui.unit.dp
 /** Content-shaped loading skeleton for the list workspace, not a blocking spinner. */
 @Composable
 internal fun NativeLoadingSkeleton(modifier:Modifier=Modifier,dark:Boolean=false) {
-    val backdrop=if(dark)Color(0xFF0E192B) else Color(0xFFF0F7FF)
-    val card=if(dark)Color(0xFF1B2A40) else Color.White
-    val border=if(dark)Color(0xFF35445D) else Color(0xFFE1E8F2)
-    val base=if(dark)Color(0xFF2D3D55) else Color(0xFFE8EFF6)
-    val glow=if(dark)Color(0xFF50617A) else Color(0xFFF9FCFF)
+    val backdrop=if(dark)Color(0xFF151721) else Color(0xFFF0F7FF)
+    val card=if(dark)Color(0xFF222433) else Color.White
+    val border=if(dark)Color.Transparent else Color(0xFFE1E8F2)
+    val base=if(dark)Color(0xFF303242) else Color(0xFFE8EFF6)
+    val glow=if(dark)Color(0xFF45485A) else Color(0xFFF9FCFF)
     val transition=rememberInfiniteTransition(label="workspace-loading")
     val phase by transition.animateFloat(0f,1f,
         animationSpec=infiniteRepeatable(tween(1500),RepeatMode.Restart),
@@ -41,50 +41,71 @@ internal fun NativeLoadingSkeleton(modifier:Modifier=Modifier,dark:Boolean=false
             .background(shimmer,RoundedCornerShape(radius.dp)))
     }
     @Composable fun Card(content:@Composable ColumnScope.()->Unit){
-        Surface(shape=RoundedCornerShape(25.dp),color=card,
+        Surface(shape=RoundedCornerShape(23.dp),color=card,
             border=androidx.compose.foundation.BorderStroke(1.dp,border)){
             Column(Modifier.fillMaxWidth().padding(18.dp),
                 verticalArrangement=Arrangement.spacedBy(13.dp),content=content)
         }
     }
     Column(modifier.fillMaxSize().background(backdrop)
-        .padding(horizontal=14.dp,vertical=24.dp),
-        verticalArrangement=Arrangement.spacedBy(17.dp)){
-        Row(Modifier.fillMaxWidth().height(46.dp),
-            horizontalArrangement=Arrangement.spacedBy(9.dp)){
-            Strip(Modifier.weight(2.5f),height=46,radius=20)
-            Strip(Modifier.weight(1f),height=46,radius=18)
-            Strip(Modifier.weight(.7f),height=46,radius=18)
-            Strip(Modifier.weight(.7f),height=46,radius=18)
+        .padding(horizontal=18.dp,vertical=18.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp)){
+        Row(Modifier.fillMaxWidth().height(54.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),
+            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Strip(Modifier.width(40.dp),height=40,radius=13)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Strip(Modifier.fillMaxWidth(.9f),height=17)
+                Strip(Modifier.fillMaxWidth(.45f),height=10)
+            }
+            repeat(4){Strip(Modifier.width(if(it==1)52.dp else 39.dp),height=39,radius=13)}
         }
         Card {
-            Row(Modifier.fillMaxWidth(),
-                horizontalArrangement=Arrangement.SpaceBetween){
-                Strip(Modifier.width(110.dp),height=25)
-                Strip(Modifier.width(135.dp),height=25)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Strip(Modifier.width(105.dp),height=20)
+                Strip(Modifier.width(55.dp),height=20)
             }
-            Spacer(Modifier.height(4.dp))
-            Box(Modifier.size(63.dp)
-                .background(shimmer,CircleShape))
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(Modifier.fillMaxWidth().height(43.dp),
-            horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Strip(Modifier.weight(1f),height=43)
-            Strip(Modifier.weight(1.4f),height=43)
-            Strip(Modifier.weight(.85f),height=43)
-        }
-        repeat(3){
-            Card {
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement=Arrangement.SpaceBetween){
-                    Strip(Modifier.width(86.dp),height=23,radius=15)
-                    Box(Modifier.size(20.dp).background(shimmer,CircleShape))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                repeat(3){
+                    Column(Modifier.weight(1f),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Box(Modifier.size(58.dp).background(shimmer,CircleShape))
+                        Strip(Modifier.width(48.dp),height=11)
+                    }
                 }
-                Strip(Modifier.fillMaxWidth(.86f),height=22)
-                Strip(Modifier.fillMaxWidth(.59f),height=16)
-                Strip(Modifier.fillMaxWidth(.48f),height=16)
             }
         }
+        Strip(Modifier.fillMaxWidth(.85f),height=24)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            repeat(2){
+                Surface(Modifier.weight(1f),shape=RoundedCornerShape(21.dp),color=card){
+                    Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        Strip(Modifier.fillMaxWidth(.75f),height=14)
+                        Strip(Modifier.fillMaxWidth(.95f),height=25)
+                        Strip(Modifier.fillMaxWidth(),height=4)
+                    }
+                }
+            }
+        }
+        Card {
+            Strip(Modifier.width(90.dp),height=20)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                repeat(3){
+                    Column(Modifier.weight(1f),horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(7.dp)){
+                        Box(Modifier.size(65.dp).background(shimmer,CircleShape))
+                        Strip(Modifier.width(52.dp),height=12)
+                    }
+                }
+            }
+        }
+        Strip(Modifier.fillMaxWidth(.54f),height=24)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Strip(Modifier.weight(1f),height=36);Strip(Modifier.weight(1.5f),height=36)
+        }
+        repeat(2){Card {
+            Strip(Modifier.width(72.dp),height=18)
+            Strip(Modifier.fillMaxWidth(.83f),height=20)
+            Strip(Modifier.fillMaxWidth(.52f),height=12)
+        }}
     }
 }
