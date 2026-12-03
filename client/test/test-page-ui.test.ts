@@ -494,7 +494,7 @@ test('overdue overview limits rows and keeps bulk rescheduling, task chips and f
  assert.match(read('../src/hooks/useTestPageModalScroll.ts'),/window.scrollTo/);
 });
 
-test('follow-up polish retains two overview columns and functional attachments',()=>{
+test('follow-up polish retains overview controls and functional attachments',()=>{
  const focusAttachments=read('../src/TestPageFocusAttachments.tsx');
  assert.match(testPage,/<SectorEditor testPage/);
  assert.match(testPage,/<TestPageHabits[\s\S]*?<TestPageRating/);
@@ -579,4 +579,20 @@ test('simple chat uses the durable quick history and no hover launcher',()=>{
  assert.doesNotMatch(testPage,/assistantCloseTimer|assistantHover/);
  assert.doesNotMatch(styles,/\.tp-root \.tp-shell\{max-width:none/);
  assert.match(styles,/max-width:1790px/);
+});
+
+
+test('simplified workspace uses one canvas, stacked overview cards and a dark notes editor',()=>{
+ assert.match(testPage,/tp-root tp-workspace/);
+ assert.match(styles,/body:has\(\.tp-workspace\.tp-dark\)\{--tp-workspace-background:radial-gradient/);
+ assert.match(styles,/body:has\(\.tp-workspace\)\{background:var\(--tp-workspace-background\)/);
+ assert.match(styles,/\.tp-root\.tp-workspace \.tp-shell,\.tp-root\.tp-workspace \.tp-main,\.tp-root\.tp-workspace \.tp-sidebar\{background:transparent/);
+ assert.match(styles,/\.tp-root \.tp-shell \{display:flex;max-width:1790px/);
+ assert.match(testPage,/const SHOW_OVERDUE_OVERVIEW = false;/);
+ assert.match(testPage,/SHOW_OVERDUE_OVERVIEW&&overdueItems.length>0&&<section/);
+ assert.match(testPage,/<TestPageRating[\s\S]*?tp-overview-tasks-card[\s\S]*?tp-upcoming-card/);
+ assert.match(styles,/\.tp-root\.tp-workspace \.tp-board\{grid-template-columns:minmax\(0,1fr\)/);
+ assert.doesNotMatch(styles,/\.tp-upcoming-list\{height:0/);
+ assert.match(styles,/body:has\(\.tp-root\.tp-dark\) \.notes-editor-panel \{[^}]*--panel-bg:#1d2027;[^}]*color-scheme:dark;/);
+ assert.match(styles,/body:has\(\.tp-root\.tp-light\) \.notes-editor-panel[^\n]*\{[^}]*color-scheme:light;/);
 });

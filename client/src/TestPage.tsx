@@ -55,6 +55,8 @@ import './TestPage.css';
 
 type Section = 'overview' | 'tasks' | 'calendar' | 'sectors' | 'notes';
 type AuthMode = 'login' | 'register';
+// Keep the overdue overview and its actions available for a later release.
+const SHOW_OVERDUE_OVERVIEW = false;
 const navigation = [
   { key: 'overview', title: 'Обзор', icon: LayoutDashboard },
   { key: 'tasks', title: 'Задачи', icon: ListTodo },
@@ -704,7 +706,7 @@ export default function TestPage() {
   const overdueRow=(task:Task)=><div key={task.id} className={'tp-overdue-line'+(postponedIds.includes(task.id)?' tp-postponed-exit':'')}>{taskRow(task,!!task.parentTaskId)}<div className="tp-overdue-actions"><TestPagePostponeMenu disabled={!!postponing} onSelect={option=>void postpone([task],option)}/></div></div>;
   const bulkPostpone=()=> <div className="tp-bulk-postpone"><button type="button" disabled={!!postponing||!overdueItems.length} onClick={()=>void postpone(overdueItems,'all')}>{postponing==='all'?'Переносим…':'Отложить все'}</button><TestPageLocalDetails label="Как работает перенос" className="tp-bulk-help" buttonClassName="tp-bulk-help-button" trigger={<CircleHelp size={15}/>}><p>{BULK_POSTPONE_HELP}</p></TestPageLocalDetails></div>;
 
-  return <div data-theme={theme} className={'tp-root ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
+  return <div data-theme={theme} className={'tp-root tp-workspace ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
     <div className="tp-shell">
       <aside className={'tp-sidebar' + (menuOpen ? ' is-open' : '')}>
         <a className="tp-brand" href="/test-page"><span className="tp-brand-icon"><ListTodo size={25}/></span><span><strong>Планировыч AI</strong><small>Личное пространство</small></span></a>
@@ -764,7 +766,7 @@ export default function TestPage() {
             </div>
             <TestPageHabits key={user.id} timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
             <TestPageRating user={user}/>
-            {overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
+            {SHOW_OVERDUE_OVERVIEW&&overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
             <div className="tp-board">
               <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
