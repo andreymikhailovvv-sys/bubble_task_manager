@@ -142,17 +142,6 @@ try {
   await cookieNotice.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>localStorage.getItem('planirovych_cookie_consent')),'v1');
 
-  // Real pointer hit-testing at laptop and desktop widths: no force clicks.
-  for (const width of [1440,1280,1100]) {
-    await page.setViewportSize({width,height:900});
-    const toolbar=page.locator('.fullscreen-workspace-toolbar--one-row');
-    await toolbar.locator('[data-tour="feature-focus-button"]').click({trial:true});
-    await toolbar.getByRole('button',{name:'Упрощённый режим',exact:true}).click({trial:true});
-    await toolbar.locator('[data-tour="feature-telegram-button"] button').first().click({trial:true});
-    console.log('[Workspace toolbar] '+width+'px PASS');
-  }
-  await page.setViewportSize({width:1440,height:900});
-
   const overlay = page.locator('[data-basic-training-overlay]');
   const waitStep = async id => {
     await page.locator('[data-training-step="' + id + '"]').waitFor({state:'visible'});
@@ -366,6 +355,24 @@ try {
   await page.locator('[data-managed-mascot-launcher=planner] .planik-mascot').waitFor({state:'visible'});
   assert.equal(wardrobeWrites,0);
 
+  console.log('[Guided browser] PASS: launcher, countdown, assistant navigation, scrolling, full wardrobe');
+
+  // Run viewport hit-testing after the guided lessons, not before their first
+  // hover: Playwright trial clicks and resizes can affect pointer/hover state
+  // and modal ownership. Each width starts with a fresh document and the
+  // account's professional preference, with no pending lesson or chat.
+  for (const width of [1440,1280,1100]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
+    await primary.waitFor({state:'visible',timeout:30000});
+    const toolbar=page.locator('.fullscreen-workspace-toolbar--one-row');
+    await toolbar.locator('[data-tour="feature-focus-button"]').click({trial:true});
+    await toolbar.getByRole('button',{name:'Упрощённый режим',exact:true}).click({trial:true});
+    await toolbar.locator('[data-tour="feature-telegram-button"] button').first().click({trial:true});
+    console.log('[Workspace toolbar] '+width+'px PASS');
+  }
+  await page.setViewportSize({width:1440,height:900});
+
   // Legacy/new account without an explicit preference must open the simple
   // workspace. Switch using the real buttons, then revisit the homepage to
   // verify that both directions use the preference returned by the account API.
@@ -386,9 +393,24 @@ try {
   assert.deepEqual(modeWrites,['professional','simple']);
   console.log('[Workspace mode] PASS: default, both switches, remembered homepage');
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
-  console.log('[Guided browser] PASS: launcher, countdown, assistant navigation, scrolling, full wardrobe');
 }catch(error){
   console.error('[Guided browser] FAIL '+(error.stack??error));
+  // Distinguish a hidden launcher from a genuine missing mascot or covering
+  // modal when CI fails; retain the real pointer interaction and assertions.
+  try {
+    const activePage=browser?.contexts()[0]?.pages()[0];
+    if(activePage) console.error('[Browser state]',JSON.stringify(await activePage.evaluate(()=>({
+      path:location.pathname, viewport:[innerWidth,innerHeight],
+      launcher:[...document.querySelectorAll('.planik-launcher-button .planik-body-surface')].map(el=>({
+        visibility:getComputedStyle(el).visibility,rect:el.getBoundingClientRect().toJSON(),
+        surface:el.closest('[data-mascot-surface]')?.getAttribute('data-mascot-surface')
+      })),
+      dialogs:[...document.querySelectorAll('[aria-modal="true"],.modal-backdrop,.ai-chat-expanded-backdrop,.integration-menu__popup')].map(el=>({
+        className:String(el.className),visibility:getComputedStyle(el).visibility,
+        rect:el.getBoundingClientRect().toJSON()
+      }))
+    }))));
+  } catch { /* Diagnostics must not replace the original failure. */ }
   if(failures.length) console.error(failures.slice(0,8).join('\n'));
   console.error(previewOutput.slice(-1500));
   process.exitCode=1;
