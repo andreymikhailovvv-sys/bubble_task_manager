@@ -1,7 +1,8 @@
+import { SharedTaskIcon } from './TestPageCollaboration';
 import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Loader2, Settings2, Sparkles, X } from 'lucide-react';
+import { Check, Loader2, MessageCircle, Settings2, Sparkles, X } from 'lucide-react';
 import type { Task } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { ResizableDescriptionSurface } from './components/ResizableDescriptionSurface';
@@ -22,6 +23,7 @@ type Props={
   onToggleComplete:()=>Promise<void>;
   onSettings:()=>void;
   onAskAi:()=>void;
+  onOpenComments?:()=>void;
 };
 const dateLabel=(date:string|null|undefined,timeZone:string)=>{
   if(!date)return 'Без срока';
@@ -29,7 +31,7 @@ const dateLabel=(date:string|null|undefined,timeZone:string)=>{
   catch{return 'Без срока';}
 };
 export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,renderParentChip,onOpenParent,onOpenDeadline,onClose,onSaveDescription,
-  onToggleComplete,onSettings,onAskAi}:Props) {
+  onToggleComplete,onSettings,onAskAi,onOpenComments}:Props) {
   const [description,setDescription]=useState(task.description||'');
   const descriptionRef=useRef(task.description||'');
   const [saving,setSaving]=useState(false);
@@ -83,7 +85,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
       role="dialog" aria-modal="true" aria-label="Подзадача">
       <header><div className="tp-subtask-focus-heading">
         <span className="tp-eyebrow">ПОДЗАДАЧА</span>
-        <h2>{task.title}</h2>
+        <h2>{task.title} <SharedTaskIcon task={task}/></h2>
         <div className="tp-focus-meta">{renderParentChip?.(()=>{if(onOpenParent)void navigate(onOpenParent);})||<span className="tp-parent-chip">{parentTask?.title||'Родительская задача'}</span>}<button type="button" className="tp-focus-date" disabled={!onOpenDeadline||task.aiMonitoringEnabled||parentTask?.aiMonitoringEnabled} onClick={onOpenDeadline}>{task.status!=='DONE'&&task.dueDate&&Date.parse(task.dueDate)<Date.now()?overdueLabel(task.dueDate):dateLabel(task.dueDate,timeZone)}</button></div>
       </div><div className="tp-subtask-header-actions">
         <button type="button" className={'tp-subtask-complete'+(task.status==='DONE'?' is-complete':'')}
@@ -110,6 +112,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
         showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
+        {onOpenComments&&<button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onOpenComments)}><MessageCircle size={16}/> Комментарии{task.unreadCommentCount?' ('+task.unreadCommentCount+')':''}</button>}
         <button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>
         <button type="button" className="tp-primary" disabled={saving} onClick={()=>void navigate(onAskAi)}>

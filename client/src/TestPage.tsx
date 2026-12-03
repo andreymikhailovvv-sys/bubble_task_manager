@@ -1,3 +1,4 @@
+import { SharedTaskIcon, TestPageCollaboration, TestPageInvitation, TestPageSubtaskComments } from './TestPageCollaboration';
 import { PlannerModeSwitch, ModuleSwitcher } from './components/PlannerNavigation';
 import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
@@ -11,7 +12,7 @@ import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
-  TrendingUp, UserPlus, UserRound, X
+  TrendingUp, UserPlus, UserRound, Users, MessageCircle, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
 import { registerVisiblePlannerWorkspace, showBrowserSystemNotification } from './lib/browser-system-notifications';
@@ -138,6 +139,11 @@ export default function TestPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileSettings, setProfileSettings] = useState(false);
   const [collaborationComplete, setCollaborationComplete] = useState<Task | null>(null);
+  const [collaborationId,setCollaborationId]=useState<string|null>(null);
+  const [commentsId,setCommentsId]=useState<string|null>(null);
+  const [inviteToken,setInviteToken]=useState(()=>new URLSearchParams(window.location.search).get('joinTask'));
+  const [collaborationDelete,setCollaborationDelete]=useState<Task|null>(null);
+  const closeInvite=()=>{const url=new URL(window.location.href);url.searchParams.delete('joinTask');window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);setInviteToken(null);};
   const [parentCompletionId, setParentCompletionId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sphereFilter, setSphereFilter] = useState('all');
@@ -411,6 +417,17 @@ export default function TestPage() {
     const update=(event:MessageEvent)=>{if(event.origin===window.location.origin&&event.source===classicFrameRef.current?.contentWindow&&event.data?.type==='btm:test-page-timeline-updated')void reload().catch(()=>undefined);};
     window.addEventListener('message',update);return()=>window.removeEventListener('message',update);
   },[reload]);
+  // Reconcile shared rows while browsing without replacing an open editor's
+  // local draft or competing with its autosave.
+  useEffect(()=>{
+    if(!user?.id||focusId||subtaskFocusId||testTaskDialog||editor||collaborationId||commentsId||busy||completingTaskId)return;
+    let active=true,pending=false;
+    const sync=async()=>{if(pending||document.visibilityState!=='visible')return;pending=true;
+      try{const latest=await api.getTasks();if(active)setTasks(latest);}catch{/* Existing data remains visible. */}finally{pending=false;}
+    };
+    const timer=window.setInterval(sync,15000);window.addEventListener('focus',sync);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',sync);};
+  },[user?.id,focusId,subtaskFocusId,testTaskDialog,editor,collaborationId,commentsId,busy,completingTaskId]);
   const refresh = async () => {
     try { const nextTasks = await reload(); setError(''); return nextTasks; }
     catch (cause) { setError(errorText(cause)); return undefined; }
@@ -454,12 +471,15 @@ export default function TestPage() {
       await refresh();
     }finally{setBusy(false);}
   };
-  const deleteTestTask = async () => {
+  const deleteTestTask = async (scope?:'me'|'all') => {
     const task=testTaskDialog?.task;
-    if(!task||!window.confirm('Удалить «'+task.title+'»?'))return;
+    if(!task)return;
+    if(task.isCollaborative&&task.collaborationOwner&&!task.parentTaskId&&!scope){setCollaborationDelete(task);return;}
+    if(!scope&&!window.confirm('Удалить «'+task.title+'»?'))return;
     setBusy(true);
     try{
-      await api.deleteTask(task.id);
+      await api.deleteTask(task.id,scope??'me');
+      setCollaborationDelete(null);
       setTestTaskDialog(null);
       if(focusId===task.id)setFocusId(null);
       if(subtaskFocusId===task.id)setSubtaskFocusId(null);
@@ -573,7 +593,7 @@ export default function TestPage() {
         {isDone(task) ? <Check size={16}/> : null}
       </button>
       <div className="tp-task-main">
-        <button type="button" className="tp-task-open" onClick={()=>{setOverdueOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong></button>
+        <button type="button" className="tp-task-open" onClick={()=>{setOverdueOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}<SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong></button>
         <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task)):sectorChip(task)}
           {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled)} onClick={()=>setDeadlineTaskId(task.id)} title="Изменить или очистить срок">{isOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
@@ -587,6 +607,7 @@ export default function TestPage() {
           </span>;
         })()}
       </div>
+      {task.isCollaborative&&task.parentTaskId&&<button type="button" className="tp-row-edit tp-comment-trigger" aria-label="Комментарии к подзадаче" title="Комментарии к подзадаче" onClick={()=>setCommentsId(task.id)}><MessageCircle size={16}/>{!!task.unreadCommentCount&&<b>{task.unreadCommentCount}</b>}</button>}
       {!compact && <button type="button" className="tp-row-edit" aria-label="Настроить задачу" onClick={() => {setOverdueOpen(false);setTestTaskDialog({ task });}}><Settings2 size={17}/></button>}
       <ChevronRight className="tp-row-chevron" size={16}/>
     </div>
@@ -809,9 +830,10 @@ export default function TestPage() {
     <TestPageWindowPresence>{deadlineTaskId&&taskLookup.get(deadlineTaskId)&&<TestPageDeadlineDialog key={deadlineTaskId} task={taskLookup.get(deadlineTaskId)!} timeZone={timeZone} onSave={value=>updateDueDate(taskLookup.get(deadlineTaskId)!,value)} onClose={()=>setDeadlineTaskId(null)}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{overdueOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverdueOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все просроченные задачи и подзадачи"><header><div><h2>Все просроченные</h2><p>{overdueItems.length} задач и подзадач</p></div><div className="tp-overdue-header-actions">{bulkPostpone()}<button type="button" onClick={()=>setOverdueOpen(false)} aria-label="Закрыть"><X size={19}/></button></div></header><div className="tp-dialog-content tp-overdue-dialog-list">{overdueItems.map(overdueRow)}{!overdueItems.length&&<p>Просроченных задач нет.</p>}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
-      <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><h2>{focusTask.title}</h2>
+      <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><h2>{focusTask.title} <SharedTaskIcon task={focusTask}/></h2>
         <div className="tp-focus-meta">{sectorChip(focusTask)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<button type="button" className="tp-focus-date" disabled={focusTask.aiMonitoringEnabled} onClick={()=>setDeadlineTaskId(focusTask.id)} title="Изменить или очистить срок">{deadlineLabel(focusTask)}</button></div></div>
         <div className="tp-focus-header-actions">
+          {user&&!user.isGuest&&<button type="button" className="tp-secondary tp-collaboration-trigger" title="Совместная задача" aria-label="Совместная задача" onClick={()=>{void saveFocusDescription().then(()=>setCollaborationId(focusTask.id)).catch(cause=>setError(errorText(cause)));}}><Users size={17}/></button>}
           <button type="button" className={'tp-focus-complete'+(isDone(focusTask)?' is-complete':'')}
             disabled={completingTaskId===focusTask.id}
             aria-label={isDone(focusTask)?'Вернуть задачу в работу':'Выполнить задачу'}
@@ -860,6 +882,7 @@ export default function TestPage() {
       }}
       onToggleComplete={async()=>{await setComplete(subtaskFocus);}}
       onSettings={()=>setTestTaskDialog({task:subtaskFocus})}
+      onOpenComments={subtaskFocus.isCollaborative?()=>setCommentsId(subtaskFocus.id):undefined}
       onAskAi={()=>{setAssistantOpen(false);setSubtaskFocusId(null);setFocusChatId(subtaskFocus.id);}}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
       onActivityChange={setTaskAssistantActivity} activeSubscription={activeSubscription}
@@ -885,13 +908,17 @@ export default function TestPage() {
         </div>
       </section>
     </div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{collaborationId&&taskLookup.get(collaborationId)&&<TestPageCollaboration key={collaborationId} task={taskLookup.get(collaborationId)!} onClose={()=>setCollaborationId(null)} onChanged={refresh}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{commentsId&&taskLookup.get(commentsId)&&<TestPageSubtaskComments key={commentsId} task={taskLookup.get(commentsId)!} onClose={()=>setCommentsId(null)} onChanged={refresh}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{inviteToken&&!loading&&!authMode&&<TestPageInvitation key={inviteToken} token={inviteToken} spheres={spheres} authenticated={!!user&&!user.isGuest} onLogin={()=>setAuthMode('login')} onClose={closeInvite} onAccepted={async id=>{closeInvite();await refresh();setFocusId(id);}}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{collaborationDelete&&<div className="tp-overlay tp-collaboration-overlay"><section className="tp-dialog tp-collaboration-dialog" role="dialog" aria-modal="true" aria-label="Удаление совместной задачи"><header><h2>Удалить совместную задачу?</h2><button type="button" aria-label="Закрыть" onClick={()=>setCollaborationDelete(null)}><X size={19}/></button></header><div className="tp-dialog-content"><p>{collaborationDelete.title}</p><button type="button" className="tp-secondary" disabled={busy} onClick={()=>void deleteTestTask('me').catch(cause=>setError(errorText(cause)))}>Удалить только у меня</button><button type="button" className="tp-task-settings-danger" disabled={busy} onClick={()=>{if(window.confirm('Удалить задачу у всех участников?'))void deleteTestTask('all').catch(cause=>setError(errorText(cause)));}}>Удалить у всех</button></div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{collaborationComplete && <div className="tp-overlay"><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить совместную задачу"><header><div><span className="tp-eyebrow">СОВМЕСТНАЯ ЗАДАЧА</span><h2>Завершение задачи</h2></div><button type="button" onClick={() => setCollaborationComplete(null)} aria-label="Закрыть"><X size={19}/></button></header><div className="tp-dialog-content"><p>Для кого завершить задачу «{collaborationComplete.title}»?</p><button type="button" className="tp-secondary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'me'); }}>Только для меня</button><button type="button" className="tp-primary" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'all'); }}>Для всех участников</button></div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}
       task={testTaskDialog.task} parentTask={testTaskDialog.parentTask || (testTaskDialog.task?.parentTaskId ? taskLookup.get(testTaskDialog.task.parentTaskId) : undefined)}
       spheres={spheres} timeZone={timeZone} initialDueDate={testTaskDialog.initialDueDate}
       onClose={() => setTestTaskDialog(null)} onSave={saveTestTask}
-      onDelete={testTaskDialog.task ? deleteTestTask : undefined}/>}</TestPageWindowPresence> 
+      onDelete={testTaskDialog.task ? ()=>deleteTestTask() : undefined}/>}</TestPageWindowPresence> 
     <TestPageWindowPresence>{editor && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} editorType={editor.task?.taskType==='EVENT'?'event':'task'} spheres={spheres} initialSphereId={editor.sphereId} subtasks={editor.task ? tasks.filter(task => task.parentTaskId === editor.task?.id) : []}
       defaultAiNotificationsEnabled={true} timeZone={timeZone} onCancel={() => setEditor(null)}
       onSave={saveTask} onAutoSave={editor.task ? async payload => { await api.updateTask(editor.task!.id, payload); } : undefined}

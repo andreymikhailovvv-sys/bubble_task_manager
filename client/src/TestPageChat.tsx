@@ -207,7 +207,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           title="Открыть уведомление"><span className="tp-notice-label">⚙️ Системное уведомление</span>
           <strong>{item.content}</strong></button>)}
       {messages.map((message,index)=><article className={'tp-chat-message '+(message.role==='user'?'mine':'')} key={message.id||index}>
-        <div className="tp-message-top"><span>{message.role==='user'?'Вы':'ИИ'}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
+        <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
           <WorkAiMessageBody content={splitAiMessageAttachments(message.content.replace(TASK_REF,'').trim()).text}/>
           {message.role==='user'&&(()=>{

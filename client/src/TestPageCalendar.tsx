@@ -1,3 +1,4 @@
+import { SharedTaskIcon } from './TestPageCollaboration';
 import { useMemo, useState } from 'react';
 import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
@@ -53,7 +54,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
           return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')} title={task.title} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={()=>setDragging(null)}>
-            <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{task.status!=='DONE'&&Date.parse(task.dueDate!)<Date.now()&&(!task.taskType||task.taskType==='TASK')?overdueLabel(task.dueDate!):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
+            <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{task.status!=='DONE'&&Date.parse(task.dueDate!)<Date.now()&&(!task.taskType||task.taskType==='TASK')?overdueLabel(task.dueDate!):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
         })}
         {mode==='month'&&(groups.get(day)?.length||0)>3&&<button type="button" className="tp-calendar-more" onClick={()=>openDay(day)}>Ещё {groups.get(day)!.length-3} задач</button>}
