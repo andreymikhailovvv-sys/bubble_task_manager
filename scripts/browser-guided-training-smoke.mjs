@@ -111,6 +111,12 @@ try {
       modeWrites.push(mode);user.plannerWorkspaceMode=mode;payload={user};
     }
     else if(path==='/api/planner/achievements')payload={level:1,activatedAt:startedAt,tasks:0,subtasks:0,habitStreak:0};
+    else if(path==='/api/tasks/smoke-primary-task/share'&&method==='POST'){
+      Object.assign(tasks[0],{isCollaborative:true,collaborationOwner:true,collaborationColor:'#8b5cf6',collaborationMembers:[{userId:user.id,name:user.name,color:'#8b5cf6',isOwner:true}]});
+      payload={token:'smoke-invite-token'};
+    }
+    else if(path==='/api/task-shares/smoke-invite-token')payload={title:tasks[0].title,description:tasks[0].description,subtaskCount:0,ownerName:user.name};
+    else if(path==='/api/task-shares/smoke-invite-token/accept'&&method==='POST')payload={taskId:tasks[0].id};
     else if(path==='/api/tasks')payload=tasks;
     else if(/^\/api\/tasks\/[^/]+\/attachments$/.test(path))payload=[];
     else if(path==='/api/spheres')payload=spheres;
@@ -394,6 +400,30 @@ try {
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   assert.deepEqual(modeWrites,['professional','simple']);
   console.log('[Workspace mode] PASS: default, both switches, remembered homepage');
+  // Exercise the real simplified workspace; the API mock uses the same IDs
+  // and contracts as production, without modifying a real account.
+  await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
+  const focus=page.getByRole('dialog',{name:'Фокус задачи'});
+  await focus.getByRole('button',{name:'Совместная задача',exact:true}).click();
+  await page.getByRole('button',{name:'Создать ссылку-приглашение'}).click();
+  const invite=page.getByRole('textbox',{name:'Ссылка-приглашение'});
+  await invite.waitFor({state:'visible'});
+  assert.equal(await invite.inputValue(),baseUrl+'/test-page?joinTask=smoke-invite-token');
+  await page.getByRole('dialog',{name:'Участники задачи'}).getByRole('button',{name:'Закрыть',exact:true}).click();
+  await focus.getByRole('button',{name:'Редактировать описание'}).click();
+  await page.locator('.notes-editor-panel').waitFor({state:'visible'});
+  await page.locator('.tp-floating-layer .tp-mascot').hover();
+  const simpleChat=page.locator('.tp-floating-layer .tp-assistant:not([hidden])');
+  await simpleChat.waitFor({state:'visible'});
+  // Trial hit-testing verifies that the notes editor does not intercept clicks.
+  await simpleChat.locator('textarea').click({trial:true});
+  await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
+  await page.locator('.notes-editor-panel').getByRole('button',{name:'Закрыть заметки'}).click();
+  await page.goto(baseUrl+'/test-page?joinTask=smoke-invite-token',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'Принять приглашение'}).click();
+  await page.getByRole('dialog',{name:'Фокус задачи'}).waitFor({state:'visible'});
+  await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().locator('.tp-shared-icon').waitFor({state:'visible'});
+  console.log('[Simple collaboration] PASS: share, invitation, row icon and chat above description');
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
 }catch(error){
   console.error('[Guided browser] FAIL '+(error.stack??error));

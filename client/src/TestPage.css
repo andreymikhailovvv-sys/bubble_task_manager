@@ -2186,3 +2186,7 @@ body:has(.mascot-wardrobe-dialog[open]) .tp-floating-layer .tp-assistant{visibil
 .tp-shared-comments article header small{margin-left:auto;color:var(--tp-muted);font-size:10px;}
 .tp-shared-comment-form{display:grid;gap:8px;}
 .tp-shared-comment-form textarea{min-height:70px;resize:vertical;}
+
+.tp-root .tp-task-open{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;}
+.tp-root .tp-task-open strong{min-width:0;}
+.tp-root .tp-task-open .tp-shared-icon{flex:none;color:var(--tp-accent-strong);}

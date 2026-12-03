@@ -142,8 +142,8 @@
   color:var(--text-primary);background:var(--card-bg);border-color:var(--panel-border);
 }
 @media(min-width:1200px){
-  .app-shell.bubble-fullscreen-shell > .fullscreen-workspace-toolbar--one-row{flex-wrap:nowrap;}
-  .app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-main{flex:1 1 0;min-width:0;}
+   .app-shell.bubble-fullscreen-shell > .fullscreen-workspace-toolbar--one-row{flex-wrap:wrap;}
+  .app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-main{flex:1 1 0;min-width:min-content;}
   .app-shell .fullscreen-workspace-toolbar--one-row > .fullscreen-workspace-toolbar-actions{flex:0 0 auto;min-width:max-content;gap:4px;}
   .app-shell .fullscreen-workspace-toolbar--one-row .workspace-global-search-anchor{flex:1 1 0!important;min-width:70px!important;max-width:260px!important;width:auto;}
 }
