@@ -111,10 +111,10 @@ internal data class EcoColors(
 )
 /** Keep native finance surfaces in step with client/src/EconomicApp.css mobile tokens. */
 internal fun ecoColors(dark: Boolean) = if (dark) EcoColors(
-    background = Color(0xFF12131B), panel = Color(0xFF1B1D28), panel2 = Color(0xFF20232F),
-    outline = Color(0xFF383741), text = Color(0xFFF4EFE8), muted = Color(0xFFAAA5A1),
-    gold = Color(0xFFF6A83F), goldSoft = Color(0xFFFFCE83), green = Color(0xFFA7DFB6),
-    field = Color(0xFF252631), bannerStart = Color(0xFF34302D), bannerEnd = Color(0xFF633B1D)
+    background = Color.Black, panel = Color(0xFF242A35), panel2 = Color(0xFF2C323D),
+    outline = Color(0xFF3C424E), text = Color(0xFFF7F7FA), muted = Color(0xFFA8AAB3),
+    gold = Color(0xFFE1A24D), goldSoft = Color(0xFFE8B36D), green = Color(0xFF55C878),
+    field = Color(0xFF2C323D), bannerStart = Color(0xFF242A35), bannerEnd = Color(0xFF242A35)
 ) else EcoColors(
     background = Color(0xFFF7F8FA), panel = Color.White, panel2 = Color(0xFFF8F9FB),
     outline = Color(0xFFE2E5EA), text = Color(0xFF202A38), muted = Color(0xFF647181),

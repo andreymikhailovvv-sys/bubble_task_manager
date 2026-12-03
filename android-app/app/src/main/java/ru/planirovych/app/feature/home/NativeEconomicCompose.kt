@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -236,17 +238,22 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                     )
                 },
-                contentPadding = PaddingValues(start=13.dp,end=13.dp,top=10.dp,bottom=90.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
+                contentPadding = PaddingValues(start=15.dp,end=15.dp,top=16.dp,bottom=96.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text("ФИНАНСОВЫЙ ПОМОЩНИК",fontSize=9.sp,
-                                fontWeight=FontWeight.ExtraBold,letterSpacing=.8.sp,color=colors.gold)
+                            Text("ФИНАНСОВЫЙ ПОМОЩНИК",fontSize=10.sp,
+                                fontWeight=FontWeight.Bold,letterSpacing=1.3.sp,color=colors.goldSoft)
                             Spacer(Modifier.height(3.dp))
-                            Text("Экономыч AI",fontSize=22.sp,fontWeight=FontWeight.Bold,color=colors.text)
+                            Text("Экономыч AI",fontSize=25.sp,fontWeight=FontWeight.Bold,color=colors.text)
+                        }
+                        IconButton(onClick={refresh()},enabled=!loading,
+                            modifier=Modifier.size(36.dp).clip(CircleShape).background(colors.panel)) {
+                            Icon(Icons.Default.Refresh,"Обновить финансовый обзор",tint=colors.goldSoft,
+                                modifier=Modifier.size(20.dp))
                         }
                     }
                 }
@@ -269,18 +276,18 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             Row(
                                 Modifier.clip(RoundedCornerShape(12.dp))
                                     .background(if(chosen) colors.gold.copy(alpha=if(dark) .17f else .13f)
-                                         else if(dark) colors.gold.copy(alpha=.04f) else colors.panel2)
-                                    .border(1.dp,if(chosen)colors.gold.copy(alpha=.4f)
-                                        else colors.gold.copy(alpha=.18f), RoundedCornerShape(12.dp))
+                                         else colors.panel)
+                                    .border(1.dp,if(chosen)colors.gold.copy(alpha=.55f)
+                                        else if(dark)Color.Transparent else colors.outline, RoundedCornerShape(12.dp))
                                     .clickable { section=tab.id; error="" }
-                                    .padding(horizontal=10.dp,vertical=7.dp),
+                                    .padding(horizontal=11.dp,vertical=9.dp),
                                 verticalAlignment=Alignment.CenterVertically,
                                 horizontalArrangement=Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(icon,null,tint=if(chosen)colors.goldSoft else colors.muted,
                                     modifier=Modifier.size(16.dp))
-                                Text(tab.title, fontSize=11.sp,fontWeight=if(chosen) FontWeight.SemiBold else FontWeight.Normal,
-                                    color=if(chosen)colors.goldSoft else colors.muted, maxLines=1)
+                                Text(tab.title, fontSize=12.sp,fontWeight=FontWeight.SemiBold,
+                                    color=if(chosen)colors.goldSoft else colors.text, maxLines=1)
                             }
                         }
                     }
@@ -303,12 +310,12 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                     economicPreferences.edit().putBoolean(
                                         "hidden_banner_"+userId.orEmpty(),true).apply()
                                 },modifier=Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=6.dp)) {
-                                    Text("Скрыть",fontSize=11.sp,color=Color(0xFFFFE7CB))
+                                    Text("Скрыть",fontSize=11.sp,color=colors.goldSoft)
                                 }
                             }
                         }
                         item {
-                            Row(Modifier.fillMaxWidth().padding(top=10.dp).height(IntrinsicSize.Max),
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                                 horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 EcoStat("Общий баланс",current.ecoObject("totals").ecoText("balanceMinor"),
                                     "Денежные счета без кредитного лимита",colors,Modifier.weight(1f).fillMaxHeight(),false)
@@ -327,7 +334,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                         item {
                             EcoPanel(colors,Modifier.padding(top=8.dp)) {
-                                EcoPanelHeader("Мои счета","Остатки с учётом всех операций",
+                                EcoPanelHeader("Мои счета","",
                                     "Все счета",colors,{section="accounts"})
                                 current.ecoItems("accounts").take(4).forEach { account ->
                                     Spacer(Modifier.height(9.dp))
@@ -400,26 +407,36 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     }
                     "accounts" -> {
                         item {
-                            Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                                Text("Управляйте счетами и остатками.",fontSize=12.sp,color=colors.muted)
-                                EcoQuickAction("Счёт",colors){editor=EcoEditorRequest("accounts")}
+                            EcoPanel(colors) {
+                                EcoPanelHeader("Счета и остатки","Остатки учитывают проведённые операции и переводы.",
+                                    "Добавить",colors,{editor=EcoEditorRequest("accounts")})
                             }
                         }
                         items(current.ecoItems("accounts"),key={ "account-"+it.ecoText("id") }) { account ->
                             EcoPanel(colors) {
-                                EcoAccountSummary(account,colors)
-                                Spacer(Modifier.height(4.dp))
-                                Row(verticalAlignment=Alignment.CenterVertically) {
-                                    EcoQuickAction("Изменить",colors,false){editor=EcoEditorRequest("accounts",account)}
-                                    if(!account.ecoBool("isPrimary")) {
-                                        Spacer(Modifier.width(8.dp))
-                                        if(account.ecoText("accountType")!="CREDIT_CARD")
-                                            EcoInlineAction("Основным",colors){
-                                                mutate("accounts",account,buildJsonObject{put("isPrimary",true)})
+                                var accountMenu by remember { mutableStateOf(false) }
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                    EcoAccountSummary(account,colors,Modifier.weight(1f)) {
+                                        editor=EcoEditorRequest("accounts",account)
+                                    }
+                                    Box {
+                                        IconButton(onClick={accountMenu=true},modifier=Modifier.size(36.dp)) {
+                                            Icon(Icons.Default.MoreVert,"Действия со счётом",tint=colors.muted)
+                                        }
+                                        DropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}) {
+                                            DropdownMenuItem(text={Text("Изменить")},onClick={
+                                                accountMenu=false;editor=EcoEditorRequest("accounts",account)
+                                            })
+                                            if(!account.ecoBool("isPrimary")) {
+                                                if(account.ecoText("accountType")!="CREDIT_CARD")
+                                                    DropdownMenuItem(text={Text("Сделать основным")},onClick={
+                                                        accountMenu=false
+                                                        mutate("accounts",account,buildJsonObject{put("isPrimary",true)})
+                                                    })
+                                                DropdownMenuItem(text={Text("Удалить")},onClick={
+                                                    accountMenu=false;remove("accounts",account)
+                                                })
                                             }
-                                        IconButton(onClick={ remove("accounts",account) },modifier=Modifier.size(36.dp)) {
-                                            Icon(Icons.Default.Delete,"Удалить",tint=colors.muted,
-                                                modifier=Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -428,45 +445,44 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     }
                     "operations" -> {
                         item {
-                            EcoSectionActions("История доходов, расходов, переводов и долговых движений.",
-                                colors,emptyList())
                             EcoPanel(colors) {
-                                Text("Последние операции",fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=colors.text)
-                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                                    horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                    EcoOperationTotals(operationTotals,operationsBusy,colors,Modifier.weight(1f))
-                                    EcoOperationsFilterButton(filterCount,colors){filtersOpen=true}
+                                EcoPanelHeader("История операций","Доходы, расходы, переводы и движения по долгам",
+                                    "Добавить",colors,{editor=EcoEditorRequest("operations")})
+                                TextButton(onClick={filtersOpen=true},contentPadding=PaddingValues(0.dp)) {
+                                    Icon(Icons.Default.FilterList,null,tint=colors.goldSoft)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if(filterCount>0)"Фильтры ($filterCount)" else "Фильтры",color=colors.goldSoft,fontSize=14.sp)
                                 }
-                                Box(Modifier.fillMaxWidth().height(3.dp)) {
-                                    if (operationsBusy) LinearProgressIndicator(Modifier.fillMaxWidth(),color=colors.gold)
-                                }
-                                Column(Modifier.fillMaxWidth().height(520.dp)
-                                    .verticalScroll(rememberScrollState())){
-                                    if(operations.isEmpty()&&!operationsBusy)
-                                        EcoEmpty("Нет операций по выбранным фильтрам",colors)
-                                    operations.forEach { op ->
-                                        EcoOperationRow(op,current,colors,
-                                            onEdit={ record,resource -> if(resource=="missing-debt")section="debts" else editor=EcoEditorRequest(resource,record) },
-                                            onDelete={remove("operations",op)})
-                                    }
-                                    if(nextCursor.isNotBlank()) {
-                                        Spacer(Modifier.height(10.dp))
-                                        EcoInlineAction("Показать ещё 50 операций",colors) {
-                                            if(!operationsBusy) {
-                                                operationsBusy=true
-                                                scope.launch {
-                                                    try {
-                                                        val result=api.economicOperations(
-                                                            kindFilter.ifBlank{null},accountFilter.ifBlank{null},
-                                                            categoryFilter.ifBlank{null},nextCursor)
-                                                        operationTotals=result.ecoObject("totals")
-                                                        operations=(operations+result.ecoItems("operations")).distinctBy{it.ecoText("id")}
-                                                        nextCursor=result.ecoText("nextCursor")
-                                                    } catch(cause:Exception){error=readableEconomicError(cause)}
-                                                    finally { operationsBusy=false }
-                                                }
-                                            }
-                                        }
+                                EcoOperationTotals(operationTotals,operationsBusy,colors)
+                                Text("Все совпавшие записи, без переводов между счетами.",
+                                    color=colors.muted,fontSize=11.sp)
+                                if(operationsBusy) LinearProgressIndicator(Modifier.fillMaxWidth(),color=colors.gold)
+                            }
+                        }
+                        if(operations.isEmpty()&&!operationsBusy) item {
+                            EcoPanel(colors){EcoEmpty("Нет операций по выбранным фильтрам",colors)}
+                        }
+                        items(operations,key={"operation-"+it.ecoText("id")}) { op ->
+                            EcoPanel(colors) {
+                                EcoOperationRow(op,current,colors,
+                                    onEdit={ record,resource -> if(resource=="missing-debt")section="debts" else editor=EcoEditorRequest(resource,record) },
+                                    onDelete={remove("operations",op)},standalone=true)
+                            }
+                        }
+                        if(nextCursor.isNotBlank()) item {
+                            EcoInlineAction("Показать ещё 50 операций",colors) {
+                                if(!operationsBusy) {
+                                    operationsBusy=true
+                                    scope.launch {
+                                        try {
+                                            val result=api.economicOperations(
+                                                kindFilter.ifBlank{null},accountFilter.ifBlank{null},
+                                                categoryFilter.ifBlank{null},nextCursor)
+                                            operationTotals=result.ecoObject("totals")
+                                            operations=(operations+result.ecoItems("operations")).distinctBy{it.ecoText("id")}
+                                            nextCursor=result.ecoText("nextCursor")
+                                        } catch(cause:Exception){error=readableEconomicError(cause)}
+                                        finally { operationsBusy=false }
                                     }
                                 }
                             }
@@ -474,12 +490,12 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     }
                     "debts" -> {
                         item {
-                            Text("Кому вы должны, кто должен вам и платежи по кредитам.",
-                                fontSize=12.sp,color=colors.muted)
-                            Row(Modifier.fillMaxWidth().padding(top=10.dp),
-                                horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                                EcoQuickAction("Долг",colors){editor=EcoEditorRequest("debts")}
-                                EcoQuickAction("Кредит",colors){editor=EcoEditorRequest("loans")}
+                            EcoPanel(colors) {
+                                Text("Долги и кредиты",fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=colors.text)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                    EcoInlineAction("+ Добавить долг",colors){editor=EcoEditorRequest("debts")}
+                                    EcoInlineAction("+ Добавить кредит",colors){editor=EcoEditorRequest("loans")}
+                                }
                             }
                             Text("Долги · "+activeDebts.size,modifier=Modifier.padding(top=16.dp),
                                 color=colors.goldSoft,fontWeight=FontWeight.Bold,fontSize=16.sp)
@@ -542,21 +558,27 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                     }
                     "categories" -> {
-                        item {EcoSectionActions("Создавайте свои категории доходов и расходов.",colors,
-                            listOf("Категория" to {editor=EcoEditorRequest("categories")}))}
+                        item {EcoPanel(colors) {
+                            EcoPanelHeader("Категории","Категории доходов и расходов используются в операциях и отчётах.",
+                                "Добавить",colors,{editor=EcoEditorRequest("categories")})
+                        }}
                         listOf("EXPENSE","INCOME").forEach { kind ->
                             item {
                                 EcoPanel(colors) {
                                     Text(if(kind=="EXPENSE")"Категории расходов" else "Категории доходов",
-                                        fontSize=15.sp,color=colors.text,fontWeight=FontWeight.SemiBold)
+                                        fontSize=17.sp,color=colors.text,fontWeight=FontWeight.SemiBold)
+                                    Spacer(Modifier.height(5.dp))
                                     ecoCategories(current,kind).forEach { name ->
                                         val custom=current.ecoItems("categories").firstOrNull {
                                             it.ecoText("kind")==kind && it.ecoText("name")==name
                                         }
-                                        Row(Modifier.fillMaxWidth().padding(vertical=5.dp),
+                                        Row(Modifier.fillMaxWidth().heightIn(min=42.dp).padding(vertical=5.dp),
                                             verticalAlignment=Alignment.CenterVertically) {
-                                            Text(name,Modifier.weight(1f),fontSize=13.sp,color=colors.text)
-                                            if(custom==null)Text("Базовая",fontSize=10.sp,color=colors.muted)
+                                            Icon(if(kind=="EXPENSE")Icons.Default.NorthEast else Icons.Default.SouthWest,null,
+                                                tint=colors.gold,modifier=Modifier.size(18.dp))
+                                            Spacer(Modifier.width(9.dp))
+                                            Text(name,Modifier.weight(1f),fontSize=15.sp,color=colors.text)
+                                            if(custom==null)Text("Базовая",fontSize=11.sp,color=colors.muted)
                                             else IconButton(onClick={remove("categories",custom)}) {
                                                 Icon(Icons.Default.Delete,"Удалить категорию",
                                                     Modifier.size(17.dp),tint=colors.muted)
@@ -586,7 +608,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             if(editor==null) {
                 Box(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=18.dp)) {
                     NativeHoldActionButton(
-                        accent=Color(0xFFF5A52E),foreground=if(dark)Color(0xFF2B1B08) else Color.White,
+                        accent=colors.gold,foreground=Color.White,
                         waiting=voiceAwaiting,onVoice=onQuickVoice,
                         onMenuVisibilityChange={economicMenuOpen=it},
                         actions=listOf(
@@ -705,136 +727,97 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
 @Composable
 internal fun EcoPanel(colors: EcoColors, modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(colors.panel)
-        .border(1.dp,colors.outline,RoundedCornerShape(17.dp)).padding(14.dp),
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp)).background(colors.panel)
+        .border(1.dp,if(colors.background==Color.Black)Color.Transparent else colors.outline,RoundedCornerShape(21.dp)).padding(15.dp),
         content=content)
 }
 @Composable
 private fun EcoHero(colors: EcoColors) {
-    val light=colors.background==Color(0xFFF7F8FA)
-    Box(Modifier.fillMaxWidth().heightIn(min=160.dp)
-        .clip(RoundedCornerShape(20.dp))
-        .background(Brush.horizontalGradient(listOf(colors.bannerStart,colors.bannerEnd)))
-        .border(1.dp,if(light)colors.gold.copy(alpha=.22f) else Color(0x665F4429),RoundedCornerShape(20.dp))) {
-        Box(Modifier.align(Alignment.CenterEnd).offset(x=50.dp,y=6.dp).size(168.dp)
-            .alpha(if(light).18f else .32f).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFFFFDF9F),Color(0xFFE5A039),Color(0xFF995A17))))
-            .border(7.dp,Color(0xFFFFCE8C).copy(alpha=.6f),CircleShape),
-            contentAlignment=Alignment.Center) {
-            Text("₽",fontWeight=FontWeight.Black,fontSize=112.sp,color=Color(0xFF784405))
-        }
-        Column(Modifier.fillMaxWidth(.82f).padding(17.dp)) {
-            Text("✦  Личные финансы без хаоса",color=if(light)colors.goldSoft else Color(0xFFFFDCA8),
-                fontSize=10.sp,fontWeight=FontWeight.Medium)
-            Spacer(Modifier.height(9.dp))
-            Text("Держите деньги",color=if(light)colors.text else Color(0xFFFFF5E7),
-                fontWeight=FontWeight.Bold,fontSize=23.sp,lineHeight=25.sp)
-            Text("под контролем.",color=if(light)colors.goldSoft else Color(0xFFFFBF73),
-                fontWeight=FontWeight.Bold,fontSize=23.sp,lineHeight=25.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Баланс, повседневные траты, долги и кредиты в одном спокойном пространстве.",
-                color=if(light)colors.muted else Color(0xFFD6C4AE),fontSize=11.sp,lineHeight=16.sp)
-        }
+    EcoPanel(colors) {
+        Text("ФИНАНСЫ ПОД КОНТРОЛЕМ",color=colors.goldSoft,fontSize=10.sp,
+            fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
+        Spacer(Modifier.height(10.dp))
+        Text("Счета, расходы, долги и кредиты",color=colors.text,
+            fontWeight=FontWeight.Bold,fontSize=19.sp,lineHeight=24.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Все данные синхронизированы с вашим аккаунтом Планировыча.",
+            color=colors.muted,fontSize=12.sp,lineHeight=17.sp,
+            modifier=Modifier.padding(bottom=24.dp))
     }
 }
 @Composable
 private fun EcoStat(title:String,minor:String,subtitle:String,colors:EcoColors,
     modifier:Modifier,positive:Boolean) {
     val light=colors.background==Color(0xFFF7F8FA)
-    val tile=if(light) Color(0xFFFFFAF2) else colors.panel
-    val edge=if(light) Color(0xFFE6DDD1) else colors.outline
-    Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(15.dp)).background(tile)
-        .border(1.dp,edge,RoundedCornerShape(15.dp)).padding(14.dp),
-        verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Icon(when {title.startsWith("Доходы")->Icons.Default.SouthWest
-                title.startsWith("Расходы")->Icons.Default.NorthEast
-                else->Icons.Default.AccountBalanceWallet},null,
-                tint=if(light)Color(0xFFB96C14) else colors.gold,
-                modifier=Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(title,color=colors.muted,fontSize=11.sp,lineHeight=16.sp,maxLines=2,
-                overflow=TextOverflow.Ellipsis)
-        }
-        Text(ecoWholeRubles(minor),fontWeight=FontWeight.Bold,fontSize=18.sp,
-            maxLines=1,overflow=TextOverflow.Ellipsis,
-            color=if(positive)colors.green else colors.text)
+    val expense=title.startsWith("Расходы")
+    Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
+        .semantics { contentDescription = subtitle }
+        .background(colors.panel)
+        .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
+        .padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Icon(when {positive->Icons.Default.SouthWest;expense->Icons.Default.NorthEast
+            else->Icons.Default.AccountBalanceWallet},null,tint=colors.gold,modifier=Modifier.size(25.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(title,color=colors.muted,fontSize=12.sp,lineHeight=16.sp,maxLines=2)
+        Text(ecoWholeRubles(minor),fontWeight=FontWeight.Bold,fontSize=19.sp,
+            maxLines=2,color=if(positive)colors.green else if(expense)colors.goldSoft else colors.text)
         Spacer(Modifier.weight(1f))
-        Text(subtitle,fontSize=11.sp,lineHeight=16.sp,color=colors.muted,maxLines=2,
-            overflow=TextOverflow.Ellipsis)
     }
 }
 @Composable
 private fun EcoTopCategoryStat(category:String,minor:String,colors:EcoColors,modifier:Modifier) {
     val light=colors.background==Color(0xFFF7F8FA)
-    val tile=if(light) Color(0xFFFFFAF2) else colors.panel
-    val edge=if(light) Color(0xFFE6DDD1) else colors.outline
-    Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(15.dp))
-        .background(tile).border(1.dp,edge,RoundedCornerShape(15.dp))
-        .padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Icon(Icons.Default.PieChart,null,tint=if(light)Color(0xFFB96C14) else colors.gold,
-                modifier=Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Траты в категориях",color=colors.muted,fontSize=11.sp,
-                lineHeight=16.sp,maxLines=2)
-        }
-        Text(ecoWholeRubles(minor),color=colors.text,fontSize=18.sp,
-            fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-        Spacer(Modifier.weight(1f))
-        Text(category.ifBlank { "Нет расходов" },fontSize=11.sp,
-            lineHeight=16.sp,color=colors.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+    Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
+        .background(colors.panel)
+        .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
+        .padding(15.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        Icon(Icons.Default.PieChart,null,tint=colors.gold,modifier=Modifier.size(25.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("Главная категория",color=colors.muted,fontSize=12.sp,lineHeight=16.sp,maxLines=2)
+        Text(category.ifBlank { "Нет расходов" },color=colors.text,fontSize=18.sp,
+            fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(ecoWholeRubles(minor),fontSize=12.sp,color=colors.muted,maxLines=1)
     }
 }
 @Composable
 private fun EcoPanelHeader(title:String,subtitle:String,action:String,colors:EcoColors,onAction:()->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(title,color=colors.text,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-            Text(subtitle,fontSize=10.sp,color=colors.muted)
+            Text(title,color=colors.text,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+            if(subtitle.isNotBlank()) Text(subtitle,fontSize=12.sp,lineHeight=17.sp,color=colors.muted,
+                modifier=Modifier.padding(top=6.dp))
         }
         TextButton(onClick=onAction,contentPadding=PaddingValues(0.dp)) {
-            Text(action,fontSize=11.sp,color=colors.goldSoft)
-            Icon(Icons.Default.ChevronRight,null,tint=colors.goldSoft,modifier=Modifier.size(16.dp))
+            Text(action,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=colors.goldSoft)
         }
     }
 }
 @Composable
-private fun EcoAccountSummary(account:JsonObject,colors:EcoColors) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Icon(if(account.ecoText("accountType")=="CREDIT_CARD")
-            Icons.Default.CreditCard else Icons.Default.AccountBalanceWallet,
-            null,tint=colors.gold,modifier=Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(account.ecoText("name"),Modifier.weight(1f),color=colors.text,
-            fontWeight=FontWeight.Normal,fontSize=13.sp,maxLines=1,
-            overflow=TextOverflow.Ellipsis)
-        Text(when {
-            account.ecoText("accountType")=="CREDIT_CARD" -> "Кредитная карта"
-            account.ecoBool("isPrimary") -> "Основной"
-            else -> ""
-        },color=colors.goldSoft,fontSize=10.sp)
+private fun EcoAccountSummary(account:JsonObject,colors:EcoColors,modifier:Modifier=Modifier,onEdit:()->Unit) {
+    val credit=account.ecoText("accountType")=="CREDIT_CARD"
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel="Изменить счёт",onClick=onEdit)
+        .heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.gold.copy(alpha=.12f)),
+            contentAlignment=Alignment.Center) {
+            Icon(if(credit)Icons.Default.CreditCard else Icons.Default.AccountBalanceWallet,
+                null,tint=colors.gold,modifier=Modifier.size(21.dp))
+        }
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(account.ecoText("name")+(if(account.ecoBool("isPrimary"))" ★" else ""),
+                color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=15.sp,maxLines=2,
+                overflow=TextOverflow.Ellipsis)
+            Text(if(credit)"Кредитная карта" else "Денежный счёт",fontSize=11.sp,color=colors.muted)
+            if(credit) Text("Лимит: "+ecoRubles(account.ecoText("creditLimitMinor")),fontSize=11.sp,color=colors.muted)
+        }
+        Text(ecoRubles(account.ecoText("balanceMinor")),color=colors.text,
+            fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.End,
+            modifier=Modifier.widthIn(max=114.dp))
     }
-    Spacer(Modifier.height(6.dp))
-    Text(ecoRubles(account.ecoText("balanceMinor")),color=colors.text,
-        fontWeight=FontWeight.Bold,fontSize=18.sp)
-    Text(if(account.ecoText("accountType")=="CREDIT_CARD")
-        "Лимит: "+ecoRubles(account.ecoText("creditLimitMinor"))
-        else "Текущий баланс",fontSize=10.sp,color=colors.muted)
 }
-/** Mini App style: subtle account tiles nested in the Overview card, no double white border. */
 @Composable
 private fun EcoMiniAccountTile(account:JsonObject,colors:EcoColors,onEdit:()->Unit) {
-    val light=colors.background==Color(0xFFF7F8FA)
-    val primary=account.ecoBool("isPrimary")
-    val tile=if(light&&primary)Color(0xFFFFF9F2) else colors.panel2
-    val edge=if(light&&primary)Color(0xFFEFD3B1) else colors.outline.copy(alpha=.65f)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-        .background(tile).border(1.dp,edge,RoundedCornerShape(13.dp))
-        .clickable(onClickLabel="Изменить счёт") { onEdit() }
-        .padding(12.dp)) {
-        EcoAccountSummary(account,colors)
-    }
+    EcoAccountSummary(account,colors,onEdit=onEdit)
 }
 @Composable
 private fun EcoQuickAction(label:String,colors:EcoColors,add:Boolean=true,onClick:()->Unit) {
@@ -850,7 +833,7 @@ private fun EcoQuickAction(label:String,colors:EcoColors,add:Boolean=true,onClic
 @Composable
 internal fun EcoInlineAction(text:String,colors:EcoColors,onClick:()->Unit) {
     TextButton(onClick=onClick,contentPadding=PaddingValues(horizontal=2.dp,vertical=5.dp)) {
-        Text(text,color=colors.goldSoft,fontSize=11.sp,fontWeight=FontWeight.Medium)
+        Text(text,color=colors.goldSoft,fontSize=13.sp,fontWeight=FontWeight.Medium)
     }
 }
 @Composable
@@ -871,7 +854,7 @@ private fun EcoSectionActions(subtitle:String,colors:EcoColors,buttons:List<Pair
 }
 @Composable
 private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
-    onEdit:(JsonObject,String)->Unit,onDelete:()->Unit) {
+    onEdit:(JsonObject,String)->Unit,onDelete:()->Unit,standalone:Boolean=false) {
     val kind=op.ecoText("kind")
     val credit=kind in listOf("INCOME","DEBT_BORROWED","DEBT_RETURNED")
     val debit=kind in listOf("EXPENSE","DEBT_LENT","DEBT_REPAID")
@@ -887,14 +870,14 @@ private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
         if(op.ecoText("debtId").isNotBlank()) {
             if(linked!=null) onEdit(linked,"debts") else onEdit(op,"missing-debt")
         } else if(!op.ecoBool("isAdjustment")) onEdit(op,"operations")
-    }.padding(vertical=15.dp),verticalAlignment=Alignment.CenterVertically,
+    }.padding(vertical=if(standalone) 0.dp else 9.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(11.dp)) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
             .background(if(light) {
                 if(credit)Color(0xFFE3F6E9) else if(debit)Color(0xFFFFF0DF)
                 else Color(0xFFE9ECF8)
             } else {
-                if(credit)Color(0xFF263B34) else if(debit)Color(0xFF383038) else Color(0xFF353747)
+                if(credit)colors.green.copy(alpha=.13f) else if(debit)colors.gold.copy(alpha=.13f) else colors.panel2
             }),
             contentAlignment=Alignment.Center) {
             Icon(if(credit)Icons.Default.SouthWest else if(debit)Icons.Default.NorthEast
@@ -902,7 +885,7 @@ private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
                     if(credit)Color(0xFF23824C) else if(debit)Color(0xFFB16D22)
                     else Color(0xFF5755A0)
                 } else if(credit)Color(0xFF9CE0B0)
-                    else if(debit)Color(0xFFF4B58B) else Color(0xFFB3BDFA),
+                    else if(debit)colors.gold else Color(0xFFB3BDFA),
                 modifier=Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -915,14 +898,15 @@ private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
                 maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,lineHeight=16.sp,color=colors.muted)
         }
         Text((if(credit)"+" else if(debit)"−" else "")+ecoRubles(op.ecoText("amountMinor")),
-            fontSize=14.sp,color=amountColor,fontWeight=FontWeight.SemiBold,maxLines=1)
+            fontSize=13.sp,color=if(credit)amountColor else colors.text,fontWeight=FontWeight.SemiBold,
+            textAlign=TextAlign.End,modifier=Modifier.widthIn(max=108.dp))
         run {
-            IconButton(onClick=onDelete,modifier=Modifier.size(40.dp)) {
+            IconButton(onClick=onDelete,modifier=Modifier.size(32.dp)) {
                 Icon(Icons.Default.Delete,"Удалить",Modifier.size(19.dp),tint=colors.muted)
             }
         }
     }
-    HorizontalDivider(color=colors.outline,thickness=.5.dp)
+    if(!standalone) HorizontalDivider(color=colors.outline,thickness=.5.dp)
 }
 @Composable
 private fun EcoObligationPreview(resource:String,record:JsonObject,colors:EcoColors,onClick:()->Unit) {
@@ -966,60 +950,62 @@ private fun EcoObligationCard(resource:String,record:JsonObject,colors:EcoColors
     onEdit:()->Unit,onDelete:()->Unit) {
     val debt=resource=="debts"
     val estimate=if(debt)null else ecoLoanEstimate(record)
+    var expanded by remember(record.ecoText("id")) { mutableStateOf(false) }
     EcoPanel(colors) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            Text(if(debt){if(record.ecoText("direction")=="OWE")"Я должен" else "Мне должны"}
-                else "Кредит",fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=colors.goldSoft)
+        Row(Modifier.fillMaxWidth().clickable(onClick=onEdit),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Icon(if(debt)Icons.Default.MenuBook else Icons.Default.CreditCard,null,
+                tint=colors.gold,modifier=Modifier.size(21.dp))
+            Text(record.ecoText(if(debt)"counterparty" else "name"),fontWeight=FontWeight.SemiBold,
+                fontSize=16.sp,color=colors.text,modifier=Modifier.weight(1f))
             if(record.ecoBool("isClosed"))Text("Закрыт",color=colors.muted,fontSize=11.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(record.ecoText(if(debt)"counterparty" else "name"),fontWeight=FontWeight.SemiBold,
-            fontSize=15.sp,color=colors.text)
-        Spacer(Modifier.height(6.dp))
-        Text(if(debt)ecoRubles(record.ecoText("amountMinor"))
-            else ecoRubles(record.ecoText("monthlyPaymentOverrideMinor").ifBlank{estimate!!.monthly.toString()})+
-                " / мес.",fontSize=19.sp,fontWeight=FontWeight.SemiBold,color=colors.text)
-        Spacer(Modifier.height(7.dp))
-        if(debt) {
-            Text(if(record.ecoText("dueAt").isNotBlank())"Вернуть до "+ecoDateLabel(record.ecoText("dueAt"))
-                else "Срок не указан",fontSize=11.sp,color=colors.muted)
-            Text(if(record.ecoBool("postedToAccount"))"Учтён на счёте" else "Без движения по счёту",
-                fontSize=11.sp,color=colors.muted)
-        } else {
-            // Match the Mini App's calm two-column loan figures, without hiding any data.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
-                .background(colors.panel2).padding(11.dp),
-                verticalArrangement=Arrangement.spacedBy(9.dp)) {
-                Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                    EcoLoanMetric("Сумма кредита",ecoRubles(record.ecoText("principalMinor")),
-                        colors,Modifier.weight(1f))
-                    EcoLoanMetric("Ставка",
-                        (record.ecoNumber("annualRateBps")/100.0).toString()+"% годовых",
-                        colors,Modifier.weight(1f))
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                    EcoLoanMetric("Срок",record.ecoNumber("termMonths").toString()+" мес.",
-                        colors,Modifier.weight(1f))
-                    EcoLoanMetric("Переплата (оценка)",ecoRubles(estimate!!.overpay.toString()),
-                        colors,Modifier.weight(1f))
-                }
-                EcoLoanMetric("Всего выплат (оценка)",ecoRubles(estimate!!.total.toString()),colors)
+            IconButton(onClick={expanded=!expanded},modifier=Modifier.size(36.dp)) {
+                Icon(if(expanded)Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    "Подробности",tint=colors.muted)
             }
-            Text("Начало: "+ecoDateLabel(record.ecoText("startDate"))+
-                " · "+if(record.ecoText("paymentDate").isNotBlank())
-                    "Платёж: "+ecoDay(record.ecoText("paymentDate")).takeLast(2)+"-го числа"
-                else "Дата платежа не задана",fontSize=10.sp,color=colors.muted)
-            Text("Без комиссий, страховок и досрочного погашения.",
-                fontSize=10.sp,color=colors.muted)
         }
-        if(record.ecoText("note").isNotBlank())Text(record.ecoText("note"),fontSize=11.sp,color=colors.muted)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(7.dp))
+        Text(if(debt){if(record.ecoText("direction")=="OWE")"Я должен" else "Мне должны"}
+            else "Тело кредита: "+ecoRubles(record.ecoText("principalMinor")),
+            fontSize=13.sp,color=if(debt)colors.muted else colors.text)
+        if(!debt) Text((record.ecoNumber("annualRateBps")/100.0).toString()+"% годовых",
+            fontSize=12.sp,color=colors.muted)
+        Spacer(Modifier.height(8.dp))
         EcoPaymentProgress(record.ecoText("paidMinor"),
             if(debt)record.ecoText("amountMinor") else estimate!!.total.toString(),colors)
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            EcoInlineAction("Изменить",colors,onEdit)
-            IconButton(onClick=onDelete) {
-                Icon(Icons.Default.Delete,"Удалить",tint=colors.muted,modifier=Modifier.size(19.dp))
+        if(expanded) {
+            Spacer(Modifier.height(12.dp))
+            if(debt) {
+                Text(if(record.ecoText("dueAt").isNotBlank())"Вернуть до "+ecoDateLabel(record.ecoText("dueAt"))
+                    else "Срок не указан",fontSize=12.sp,color=colors.muted)
+                Text(if(record.ecoBool("postedToAccount"))"Учтён на счёте" else "Без движения по счёту",
+                    fontSize=12.sp,color=colors.muted)
+            } else {
+                Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                        EcoLoanMetric("Платёж в месяц",ecoRubles(record.ecoText("monthlyPaymentOverrideMinor").ifBlank{estimate!!.monthly.toString()}),
+                            colors,Modifier.weight(1f))
+                        EcoLoanMetric("Ставка",(record.ecoNumber("annualRateBps")/100.0).toString()+"% годовых",
+                            colors,Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                        EcoLoanMetric("Срок",record.ecoNumber("termMonths").toString()+" мес.",colors,Modifier.weight(1f))
+                        EcoLoanMetric("Переплата (оценка)",ecoRubles(estimate!!.overpay.toString()),colors,Modifier.weight(1f))
+                    }
+                    EcoLoanMetric("Всего выплат (оценка)",ecoRubles(estimate!!.total.toString()),colors)
+                }
+                Text("Начало: "+ecoDateLabel(record.ecoText("startDate"))+
+                    " · "+if(record.ecoText("paymentDate").isNotBlank())
+                        "Платёж: "+ecoDay(record.ecoText("paymentDate")).takeLast(2)+"-го числа"
+                    else "Дата платежа не задана",fontSize=11.sp,color=colors.muted)
+                Text("Без комиссий, страховок и досрочного погашения.",fontSize=11.sp,color=colors.muted)
+            }
+            if(record.ecoText("note").isNotBlank())Text(record.ecoText("note"),fontSize=12.sp,color=colors.muted)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                EcoInlineAction("Изменить",colors,onEdit)
+                IconButton(onClick=onDelete) {
+                    Icon(Icons.Default.Delete,"Удалить",tint=colors.muted,modifier=Modifier.size(19.dp))
+                }
             }
         }
     }
@@ -1053,15 +1039,16 @@ private fun EcoOperationTotals(totals:JsonObject?,loading:Boolean,colors:EcoColo
             modifier=modifier.padding(vertical=8.dp),color=colors.muted,fontSize=11.sp)
         return
     }
-    Row(modifier.padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
-        verticalAlignment=Alignment.CenterVertically){
+    Column(modifier.padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
         listOf("Получено" to "receivedMinor","Потрачено" to "spentMinor","Итого" to "netMinor").forEach{(label,key)->
             val raw=totals.ecoText(key).ifBlank{"0"}
             val sign=when(key){"receivedMinor"->"+";"spentMinor"->"−";else->if(raw.startsWith("-")||raw=="0")"" else "+"}
-            Column(Modifier.weight(1f)){
-                Text(label,color=colors.muted,fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(sign+ecoRubles(raw),color=colors.text,fontSize=12.sp,
-                    fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(label,Modifier.weight(1f),color=colors.muted,fontSize=14.sp)
+                Text(sign+ecoRubles(raw),color=when(key){"receivedMinor"->colors.green;"spentMinor"->colors.goldSoft
+                    else->if(raw.startsWith("-"))Color(0xFFEF7777) else colors.green},fontSize=14.sp,
+                    fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End)
             }
         }
     }

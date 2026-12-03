@@ -69,7 +69,12 @@ internal data class WorkspaceColors(
     val field: Color, val muted: Color, val text: Color, val secondaryText: Color,
     val purple: Color, val selected: Color, val selectedText: Color,
 )
-private fun workspaceColors(dark: Boolean) = if (dark) WorkspaceColors(
+private fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark && overview) WorkspaceColors(
+    panel=Color(0xFF222433), card=Color(0xFF222433), panelBorder=Color.Transparent,
+    field=Color(0xFF1C1E2A), muted=Color(0xFF3B3D4C), text=Color(0xFFF7F7FA),
+    secondaryText=Color(0xFFAAAAB6), purple=Color(0xFF9B86F2),
+    selected=Color(0xFF3B3159), selectedText=Color(0xFFD4C8FF),
+) else if (dark) WorkspaceColors(
     panel=Color(0xFF18243A), card=Color(0xFF1B283D), panelBorder=Color(0xFF35455C),
     field=Color(0xFF142036), muted=Color(0xFF243249), text=Color(0xFFF1F5F9),
     secondaryText=Color(0xFFA5B4CA), purple=Color(0xFFA78BFA),
@@ -258,6 +263,7 @@ fun ModernWorkspace(
             }
             else -> {
                 val contentMode = if(page==1) WorkspaceMode.TIMELINE else WorkspaceMode.LIST
+                val colors = workspaceColors(dark, overview = contentMode == WorkspaceMode.LIST)
     val rootTasks = remember(state.tasks, period, searchQuery, contentMode, sectorFilterEnabled, selectedSectors, timelineSector, sort) {
         state.tasks.asSequence()
             .filter { it.status != TaskStatus.DONE }
@@ -304,14 +310,16 @@ fun ModernWorkspace(
     // Mini App's subtly blue-tinted background; task cards remain white.
     Box(Modifier.fillMaxSize()
         .background(Brush.verticalGradient(
-        if(dark) listOf(Color(0xFF0E192B),Color(0xFF111C30))
+        if(dark && contentMode==WorkspaceMode.LIST) listOf(Color(0xFF151721),Color(0xFF151721))
+        else if(dark) listOf(Color(0xFF0E192B),Color(0xFF111C30))
         else listOf(Color(0xFFF3F8FF),Color(0xFFEEF6FF),Color(0xFFF5F9FF))
     ))){
     LazyColumn(
         state=workspaceScroll,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start=14.dp,end=14.dp,top=12.dp,bottom=28.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
+        contentPadding = if(contentMode==WorkspaceMode.LIST) PaddingValues(start=18.dp,end=18.dp,top=18.dp,bottom=92.dp)
+            else PaddingValues(start=14.dp,end=14.dp,top=12.dp,bottom=28.dp),
+        verticalArrangement = Arrangement.spacedBy(if(contentMode==WorkspaceMode.LIST) 16.dp else 13.dp),
     ) {
         item(key="workspace-unified-header") {
             Column(Modifier.fillMaxWidth()) {
@@ -342,7 +350,7 @@ fun ModernWorkspace(
                         },onDismiss={searchExpanded=false})
                 }
                 // Match the visual rhythm between Habits and Statistics.
-                if(contentMode==WorkspaceMode.LIST) Spacer(Modifier.height(8.dp))
+                if(contentMode==WorkspaceMode.LIST) Spacer(Modifier.height(5.dp))
             }
         }
         if (contentMode == WorkspaceMode.LIST) {
@@ -717,27 +725,24 @@ private fun WorkspaceHabitBubble(habit: Habit, dueToday: Boolean, colors: Worksp
     val progress by animateFloatAsState((count.toFloat()/target).coerceIn(0f,1f),tween(500),label="habit-progress")
     val completed=dueToday&&progress>=.999f
     val accent = if (dueToday) parseWorkspaceColor(habit.color) else Color(0xFF94A3B8)
-    val core = when {
-        !dueToday -> if (dark) Color(0xFF334155) else Color(0xFFF1F5F9)
-        dark -> Color(0xFF0F172A)
-        else -> Color.White
-    }
+    val core = colors.panel
     val dayBadge = if (dueToday) "" else workspaceHabitNextDay(habit, LocalDate.now())
-    Box(Modifier.width(65.dp).height(67.dp), contentAlignment = Alignment.BottomCenter) {
+    Column(Modifier.width(82.dp),horizontalAlignment=Alignment.CenterHorizontally,
+        verticalArrangement=Arrangement.spacedBy(5.dp)) {
+    Box(Modifier.width(66.dp).height(65.dp), contentAlignment = Alignment.BottomCenter) {
         Box(Modifier.align(Alignment.BottomCenter).size(58.dp).clip(CircleShape)
             .combinedClickable(onClick=onClick,onLongClick={if(dueToday&&count<target)onLongClick()}), contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val ringWidth=5.dp.toPx()
                 val ringBounds=androidx.compose.ui.geometry.Size(
                     size.width-ringWidth,size.height-ringWidth)
-                val trackColor=if (dueToday) (if (dark) Color(0xFF1E293B) else Color(0xFFE2E8F0))
-                    else if (dark) Color(0xFF475569) else Color(0xFFE2E8F0)
+                val trackColor=if (dueToday) accent.copy(alpha=.20f) else colors.muted
                 drawCircle(color=trackColor,radius=size.minDimension/2f-ringWidth/2f,
                     style=Stroke(width=ringWidth))
                 if (progress>0f) {
                     drawArc(color=accent,startAngle=-90f,sweepAngle=progress*360f,
                         useCenter=false,topLeft=Offset(ringWidth/2f,ringWidth/2f),
-                        size=ringBounds,style=Stroke(width=ringWidth,cap=StrokeCap.Butt))
+                        size=ringBounds,style=Stroke(width=ringWidth,cap=StrokeCap.Round))
                 }
             }
             Column(Modifier.size(48.dp).clip(CircleShape).background(core),
@@ -764,13 +769,16 @@ private fun WorkspaceHabitBubble(habit: Habit, dueToday: Boolean, colors: Worksp
             }
         }
     }
+    Text(habit.name, fontSize=11.sp, color=colors.text, maxLines=1,
+        overflow=TextOverflow.Ellipsis, textAlign=TextAlign.Center)
+    }
 }
 
 @Composable
 private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean,
     onHabitClick:(Habit)->Unit, onAdd:()->Unit,onHabitComplete:(Habit)->Unit) {
     val today = LocalDate.now()
-    val todayHabits = habits.filter { habitScheduledToday(it, today) }
+    val todayHabits = habits.filter { habitScheduledToday(it, today) }.sortedBy { isHabitDoneToday(it) }
     val otherHabits = habits.filterNot { habitScheduledToday(it, today) }
     val shape=RoundedCornerShape(23.dp)
     Surface(modifier=Modifier.shadow(if(dark)2.dp else 1.dp,shape,
@@ -781,15 +789,17 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
         Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,
                 modifier=Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.AutoAwesome,null,tint=colors.text,modifier=Modifier.size(18.dp))
+                Spacer(Modifier.width(9.dp))
                 Text("Привычки",fontSize=18.sp,fontWeight=FontWeight.Bold,color=colors.text,modifier=Modifier.weight(1f))
                 val habitGreen=if(dark)Color(0xFF86EFAC) else Color(0xFF15803D)
-                Surface(shape=CircleShape,color=if(dark)Color(0xFF193A30) else Color(0xFFE7F6EF)) {
-                    Text("Выполнено "+todayHabits.count(::isHabitDoneToday)+" из "+todayHabits.size,
-                        modifier=Modifier.padding(horizontal=10.dp,vertical=6.dp),
-                        fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=habitGreen)
+                Surface(shape=CircleShape,color=if(dark)Color.Transparent else Color(0xFFE7F6EF)) {
+                    Text("${todayHabits.count(::isHabitDoneToday)}/${todayHabits.size}",
+                        modifier=Modifier.padding(horizontal=5.dp,vertical=6.dp),
+                        fontSize=12.sp,color=colors.secondaryText)
                 }
                 IconButton(onClick=onAdd,modifier=Modifier.size(38.dp)){
-                    Icon(Icons.Default.Add,"Добавить привычку",tint=habitGreen,modifier=Modifier.size(22.dp))
+                    Icon(Icons.Default.AddCircle,"Добавить привычку",tint=habitGreen,modifier=Modifier.size(24.dp))
                 }
             }
             LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(end=2.dp),
@@ -1106,11 +1116,12 @@ private fun WorkspaceProgressCard(
                 Icon(icon,null,Modifier.size(19.dp),tint=colors.purple)
                 Text(label,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=colors.secondaryText)
             }
-            Text("$completed из $total",fontSize=27.sp,fontWeight=FontWeight.ExtraBold,
+            Text("$completed из $total",fontSize=24.sp,fontWeight=FontWeight.Bold,
                 color=colors.text,maxLines=1)
-            LinearProgressIndicator(progress={if(total>0)completed.toFloat()/total else 0f},
-                modifier=Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                color=colors.purple,trackColor=colors.muted)
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.muted)) {
+                val progress=if(total>0)(completed.toFloat()/total).coerceIn(0f,1f) else 0f
+                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.purple,CircleShape))
+            }
         }
     }
 }
@@ -1122,7 +1133,7 @@ private fun WorkspaceSectorsOverview(
 ) {
     Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(23.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
-        Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("Сектора",fontSize=19.sp,fontWeight=FontWeight.Bold,
                     color=colors.text,modifier=Modifier.weight(1f))
@@ -1151,10 +1162,10 @@ private fun WorkspaceSectorsOverview(
                                 .padding(vertical=6.dp,horizontal=2.dp),
                                 horizontalAlignment=Alignment.CenterHorizontally,
                                 verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                                Box(Modifier.size(65.dp)
+                                Box(Modifier.size(70.dp)
                                     .background(sectorColor.copy(alpha=.17f),CircleShape),
                                     contentAlignment=Alignment.Center) {
-                                    Box(Modifier.size(53.dp).background(sectorColor,CircleShape),
+                                    Box(Modifier.size(58.dp).background(sectorColor,CircleShape),
                                         contentAlignment=Alignment.Center) {
                                         Text(count.toString(),fontSize=19.sp,
                                             fontWeight=FontWeight.Bold,color=Color.White)

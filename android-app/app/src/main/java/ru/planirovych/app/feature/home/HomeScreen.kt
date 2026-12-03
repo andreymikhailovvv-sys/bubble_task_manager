@@ -344,7 +344,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                 pagerState.currentPage in 0..1){
                 NativeHoldActionButton(
                     accent=if(dark)Color(0xFFA78BFA) else Color(0xFF6D28D9),
-                    foreground=if(dark)Color(0xFF131125) else Color.White,
+                    foreground=Color.White,
                     waiting=voiceAwaiting,onVoice={voiceFromFinance=false;voiceInput()},
                     onMenuVisibilityChange={plannerMenuOpen=it},
                     actions=listOf(
@@ -376,10 +376,10 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                 )
                 // One uninterrupted surface behind the five tabs AND the Android
                 // gesture area. No extra border around the bottom system inset.
-                val navBackground=if(dark)Color(0xFF121827) else Color.White
+                val navBackground=if(dark)Color(0xFF222436) else Color.White
                 Column(modifier=Modifier.fillMaxWidth().background(navBackground)) {
                   HorizontalDivider(thickness=1.dp,
-                      color=if(dark)Color(0xFF263044) else Color(0xFFE4E8F0))
+                      color=if(dark)navBackground else Color(0xFFE4E8F0))
                   NavigationBar(
                     modifier=Modifier.height(66.dp),
                     containerColor=navBackground,

@@ -74,7 +74,10 @@ test('Android habits group by schedule and keep centers unfilled while progress 
     primary.indexOf('private fun HabitsStrip('));
   assert.match(modernRing, /val progress by animateFloatAsState\(\(count\.toFloat\(\)\/target\)\.coerceIn\(0f,1f\)/);
   assert.match(modernRing, /drawArc\(color=accent,[\s\S]*sweepAngle=progress\*360f,[\s\S]*useCenter=false/);
-  assert.match(modernRing, /style=Stroke\(width=ringWidth,cap=StrokeCap\.Butt\)/);
+  assert.match(modernRing, /style=Stroke\(width=ringWidth,cap=StrokeCap\.Round\)/);
+  assert.match(modernRing, /Text\(habit\.name, fontSize=11\.sp/);
+  assert.match(primary, /sortedBy \{ isHabitDoneToday\(it\) \}/);
+  assert.match(primary, /animateItem\(placementSpec=tween\(420\)\)/);
   assert.doesNotMatch(modernRing, /done -> accent|useCenter=true|if \(done\) Color\.White/);
   assert.match(modernRing, /\.background\(core\)/);
   assert.match(modernRing, /habitEmojiCompletionFilter\(completed\)/);

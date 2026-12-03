@@ -104,7 +104,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
             Row(verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                 Icon(Icons.Default.PieChart,null,tint=colors.gold,modifier=Modifier.size(19.dp))
-                Text("Финансовый отчёт",color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+                Text("Финансовый отчёт",color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=17.sp)
             }
             if(preview) IconButton(onClick={expanded=!expanded}) {
                 Icon(if(expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -114,7 +114,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
         }
         Spacer(Modifier.height(4.dp))
         Text(if(preview)"Расходы по категориям за текущий месяц" else "Распределение по категориям и периодам",
-            color=colors.muted,fontSize=11.sp)
+            color=colors.muted,fontSize=12.sp)
         if(!preview){
             Spacer(Modifier.height(12.dp))
             EcoSelect("Период",period,listOf("week" to "Неделя","month" to "Месяц",
@@ -145,7 +145,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
                         .background(if(active)colors.gold.copy(alpha=.20f) else colors.field)
                         .border(1.dp,if(active)colors.gold else colors.outline,RoundedCornerShape(10.dp))
                         .clickable{kind=value}.padding(horizontal=11.dp,vertical=7.dp),
-                        color=if(active)colors.goldSoft else colors.muted,fontSize=11.sp)
+                        color=if(active)colors.goldSoft else colors.text,fontSize=13.sp)
                 }
             }
         }
