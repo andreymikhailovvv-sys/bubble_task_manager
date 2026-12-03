@@ -35,7 +35,7 @@ import { TestPageLocalDetails } from './TestPageLocalDetails';
 import { TestPageCalendar, type CalendarCreateKind } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
 import { TestPageDeadlineDialog } from './TestPageDeadlineDialog';
-import { TestPageAchievements } from './TestPageAchievements';
+import { AchievementCelebration, TestPageAchievements, usePlannerAchievementProgress } from './TestPageAchievements';
 import { calendarKey } from './lib/testPageCalendar';
 import { CalendarDays, Repeat } from 'lucide-react';
 import { TestPageIntegrationsDialog } from './TestPageIntegrationsDialog';
@@ -189,6 +189,19 @@ export default function TestPage() {
   const [celebrationKey, setCelebrationKey] = useState(0);
   const [completionQueue,setCompletionQueue]=useState<CompletionProgress[]>([]);
   const completionSequence=useRef(0);
+  const [achievementQueue,setAchievementQueue]=useState<CompletionProgress[]>([]);
+  const achievementCelebration=achievementQueue[0];
+  const {progress:achievementProgress,error:achievementError}=usePlannerAchievementProgress(user?.id,achievementRevision,tasks,changes=>{
+    const animations=changes.map(change=>({...change,scope:'tasks' as const,sequence:++completionSequence.current}));
+    setCompletionQueue(queue=>[...queue,...animations.filter(item=>item.after<item.total)]);
+    setAchievementQueue(queue=>[...queue,...animations.filter(item=>item.after===item.total)]);
+  });
+  useEffect(()=>{setAchievementQueue([]);setCompletionQueue([]);},[user?.id]);
+  useEffect(()=>{
+    if(!achievementCelebration)return;
+    const timer=window.setTimeout(()=>setAchievementQueue(queue=>queue.slice(1)),4600);
+    return()=>window.clearTimeout(timer);
+  },[achievementCelebration]);
   const planikCompletion=completionQueue[0];
   useEffect(()=>{
     if(!planikCompletion)return;
@@ -755,7 +768,7 @@ export default function TestPage() {
             <div className="tp-progress-grid">
               {progressCard('План на сегодня', todayDone, todayTasks.length, todayTasks.length ? 'Задачи и подзадачи, назначенные на сегодня' : 'На сегодня задач и подзадач пока нет')}
               {progressCard('Общий прогресс', totalDone, rootTasks.length, 'Выполнено из всех ваших задач')}
-              <TestPageAchievements key={user.id} revision={achievementRevision} tasks={tasks}/>
+              <TestPageAchievements key={user.id} progress={achievementProgress} error={achievementError}/>
             </div>
             <TestPageHabits key={user.id} timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
             <TestPageRating user={user}/>
@@ -823,6 +836,7 @@ export default function TestPage() {
         </>}
       </main>
     </div>
+    {user&&achievementCelebration&&<AchievementCelebration key={achievementCelebration.sequence} progress={achievementCelebration} theme={theme} onClose={()=>setAchievementQueue(queue=>queue.slice(1))}/>}
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
       <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}

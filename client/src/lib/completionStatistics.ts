@@ -1,7 +1,7 @@
 import type { Task } from './types';
 
 export type CompletionScope = 'today' | 'tasks' | 'subtasks';
-export type CompletionProgress = { scope: CompletionScope; before: number; after: number; total: number; sequence: number };
+export type CompletionProgress = { scope: CompletionScope; before: number; after: number; total: number; sequence: number; title?: string };
 
 export function completionDateKey(date: Date, timeZone: string): string {
   try {

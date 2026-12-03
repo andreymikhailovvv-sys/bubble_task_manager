@@ -568,7 +568,7 @@ export const PlanikMascot = memo(function PlanikMascot({
 function CompletionSign({ progress }: { progress: CompletionProgress }) {
   const { scope, before, after, total } = progress;
   const percent = (count: number) => total ? Math.round(count / total * 100) : 0;
-  const title = scope === 'today' ? 'За сегодня' : scope === 'subtasks' ? 'Все подзадачи' : 'Все задачи';
+  const title = progress.title ?? (scope === 'today' ? 'За сегодня' : scope === 'subtasks' ? 'Все подзадачи' : 'Все задачи');
   const Icon = scope === 'today' ? CalendarDays : scope === 'subtasks' ? ListChecks : CheckCircle2;
   return <span className="planik-completion-sign">
   <span className="primary-widget-metric planik-completion-card" data-scope={scope} aria-label={title + ': ' + after + ' из ' + total}>
