@@ -213,7 +213,10 @@ test('AI composer shares classic attachment tiles, clipboard paste and streaming
   assert.match(chat, /<AiAttachmentTiles/);
   assert.match(chat, /<AiMessageAttachments/);
   assert.match(chat, /clipboardImageFiles/);
-  assert.match(chat, /<Paperclip size=\{18\}/);
+  assert.match(chat, /<Paperclip size=\{17\}/);
+  assert.match(chat, /<textarea ref=\{composerRef\} rows=\{1\}/);
+  assert.match(chat, /Math\.min\(130,Math\.max\(40,node\.scrollHeight\+2\)\)/);
+  assert.match(styles, /\.tp-root \.tp-chat-compose>button,\.tp-root \.tp-chat-compose \.voice-input-trigger\{width:37px;height:40px/);
   assert.match(chat, /<VoiceInputButton/);
   assert.match(chat, /api\.askAiChatStreaming/);
   assert.match(chat, /api\.askTaskAssistantStreaming/);

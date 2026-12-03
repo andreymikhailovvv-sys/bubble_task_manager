@@ -16,6 +16,9 @@ const user = {
   id:'browser-smoke-user',email:'smoke@example.invalid',name:'Проверка интерфейса',
   username:'smoke',emailVerified:true,isGuest:false,aiCredits:1000,
   aiCreditsMilli:1000000,timeZone:'Europe/Moscow',
+  // These lessons belong to the professional workspace. Exercise the saved
+  // account preference at the normal homepage, rather than bypassing routing.
+  plannerWorkspaceMode:'professional',
   browserNotificationsEnabled:false,completedLessonIds:['basic-onboarding-v1-seen']
 };
 const spheres = [{id:'browser-smoke-sphere',name:'Тестовые задачи',color:'#8b5cf6',icon:'briefcase'}];
@@ -64,6 +67,7 @@ try {
   });
   let writes=0;
   let wardrobeWrites=0;
+  const modeWrites=[];
   const wardrobe={userId:user.id,rank:2,expiresAt:'2099-01-01T00:00:00.000Z',selected:{planner:'classic',economic:'classic'},catalog:[{id:'classic',variant:'planner',name:'Верный помощник',description:'Базовый',rank:0},{id:'cat',variant:'planner',name:'Котик концентрации',description:'Ушки',rank:0},{id:'northern',variant:'planner',name:'Полярник фокуса',description:'Шарф и варежки',rank:2},{id:'maestro',variant:'planner',name:'Маэстро привычек',description:'Берет',rank:0},{id:'zoomer',variant:'planner',name:'Зумер рабочего потока',description:'Телефон',rank:2},{id:'pirate',variant:'planner',name:'Расхититель задач',description:'Карта сокровищ',rank:2},{id:'wizard',variant:'planner',name:'Астролог приоритетов',description:'Шляпа',rank:3},{id:'ninja',variant:'planner',name:'Ниндзя дедлайнов',description:'Дым',rank:3},{id:'space',variant:'planner',name:'Космонавт продуктивности',description:'Спутник',rank:3},{id:'classic',variant:'economic',name:'Верный казначей',description:'Базовый',rank:0},{id:'cat',variant:'economic',name:'Котик накоплений',description:'Ушки',rank:0},{id:'banker',variant:'economic',name:'Хранитель бюджета',description:'Портфель',rank:2},{id:'king',variant:'economic',name:'Король',description:'Корона',rank:3}]};
   await page.route('**/api/**',async route=>{
     const request=route.request();
@@ -101,6 +105,12 @@ try {
       }
       payload=wardrobe;
     }
+    else if(path==='/api/user/settings'&&method==='PATCH'&&request.postDataJSON()?.plannerWorkspaceMode){
+      const mode=request.postDataJSON().plannerWorkspaceMode;
+      assert.ok(mode==='simple'||mode==='professional');
+      modeWrites.push(mode);user.plannerWorkspaceMode=mode;payload={user};
+    }
+    else if(path==='/api/planner/achievements')payload={level:1,activatedAt:startedAt,tasks:0,subtasks:0,habitStreak:0};
     else if(path==='/api/tasks')payload=tasks;
     else if(/^\/api\/tasks\/[^/]+\/attachments$/.test(path))payload=[];
     else if(path==='/api/spheres')payload=spheres;
@@ -344,6 +354,26 @@ try {
   await page.getByRole('button',{name:'Закрыть чат',exact:true}).click();
   await page.locator('[data-managed-mascot-launcher=planner] .planik-mascot').waitFor({state:'visible'});
   assert.equal(wardrobeWrites,0);
+
+  // Legacy/new account without an explicit preference must open the simple
+  // workspace. Switch using the real buttons, then revisit the homepage to
+  // verify that both directions use the preference returned by the account API.
+  delete user.plannerWorkspaceMode;
+  await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
+  await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.locator('[data-bubble-task-id]').count(),0);
+  await page.locator('.tp-actions').getByRole('button',{name:'Профессиональный режим',exact:true}).click();
+  await page.waitForURL('**/professional');
+  await primary.waitFor({state:'visible',timeout:30000});
+  await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
+  await primary.waitFor({state:'visible',timeout:30000});
+  await page.locator('.planner-mode-switch-button:visible').filter({hasText:'Упрощённый режим'}).first().click();
+  await page.waitForURL('**/test-page');
+  await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
+  await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
+  await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
+  assert.deepEqual(modeWrites,['professional','simple']);
+  console.log('[Workspace mode] PASS: default, both switches, remembered homepage');
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
   console.log('[Guided browser] PASS: launcher, countdown, assistant navigation, scrolling, full wardrobe');
 }catch(error){
