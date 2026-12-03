@@ -191,7 +191,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const visibility=useTestPageVisibility(visible);
   return <>
     {task&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
-    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}>
+    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}>
       <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong><small title={task?.title}>{task?task.title:'Помощник по задачам'}</small></div>
         <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>

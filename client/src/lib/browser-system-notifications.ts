@@ -14,6 +14,46 @@ export type BrowserSystemNotification = {
 const SEEN_LIMIT = 150;
 const SEEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const memorySeen = new Set<string>();
+const PRESENCE_TTL_MS = 15_000;
+const presencePrefix = (userId: string) => 'btm:planner-visible:' + encodeURIComponent(userId) + ':';
+
+/** One lease per visible workspace tab, regardless of its chosen UI mode.
+ * Do not use a single shared boolean: two tabs could overwrite one another.
+ * Expiry covers killed tabs; pagehide also handles the back/forward cache. */
+export function registerVisiblePlannerWorkspace(userId: string): () => void {
+  if(typeof window==='undefined'||typeof document==='undefined'||window.parent!==window)return()=>{};
+  const key=presencePrefix(userId)+(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():Math.random().toString(36).slice(2));
+  const clear=()=>{try{localStorage.removeItem(key);}catch{}};
+  const sync=()=>{if(document.visibilityState!=='visible'){clear();return;}
+    try{localStorage.setItem(key,String(Date.now()));}catch{}
+  };
+  sync();
+  const timer=window.setInterval(sync,4000);
+  document.addEventListener('visibilitychange',sync);
+  window.addEventListener('pagehide',clear);
+  window.addEventListener('pageshow',sync);
+  return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',sync);
+    window.removeEventListener('pagehide',clear);window.removeEventListener('pageshow',sync);clear();};
+}
+
+export function hasVisiblePlannerWorkspace(userId:string,storage:Pick<Storage,'length'|'key'|'getItem'|'removeItem'>,now=Date.now()):boolean {
+  const prefix=presencePrefix(userId);
+  let visible=false;
+  try{
+    const stale:string[]=[];
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i);if(!key?.startsWith(prefix))continue;
+      const timestamp=Number(storage.getItem(key));
+      if(Number.isFinite(timestamp)&&timestamp>0&&timestamp<=now&&now-timestamp<PRESENCE_TTL_MS)visible=true;
+      else stale.push(key);
+    }
+    for(const key of stale)storage.removeItem(key);
+  }catch{/* Restricted storage: retain the current tab's visibility gate. */}
+  return visible;
+}
+function anotherPlannerWorkspaceVisible(userId:string):boolean{
+  try{return hasVisiblePlannerWorkspace(userId,localStorage);}catch{return false;}
+}
 
 export function browserNotificationsSupported(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext === true
@@ -36,9 +76,9 @@ export async function requestBrowserNotificationPermission(): Promise<Notificati
 /** A notification is an OS message ONLY when the Planivorych tab is hidden. */
 export function shouldShowBrowserNotification(
   notification: BrowserSystemNotification,
-  input: { enabled: boolean; pageHidden: boolean; permission: NotificationPermission | 'unsupported' }
+  input: { enabled: boolean; pageHidden: boolean; permission: NotificationPermission | 'unsupported'; anotherWorkspaceVisible?: boolean }
 ): boolean {
-  return input.enabled && input.pageHidden && input.permission === 'granted'
+  return input.enabled && input.pageHidden && !input.anotherWorkspaceVisible && input.permission === 'granted'
     && notification.readAt == null && Boolean(notification.id?.trim()) && Boolean(notification.content?.trim());
 }
 
@@ -77,12 +117,13 @@ export async function showBrowserSystemNotification(
   if (!shouldShowBrowserNotification(notification, {
     enabled: true,
     pageHidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
-    permission: browserNotificationPermission()
+    permission: browserNotificationPermission(),
+    anotherWorkspaceVisible: anotherPlannerWorkspaceVisible(userId)
   })) return false;
 
   const deliver = (): boolean => {
     if (typeof document === 'undefined' || document.visibilityState !== 'hidden' ||
-        browserNotificationPermission() !== 'granted') return false;
+        browserNotificationPermission() !== 'granted' || anotherPlannerWorkspaceVisible(userId)) return false;
     if (!claimNotification(userId, notification.id)) return false;
     try {
       const isMonitoring = notification.eventKey?.startsWith('monitoring:') === true;

@@ -47,7 +47,7 @@ import { ResizableDescriptionSurface } from './components/ResizableDescriptionSu
 import { measureTitleTextareaRows } from './lib/titleTextareaRows';
 import { newestFocusSubtaskFirst, urgentFocusSubtaskFirst } from './lib/focusSubtaskSort';
 import { loadThemePreference, resolveThemeMode, type ThemePreference } from './lib/autoTheme';
-import { browserNotificationPermission, requestBrowserNotificationPermission, showBrowserSystemNotification } from './lib/browser-system-notifications';
+import { browserNotificationPermission, requestBrowserNotificationPermission, registerVisiblePlannerWorkspace, showBrowserSystemNotification } from './lib/browser-system-notifications';
 import { NotesEditor } from './components/NotesEditor';
 import { StandaloneNotesWorkspace } from './components/StandaloneNotesWorkspace';
 import { WorkspaceGlobalSearch } from './components/WorkspaceGlobalSearch';
@@ -851,6 +851,7 @@ function buildTimelineViewData(
 
 export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  useEffect(()=>{if(!timelineOnly&&currentUser?.id)return registerVisiblePlannerWorkspace(currentUser.id);},[timelineOnly,currentUser?.id]);
   const wardrobe = useMascotWardrobe(currentUser?.id,currentUser?.subscriptionPlan,currentUser?.subscriptionExpiresAt);
   const mascotSurface = useMascotSurface(Boolean(currentUser));
   const selectedPlannerSkin = wardrobe.selected('planner');

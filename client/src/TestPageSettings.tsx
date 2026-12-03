@@ -1,3 +1,4 @@
+import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BellRing, CalendarClock, Check, ClipboardList, Loader2, Settings2, UserRound, X } from 'lucide-react';
@@ -30,7 +31,9 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
   const [checkupBusy, setCheckupBusy] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(initialProfileOpen);
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [verifyOpen,setVerifyOpen]=useState(false);
+  const [verifyNotice,setVerifyNotice]=useState('');
   const [profile, setProfile] = useState({
     name: user.name || '', email: user.email || '', username: user.username || '',
     currentPassword: '', newPassword: ''
@@ -39,7 +42,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
   useEffect(() => setProfile({
     name: user.name || '', email: user.email || '', username: user.username || '',
     currentPassword: '', newPassword: ''
-  }), [user.id]);
+  }), [user.id,user.name,user.email,user.username]);
 
   const saveSetting = async (key: string, patch: Parameters<typeof api.updateUserSettings>[0]) => {
     setSaving(key); setError('');
@@ -60,6 +63,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
   };
   const saveProfile = async (event: FormEvent) => {
     event.preventDefault();
+    if(!profileEditing)return;
     setSaving('profile'); setError('');
     try {
       const response = await api.updateProfile({
@@ -69,10 +73,28 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
       });
       onUserUpdated(response.user);
       setProfile(current => ({ ...current, currentPassword: '', newPassword: '' }));
-      setProfileOpen(false);
+      setProfileEditing(false);
+      if(response.user.pendingEmail||(!response.user.emailVerified&&response.user.email)){
+        setVerifyNotice(response.emailDelivery==='SENT'?'Письмо с кодом и ссылкой отправлено.':'Подтвердите новый адрес электронной почты.');
+        setVerifyOpen(true);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось обновить профиль.');
     } finally { setSaving(''); }
+  };
+  const cancelProfile=()=>{
+    setProfile({name:user.name||'',email:user.email||'',username:user.username||'',currentPassword:'',newPassword:''});
+    setProfileEditing(false);setError('');
+  };
+  const openVerification=async()=>{
+    setError('');setSaving('verify');
+    try{
+      const result=await api.requestEmailVerification();
+      if(result.status==='ALREADY_VERIFIED'){const me=await api.getMe();onUserUpdated(me.user);return;}
+      setVerifyNotice(result.status==='SENT'?'Письмо с кодом и ссылкой отправлено.':'Адрес ожидает подтверждения.');
+      setVerifyOpen(true);
+    }catch(cause){setVerifyNotice(cause instanceof Error?cause.message:'Не удалось отправить письмо.');setVerifyOpen(true);}
+    finally{setSaving('');}
   };
   const runCheckup = async () => {
     setCheckupBusy(true); setError('');
@@ -81,11 +103,12 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
     finally { setCheckupBusy(false); }
   };
 
-  return <div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="tp-dialog tp-settings-dialog" role="dialog" aria-label="Настройки Планировыча" aria-modal="true">
-      <header><div><span className="tp-eyebrow">ПРЕДПОЧТЕНИЯ И АККАУНТ</span><h2>{initialProfileOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
+  return <><div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className={"tp-dialog tp-settings-dialog"+(initialProfileOpen?" tp-account-dialog":"")} role="dialog" aria-label={initialProfileOpen?"Настройки аккаунта":"Настройки Планировыча"} aria-modal="true">
+      <header><div><span className="tp-eyebrow">{initialProfileOpen?'АККАУНТ':'ПРЕДПОЧТЕНИЯ СЕРВИСА'}</span><h2>{initialProfileOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-settings-content">
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')}><X size={15}/></button></div>}
+        {!initialProfileOpen?<>
         <div className="tp-setting-row"><div><strong>Режим интерфейса</strong><p>Выбор сохраняется в аккаунте на всех устройствах.</p></div><PlannerModeSwitch mode="simple"/></div>
         <div className="tp-setting-row">
           <div><strong><Settings2 size={16}/> Тема интерфейса</strong><p>Автоматическая тема переключается в 20:00 и 05:00 по выбранному часовому поясу.</p></div>
@@ -102,7 +125,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
             disabled={saving === 'timezone'}/>
           <button className="tp-text-action" type="button" disabled={!!saving} onClick={() => void saveSetting('timezone', { timeZone: 'Europe/Moscow' })}>Сбросить на Москву</button>
         </div>
-        <div className="tp-setting-row"><div><strong><BellRing size={16}/> Уведомления браузера</strong><p>Показываются, когда вкладка Планировыча неактивна. Браузер должен разрешить отправку.</p></div>
+        <div className="tp-setting-row"><div><strong><BellRing size={16}/> Уведомления браузера</strong><p>Показываются, только когда ни один из двух режимов Планировыча не виден в браузере. Браузер должен разрешить отправку.</p></div>
           <CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" ariaLabel="Уведомления браузера" value={user.browserNotificationsEnabled === false ? 'disabled' : 'enabled'}
             options={booleanOptions} disabled={saving === 'notifications'}
             onChange={value => void saveSetting('notifications', { browserNotificationsEnabled: value === 'enabled' })}/>
@@ -123,21 +146,27 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
             <p className="tp-hint">ИИ-чекап использует реальные задачи и списывает кредиты за фактическое использование модели.</p>
           </AiCheckupScheduleSettings>
         </div>
-        <div className={'tp-setting-row'+(initialProfileOpen?' tp-profile-priority':'')}>
-          <button className="tp-setting-expand" type="button" aria-expanded={profileOpen} onClick={() => setProfileOpen(value => !value)}>
-            <UserRound size={17}/><span>Настройки профиля</span><span>{profileOpen ? 'Свернуть' : 'Изменить'}</span>
-          </button>
-          {profileOpen && <form className="tp-profile-form" onSubmit={event => void saveProfile(event)}>
-            <label>Имя<input value={profile.name} required onChange={e => setProfile(p => ({...p,name:e.target.value}))}/></label>
-            <label>Логин<input value={profile.username} required onChange={e => setProfile(p => ({...p,username:e.target.value}))}/></label>
-            <label>Email<input type="email" value={profile.email} required onChange={e => setProfile(p => ({...p,email:e.target.value}))}/></label>
-            <label>Текущий пароль<input type="password" autoComplete="current-password" value={profile.currentPassword} onChange={e => setProfile(p => ({...p,currentPassword:e.target.value}))}/></label>
+        </>:<div className="tp-setting-row tp-profile-priority">
+          <div className="tp-account-heading"><strong><UserRound size={17}/> Данные профиля</strong>
+            {!profileEditing&&<button type="button" className="tp-secondary" disabled={!!saving} onClick={()=>{if(window.confirm('Изменение логина, почты или пароля влияет на вход в аккаунт. Убедитесь, что у вас есть доступ к указанной почте. Продолжить?')){setProfileEditing(true);setError('');}}}>Изменить</button>}
+          </div>
+          <form className="tp-profile-form" onSubmit={event => void saveProfile(event)}>
+            <label>Имя<input value={profile.name} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,name:e.target.value}))}/></label>
+            <label>Логин<input value={profile.username} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,username:e.target.value}))}/></label>
+            <label>Email<input type="email" value={profile.email} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,email:e.target.value}))}/></label>
+            {!user.isGuest&&<div className="tp-account-verification">
+              <span>{user.pendingEmail?'Ожидает подтверждения: '+user.pendingEmail:user.emailVerified?'Почта подтверждена':'Почта не подтверждена'}</span>
+              {(user.pendingEmail||(!user.emailVerified&&user.email))&&<button type="button" className="tp-text-action" disabled={!!saving} onClick={()=>void openVerification()}>Подтвердить почту</button>}
+            </div>}
+            {profileEditing?<><label>Текущий пароль<input type="password" autoComplete="current-password" value={profile.currentPassword} onChange={e => setProfile(p => ({...p,currentPassword:e.target.value}))}/></label>
             <label>Новый пароль<input type="password" autoComplete="new-password" value={profile.newPassword} onChange={e => setProfile(p => ({...p,newPassword:e.target.value}))}/></label>
-            <button type="submit" className="tp-primary" disabled={saving === 'profile'}>{saving === 'profile' ? 'Сохраняем…' : 'Сохранить профиль'}</button>
-          </form>}
+            <div className="tp-account-edit-actions"><button type="submit" className="tp-primary" disabled={saving === 'profile'}>{saving === 'profile' ? 'Сохраняем…' : 'Сохранить профиль'}</button><button type="button" className="tp-secondary" disabled={!!saving} onClick={cancelProfile}>Отмена</button></div></>:<label>Пароль<input readOnly type="password" value={user.hasPassword===false?'':'••••••••'} placeholder="Пароль не задан" autoComplete="off"/></label>}
+          </form>
           {!user.isGuest&&<button type="button" className="tp-secondary" disabled={!!saving} onClick={()=>{setSaving('logout');void api.logout().then(()=>window.location.assign('/')).catch(cause=>{setError(cause instanceof Error?cause.message:'Не удалось выйти из аккаунта.');setSaving('');});}}>Выйти из аккаунта</button>}
-        </div>
+        </div>}
       </div>
     </section>
-  </div>;
+  </div>
+  {initialProfileOpen&&<EmailVerificationDialog open={verifyOpen} email={user.pendingEmail||user.email||''} initialNotice={verifyNotice} onClose={()=>setVerifyOpen(false)} onVerified={async()=>{const me=await api.getMe();onUserUpdated(me.user);setVerifyOpen(false);}}/>}
+  </>;
 }

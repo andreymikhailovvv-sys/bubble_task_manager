@@ -26,7 +26,7 @@ test('new-account sectors use supported palette colors and icon keys', async () 
 test('new-account starter tasks include requested importance, sectors and capitalization', async () => {
   const source = await read('../src/services/onboarding.service.ts');
   const block = (title: string) => {
-    const start = source.indexOf(`title: '${title}'`);
+    const start = source.indexOf(`title: 'Обучение: ${title}'`);
     assert.ok(start > -1, `missing task: ${title}`);
     const end = source.indexOf('    });', start);
     assert.ok(end > start);
@@ -78,4 +78,17 @@ test('basic offer and all active guides defer cookie and notification prompts', 
   assert.match(desktop, /\|\| Boolean\(basicStep \|\| advancedTraining\)/);
   assert.match(desktop, /initialWorkspaceReady && !deferTrainingNotices \? createPortal/);
   assert.match(css, /body\[data-defer-training-notices\] \.cookie-banner \{ display:none!important; \}/);
+});
+
+test('starter entry task is undated and completed by the authenticated workspace list, using its own ID',async()=>{
+  const [source,controller]=await Promise.all([
+    read('../src/services/onboarding.service.ts'),
+    read('../src/controllers/task.controller.ts')
+  ]);
+  assert.match(source,/title: 'Обучение: Зайти в Планировыч'[\s\S]*?dueDate: null,[\s\S]*?notifyBeforeMinutes: null/);
+  const titles=[...source.matchAll(/title: '([^'\n]+)'/g)].map(match=>match[1]);
+  assert.ok(titles.length>=8);
+  assert.ok(titles.every(title=>title.startsWith('Обучение: ')));
+  assert.match(source,/where: \{ id: onboardingEntryTaskId\(userId\), userId, status: 'TODO' \},[\s\S]*?data: \{ status: 'DONE' \}/);
+  assert.match(controller,/await onboardingService\.completeWorkspaceEntry\(req\.user!\.id\);\s*const data = await taskService\.list/);
 });
