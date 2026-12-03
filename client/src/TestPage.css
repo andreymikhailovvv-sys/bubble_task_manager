@@ -2240,3 +2240,8 @@ body:has(.mascot-wardrobe-dialog[open]) .tp-floating-layer .tp-assistant{visibil
 @keyframes tp-achievement-confetti{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}100%{opacity:0;transform:translate(var(--confetti-x),var(--confetti-y)) rotate(var(--confetti-spin));}}
 @media(prefers-reduced-motion:reduce){.tp-achievement-celebration-card,.tp-achievement-unlocked,.tp-achievement-final-value{animation:none}.tp-achievement-confetti{display:none}}
 .tp-root .tp-focus-filter-menu{top:auto;bottom:calc(100% + 5px);}
+
+.tp-root .tp-timeline-pick{justify-content:center;gap:7px;min-height:34px;}
+body:has(.tp-root) .tp-timeline-preview-overlay{z-index:2147483647;}
+body:has(.tp-root) .tp-timeline-preview-overlay .timeline-preview-panel{max-height:calc(100dvh - 2rem);overflow-y:auto;}
+body:has(.tp-root) .tp-timeline-preview-overlay .timeline-preview-panel-day{overflow:hidden;}

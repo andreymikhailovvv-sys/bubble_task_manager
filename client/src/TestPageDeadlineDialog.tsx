@@ -1,8 +1,9 @@
+import { TestPageTimelinePick } from './TestPageTimelinePick';
 import {useState,type FormEvent} from 'react';
 import {CalendarDays,Check,Trash2,X} from 'lucide-react';
-import type {Task} from './lib/types';
+import type {Task,Sphere} from './lib/types';
 import {calendarInstant,calendarLocalValue} from './lib/testPageCalendar';
-export function TestPageDeadlineDialog({task,timeZone,onSave,onClose}:{task:Task;timeZone:string;onSave:(value:string|null)=>Promise<void>;onClose:()=>void}){
+export function TestPageDeadlineDialog({task,timeZone,tasks,spheres,onSave,onClose}:{task:Task;timeZone:string;tasks?:Task[];spheres?:Sphere[];onSave:(value:string|null)=>Promise<void>;onClose:()=>void}){
  const initial=task.dueDate?calendarLocalValue(task.dueDate,timeZone):'';
  const [date,setDate]=useState(initial.slice(0,10)),[time,setTime]=useState(initial.slice(11)||'09:00'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const apply=async(clear=false)=>{if(busy)return;setBusy(true);setError('');try{await onSave(clear?null:calendarInstant(date+'T'+(time||'00:00'),timeZone));}catch(e){setError(e instanceof Error?e.message:'Не удалось изменить срок');}finally{setBusy(false);}};
@@ -11,6 +12,7 @@ export function TestPageDeadlineDialog({task,timeZone,onSave,onClose}:{task:Task
  <form className="tp-dialog-content tp-deadline-form" onSubmit={(e:FormEvent)=>{e.preventDefault();void apply();}}>
  <p className="tp-deadline-title">{task.title}</p><label>Дата<input required type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
  <label>Время<input required type="time" value={time} onChange={e=>setTime(e.target.value)}/></label>
+ <TestPageTimelinePick value={date?date+'T'+time:''} timeZone={timeZone} tasks={tasks} spheres={spheres} excludeId={task.id} disabled={busy} onPick={local=>{setDate(local.slice(0,10));setTime(local.slice(11));}}/>
  {task.isRecurring&&<p className="tp-deadline-hint">Меняется срок ближайшего повторения, правило повторения сохраняется.</p>}
  {error&&<p className="tp-alert" role="alert">{error}</p>}
  <div className="tp-deadline-actions"><button type="button" className="tp-secondary" disabled={busy||!task.dueDate} onClick={()=>void apply(true)}><Trash2 size={15}/> Очистить</button><button type="submit" className="tp-primary" disabled={busy||!date}><Check size={16}/> {busy?'Сохраняем…':'Принять'}</button></div>

@@ -509,7 +509,7 @@ test('follow-up polish retains two overview columns and functional attachments',
 });
 
 test('follow-up focus, calendar and achievements use actual state',()=>{
- assert.match(testPage,/focusSubtasks.map\(item => taskRow\(item, true, true\)\)/);
+ assert.match(testPage,/visibleFocusSubtasks.map\(item => taskRow\(item, true, true\)\)/);
  assert.match(testPage,/focusPendingSaves.current===0&&focusSavedDescriptions.current.get/);
  assert.match(testPage,/<TestPageDeadlineDialog/);
  assert.match(read('../src/TestPageDeadlineDialog.tsx'),/onSave\(clear\?null:/);
@@ -550,4 +550,20 @@ test('simple workspace shares existing collaborative APIs and pins chat above th
  assert.doesNotMatch(achievements,/<small>Учитываются/);
  assert.doesNotMatch(rating,/RefreshCw|Обновить рейтинг/);
  assert.match(styles,/\.tp-root \.tp-habit-item\{background:color-mix\(in srgb,var\(--tp-habit-color\)/);
+});
+
+test('simple focus uses author filtering, shared timeline preview and drag-and-drop',()=>{
+ const chat=read('../src/TestPageChat.tsx');
+ const achievements=read('../src/TestPageAchievements.tsx');
+ assert.match(testPage,/task.creatorUserId===selectedSubtaskAuthor/);
+ assert.match(testPage,/!insideParent&&<SharedTaskIcon/);
+ assert.match(testPage,/tp-subtask-author/);
+ assert.match(testPage,/api.updateTask\(id,\{title:value.trim\(\)\}\)/);
+ assert.match(testPage,/setPostponedIds\(moved\)/);
+ assert.match(chat,/onDrop=/);
+ assert.match(chat,/const sendingFiles=\[\.\.\.pendingFiles\];setPendingFiles\(\[\]\)/);
+ assert.match(achievements,/achievementChanges\(old,value\)/);
+ assert.match(achievements,/tp-achievement-confetti/);
+ for(const path of ['TestPageDeadlineDialog','TestPageTaskDialog','TestPageEventDialog'])assert.match(read('../src/'+path+'.tsx'),/<TestPageTimelinePick/);
+ assert.match(read('../src/TestPageTimelinePick.tsx'),/<DateTimePickerWithApply timelinePreviewOnly/);
 });

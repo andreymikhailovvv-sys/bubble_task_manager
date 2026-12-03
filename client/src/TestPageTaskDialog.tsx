@@ -1,3 +1,4 @@
+import { TestPageTimelinePick } from './TestPageTimelinePick';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useState, type FormEvent } from 'react';
 import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X } from 'lucide-react';
@@ -12,6 +13,7 @@ type Props = {
   initialDueDate?: string;
   parentTask?: Task;
   spheres: Sphere[];
+  tasks?: Task[];
   timeZone: string;
   onClose: () => void;
   onSave: (payload: Partial<Task> & { collaborationScope?: 'me' | 'all' }) => Promise<void>;
@@ -47,7 +49,7 @@ function toIso(value:string) {
   if(!Number.isFinite(date.getTime()))throw new Error('Проверьте дату и время.');
   return date.toISOString();
 }
-export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,timeZone,onSave,onClose,onDelete}:Props) {
+export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete}:Props) {
   const isSubtask=Boolean(parentTask||task?.parentTaskId);
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
@@ -143,7 +145,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,timeZ
           </select></div>}
         <div className="tp-task-settings-row"><label htmlFor="tp-task-due">Дата и время</label>
           <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&monitoring} value={dueDate}
-            onChange={e=>setDueDate(e.target.value)}/>{recurring&&!monitoring&&<small className="tp-recurrence-date-hint">Перенос ближайшего повторения; расписание сохраняется.</small>}</div>
+            onChange={e=>setDueDate(e.target.value)}/><TestPageTimelinePick value={dueDate} timeZone={timeZone} tasks={tasks} spheres={spheres} excludeId={task?.id} disabled={busy||(!isSubtask&&monitoring)} onPick={setDueDate}/>{recurring&&!monitoring&&<small className="tp-recurrence-date-hint">Перенос ближайшего повторения; расписание сохраняется.</small>}</div>
         <div className="tp-task-settings-row"><label htmlFor="tp-task-importance">Важность</label>
           <select id="tp-task-importance" className="tp-task-native-select" value={importance}
             onChange={e=>setImportance(Number(e.target.value))}>

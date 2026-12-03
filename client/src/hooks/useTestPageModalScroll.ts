@@ -1,5 +1,5 @@
 import {useLayoutEffect} from 'react';
-const selector='.tp-overlay,.tp-chat-modal-backdrop,.tp-capabilities-overlay,.focused-task-modal-backdrop,.notes-editor-backdrop:not(.notes-editor-inline),.modal-backdrop,.standalone-group-manager-backdrop,.mascot-wardrobe-dialog[open],.telegram-quick-share';
+const selector='.tp-overlay,.tp-chat-modal-backdrop,.tp-capabilities-overlay,.focused-task-modal-backdrop,.notes-editor-backdrop:not(.notes-editor-inline),.modal-backdrop,.standalone-group-manager-backdrop,.mascot-wardrobe-dialog[open],.telegram-quick-share,.tp-achievement-celebration,.tp-timeline-preview-overlay';
 /** Keep the document's scrollbar gutter and position through nested modal exits. */
 export function useTestPageModalScroll(){
  useLayoutEffect(()=>{
