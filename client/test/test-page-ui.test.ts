@@ -391,12 +391,12 @@ test('notes close only on a backdrop-originated press and expose an optional sav
 });
 
 test('violet design uses readable theme tokens and separate semantic accents', () => {
-  assert.match(styles, /--tp-accent:#6545a9/);
-  assert.match(styles, /--tp-accent:#c5b6ff/);
-  assert.match(styles, /--tp-positive:#087b65/);
-  assert.match(styles, /--tp-credit-accent:#94600d/);
-  assert.match(styles, /--tp-button-bg:#6848ac;--tp-button-text:#fff/);
-  assert.match(styles, /--tp-button-bg:#c0adff;--tp-button-text:#241747/);
+  assert.match(styles, /--tp-accent:#6650a4/);
+  assert.match(styles, /--tp-accent:#c5b5f1/);
+  assert.match(styles, /--tp-positive:#247653/);
+  assert.match(styles, /--tp-credit-accent:#955d23/);
+  assert.match(styles, /--tp-button-bg:#6650a4;--tp-button-text:#fff/);
+  assert.match(styles, /--tp-button-bg:var\(--tp-create\);--tp-button-text:#fff/);
 });
 test('page scrolling is hidden visually and locked only while a modal or portal exists', () => {
   assert.match(styles, /html:has\(\.tp-root\),body:has\(\.tp-root\),\.tp-root[^\n]*scrollbar-width:thin/);
@@ -424,8 +424,8 @@ test('test-page chat sends the server-required userMessage and actual billing, u
   assert.match(testPage,/visible=\{assistantOpen&&!floatingChatTaskId\}/);
 });
 test('neutral backgrounds and classic completion progress replace the violet wash', () => {
-  assert.match(styles,/--tp-bg:#14161b;--tp-panel:#1d2027/);
-  assert.match(styles,/--tp-bg:#f5f6f8;--tp-panel:#fff/);
+  assert.match(styles,/--tp-bg:#17161d;--tp-panel:#211f29/);
+  assert.match(styles,/--tp-bg:#f5f3f8;--tp-panel:#fff/);
   assert.match(testPage,/completionProgress\(tasks,task,timeZone/);
   assert.match(testPage,/completion=\{planikCompletion\}/);
   assert.match(testPage,/onClick=\{\(\)=>setAssistantOpen\(previous=>!previous\)\}/);
@@ -596,7 +596,7 @@ test('simplified workspace uses one canvas, stacked overview cards and a dark no
  assert.match(testPage,/<TestPageRating[\s\S]*?tp-overview-tasks-card[\s\S]*?tp-upcoming-card/);
  assert.match(styles,/\.tp-root\.tp-workspace \.tp-board\{grid-template-columns:minmax\(0,1fr\)/);
  assert.doesNotMatch(styles,/\.tp-upcoming-list\{height:0/);
- assert.match(styles,/body:has\(\.tp-root\.tp-dark\) \.notes-editor-panel \{[^}]*--panel-bg:#1d2027;[^}]*color-scheme:dark;/);
+ assert.match(styles,/body:has\(\.tp-root\.tp-dark\) \.notes-editor-panel \{[^}]*--panel-bg:#211f29;[^}]*color-scheme:dark;/);
  assert.match(styles,/body:has\(\.tp-root\.tp-light\) \.notes-editor-panel[^\n]*\{[^}]*color-scheme:light;/);
 });
 
@@ -610,7 +610,7 @@ test('overview renders bounded lists, settings categories and semantic actions',
  assert.match(settings,/section==='mode'/);
  assert.match(taskDialog,/id="tp-task-shared"/);
  assert.match(add,/onPointerEnter/);
- assert.match(styles,/--tp-create:#6944bd;--tp-edit:#2563b6;--tp-delete:#b83243;--tp-complete:#18733d/);
+ assert.match(styles,/--tp-create:#6650a4;--tp-edit:#355e9a;--tp-delete:#b63d4d;--tp-complete:#247653/);
  assert.match(styles,/\.tp-root \.tp-overview-task-list,\.tp-root \.tp-upcoming-list\{height:auto;max-height:none;overflow:visible/);
 });
 
@@ -687,4 +687,25 @@ test('simple controls preserve semantic colors, keyboard focus and full-height c
  assert.match(styles,/\.tp-capability-tier\{top:9px;right:9px;border:1px/);
  assert.match(styles,/@property --tp-habit-progress/);
  assert.match(read('../src/TestPageHabits.tsx'),/style=\{\{'--tp-habit-progress':\(progress\*100\)\+'%'\}/);
+});
+
+test('Lavender Graphite matches the approved theme and semantic button tones',()=>{
+ const layer=styles.slice(styles.indexOf('/* Lavender Graphite — approved color-lab reference.'));
+ assert.match(layer,/--tp-bg:#17161d;--tp-panel:#211f29;--tp-panel2:#2b2835/);
+ assert.match(layer,/--tp-bg:#f5f3f8;--tp-panel:#fff;--tp-panel2:#eeebf3/);
+ assert.match(layer,/--tp-soft-weight:12%/);
+ assert.match(layer,/--tp-soft-weight:8%/);
+ assert.match(layer,/--tp-paint:var\(--tp-role-soft/);
+ assert.match(layer,/background:var\(--tp-paint,var\(--tp-create\)\)!important/);
+ assert.match(layer,/--tp-action-shadow:0 0 0 2px/);
+ assert.match(layer,/box-shadow:var\(--tp-action-shadow,none\)!important/);
+ assert.match(layer,/filter:none!important/);
+ assert.match(layer,/\.tp-root\.tp-light \.tp-parent-chip\.tp-sector-chip[^{}]*\{color:var\(--tp-text\)/);
+ assert.match(layer,/\.tp-root\.tp-dark \.tp-parent-chip\.tp-sector-chip[^{}]*\{color:#fff!important/);
+ assert.match(read('../src/components/SectorEditor.tsx'),/testPage \? SIMPLE_SECTOR_COLORS : HARMONIOUS_COLORS/);
+ assert.match(read('../src/TestPageHabits.tsx'),/habitRingColor\(habitColor,'light'\)/);
+ assert.match(read('../src/TestPageHabits.tsx'),/habitRingColor\(habitColor,'dark'\)/);
+ assert.match(read('../src/TestPageSubtaskFocus.tsx'),/tp-ask-ai tp-action-feature tp-action-soft/);
+ assert.match(testPage,/tp-ask-ai tp-action-feature tp-action-soft/);
+ assert.match(read('../src/styles.css'),/\[data-classic-timeline-frame\] \{\s*--timeline-canvas-bg:#17161d/);
 });
