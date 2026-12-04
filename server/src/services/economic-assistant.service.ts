@@ -1,4 +1,3 @@
-import { AI_HTML_VISUALIZATION_INSTRUCTION } from '../lib/ai-html-visualization.js';
 import { economicAvailableCategories } from '../lib/economic-category-presets.js';
 import crypto from 'node:crypto';
 import { prisma } from '../db/prisma.js';
@@ -118,7 +117,6 @@ export async function answerEconomicAssistant(input: {
   const inputMessages: unknown[] = [...history.messages,
     { role: 'user', content: userContent }];
   const instructions = [
-    AI_HTML_VISUALIZATION_INSTRUCTION,
     'Ты Экономыч AI, финансовый помощник сервиса Планировыч.',
     'Отвечай по-русски, коротко, точно и ясно. Нельзя выдумывать суммы, счета или операции.',
     'Суммы с суффиксом Minor обозначают копейки. Объясняй рубли пользователю.',

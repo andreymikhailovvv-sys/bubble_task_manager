@@ -685,9 +685,7 @@ internal class PlanikAssistantPanel(
                 val readable=answer.replace(Regex("""\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]""")) {
                     it.groups[3]?.value ?: "Задача в чате"
                 }
-                val visualPattern=Regex("""```html-viz\s*\n[\s\S]*?```""",RegexOption.IGNORE_CASE)
-                val hasVisualization=visualPattern.containsMatchIn(readable)
-                markdown.setMarkdown(result,visualPattern.replace(readable,"\nВизуализация доступна в чате Планировыча.\n").ifBlank{"Ответ сохранён в чате Планировыча."})
+                markdown.setMarkdown(result,readable.ifBlank{"Ответ сохранён в чате Планировыча."})
                 transcript=result
                 val content=LinearLayout(context).apply {
                     orientation=LinearLayout.VERTICAL
@@ -714,7 +712,7 @@ internal class PlanikAssistantPanel(
                     isFillViewport=false
                     addView(content,FrameLayout.LayoutParams(-1,-2))
                 },LinearLayout.LayoutParams(-1,0,1f))
-                if(requiresChat(response) || hasVisualization || answer.contains("[[task_ref")) {
+                if(requiresChat(response) || answer.contains("[[task_ref")) {
                     val footer=button("Посмотреть в чате"){onOpenChat(invocation.account)}
                     responseFooter=footer
                     body.addView(footer,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
