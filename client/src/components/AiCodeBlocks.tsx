@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Copy } from 'lucide-react';
 import { parseAiMarkdownTables, type AiMarkdownTableData } from '../lib/aiMarkdownTables';
 import { AiInlineMarkup } from './AiInlineMarkup';
-import { AiHtmlVisualization } from './AiHtmlVisualization';
+import { AiHtmlVisualization, AiVisualizationLoading } from './AiHtmlVisualization';
+import { pendingAiVisualizationOffset } from '../lib/streamingAiMarkdown';
 
 const CODE_BLOCK_PATTERN = /```([\w+-]+)?\n?([\s\S]*?)```/g;
 
@@ -73,7 +74,7 @@ function renderTextAndTables(text: string, keyPrefix: string, renderText: (text:
 
 /** Render code fences separately so pipes inside source code are never mistaken for tables. */
 
-export function renderAiContentBlocks(content: string, renderText: (text: string, key: string) => ReactNode): ReactNode {
+export function renderAiContentBlocks(content: string, renderText: (text: string, key: string) => ReactNode, streaming = false): ReactNode {
   const blocks: ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -88,7 +89,12 @@ export function renderAiContentBlocks(content: string, renderText: (text: string
   }
 
   const tail = content.slice(lastIndex);
-  if (tail) blocks.push(renderTextAndTables(tail, 'text-tail', renderText));
+  const pending = pendingAiVisualizationOffset(tail);
+  if (pending !== null && (streaming || /^\s*```html-viz(?:\s|$)/i.test(tail.slice(pending)))) {
+    const prose = tail.slice(0, pending);
+    if (prose) blocks.push(renderTextAndTables(prose, 'text-tail', renderText));
+    blocks.push(streaming ? <AiVisualizationLoading key="visual-pending"/> : <p key="visual-incomplete" className="text-xs text-muted">Визуализация не завершена.</p>);
+  } else if (tail) blocks.push(renderTextAndTables(tail, 'text-tail', renderText));
   CODE_BLOCK_PATTERN.lastIndex = 0;
 
   return blocks.length > 0 ? blocks : renderTextAndTables(content, 'text-only', renderText);

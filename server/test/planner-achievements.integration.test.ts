@@ -25,10 +25,20 @@ test('achievement migration excludes history and preserves unique post-launch ta
    await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:today,amount:1,targetAtCompletion:2}});
    assert.equal((await getPlannerAchievements(user.id)).habitStreak,0);
    assert.equal(await prisma.plannerAchievementEvent.count({where:{userId:user.id,kind:'habitDays'}}),0);
-   await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:today,amount:1,targetAtCompletion:2}});
+   // A real completion can arrive after a transaction starts. The old trigger
+   // compared against the frozen transaction timestamp and lost the day.
+   await prisma.$transaction(async tx=>{
+     await tx.$queryRaw`SELECT 1::integer AS ok FROM pg_sleep(0.03)`;
+     const [clock]=await tx.$queryRaw<Array<{completedAt:Date;startedAt:Date}>>`SELECT (clock_timestamp() AT TIME ZONE 'UTC')::TIMESTAMP(3) AS "completedAt", (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::TIMESTAMP(3) AS "startedAt"`;
+     assert.ok(clock.completedAt.getTime()>clock.startedAt.getTime());
+     await tx.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:today,amount:1,targetAtCompletion:2,completedAt:clock.completedAt}});
+   });
    progress=await getPlannerAchievements(user.id);
    assert.equal(await prisma.plannerAchievementEvent.count({where:{userId:user.id,kind:'habitDays'}}),1);
    assert.equal(progress.habitStreak,1);
+   const futureHabit=await prisma.habit.create({data:{userId:user.id,name:'Future',targetCount:1}});
+   await prisma.habitCompletion.create({data:{userId:user.id,habitId:futureHabit.id,dateKey:today,amount:1,targetAtCompletion:1,completedAt:new Date(Date.now()+60_000)}});
+   assert.equal(await prisma.plannerAchievementEvent.count({where:{userId:user.id,kind:'habitDays'}}),1);
    await prisma.task.delete({where:{id:task.id}});
    progress=await getPlannerAchievements(user.id);
    assert.equal(progress.tasks,1);assert.equal(progress.subtasks,1);
