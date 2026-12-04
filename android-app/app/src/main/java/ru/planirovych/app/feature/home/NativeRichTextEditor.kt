@@ -338,9 +338,17 @@ private val richHtmlPattern=Regex(
     """<(?:a|b|strong|i|em|u|s|del|h1|h2|p|div|br|ul|ol|li|label|input|span)(?:\s[^>]*)?>""",
     RegexOption.IGNORE_CASE
 )
+private val legacyNoteEntity=Regex("&amp;((?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|amp|lt|gt|quot|apos|nbsp);)")
+internal fun plainTextToNoteHtml(raw:String):String =
+    "<div>"+escapeRichText(raw).replace("\r\n","\n").replace("\n","<br>")+"</div>"
+
 private fun prepareEditorHtml(raw:String):String {
-    if(!richHtmlPattern.containsMatchIn(raw))
-        return Html.escapeHtml(raw).replace("\n","<br>")
+    if(!richHtmlPattern.containsMatchIn(raw)) {
+        // Old quick notes were saved as an HTML fragment without a wrapper.
+        // Preserve their entities for Html.fromHtml to decode exactly once.
+        val escaped=escapeRichText(raw).replace("\r\n","\n").replace("\n","<br>")
+        return legacyNoteEntity.replace(escaped){match -> "&"+match.groupValues[1]}
+    }
     // Android's Html reader does not display HTML checkbox inputs. Show them
     // as editable glyphs; preserve the untouched original HTML on save.
     val lists=Regex("""<(ul|ol)\b[^>]*>(.*?)</\1>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).replace(raw){list->
@@ -570,6 +578,7 @@ internal fun NativeRichDescriptionDialog(
                             fontSize=11.sp,lineHeight=15.sp,
                             color=if(dark)Color(0xFFA5B4CA) else Color(0xFF64748B))
                     }
+                    NativeSaveCheck(onClick=onClose,dark=dark)
                     IconButton(onClick=onClose){
                         Icon(Icons.Default.Close,"Закрыть",tint=ink)
                     }

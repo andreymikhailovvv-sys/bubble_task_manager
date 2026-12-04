@@ -354,7 +354,7 @@ internal fun NativeGeneralAiChatPage(
             else listOf(Color(0xFFF2F7FF),Color(0xFFF0F4FF),Color(0xFFEDF5FF))
         ))){
         Box(Modifier.fillMaxSize()){
-            val headerBg=if(dark)Color(0xDD101B2F) else Color(0xEAF7F9FD)
+            val headerBg=Color.Transparent
             val controlBg=if(dark)Color(0xC71B2A43) else Color(0xEDFFFFFF)
             val controlBorder=if(dark)Color(0xFF3B4C67) else Color(0xFFDCE3EF)
             // Scroll away like the Mini App. Translucent frosted surfaces let the
@@ -365,25 +365,26 @@ internal fun NativeGeneralAiChatPage(
                 exit=shrinkVertically(animationSpec=tween(160))+fadeOut()){
                 Row(Modifier.fillMaxWidth()
                     .background(headerBg)
-                    .border(width=.5.dp,color=controlBorder.copy(alpha=.4f))
-                    .padding(horizontal=10.dp,vertical=8.dp),
+                    .padding(horizontal=12.dp,vertical=8.dp),
                     horizontalArrangement=Arrangement.spacedBy(7.dp),
                     verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.size(39.dp).clip(CircleShape)
-                        .background(controlBg).border(1.dp,controlBorder,CircleShape)
+                    Row(Modifier.weight(1f).height(40.dp).clip(CircleShape)
+                        .background(controlBg)
                         .clickable{
                             menuOpen=true;vm.refreshGeneralAi()
-                        },contentAlignment=Alignment.Center){
-                        Icon(Icons.Default.Menu,"Проекты",tint=c.text,modifier=Modifier.size(20.dp))
+                        }.padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        Icon(Icons.Default.Folder,"Проекты",tint=c.accent,modifier=Modifier.size(16.dp))
+                        Text(project?.title?:"Проекты",Modifier.weight(1f),fontSize=12.sp,color=c.text,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Icon(Icons.Default.ExpandMore,null,tint=c.secondary,modifier=Modifier.size(14.dp))
                     }
                     IconButton(onClick={keyboard?.hide();showCapabilities=true},modifier=Modifier.size(32.dp)) {
                         Icon(Icons.Default.AutoAwesome,"Возможности ИИ",tint=c.accent,modifier=Modifier.size(19.dp))
                     }
                     Box(Modifier.weight(1.18f)){
-                        Row(Modifier.fillMaxWidth().height(53.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                        Row(Modifier.fillMaxWidth().height(40.dp)
+                            .clip(CircleShape)
                             .background(controlBg)
-                            .border(1.dp,controlBorder,RoundedCornerShape(14.dp))
                             .clickable{chatMenu=true}
                             .padding(horizontal=8.dp),
                             verticalAlignment=Alignment.CenterVertically,
@@ -392,8 +393,6 @@ internal fun NativeGeneralAiChatPage(
                                 modifier=Modifier.size(17.dp))
                             Column(Modifier.weight(1f),
                                 verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                Text("ЧАТ",color=c.secondary,fontSize=9.sp,
-                                    fontWeight=FontWeight.Bold,letterSpacing=.6.sp)
                                 Text(thread?.title?:"Быстрые запросы",
                                     color=c.text,fontSize=12.sp,fontWeight=FontWeight.Bold,
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -448,10 +447,9 @@ internal fun NativeGeneralAiChatPage(
                         }
                     }
                     Box(Modifier.weight(1f)){
-                        Row(Modifier.fillMaxWidth().height(53.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                        Row(Modifier.fillMaxWidth().height(40.dp)
+                            .clip(CircleShape)
                             .background(controlBg)
-                            .border(1.dp,controlBorder,RoundedCornerShape(14.dp))
                             .clickable(enabled=!isTelegram&&!state.saving){modelMenu=true}
                             .padding(horizontal=8.dp),
                             verticalAlignment=Alignment.CenterVertically,
@@ -459,8 +457,6 @@ internal fun NativeGeneralAiChatPage(
                             Box(Modifier.size(9.dp).background(Color(0xFFA779ED),CircleShape))
                             Column(Modifier.weight(1f),
                                 verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                Text("МОДЕЛЬ ИИ",color=c.secondary,fontSize=9.sp,
-                                    fontWeight=FontWeight.Bold,letterSpacing=.6.sp)
                                 Text(modelLabel,color=c.text,fontSize=12.sp,
                                     fontWeight=FontWeight.Bold,maxLines=1,
                                     overflow=TextOverflow.Ellipsis)
@@ -509,7 +505,7 @@ internal fun NativeGeneralAiChatPage(
                 LazyColumn(state=listState,
                     modifier=Modifier.fillMaxSize().alpha(if(historyPositioned)1f else 0f),
                     contentPadding=PaddingValues(start=12.dp,end=12.dp,
-                        top=82.dp,bottom=bottomPadding),
+                        top=64.dp,bottom=bottomPadding),
                     verticalArrangement=Arrangement.spacedBy(11.dp)){
                     items(messages,key={m->m.id?:
                         m.role+"-"+messages.indexOf(m)} ){message->
@@ -622,20 +618,20 @@ internal fun NativeGeneralAiChatPage(
                         background=if(dark)c.panel else Color.White,
                         controlBorder=c.border,
                         focusModifier=Modifier.focusRequester(draftFocus),
-                        controlSpacing=5.dp
-                    ) {
+                        controlSpacing=5.dp,compact=true,leading={
                         Box(Modifier.size(44.dp).clip(CircleShape)
-                            .background(if(dark)Color(0xFF253349) else Color.White)
-                            .border(1.dp,c.border.copy(alpha=.88f),CircleShape)
+                            .background(Color.Transparent)
                             .clickable(enabled=!isBusy&&!attaching&&!isTelegram){
                                 picker.launch(arrayOf("*/*"))
                             },contentAlignment=Alignment.Center){
-                            TaskChatPaperclip(c.secondary)
+                            TaskChatPaperclip(c.accent)
                         }
+                        }
+                    ) {
                         AiChatMicrophoneButton(
                             enabled=!isBusy&&!isTelegram&&!attaching,
-                            background=if(dark)Color(0xFF253349) else Color(0xFFF8FAFC),
-                            border=c.border,tint=c.secondary,onClick=speechInput
+                            background=Color.Transparent,
+                            border=Color.Transparent,tint=c.accent,onClick=speechInput
                         )
                         val canSend=!isBusy&&!attaching&&!isTelegram&&
                             (draft.isNotBlank()||files.isNotEmpty())
@@ -647,7 +643,7 @@ internal fun NativeGeneralAiChatPage(
                             contentAlignment=Alignment.Center){
                             if(state.busy)CircularProgressIndicator(
                                 Modifier.size(19.dp),strokeWidth=2.dp,color=Color.White)
-                            else MiniAppAiSendIcon(Color.White)
+                            else Icon(Icons.Default.ArrowUpward,"Отправить сообщение",tint=Color.White,modifier=Modifier.size(23.dp))
                         }
                     }
                 }

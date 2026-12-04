@@ -22,14 +22,23 @@ test('both AI conversations keep their composer and conversation above keyboard'
   ]);
   assert.match(general, /Box\(Modifier\.fillMaxSize\(\)\.background/);
   assert.doesNotMatch(general, /Box\(Modifier\.fillMaxSize\(\)\.imePadding\(\)\.background/);
-  assert.match(general, /MiniAppAiSendIcon\(Color\.White\)/);
+  assert.match(general, /Icon\(Icons\.Default\.ArrowUpward,"Отправить сообщение",tint=Color\.White/);
   assert.match(task, /Surface\(Modifier\.fillMaxSize\(\)\.imePadding\(\)/);
   assert.match(task, /composerHeightPx\.toDp\(\)\+48\.dp/);
   assert.match(task, /Color\(0xFFF2F7FF\)/);
-  assert.match(composer, /shadow\(elevation=3\.dp,shape=shape/);
+  assert.match(composer, /shadow\(elevation=if\(compact\)0\.dp else 3\.dp,shape=shape/);
+  assert.match(composer, /RoundedCornerShape\(if\(compact\)20\.dp/);
+  for (const chat of [general,task]) {
+    assert.match(chat, /compact=true,leading=\{/);
+    assert.match(chat, /TaskChatPaperclip\(c\.accent\)/);
+    assert.match(chat, /AiChatMicrophoneButton\(/);
+  }
+  assert.match(composer, /if\(leading!=null\)Box\(Modifier\.align\(Alignment\.BottomStart\)\)/);
+  assert.match(composer, /start=if\(!expanded && leading!=null\)49\.dp else 0\.dp/);
+  assert.match(composer, /end=if\(expanded\)0\.dp else if\(leading!=null\)98\.dp else 144\.dp/);
   assert.match(task, /NativeAiComposerBar\(/);
   assert.match(general, /NativeAiComposerBar\(/);
-  assert.match(task, /MiniAppAiSendIcon\(Color\.White\)/);
+  assert.match(task, /Icon\(Icons\.Default\.ArrowUpward,"Отправить сообщение",tint=Color\.White/);
 });
 
 test('search focus is released before opening the task sheet', async () => {

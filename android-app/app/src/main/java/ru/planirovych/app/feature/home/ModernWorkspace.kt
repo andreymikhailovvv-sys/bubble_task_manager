@@ -384,6 +384,10 @@ fun ModernWorkspace(
                         plannedDone,planned.size,colors,Modifier.weight(1f),onClick={dashboardDetail=DashboardDetail.TODAY})
                 }
             }
+            item(key="planner-achievements") {
+                NativePlannerAchievements(state.user?.id,state.tasks,state.habits,colors,dark,
+                    active=pagerState.currentPage==0,refreshing=state.workspaceRefreshing)
+            }
             item {
                 WorkspaceSectorsOverview(state.spheres,state.tasks,colors,
                     selectedSectors.toSet().takeIf{sectorFilterEnabled} ?: emptySet(),
@@ -636,7 +640,7 @@ private fun WorkspaceTopbar(
             contentAlignment=Alignment.Center) {
             Icon(Icons.Default.AutoAwesome,"Планировыч",Modifier.size(24.dp),tint=Color.White)
         }
-        Column(Modifier.weight(1f).clip(shape).clickable(onClickLabel="О Планировыче",onClick=onAbout),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f).clickable(onClickLabel="О Планировыче",onClick=onAbout).padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             Text("Планировыч",color=colors.text,fontSize=17.sp,lineHeight=20.sp,
                 fontWeight=FontWeight.ExtraBold,maxLines=1,
                 overflow=TextOverflow.Ellipsis)

@@ -482,6 +482,7 @@ private fun NoteEditorDialog(note:StandaloneNote?,groups:List<StandaloneNoteGrou
                     Text(if(note==null)"Новая заметка" else "Редактирование заметки",
                         modifier=Modifier.weight(1f),fontSize=17.sp,
                         fontWeight=FontWeight.Bold,color=ink)
+                    NativeSaveCheck(onClick=closeAndSave,dark=dark)
                     IconButton(onClick=closeAndSave){
                         Icon(Icons.Default.Close,"Сохранить и закрыть",tint=ink)
                     }
@@ -491,9 +492,9 @@ private fun NoteEditorDialog(note:StandaloneNote?,groups:List<StandaloneNoteGrou
                     verticalAlignment=Alignment.CenterVertically){
                     BasicTextField(value=title,onValueChange={title=it},
                         singleLine=true,modifier=Modifier.weight(1f)
-                            .height(40.dp).clip(RoundedCornerShape(12.dp))
+                            .height(46.dp).clip(RoundedCornerShape(16.dp))
                             .background(colors.field)
-                            .border(1.dp,colors.panelBorder,RoundedCornerShape(12.dp)),
+                            .border(1.dp,colors.panelBorder,RoundedCornerShape(16.dp)),
                         textStyle=TextStyle(color=ink,fontSize=13.sp),
                         cursorBrush=SolidColor(colors.purple),
                         keyboardOptions=KeyboardOptions(

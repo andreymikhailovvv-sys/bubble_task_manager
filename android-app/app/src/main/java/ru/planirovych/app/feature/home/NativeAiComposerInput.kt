@@ -66,7 +66,8 @@ internal fun NativeAiComposerBar(
     enabled:Boolean,colors:TaskChatColors,placeholder:String,
     background:Color,controlBorder:Color,
     focusModifier:Modifier=Modifier,
-    controlSpacing:Dp=5.dp,
+    controlSpacing:Dp=5.dp,compact:Boolean=false,
+    leading:(@Composable ()->Unit)?=null,
     controls:@Composable RowScope.()->Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -74,17 +75,17 @@ internal fun NativeAiComposerBar(
     LaunchedEffect(value.isEmpty()) {
         if(value.isEmpty())expanded=false
     }
-    val shape=RoundedCornerShape(if(expanded)25.dp else 50.dp)
+    val shape=RoundedCornerShape(if(compact)20.dp else if(expanded)25.dp else 50.dp)
     val update:(String)->Unit={newValue->
         if(newValue.isEmpty())expanded=false
         onValueChange(newValue)
     }
     Column(Modifier.fillMaxWidth()
-        .shadow(elevation=3.dp,shape=shape,
+        .shadow(elevation=if(compact)0.dp else 3.dp,shape=shape,
             ambientColor=Color(0x101F3F70),spotColor=Color(0x161F3F70))
         .clip(shape)
         .background(background)
-        .border(1.dp,controlBorder.copy(alpha=.83f),shape)
+        .border(if(compact)0.dp else 1.dp,if(compact)Color.Transparent else controlBorder.copy(alpha=.83f),shape)
         .padding(horizontal=8.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(if(expanded)7.dp else 0.dp)) {
         Box(Modifier.fillMaxWidth()) {
@@ -93,7 +94,8 @@ internal fun NativeAiComposerBar(
                 colors=colors,placeholder=placeholder,
                 modifier=Modifier.fillMaxWidth()
                     // Reserve enough width for 3x44dp actions and two gaps.
-                    .padding(end=if(expanded)0.dp else 144.dp)
+                    .padding(start=if(!expanded && leading!=null)49.dp else 0.dp,
+                        end=if(expanded)0.dp else if(leading!=null)98.dp else 144.dp)
                     .then(if(expanded)Modifier.border(
                         1.dp,colors.accent.copy(alpha=.28f),
                         RoundedCornerShape(19.dp)) else Modifier)
@@ -101,15 +103,19 @@ internal fun NativeAiComposerBar(
                 onWrapped={expanded=true}
             )
             if(!expanded) {
+                if(leading!=null)Box(Modifier.align(Alignment.BottomStart)){leading()}
                 Row(Modifier.align(Alignment.BottomEnd),
                     horizontalArrangement=Arrangement.spacedBy(controlSpacing),
                     verticalAlignment=Alignment.Bottom,content=controls)
             }
         }
         if(expanded) {
-            Row(Modifier.fillMaxWidth(),
-                horizontalArrangement=Arrangement.spacedBy(controlSpacing,Alignment.End),
-                verticalAlignment=Alignment.CenterVertically,content=controls)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                if(leading!=null)leading()
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement=Arrangement.spacedBy(controlSpacing),
+                    verticalAlignment=Alignment.CenterVertically,content=controls)
+            }
         }
     }
 }

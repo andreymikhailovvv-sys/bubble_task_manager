@@ -136,15 +136,15 @@ internal fun NativeAiGeneratedImageCard(
     }
     Box(Modifier.fillMaxWidth().padding(top=8.dp)
         .clip(RoundedCornerShape(18.dp))
-        .background(Color(0xFF34306B).copy(alpha=.26f))
-        .border(1.dp,Color(0xFF8B5CF6).copy(alpha=.38f),RoundedCornerShape(18.dp))){
+        .background(Color(0xFF8B5CF6).copy(alpha=.07f))
+        .padding(10.dp)){
         Column {
-            Box(Modifier.fillMaxWidth().heightIn(min=175.dp,max=390.dp),
+            Box(Modifier.fillMaxWidth().heightIn(min=if(bitmap==null)125.dp else 0.dp,max=300.dp),
                 contentAlignment=Alignment.Center){
                 if(bitmap!=null){
                     val b=bitmap!!
                     Image(bitmap=b,contentDescription="Изображение, созданное ИИ",
-                        modifier=Modifier.fillMaxWidth().heightIn(min=175.dp,max=390.dp),
+                        modifier=Modifier.heightIn(max=300.dp).aspectRatio(b.width.toFloat()/b.height.coerceAtLeast(1)).clip(RoundedCornerShape(14.dp)),
                         contentScale=ContentScale.Fit)
                 }else if(previewError){
                     Column(horizontalAlignment=Alignment.CenterHorizontally){
@@ -159,7 +159,7 @@ internal fun NativeAiGeneratedImageCard(
                 verticalAlignment=Alignment.CenterVertically){
                 Text(fileName,Modifier.weight(1f),maxLines=1,
                     fontSize=11.sp,color=Color(0xFF94A3B8))
-                FilledTonalButton(onClick={
+                TextButton(onClick={
                     // Request a NEW signed URL, not the possibly expired preview URL.
                     resolveLink(documentId){url->
                         runCatching{startImageDownload(context,url,fileName)}
