@@ -77,7 +77,10 @@ app.use((req, res, next) => {
   if (req.hostname.toLowerCase() === 'work.planirovych.ru') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   next();
 });
-app.use(express.json({ limit: requestBodyLimit }));
+// Eight 20 MiB files become ~214 MiB of base64. Only upload endpoints need the larger parser.
+const uploadJson = express.json({ limit: '225mb' });
+const normalJson = express.json({ limit: requestBodyLimit });
+app.use((req,res,next)=> (req.method==='POST' && /^\/api\/(?:ai-chat|ai-general-chat|tasks\/ai-generate|tasks\/[^/]+\/(?:ai-chat|attachments))\/?$/.test(req.path) ? uploadJson : normalJson)(req,res,next));
 app.use(express.urlencoded({ extended: true, limit: requestBodyLimit }));
 app.use(cookieParser());
 app.use(passport.initialize());

@@ -12,18 +12,18 @@ test('плановые квоты в байтах: free 50, start 100, pro 150, 
   assert.equal(taskAttachmentLimitBytes('unknown'), 50 * 1024 * 1024);
 });
 
-test('удаляются только старые AI chat файлы, сумма последних не выше 10 MiB', () => {
+test('удаляются только старые AI chat файлы, сумма последних не выше 160 MiB', () => {
   const M = 1024 * 1024;
-  assert.equal(AI_CHAT_ATTACHMENT_RETENTION_BYTES, 10 * M);
+  assert.equal(AI_CHAT_ATTACHMENT_RETENTION_BYTES, 160 * M);
   assert.deepEqual(getExpiredAiChatUploadIds([
     { id: 'new4', size: 4 * M },
     { id: 'new5', size: 5 * M },
     { id: 'old3', size: 3 * M },
     { id: 'old2', size: 2 * M }
-  ]), ['old3', 'old2']);
+  ], 10 * M), ['old3', 'old2']);
   assert.deepEqual(getExpiredAiChatUploadIds([
     { id: 'new8', size: 8 * M }, { id: 'old8', size: 8 * M }
-  ]), ['old8']);
+  ], 10 * M), ['old8']);
   assert.deepEqual(getExpiredAiChatUploadIds([]), []);
 });
 

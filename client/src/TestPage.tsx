@@ -188,6 +188,7 @@ export default function TestPage() {
   });
   const [integrationOpen, setIntegrationOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [mascotFiles,setMascotFiles]=useState<File[]|null>(null);
   const [manualCheckup,setManualCheckup]=useState<ChatMessage|null>(null);
   useEffect(()=>{setManualCheckup(null);setAssistantOpen(false);setFocusChatId(null);setTaskContextLoading(false);},[user?.id]);
   const openTaskChat=useCallback((id:string)=>{
@@ -874,7 +875,7 @@ export default function TestPage() {
       notifications={systemNotices}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false);setSettingsSection('checkup'); setSettingsOpen(true); }}
-      incomingMessage={manualCheckup}
+      incomingMessage={manualCheckup} incomingFiles={mascotFiles}
       onClose={() => setAssistantOpen(false)}
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>
@@ -888,7 +889,7 @@ export default function TestPage() {
       {floatingChatTaskId&&taskContextLoading&&<div className="tp-task-context-speech" role="status"><Loader2 size={17} className="tp-spin" aria-hidden="true"/><span>Загружаю контекст задачи<span className="tp-context-dots" aria-hidden="true"><i/><i/><i/></span></span></div>}
       <button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
       onClick={()=>setAssistantOpen(previous=>!previous)}>
-      <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
+      <PlanikMascot onFilesDrop={files=>{resetTaskChat();setMascotFiles(files);setAssistantOpen(true);}} notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
         busy={(!!floatingChatTaskId&&taskContextLoading)||taskAssistantActivity.busy||assistantActivity.busy} progress={floatingChatTaskId&&taskContextLoading?'analyzing_request':taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}

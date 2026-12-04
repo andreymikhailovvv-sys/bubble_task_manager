@@ -421,8 +421,8 @@ const AI_CHAT_MODEL_BY_OPTION: Record<AiChatModel, string> = {
   'gpt-6.1-sol': AI_CHAT_MODEL_FULL
 };
 const SUPPORTED_REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh'] as const;
-const MAX_ATTACHMENTS = 3;
-const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const MAX_ATTACHMENTS = 8;
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MOSCOW_TIMEZONE = 'Europe/Moscow';
 const formatTimeZoneLabel = (timeZone: string) => `${timeZone}${timeZone === MOSCOW_TIMEZONE ? ', UTC+3' : ''}`;
 

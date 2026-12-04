@@ -228,6 +228,8 @@ export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: {
           <div className="miniapp-habit-tracker-days">
             {tracker.days.map((day) => {
               const belongsToMonth = day.date.getMonth() === shownMonth.getMonth();
+              const finishKey=habit.finishedAt||habit.autoCompletedAt ? dayKey(new Date((habit.finishedAt||habit.autoCompletedAt)!)) : habit.durationMode==='UNTIL_DATE'?habit.endDate?.slice(0,10):null;
+              const isFinish=belongsToMonth&&day.key===finishKey;
               const active = belongsToMonth && day.date <= tracker.today && day.scheduled;
               return <button
                 type="button"
@@ -240,7 +242,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: {
 
                   day.key === dayKey(tracker.today) ? 'miniapp-habit-tracker-day-today' : ''
                 ].filter(Boolean).join(' ')}
-                style={{ '--day-fill': (belongsToMonth && day.scheduled ? Math.min(100, Math.max(0, day.amount / Math.max(1, habit.targetCount) * 100)) : 0) + '%' } as CSSProperties}
+                style={{ position:'relative', '--day-fill': (belongsToMonth && day.scheduled ? Math.min(100, Math.max(0, day.amount / Math.max(1, habit.targetCount) * 100)) : 0) + '%' } as CSSProperties}
                 title={belongsToMonth ? `${day.date.toLocaleDateString('ru-RU')}: ${day.amount} из ${habit.targetCount}${day.scheduled ? '' : ' · не запланировано'}` : undefined}
                 disabled={readOnly || !active || history === null || pendingDayKey !== null}
                 aria-pressed={active ? day.done : undefined}
@@ -248,7 +250,7 @@ export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: {
                 onClick={(event) => { event.currentTarget.blur(); void toggleDay(day); }}
                 aria-label={belongsToMonth ? `${day.date.toLocaleDateString('ru-RU')}: ${day.done ? 'выполнено' : day.partial ? 'частично выполнено' : active ? 'не выполнено' : 'не запланировано'}` : undefined}
               >
-                <span>{day.date.getDate()}</span>
+                <span>{day.date.getDate()}</span>{isFinish&&<span title="Завершение привычки" aria-label="Завершение привычки" style={{position:'absolute',top:1,right:1,color:'#d19b35',lineHeight:1}}><Trophy size={11}/></span>}
               </button>;
             })}
           </div>

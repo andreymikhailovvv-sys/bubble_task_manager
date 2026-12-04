@@ -9,7 +9,7 @@ type CreateTaskAttachmentInput = {
   contentBase64: string;
 };
 
-const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MIB = 1024 * 1024;
 // ClickUp Free has 60 MB/workspace; here a smaller 50 MiB per-user
 // budget protects the PostgreSQL/base64 backing store.
@@ -119,7 +119,7 @@ export const taskAttachmentService = {
 
     const size = Number(input.size);
     if (!Number.isFinite(size) || size < 1 || size > MAX_ATTACHMENT_BYTES) {
-      throw new TypeError('Некорректный размер файла (максимум 8MB)');
+      throw new TypeError('Некорректный размер файла (максимум 20MB)');
     }
 
     const contentBase64 = String(input.contentBase64 ?? '').trim();

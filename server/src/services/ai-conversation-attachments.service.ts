@@ -4,9 +4,9 @@ import { Prisma } from '@prisma/client';
 
 export type ConversationUpload = { name: string; mimeType: string; size: number; contentBase64: string };
 type UploadScope = { userId: string; messageId?: string; taskId?: string; projectId?: string; chatId?: string };
-const MAX_UPLOADS = 3;
-const MAX_BYTES = 8 * 1024 * 1024;
-export const AI_CHAT_ATTACHMENT_RETENTION_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOADS = 8;
+const MAX_BYTES = 20 * 1024 * 1024;
+export const AI_CHAT_ATTACHMENT_RETENTION_BYTES = 160 * 1024 * 1024;
 export function getExpiredAiChatUploadIds(recordsNewestFirst: Array<{ id: string; size: number }>, maxBytes = AI_CHAT_ATTACHMENT_RETENTION_BYTES): string[] {
   let used = 0;
   const expired: string[] = [];
@@ -21,13 +21,13 @@ const isUuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-[0
 const scopedId = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 128;
 
 export function validateConversationUploads(files: ConversationUpload[]): ConversationUpload[] {
-  if (!Array.isArray(files) || files.length > MAX_UPLOADS) throw new TypeError('В одно сообщение можно прикрепить не более трёх файлов.');
+  if (!Array.isArray(files) || files.length > MAX_UPLOADS) throw new TypeError('В одно сообщение можно прикрепить не более восьми файлов.');
   return files.map((file) => {
     if (!file || typeof file.name !== 'string' || typeof file.mimeType !== 'string' || typeof file.contentBase64 !== 'string' ||
       file.name.length < 1 || file.name.length > 180 || file.mimeType.length > 128 ||
       !Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_BYTES ||
       file.contentBase64.length > Math.ceil(MAX_BYTES * 4 / 3) + 16 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(file.contentBase64)) throw new TypeError('Некорректное вложение или превышен лимит 8 МБ.');
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(file.contentBase64)) throw new TypeError('Некорректное вложение или превышен лимит 20 МБ.');
     const bytes = Buffer.from(file.contentBase64, 'base64');
     if (bytes.length !== file.size) throw new TypeError('Размер вложения не совпадает с содержимым.');
     return file;
@@ -49,7 +49,7 @@ export async function saveConversationUploads(input: UploadScope & { files?: Con
     // Quick requests and unscoped chats don't have stable durable storage.
     return;
   }
-  // One 10 MiB budget across all AI chat uploads of this account,
+  // One 160 MiB budget across all AI chat uploads of this account,
   // separate from permanent task attachments. Keep newest bytes first.
   // Serializable transaction also protects parallel chats from exceeding it.
   for (let attempt = 0; attempt < 3; attempt += 1) {
