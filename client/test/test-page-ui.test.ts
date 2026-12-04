@@ -613,3 +613,21 @@ test('overview renders bounded lists, settings categories and semantic actions',
  assert.match(styles,/--tp-create:#6944bd;--tp-edit:#2563b6;--tp-delete:#b83243;--tp-complete:#18733d/);
  assert.match(styles,/\.tp-root \.tp-overview-task-list,\.tp-root \.tp-upcoming-list\{height:auto;max-height:none;overflow:visible/);
 });
+
+test('settings descriptions, inline mode menu, expanded checkups and attachment drop preserve the simple planner contracts',()=>{
+ const settings=read('../src/TestPageSettings.tsx'),checkups=read('../src/components/AiCheckupScheduleSettings.tsx'),attachments=read('../src/TestPageFocusAttachments.tsx');
+ assert.match(settings,/aria-label=\{title\}/);
+ assert.match(settings,/<small>\{description\}<\/small>/);
+ assert.match(settings,/<PlannerModeSwitch mode="simple" className="planner-mode-switch-setting"/);
+ assert.match(settings,/alwaysExpanded/);
+ assert.match(checkups,/alwaysExpanded \|\| expanded/);
+ assert.match(attachments,/dataTransfer\.dropEffect=busy\|\|loading\?'none':'copy'/);
+ assert.match(attachments,/upload\(Array\.from\(event\.dataTransfer\.files\)\)/);
+ assert.match(styles,/\.tp-focus-attach-button\.is-dragging/);
+ assert.match(testPage,/tp-focus-scroll-body/);
+ assert.match(testPage,/overdueOpen\|\|SHOW_OVERDUE_OVERVIEW\?/);
+ assert.match(testPage,/notifications=\{systemNotices\}/);
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(chat,/noticeTimeline\.buckets\[messages\.length\]\.map\(renderNotice\)/);
+ assert.doesNotMatch(chat,/notifications\.filter\(item=>!item\.eventKey/);
+});
