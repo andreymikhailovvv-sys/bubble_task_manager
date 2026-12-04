@@ -679,7 +679,10 @@ test('simple controls preserve semantic colors, keyboard focus and full-height c
  assert.match(styles,/\.tp-task-open:not\(:focus-visible\):hover\{outline:none!important/);
  assert.match(styles,/\.tp-task-open:focus-visible\{outline:2px/);
  assert.match(styles,/\.tp-root\.tp-workspace\{min-height:100dvh;background:var\(--tp-workspace-background\)!important/);
- assert.match(styles,/\.tp-parent-chip\.tp-sector-chip:hover\{color:#fff!important/);
+ assert.match(styles,/\.tp-root\.tp-dark \.tp-parent-chip\.tp-sector-chip,\.tp-root\.tp-dark \.tp-parent-chip\.tp-sector-chip:hover\{color:#fff!important/);
+ assert.match(styles,/\.tp-root\.tp-dark \.tp-parent-chip\.tp-sector-chip:not\(:disabled\):hover\{filter:brightness\(1\.12\)/);
+ assert.match(styles,/\.tp-root \.tp-parent-chip\.tp-sector-chip \{background:color-mix\(in srgb,var\(--tp-sector-color,var\(--tp-muted\)\) 34%,var\(--tp-panel\)\);border-color:transparent;\}/);
+ assert.doesNotMatch(styles,/\.tp-root \.tp-parent-chip\.tp-sector-chip(?:,|:hover\{color:#fff!important|:not\(:disabled\):hover\{filter:brightness\(1\.12\))/);
  assert.match(styles,/\.tp-notes-area :is\(\.standalone-notes-create/);
  assert.match(styles,/\.tp-capability-tier\{top:9px;right:9px;border:1px/);
  assert.match(styles,/@property --tp-habit-progress/);
