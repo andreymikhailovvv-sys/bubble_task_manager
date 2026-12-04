@@ -365,6 +365,7 @@ enum HabitCompletionSource {
 model User {
   plannerAchievementTasks PlannerAchievementTask[]
   plannerAchievementProgress PlannerAchievementProgress[]
+  plannerAchievementEvents PlannerAchievementEvent[]
   economicAccounts EconomicAccount[]
   economicOperations EconomicOperation[]
   economicCategories EconomicCategory[]
@@ -1795,5 +1796,20 @@ model PlannerAchievementProgress {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   level Int
   bestHabitStreak Int @default(0)
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  values Json @default("{}")
+  peakRating Float @default(0)
   @@id([userId, level])
+}
+
+model PlannerAchievementEvent {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind String
+  key String
+  occurredAt DateTime @default(now())
+  data Json?
+  @@id([userId, kind, key])
+  @@index([userId, kind, occurredAt])
 }
