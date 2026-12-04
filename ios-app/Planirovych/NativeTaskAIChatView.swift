@@ -226,7 +226,7 @@ struct NativeTaskAIChatView: View {
                     .symbolEffect(.pulse, options: .repeating)
             }
             if !previewText.isEmpty {
-                NativeMarkdownPreview(value: NativeTaskReferences.clean(previewText))
+                NativeAIMessageBody(session: session, content: previewText)
             }
         }
         .padding(14)

@@ -109,6 +109,7 @@ private fun aiTaskRefs(text:String):List<AiTaskReference> =
 
 private sealed interface AiTextBlock {
     data class Prose(val content:String):AiTextBlock
+    data class Visualization(val markup:String):AiTextBlock
     data class Table(val headers:List<String>,val rows:List<List<String>>):AiTextBlock
 }
 
@@ -141,6 +142,16 @@ private fun parseAiTextBlocks(content:String):List<AiTextBlock>{
     var inFence=false
     while(line<lines.size){
         val current=lines[line]
+        if(!inFence && current.trim().equals("```html-viz",ignoreCase=true)){
+            var end=line+1
+            while(end<lines.size && lines[end].trim()!="```")end++
+            if(end<lines.size){
+                flush()
+                blocks.add(AiTextBlock.Visualization(lines.subList(line+1,end).joinToString("\n")))
+                line=end+1
+                continue
+            }
+        }
         if(current.trimStart().startsWith("```")){
             inFence=!inFence
             prose.add(current);line++;continue
@@ -180,6 +191,7 @@ internal fun NativeAiFormattedMessage(text:String,textColor:Color,linkColor:Colo
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         blocks.forEach{block->
             when(block){
+                is AiTextBlock.Visualization->NativeAiVisualization(block.markup)
                 is AiTextBlock.Prose->NativeAiProseWithTaskRefs(block.content,textColor,linkColor,
                     fontSize,taskTitles,completedTaskIds,onOpenTaskReference)
                 is AiTextBlock.Table->NativeAiTable(block,textColor,linkColor,
@@ -315,4 +327,35 @@ private fun NativeAiTable(table:AiTextBlock.Table,textColor:Color,linkColor:Colo
             }
         }
     }
+}
+
+/** Display-only HTML: no scripts, file access, network or navigation. */
+@Composable
+internal fun NativeAiVisualization(markup:String){
+    if(markup.length>24000){Text("Визуализация недоступна");return}
+    val context=LocalContext.current
+    val view=remember(context){
+        android.webkit.WebView(context).apply{
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            settings.javaScriptEnabled=false
+            settings.domStorageEnabled=false
+            settings.allowFileAccess=false
+            settings.allowContentAccess=false
+            settings.blockNetworkLoads=true
+            settings.setSupportMultipleWindows(false)
+            webViewClient=object:android.webkit.WebViewClient(){
+                override fun shouldOverrideUrlLoading(view:android.webkit.WebView?,request:android.webkit.WebResourceRequest?)=true
+                override fun shouldInterceptRequest(view:android.webkit.WebView?,request:android.webkit.WebResourceRequest?):android.webkit.WebResourceResponse =
+                    android.webkit.WebResourceResponse("text/plain","UTF-8",java.io.ByteArrayInputStream(byteArrayOf()))
+            }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(view){onDispose{view.stopLoading();view.destroy()}}
+    androidx.compose.ui.viewinterop.AndroidView(factory={view},modifier=Modifier.fillMaxWidth().height(350.dp),update={web->
+        if(web.tag!=markup){
+            web.tag=markup
+            val doc="""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>html{color-scheme:light dark}body{margin:0;padding:12px;font:14px/1.45 system-ui,sans-serif;color:CanvasText;background:Canvas;overflow-wrap:anywhere}*{box-sizing:border-box}svg{max-width:100%;height:auto}</style></head><body>"""+markup+"</body></html>"
+            web.loadDataWithBaseURL(null,doc,"text/html","UTF-8",null)
+        }
+    })
 }
