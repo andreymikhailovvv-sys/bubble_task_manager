@@ -2403,7 +2403,7 @@ html:has(.tp-workspace.tp-dark){background:#131419;}
 body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh;background:transparent!important;}
 .tp-root.tp-workspace{min-height:100dvh;background:var(--tp-workspace-background)!important;background-repeat:no-repeat!important;background-size:100% 100%!important;}
 .tp-root.tp-workspace :is(.tp-shell,.tp-main,.tp-sidebar){background:transparent!important;}
-.tp-root .tp-parent-chip.tp-sector-chip,.tp-root .tp-parent-chip.tp-sector-chip:hover{color:#fff!important;background:color-mix(in srgb,var(--tp-sector-color,#64748b) 55%,#111827)!important;border-color:transparent;}
+.tp-root .tp-parent-chip.tp-sector-chip,.tp-root .tp-parent-chip.tp-sector-chip:hover{color:#fff!important;background:color-mix(in srgb,var(--tp-sector-color,#64748b) 35%,#111827)!important;border-color:transparent;}
 .tp-root .tp-parent-chip.tp-sector-chip:not(:disabled):hover{filter:brightness(1.12);}
 .tp-root.tp-light .tp-actions>button.auth-register-button,.tp-root.tp-light .tp-actions>button.auth-register-button:hover{background:var(--tp-create)!important;border-color:var(--tp-create)!important;color:#fff!important;}
 .tp-root.tp-light .tp-actions>button.auth-login-button,.tp-root.tp-light .tp-actions>button.auth-login-button:hover{color:var(--tp-text)!important;background:var(--tp-panel)!important;border-color:var(--tp-border)!important;}
@@ -2428,6 +2428,8 @@ body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh
 .tp-capabilities-overlay .tp-capability>div>strong{display:block;padding-right:66px;min-height:22px;}
 .tp-capabilities-overlay .tp-capability-tier{top:9px;right:9px;border:1px solid color-mix(in srgb,currentColor 36%,transparent);background:color-mix(in srgb,currentColor 12%,var(--tp-panel));padding:3px 6px;border-radius:7px;font-size:10px;line-height:1.2;white-space:nowrap;}
 /* Interpolable percentage makes completion/undo animate even with conic gradients. */
-@property --tp-habit-progress{syntax:"<percentage>";inherits:true;initial-value:0%;}
+@property --tp-habit-progress{syntax:"<percentage>";inherits:false;initial-value:0%;}
 .tp-root .tp-habit-ring{transition:--tp-habit-progress .55s cubic-bezier(.22,.68,.26,1);}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-habit-ring{transition:none;}}
+
+.tp-root .tp-deadline-actions>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:37px;padding:8px 12px;font-size:12px;font-weight:700;}

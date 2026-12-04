@@ -126,7 +126,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         <h2>{task?'Настроить '+(isSubtask?'подзадачу':'задачу'):isSubtask?'Новая подзадача':'Новая задача'}</h2>
         {isSubtask&&<p className="tp-settings-parent">{parentTask?.title||'Параметры подзадачи'}</p>}</div>
         <div className="tp-settings-header-actions">
-          <button type="submit" form="tp-task-settings-form" className="tp-save-close" disabled={busy} title="Сохранить и закрыть" aria-label="Сохранить и закрыть"><Check size={19}/></button>
+          {task&&<button type="submit" form="tp-task-settings-form" className="tp-save-close" disabled={busy} title="Сохранить и закрыть" aria-label="Сохранить и закрыть"><Check size={19}/></button>}
           <button type="button" onClick={onClose} aria-label="Закрыть" disabled={busy}><X size={19}/></button>
         </div></header>
       <form id="tp-task-settings-form" className="tp-task-settings-form" onSubmit={event=>void submit(event)}>

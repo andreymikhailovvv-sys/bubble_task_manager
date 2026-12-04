@@ -122,11 +122,11 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
             const progress=Math.min(1,amount/target);
             const isToday=scheduled(habit,key,timeZone,clock);
             const nextDay=isToday?'':nextHabitWeekday(habit,key,timeZone);
-            const style={'--tp-habit-color':habit.color||'#63aee9','--tp-habit-progress':Math.round(progress*100)+'%'} as CSSProperties;
+            const style={'--tp-habit-color':habit.color||'#63aee9'} as CSSProperties;
             return <article className={'tp-habit-item'+(isToday?'':' tp-habit-not-today')+(amount>=target&&isToday?' is-complete':'')}
               key={habit.id} style={style}>
               <button type="button" className="tp-habit-open" onClick={()=>setSelected(habit)} aria-label={'Статистика привычки '+habit.name}>
-                <span className="tp-habit-ring"><span>{habit.icon||'✓'}</span>{isToday&&amount>=target?<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>:nextDay?<span className="tp-habit-next-badge" aria-label={'Следующее выполнение: '+nextDay}>{nextDay}</span>:null}</span>
+                <span className="tp-habit-ring" style={{'--tp-habit-progress':(progress*100)+'%'} as CSSProperties}><span>{habit.icon||'✓'}</span>{isToday&&amount>=target?<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>:nextDay?<span className="tp-habit-next-badge" aria-label={'Следующее выполнение: '+nextDay}>{nextDay}</span>:null}</span>
                 <span className="tp-habit-info"><strong>{habit.name}</strong>
                   <small>{isToday?amount+' из '+target+' за сегодня':'Не запланировано на сегодня'}</small></span>
                 <ChevronRight size={15} className="tp-habit-chevron"/>
