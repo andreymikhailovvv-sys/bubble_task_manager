@@ -18,6 +18,7 @@ type Props = {
   onClose: () => void;
   onSave: (payload: Partial<Task> & { collaborationScope?: 'me' | 'all' }) => Promise<void>;
   onDelete?: () => Promise<void>;
+  onOpenCollaboration?:()=>void;
 };
 const levels = [1, 2, 3, 4, 5];
 const models: Array<{value: AiChatModel; label: string}> = [
@@ -49,7 +50,7 @@ function toIso(value:string) {
   if(!Number.isFinite(date.getTime()))throw new Error('Проверьте дату и время.');
   return date.toISOString();
 }
-export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete}:Props) {
+export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete,onOpenCollaboration}:Props) {
   const isSubtask=Boolean(parentTask||task?.parentTaskId);
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
@@ -157,6 +158,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
             {reminders.map(r=><option key={r.value} value={r.value}>{r.label}</option>)}
           </select></div>
         {!isSubtask&&<>
+          {task&&onOpenCollaboration&&<div className="tp-task-settings-row"><label htmlFor="tp-task-shared">Совместная задача</label><div className="tp-shared-setting-actions"><button id="tp-task-shared" type="button" role="switch" aria-checked={!!task.isCollaborative} className={'tp-setting-toggle'+(task.isCollaborative?' on':'')} disabled={busy} onClick={onOpenCollaboration}>{task.isCollaborative?'Включена':'Выключена'}</button>{task.isCollaborative&&<button type="button" className="tp-secondary" onClick={onOpenCollaboration}>Участники и ссылка</button>}</div></div>}
           <div className="tp-task-settings-row"><label htmlFor="tp-task-monitoring">Автомониторинг ИИ</label>
             <button id="tp-task-monitoring" type="button" className={'tp-setting-toggle'+(monitoring?' on':'')}
               role="switch" aria-checked={monitoring} onClick={()=>setMonitoring(x=>!x)}>
@@ -213,7 +215,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
             onClick={()=>void onDelete()}><Trash2 size={15}/> Удалить</button>}
           <span className="tp-task-settings-space"/>
           <button type="button" className="tp-secondary" onClick={onClose}>Отмена</button>
-          <button type="submit" className="tp-primary" disabled={busy}>
+          <button type="submit" className={task?'tp-primary tp-action-edit':'tp-primary tp-action-create'} disabled={busy}>
             {busy?<Loader2 className="tp-spin" size={16}/>:<Check size={16}/>} Сохранить
           </button>
         </footer>

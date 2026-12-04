@@ -72,16 +72,20 @@ function matchIndex(haystack: string, term: string): number {
   return -1;
 }
 
+const preparedTextCache=new Map<string,{clean:string;normalized:string}>();
+function prepareSearchText(value:string){
+  const cached=preparedTextCache.get(value);if(cached)return cached;
+  const clean=noteSearchText(value),result={clean,normalized:simplify(clean)};
+  if(value.length<=20000){if(preparedTextCache.size>=1800)preparedTextCache.delete(preparedTextCache.keys().next().value!);preparedTextCache.set(value,result);}
+  return result;
+}
 type SearchRow = { id: string; kind: WorkspaceSearchKind; title: string; description: string; context?: string };
 export function scoreWorkspaceRow(row: SearchRow, query: string): WorkspaceSearchHit | null {
   const terms = simplify(query).split(' ').filter(Boolean).slice(0, 10);
   if (!terms.length) return null;
-  const cleanTitle = noteSearchText(row.title);
-  const cleanBody = noteSearchText(row.description);
-  const cleanContext = noteSearchText(row.context ?? '');
-  const title = simplify(cleanTitle);
-  const body = simplify(cleanBody);
-  const context = simplify(cleanContext);
+  const {clean:cleanTitle,normalized:title}=prepareSearchText(row.title);
+  const {clean:cleanBody,normalized:body}=prepareSearchText(row.description);
+  const {clean:cleanContext,normalized:context}=prepareSearchText(row.context??'');
   const matched = terms.map(term => {
     const variants = termVariants(term);
     // Prefer an exact-layout match over a converted match.

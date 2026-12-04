@@ -2261,3 +2261,49 @@ body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-dropdown{
 body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-tool:hover,
 body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-close:hover,
 body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:hover{background:var(--accent-soft);border-color:var(--accent);}
+
+/* Semantic actions: identical contrast in both themes. */
+.tp-root{--tp-create:#6944bd;--tp-edit:#2563b6;--tp-delete:#b83243;--tp-complete:#18733d;}
+.tp-root :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-habit-new,.tp-action-create){background:var(--tp-create)!important;border:1px solid var(--tp-create)!important;color:#fff!important;box-shadow:none!important;border-radius:10px;font-weight:700;}
+.tp-root :is(.tp-action-edit,.tp-account-edit,.tp-description-notes-button,.tp-focus-actions>.tp-secondary,.tp-focus-filter>button,.tp-title-pencil){background:var(--tp-edit)!important;border:1px solid var(--tp-edit)!important;color:#fff!important;border-radius:10px;}
+.tp-root :is(.tp-task-settings-danger,.tp-account-logout,.tp-action-delete){background:var(--tp-delete)!important;border:1px solid var(--tp-delete)!important;color:#fff!important;border-radius:10px;}
+.tp-root :is(.tp-focus-complete,.tp-subtask-complete,.tp-action-complete){background:var(--tp-complete)!important;border:1px solid var(--tp-complete)!important;color:#fff!important;border-radius:10px;}
+.tp-root :is(.tp-focus-complete,.tp-subtask-complete).is-complete{background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;}
+.tp-root :is(.tp-primary,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-habit-new,.tp-action-edit,.tp-task-settings-danger,.tp-account-logout,.tp-focus-complete,.tp-subtask-complete):hover:not(:disabled){filter:brightness(1.09);}
+.tp-root .tp-actions .tp-global-add-button{height:36px;min-height:36px;padding:7px 10px;font-size:12px;gap:6px;}
+.tp-calendar-floating-menu{font-size:14px;padding:8px;}
+.tp-calendar-floating-menu button{padding:10px 9px;}
+.tp-root .tp-settings-heading{display:flex;align-items:center;gap:12px;}
+.tp-root .tp-settings-index{display:grid;gap:8px;}
+.tp-root .tp-settings-index>button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:1px solid var(--tp-border);border-radius:12px;background:var(--tp-panel2);color:var(--tp-text);text-align:left;}
+.tp-root .tp-settings-index>button strong{flex:1;font-size:14px;}
+.tp-root .tp-settings-section-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;color:white;border-radius:9px;}
+.tp-root .tp-settings-index>button:hover{border-color:var(--tp-accent);}
+.tp-root .tp-settings-dialog{height:auto;max-height:88dvh;}
+.tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]){display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;border:1px solid var(--tp-border);background:var(--tp-panel2);color:var(--tp-muted);}
+.tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]){background:#e8f7ed!important;border-color:#76b98c!important;color:#16803c!important;}
+.tp-root.tp-dark :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]){background:#173c2a!important;border-color:#3b9862!important;color:#76e3a1!important;}
+.tp-root .tp-overview-task-list,.tp-root .tp-upcoming-list{height:auto;max-height:none;overflow:visible;flex:0 0 auto;overscroll-behavior:auto;}
+.tp-root .tp-overview-tasks-card,.tp-root .tp-upcoming-card{align-self:start;}
+.tp-root .tp-overview-tasks-card .tp-add-inline{margin-top:8px;}
+.tp-root .tp-shared-setting-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+/* More space for the right-side controls without widening the workspace. */
+@media(min-width:901px){.tp-root.tp-workspace .tp-main{padding-right:clamp(22px,2.4vw,44px);}.tp-root .tp-row-edit{flex:0 0 34px;width:34px;}.tp-root .tp-row-chevron{flex:0 0 16px;}.tp-root .tp-task-row{gap:10px;}}
+
+.tp-root .tp-focus-dialog header .tp-focus-complete,.tp-root .tp-subtask-focus-dialog>header .tp-subtask-complete{background:var(--tp-complete)!important;color:white!important;border-color:var(--tp-complete)!important;}
+.tp-root .tp-focus-dialog header .tp-focus-complete.is-complete,.tp-root .tp-subtask-focus-dialog>header .tp-subtask-complete.is-complete{background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;}
+.tp-root .tp-focus-filter .tp-filter-active{background:var(--tp-edit)!important;color:white!important;border-color:var(--tp-edit)!important;}
+.tp-root .tp-account-edit-actions button[type=submit]{background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;}
+.tp-root .tp-collaboration-overlay{z-index:1100;}
+.tp-root :is(.tp-assistant>header,.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions) button[aria-label^="Закрыть"]{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;border:1px solid var(--tp-border);background:var(--tp-panel2);color:var(--tp-text);}
+
+.tp-root .tp-collaboration-overlay{z-index:1100;}
+.tp-root .tp-task-settings-overlay .tp-task-settings-form{min-height:0;}
+/* Apply the same icon controls to header buttons in the simple planner's other dialogs. */
+.tp-root [role=dialog] button:is([aria-label="Сохранить и закрыть"],[title="Сохранить и закрыть"]){display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;background:#e8f7ed!important;border:1px solid #76b98c!important;color:#16803c!important;}
+.tp-root.tp-dark [role=dialog] button:is([aria-label="Сохранить и закрыть"],[title="Сохранить и закрыть"]){background:#173c2a!important;border-color:#3b9862!important;color:#76e3a1!important;}
+.tp-root [role=dialog]>header button[aria-label^="Закрыть"]{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;border:1px solid var(--tp-border);background:var(--tp-panel2);color:var(--tp-text);}
+
+.tp-root .tp-sector-actions .tp-action-edit,.tp-root .tp-sector-actions .tp-action-delete{padding:7px 10px;}
+.tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions) button[aria-label^="Закрыть"]{color:var(--tp-text)!important;background:var(--tp-panel2)!important;border-color:var(--tp-border)!important;}
+.tp-root .tp-calendar-add .tp-global-add-button>span{display:inline;}

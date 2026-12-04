@@ -153,7 +153,7 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
       <section className="tp-dialog tp-habit-detail" role="dialog" aria-modal="true" aria-label={'Статистика '+selected.name}>
         <header><div><span className="tp-eyebrow">ПРИВЫЧКА</span><h2>{selected.name}</h2></div>
           <div className="tp-habit-detail-actions">
-            {!selected.isArchived&&!selected.finishedAt&&!selected.isAutoCompleted&&<button type="button" className="tp-secondary" onClick={()=>setEditing(selected)}><Settings2 size={16}/> Настроить привычку</button>}
+            {!selected.isArchived&&!selected.finishedAt&&!selected.isAutoCompleted&&<button type="button" className="tp-secondary tp-action-edit" onClick={()=>setEditing(selected)}><Settings2 size={16}/> Настроить привычку</button>}
             <button type="button" onClick={()=>setSelected(null)} aria-label="Закрыть"><X size={19}/></button>
           </div></header>
         <div className="tp-habit-detail-content"><MiniAppHabitTracker habit={selected} readOnly={!!(selected.isArchived||selected.finishedAt||selected.isAutoCompleted)} onHabitChanged={updated=>{
