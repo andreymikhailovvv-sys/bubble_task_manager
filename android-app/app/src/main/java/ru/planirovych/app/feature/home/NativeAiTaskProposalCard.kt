@@ -49,7 +49,7 @@ internal val operationTitles=mapOf(
     "reopen" to "Возобновление", "reopen_subtask" to "Возобновление",
     "set_notification" to "Уведомления",
     "create_note" to "Создание заметки", "update_note" to "Изменение заметки",
-    "create_habit" to "Новая привычка")
+    "create_habit" to "Новая привычка","set_recurrence" to "Повторение задачи","complete_habit" to "Выполнение привычки","update_habit" to "Изменение привычки")
 private fun JsonObject.pText(key:String):String? =
     (this[key] as? JsonPrimitive)?.contentOrNull
 private val proposalIso=Regex(
@@ -98,7 +98,9 @@ internal fun proposalDescription(item:JsonObject):String?{
         val kv=part.split(": ",limit=2)
         if(kv.size!=2)prettyField(part)
         else if(kv[0]=="sphereId")"Сектор изменён"
-        else (translation[kv[0]]?:"Изменено")+": "+prettyField(kv[1])
+        else if(kv[0].matches(Regex("[А-Яа-яЁё ]+")))kv[0]+": "+prettyField(kv[1])
+        else if(kv[0].matches(Regex("(?i)([a-z][a-zA-Z]*Id|id|revision|requestId|operation|type)")))""
+        else translation[kv[0]]?.let{it+": "+prettyField(kv[1])}?:"Изменено"
     }
 }
 
@@ -263,7 +265,7 @@ internal fun NativeAiTaskProposalCard(
                                 colors=CheckboxDefaults.colors(checkedColor=Color(0xFF7954DB)))
                             Column(Modifier.weight(1f),
                                 verticalArrangement=Arrangement.spacedBy(5.dp)){
-                                Text(operationTitles[kind]?:kind,color=muted,fontSize=11.sp)
+                                Text(operationTitles[kind]?:"Изменение",color=muted,fontSize=11.sp)
                                 Text((if(status in setOf("PENDING","APPLIED"))
                                     (drafts[index]?.get("title") as? JsonPrimitive)?.contentOrNull
                                     else null)?:item.pText("title")?:"Изменение",color=ink,

@@ -48,7 +48,7 @@ const cleanValue = (value: string) => {
 };
 
 /** Keep technical tool keys and enum values out of the user-visible card. */
-function humanDescription(item: ProposalItem): string | null {
+export function humanDescription(item: ProposalItem): string | null {
   const type = item.type;
   const currentDate = item.dueDate || dateFromText(item.after);
   const previousDate = dateFromText(item.before);
@@ -81,9 +81,11 @@ function humanDescription(item: ProposalItem): string | null {
     const key = part.slice(0, index);
     const value = part.slice(index + 2);
     if (key === 'sphereId') return 'Сектор изменён';
-    return (translations[key] ?? 'Изменено') + ': ' + cleanValue(value);
+    if (/^(?:[a-z][a-zA-Z]*Id|id|revision|requestId|operation|type)$/i.test(key)) return '';
+    if (/^[А-Яа-яЁё ]+$/.test(key)) return key + ': ' + cleanValue(value);
+    return translations[key] ? translations[key] + ': ' + cleanValue(value) : 'Изменено';
   });
-  return parts.join(' · ');
+  return parts.filter(Boolean).join(' · ');
 }
 
 const preferenceEvent = 'planovych-ai-task-autoapply';
@@ -295,7 +297,7 @@ export function AiTaskProposalCard({ proposal: initial, onApplied }: {
                     : previous.filter(value => value !== index))} />
               ) : null}
               <div className="min-w-0 flex-1">
-                <span className="ai-task-proposal__muted block text-[11px]">{LABELS[item.type] ?? item.type}</span>
+                <span className="ai-task-proposal__muted block text-[11px]">{LABELS[item.type] ?? 'Изменение'}</span>
                 <span className="block break-words font-semibold">{item.editable &&
                   ['PENDING','APPLIED'].includes(proposal.status)
                     ? (taskDrafts[index]?.title??item.editable.title??item.title) : item.title}</span>

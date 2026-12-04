@@ -796,7 +796,7 @@ private struct NativeAIVisualization: UIViewRepresentable {
         guard context.coordinator.current != markup else { return }
         context.coordinator.current = markup
         let coordinator = context.coordinator
-        let rule = #"[{"trigger":{"url-filter":".*","resource-type":["image","style-sheet","script","font","raw","svg-document","media","popup"]},"action":{"type":"block"}}]"#
+        let rule = #"[{"trigger":{"url-filter":"^(https?|ftp|wss?|file):"},"action":{"type":"block"}}]"#
         // If WebKit cannot install the network-blocking rules, do not load model HTML.
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "planirovych-ai-visual-offline-v1", encodedContentRuleList: rule) { list, _ in
             DispatchQueue.main.async {
