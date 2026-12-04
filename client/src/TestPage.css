@@ -2307,3 +2307,43 @@ body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:ho
 .tp-root .tp-sector-actions .tp-action-edit,.tp-root .tp-sector-actions .tp-action-delete{padding:7px 10px;}
 .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions) button[aria-label^="Закрыть"]{color:var(--tp-text)!important;background:var(--tp-panel2)!important;border-color:var(--tp-border)!important;}
 .tp-root .tp-calendar-add .tp-global-add-button>span{display:inline;}
+
+/* Settings, shared actions and predictable modal layout. */
+.tp-root.tp-light .tp-settings-index>button{background:#fff;}
+.tp-root .tp-settings-section-copy{display:grid;flex:1;min-width:0;gap:3px;}
+.tp-root .tp-settings-section-copy strong{line-height:1.3;}
+.tp-root .tp-settings-section-copy small{color:var(--tp-muted);font-size:11px;line-height:1.4;font-weight:450;}
+.tp-root .tp-task-field-icon{display:inline-grid;place-items:center;flex:none;width:29px;height:29px;border-radius:8px;color:#fff;}
+.tp-root .tp-task-settings-row>label,.tp-root .tp-task-repeat-slot>label{display:flex;align-items:center;gap:9px;min-width:0;}
+.tp-root .tp-setting-row .planner-mode-switch-setting{margin:0;min-width:0;}
+.tp-root .tp-focus-attach-button{width:39px;height:39px;border-radius:50%;border:1.5px solid var(--tp-muted);background:var(--tp-panel);color:var(--tp-text);flex:none;}
+.tp-root .tp-focus-attach-button.is-dragging{border:2px dashed var(--tp-accent-strong);background:color-mix(in srgb,var(--tp-accent) 20%,var(--tp-panel));color:var(--tp-accent-strong);outline:3px solid color-mix(in srgb,var(--tp-accent) 30%,transparent);outline-offset:2px;}
+.tp-root .tp-description-notes-button{background:color-mix(in srgb,var(--tp-edit) 90%,var(--tp-panel))!important;border-color:color-mix(in srgb,var(--tp-edit) 90%,var(--tp-panel))!important;}
+.tp-root .tp-focus-scroll-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;}
+.tp-root .tp-focus-scroll-body .tp-focus-subtasks{max-height:none;overflow:visible;}
+.tp-root .tp-focus-scroll-body .tp-focus-description{flex:none;}
+.tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog){display:flex;flex-direction:column;overflow:hidden;}
+.tp-root .tp-subtask-focus-dialog .tp-subtask-focus-body{flex:1 1 auto;min-height:0;overflow-y:auto;}
+.tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog) .tp-focus-actions{flex:0 0 auto;margin-top:auto;gap:7px;padding:10px clamp(12px,2vw,22px);background:var(--tp-panel);border-top:1px solid var(--tp-border);flex-wrap:wrap;}
+.tp-root :is(.tp-focus-actions,.tp-sector-actions,.tp-task-settings-actions) > button:is(.tp-primary,.tp-secondary,.tp-action-edit,.tp-action-delete,.tp-task-settings-danger){min-height:32px;padding:6px 10px;font-size:12px;gap:6px;border-radius:8px;}
+.tp-root .tp-focus-actions button svg{width:14px;height:14px;flex:none;}
+.tp-root{--tp-shared:#a66509;--tp-shared-icon:#a66509;}
+.tp-root.tp-dark{--tp-shared:#a66509;--tp-shared-icon:#f2b84e;}
+.tp-root :is(.tp-action-shared,.tp-shared-setting-actions #tp-task-shared.on){background:var(--tp-shared)!important;border-color:var(--tp-shared)!important;color:#fff!important;}
+.tp-root .tp-comment-trigger b{color:#fff;}
+.tp-root :is(.tp-shared-icon,.tp-task-open .tp-shared-icon){color:var(--tp-shared-icon);}
+.tp-root .tp-chat-system-notice time{font-size:10px;color:var(--tp-muted);align-self:flex-end;}
+/* No fixed background repaint on scroll, no gradient for every overdue row. */
+body:has(.tp-workspace){background-attachment:scroll;background-repeat:no-repeat;}
+.tp-root .tp-task-row.is-overdue{background:rgba(226,66,79,.055);box-shadow:none;}
+.tp-root.tp-light .tp-task-row.is-overdue{background:rgba(201,43,59,.045);}
+.tp-root .tp-task-row.is-overdue .tp-row-deadline{color:#b43e53;}
+.tp-root.tp-dark .tp-task-row.is-overdue .tp-row-deadline{color:#e89ca8;}
+@media(hover:hover) and (pointer:fine){
+ .tp-root button:not(:disabled):not([aria-disabled=true]):hover{cursor:pointer;outline:1px solid color-mix(in srgb,currentColor 30%,transparent);outline-offset:-1px;}
+ .tp-root :is(.tp-primary,.tp-secondary,.tp-action-create,.tp-action-edit,.tp-action-delete,.tp-action-complete,.tp-action-shared,.tp-description-notes-button,.tp-focus-filter>button,.tp-focus-attach-button,.tp-focus-complete,.tp-subtask-complete,.tp-global-add-button,.tp-add-inline,.tp-focus-add-subtask,.tp-save-close):not(:disabled):hover{filter:brightness(1.13)!important;}
+ .tp-root.tp-light .tp-settings-index>button:not(:disabled):hover{background:#f8f6ff;border-color:var(--tp-accent);}
+ .tp-root button:not(:disabled):active{filter:brightness(.93);}
+}
+.tp-root button:focus-visible{outline:2px solid var(--tp-accent-strong);outline-offset:2px;}
+@media(max-width:740px){.tp-root .tp-focus-scroll-body .tp-focus-subtitle{flex-wrap:wrap;}.tp-root .tp-focus-actions>button{max-width:100%;}}

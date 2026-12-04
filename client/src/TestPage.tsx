@@ -640,7 +640,7 @@ export default function TestPage() {
         })()}
       </div>
       {insideParent&&task.isCollaborative&&task.creatorName&&<span className="tp-subtask-author" title={task.creatorName} style={{'--author-color':task.creatorColor||'#8b5cf6'} as CSSProperties}>{task.creatorName.split(/\s+/)[0]}</span>}
-      {task.isCollaborative&&task.parentTaskId&&<button type="button" className="tp-row-edit tp-comment-trigger" aria-label="Комментарии к подзадаче" title="Комментарии к подзадаче" onClick={()=>setCommentsId(task.id)}><MessageCircle size={16}/>{!!task.unreadCommentCount&&<b>{task.unreadCommentCount}</b>}</button>}
+      {task.isCollaborative&&task.parentTaskId&&<button type="button" className="tp-row-edit tp-comment-trigger tp-action-shared" aria-label="Комментарии к подзадаче" title="Комментарии к подзадаче" onClick={()=>setCommentsId(task.id)}><MessageCircle size={16}/>{!!task.unreadCommentCount&&<b>{task.unreadCommentCount}</b>}</button>}
       {!compact && <button type="button" className="tp-row-edit" aria-label="Настроить задачу" onClick={() => {setOverdueOpen(false);setTestTaskDialog({ task });}}><Settings2 size={17}/></button>}
       <ChevronRight className="tp-row-chevron" size={16}/>
     </div>
@@ -677,7 +677,7 @@ export default function TestPage() {
     setDeadlineTaskId(null);
     await refresh();
   };
-  const overdueItems=useMemo(()=>[...rootTasks,...subtasks].filter(isOverdue).filter(task=>!task.aiMonitoringEnabled).sort(sortByDate),[rootTasks,subtasks,clock]);
+  const overdueItems=useMemo(()=>overdueOpen||SHOW_OVERDUE_OVERVIEW?[...rootTasks,...subtasks].filter(task=>!task.aiMonitoringEnabled&&isOverdue(task)).sort(sortByDate):[],[rootTasks,subtasks,clock,overdueOpen]);
   const postpone=async(items:Task[],kind:PostponeOption|'all')=>{
     if(postponeGuard.current)return;
     postponeGuard.current=true;setPostponing(kind==='all'?'all':items[0]?.id||null);setError('');
@@ -835,7 +835,7 @@ export default function TestPage() {
     {user&&achievementCelebration&&<AchievementCelebration key={achievementCelebration.sequence} progress={achievementCelebration} theme={theme} onClose={()=>setAchievementQueue(queue=>queue.slice(1))}/>}
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
       <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
-      notifications={systemNotices.filter(item=>!item.eventKey?.startsWith('monitoring:'))}
+      notifications={systemNotices}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false);setSettingsSection('checkup'); setSettingsOpen(true); }}
       incomingMessage={manualCheckup}
@@ -870,6 +870,7 @@ export default function TestPage() {
           <button type="button" onClick={closeFocus} disabled={focusClosing} aria-label="Закрыть"><X size={19}/></button>
         </div>
       </header>
+      <div className="tp-focus-scroll-body" onScroll={()=>setSubtaskFilterOpen(false)}>
       <div className="tp-focus-description">
         <span className="tp-focus-description-label">Описание задачи</span>
         <ResizableDescriptionSurface storageKey={'btm:'+user?.id+':test-page:focus-description-height'}
@@ -892,6 +893,7 @@ export default function TestPage() {
         </button>
       </div>
       <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
+      </div>
       <div className="tp-focus-actions"><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
         <button className="tp-primary" type="button" onClick={() => { void saveFocusDescription().then(() => { setAssistantOpen(false); setFocusChatId(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>

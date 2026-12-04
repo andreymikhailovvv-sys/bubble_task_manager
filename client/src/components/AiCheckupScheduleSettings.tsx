@@ -11,10 +11,11 @@ type Props = {
   user: CurrentUser | null;
   onUserUpdated: (user: CurrentUser) => void;
   children?: ReactNode;
+  alwaysExpanded?: boolean;
 };
 
 /** The same account-level schedule editor is used in desktop, Mini App and mobile web. */
-export function AiCheckupScheduleSettings({ user, onUserUpdated, children }: Props) {
+export function AiCheckupScheduleSettings({ user, onUserUpdated, children, alwaysExpanded=false }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [enabled, setEnabled] = useState(user?.morningAiCheckupEnabled === true);
   const [schedules, setSchedules] = useState<AiCheckupSchedule[]>(() => initialSchedules(user));
@@ -68,13 +69,13 @@ export function AiCheckupScheduleSettings({ user, onUserUpdated, children }: Pro
   return (
     <section data-tour="ai-checkup-settings" className="ai-checkup-schedules mt-3 border-t border-[color:var(--panel-border)] pt-3">
       <div className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-2 text-primary">
-        <button type="button"
+        {alwaysExpanded ? <strong className="min-w-0 flex-1 text-sm font-semibold">ИИ-чекапы</strong> : <button type="button"
           className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold"
           aria-expanded={expanded} aria-controls="ai-checkup-schedule-editor"
           onClick={() => setExpanded(open => !open)}>
           ИИ-чекапы
           <ChevronDown size={15} className={`shrink-0 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-        </button>
+        </button>}
         <button type="button" role="switch" aria-checked={enabled}
           aria-label="Автоматические ИИ-чекапы" disabled={saving || !user}
           onClick={() => {
@@ -92,7 +93,7 @@ export function AiCheckupScheduleSettings({ user, onUserUpdated, children }: Pro
           {!enabled ? <span className="ml-2">Выкл</span> : null}
         </button>
       </div>
-      {expanded ? (
+      {alwaysExpanded || expanded ? (
         <div id="ai-checkup-schedule-editor" className="space-y-3 pt-2">
           <p className="text-xs leading-relaxed text-muted">Настройте время и пожелания отдельно для каждого чекапа. Каждый запуск учитывает инструкции своего расписания и списывает кредиты по фактическим токенам.</p>
           {schedules.map((slot, index) => (

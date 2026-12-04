@@ -112,7 +112,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
         showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
-        {onOpenComments&&<button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onOpenComments)}><MessageCircle size={16}/> Комментарии{task.unreadCommentCount?' ('+task.unreadCommentCount+')':''}</button>}
+        {onOpenComments&&<button type="button" className="tp-secondary tp-action-shared" disabled={saving} onClick={()=>void navigate(onOpenComments)}><MessageCircle size={16}/> Комментарии{task.unreadCommentCount?' ('+task.unreadCommentCount+')':''}</button>}
         <button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>
         <button type="button" className="tp-primary" disabled={saving} onClick={()=>void navigate(onAskAi)}>

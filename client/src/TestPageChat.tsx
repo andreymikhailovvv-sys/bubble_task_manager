@@ -1,5 +1,5 @@
 import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Check, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api, type AiChatProgressStatus, type TaskAiProgressStatus } from './lib/api';
 import { prepareAiChatImageFile } from './lib/ai-image-upload';
@@ -51,6 +51,19 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
   const [messages,setMessages]=useState<ChatMessage[]>([]);
+  // Notices are display-only: do not send them as assistant/user conversation turns.
+  const noticeTimeline=useMemo(()=>{
+    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+    const buckets:SystemNotice[][]=Array.from({length:messages.length+1},()=>[]);
+    let cursor=0;
+    messages.forEach((message,index)=>{
+      const time=Date.parse(message.createdAt||'');
+      if(!Number.isFinite(time))return;
+      while(cursor<ordered.length&&Date.parse(ordered[cursor].createdAt)<=time)buckets[index].push(ordered[cursor++]);
+    });
+    buckets[messages.length].push(...ordered.slice(cursor));
+    return {buckets,lastId:ordered[ordered.length-1]?.id};
+  },[task,notifications,messages]);
   const optimisticIds=useRef(new Set<string>());
   const historyReady=useRef(false);
   const historyVersion=useRef(0);
@@ -142,7 +155,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   // Layout-time positioning prevents the first paint from starting at the top.
   useLayoutEffect(()=>{
     if(visible&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
-  },[visible,messages.length,busy,loading]);
+  },[visible,messages.length,busy,loading,noticeTimeline.lastId]);
   useEffect(()=>{
     if(!visible||!busy||!listRef.current)return;
     const list=listRef.current;
@@ -221,6 +234,11 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const copy=async(content:string,index:number)=>{
     try{await navigator.clipboard.writeText(content);setCopied(index);}catch{setError('Не удалось скопировать сообщение.');}
   };
+  const renderNotice=(item:SystemNotice)=><button type="button" className="tp-chat-system-notice" key={'notice:'+item.id}
+    onClick={()=>onOpenNotification?.(item)} title="Открыть уведомление">
+    <span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{item.content}</strong>
+    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
+  </button>;
   const title=task?'ИИ по задаче':'Планик AI';
   const visibility=useTestPageVisibility(visible);
   useEffect(()=>{if(!visible||busy)setDragActive(false);},[visible,busy]);
@@ -238,14 +256,11 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       </header>
     <div className="tp-chat-list" ref={listRef}>
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
-      {!loading&&!messages.length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{task?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
+      {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{task?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
         <p>{task?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
-      {!task&&notifications.filter(item=>!item.eventKey?.startsWith('monitoring:')).map(item=>
-        <button type="button" className="tp-chat-system-notice" key={item.id}
-          onClick={()=>onOpenNotification?.(item)}
-          title="Открыть уведомление"><span className="tp-notice-label">⚙️ Системное уведомление</span>
-          <strong>{item.content}</strong></button>)}
-      {messages.map((message,index)=><article className={'tp-chat-message '+(message.role==='user'?'mine':'')} key={message.id||index}>
+      {messages.map((message,index)=><Fragment key={message.id||index}>
+        {noticeTimeline.buckets[index].map(renderNotice)}
+        <article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
           <WorkAiMessageBody content={splitAiMessageAttachments(message.content.replace(TASK_REF,'').trim()).text}/>
@@ -270,7 +285,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           <div className="tp-message-credit-cost">{formatCreditsSpent(message.creditsSpentMilli)}</div>}
         <div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
           <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
-      </article>)}
+      </article></Fragment>)}
+      {noticeTimeline.buckets[messages.length].map(renderNotice)}
       {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/>
         {streamText&&<div className="tp-ai-stream-text" aria-live="off"><WorkAiMessageBody content={streamText}/></div>}
       </div>}
