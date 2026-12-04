@@ -422,10 +422,42 @@ try {
   await professionalSettings.getByRole('button',{name:'Упрощённый режим',exact:true}).click();
   await page.waitForURL('**/test-page');
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
+  // Assign dates only after the professional training scenarios have completed.
+  const dayNow=Date.now(),dayMs=86400000;
+  tasks[0].dueDate=new Date(dayNow).toISOString();
+  if(tasks[2])tasks[2].dueDate=new Date(dayNow+dayMs).toISOString();
+  if(tasks[3])tasks[3].dueDate=new Date(dayNow+3*dayMs).toISOString();
+  if(tasks[4])Object.assign(tasks[4],{parentTaskId:tasks[0].id,dueDate:new Date(dayNow).toISOString()});
+  if(tasks[5])Object.assign(tasks[5],{parentTaskId:tasks[0].id,dueDate:new Date(dayNow+dayMs).toISOString()});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   assert.deepEqual(modeWrites,['professional','simple']);
   console.log('[Workspace mode] PASS: default, both switches, remembered homepage');
+  const period=page.getByRole('group',{name:'Период задач на обзоре'});
+  const myRows=page.locator('.tp-overview-task-list .tp-task-open');
+  const upcomingRows=page.locator('.tp-upcoming-list .tp-task-open');
+  await myRows.filter({hasText:tasks[0].title}).waitFor();
+  assert.equal(await period.getByRole('button',{name:'Сегодня',exact:true}).getAttribute('aria-pressed'),'true');
+  if(tasks[2]&&tasks[3]&&tasks[4]&&tasks[5]){
+    assert.equal(await myRows.filter({hasText:tasks[2].title}).count(),0);
+    await upcomingRows.filter({hasText:tasks[4].title}).waitFor();
+    await period.getByRole('button',{name:'Завтра',exact:true}).click();
+    await myRows.filter({hasText:tasks[2].title}).waitFor();
+    await upcomingRows.filter({hasText:tasks[5].title}).waitFor();
+    assert.equal(await myRows.filter({hasText:tasks[0].title}).count(),0);
+    await period.getByRole('button',{name:'На неделю',exact:true}).click();
+    await myRows.filter({hasText:tasks[0].title}).waitFor();
+    await myRows.filter({hasText:tasks[3].title}).waitFor();
+    await period.getByRole('button',{name:'Сегодня',exact:true}).click();
+  }
+  await page.locator('.tp-global-add-button').click();
+  await page.getByRole('button',{name:'Напоминание',exact:true}).click();
+  const reminder=page.getByRole('dialog',{name:'Напоминание',exact:true});
+  await reminder.waitFor();
+  assert.ok(await reminder.evaluate(node=>node.classList.contains('tp-reminder-dialog')));
+  await reminder.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await reminder.waitFor({state:'hidden'});
+  console.log('[Simple overview] PASS: today, tomorrow, week and compact reminder');
   // Exercise the real simplified workspace; the API mock uses the same IDs
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
