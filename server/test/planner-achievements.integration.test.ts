@@ -30,3 +30,30 @@ test('achievement migration excludes history and preserves unique post-launch ta
    assert.equal(progress.tasks,1);assert.equal(progress.subtasks,1);
  }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
 });
+
+test('unlock is per-account, preserves completed rewards and deduplicates new note events',async()=>{
+ const activation=await prisma.plannerAchievementLevel.findUniqueOrThrow({where:{level:1}});
+ const user=await prisma.user.create({data:{email:'achievement-levels-'+randomUUID()+'@example.test',timeZone:'UTC'}});
+ try{
+   await prisma.plannerAchievementProgress.create({data:{userId:user.id,level:1,startedAt:activation.activatedAt,bestHabitStreak:10}});
+   for(let i=0;i<15;i++){
+     const task=await prisma.task.create({data:{userId:user.id,title:'Task '+i}});
+     await prisma.plannerAchievementTask.create({data:{userId:user.id,level:1,taskId:task.id,isSubtask:i>=5}});
+   }
+   const first=await getPlannerAchievements(user.id);
+   assert.equal(first.level,2);
+   assert.equal(first.previousCompleted?.level,1);
+   assert.equal(first.tasks,5);
+   assert.equal(first.items.find(i=>i.key==='tasks')?.value,0);
+   const grantCount=await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:{startsWith:'achievement:'}}});
+   assert.equal(grantCount,3);
+   await getPlannerAchievements(user.id);
+   assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:{startsWith:'achievement:'}}}),3);
+   const note=await prisma.standaloneNote.create({data:{userId:user.id,title:'Note'}});
+   await prisma.standaloneNote.update({where:{id:note.id},data:{title:'Edited'}});
+   await prisma.standaloneNote.delete({where:{id:note.id}});
+   const next=await getPlannerAchievements(user.id);
+   assert.equal(next.items.find(i=>i.key==='notes')?.value,1);
+   assert.equal((await prisma.user.findUniqueOrThrow({where:{id:user.id}})).aiBonusCreditsMilli,user.aiBonusCreditsMilli);
+ }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
+});

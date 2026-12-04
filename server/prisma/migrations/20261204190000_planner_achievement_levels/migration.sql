@@ -15,7 +15,7 @@ DECLARE t RECORD; h RECORD; zone TEXT; local_day DATE; origin_day DATE; total IN
 BEGIN
  IF TG_TABLE_NAME='StandaloneNote' THEN
    IF length(btrim(NEW."title"))>0 OR length(btrim(NEW."content"))>0 THEN
-     INSERT INTO "PlannerAchievementEvent" ("userId","kind","key") VALUES (NEW."userId",'notes',NEW."id") ON CONFLICT DO NOTHING;
+     INSERT INTO "PlannerAchievementEvent" ("userId","kind","key","occurredAt") VALUES (NEW."userId",'notes',NEW."id",NEW."createdAt") ON CONFLICT DO NOTHING;
    END IF;
  ELSIF TG_TABLE_NAME='AiTaskProposal' THEN
    IF NEW."status"='APPLIED' THEN
