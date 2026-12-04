@@ -68,6 +68,8 @@ try {
   let writes=0;
   let wardrobeWrites=0;
   const quickHistory=[];
+  let taskContextSmokeEnabled=false,taskContextWrites=0;
+  const taskContextHistory=[];
   const smokeNotices=[];
   let quickWrites=0;
   const modeWrites=[];
@@ -134,7 +136,15 @@ try {
       await route.fulfill({status:200,contentType:'application/x-ndjson',body:events.map(event=>JSON.stringify(event)).join('\n')+'\n'});return;
     }
     else if(path==='/api/system-notifications')payload={notifications:smokeNotices};
-    else if(/\/api\/tasks\/[^/]+\/ai-chat$/.test(path))payload={messages:method==='GET'?[{id:'smoke-task-history',role:'assistant',content:'История именно этой задачи',createdAt:new Date().toISOString()}]:[]};
+    else if(/\/api\/tasks\/[^/]+\/ai-chat$/.test(path)){
+      if(taskContextSmokeEnabled&&method==='POST'){
+        assert.equal(path,'/api/tasks/'+tasks[0].id+'/ai-chat');
+        const body=request.postDataJSON();assert.equal(body.interactionContext,'focus');taskContextWrites++;
+        taskContextHistory.push({id:body.clientRequestId,role:'user',content:body.userMessage,createdAt:new Date().toISOString()},{id:'smoke-task-answer',role:'assistant',content:'Ответ только по этой задаче',createdAt:new Date().toISOString()});
+        await route.fulfill({status:200,contentType:'application/x-ndjson',body:JSON.stringify({type:'result',result:{answer:'Ответ только по этой задаче'}})+'\n'});return;
+      }
+      payload={messages:taskContextSmokeEnabled?taskContextHistory:[]};
+    }
     else if(/\/api\/tasks\/[^/]+\/monitoring\/triggers$/.test(path))payload=[];
     else if(/\/api\/tasks\/[^/]+\/monitoring\/statuses\/unread$/.test(path))payload={unreadCount:0};
     else if(/\/api\/tasks\/[^/]+\/monitoring\/statuses$/.test(path))payload=[];
@@ -441,6 +451,8 @@ try {
   await simpleChat.locator('textarea').click({trial:true});
   await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
   await page.locator('.notes-editor-panel').getByRole('button',{name:'Закрыть заметки'}).click();
+  taskContextSmokeEnabled=true;
+  taskContextHistory.push({id:'smoke-task-history',role:'assistant',content:'История именно этой задачи',createdAt:new Date().toISOString()});
   await focus.getByRole('button',{name:'Спросить ИИ'}).click();
   const contextSpeech=page.locator('.tp-task-context-speech');
   await contextSpeech.getByText('Загружаю контекст задачи',{exact:true}).waitFor();
@@ -448,10 +460,31 @@ try {
   assert.equal(await page.locator('.tp-task-chat:visible').count(),0);
   assert.equal(await page.locator('.tp-chat-modal-backdrop:visible').count(),0);
   assert.equal(await simpleChat.locator('.tp-chat-heading small').innerText(),tasks[0].title);
+  await simpleChat.locator('textarea').fill('Контекстный вопрос');
+  await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
+  await simpleChat.getByText('Ответ только по этой задаче',{exact:true}).waitFor();
+  assert.equal(taskContextWrites,1);
+  // Close the chat first because the ordinary floating panel can cover the
+  // right edge of the centered focus window at this viewport.
+  await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
+  await simpleChat.waitFor({state:'hidden'});
   await focus.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await focus.waitFor({state:'hidden'});
+  await simpleLauncher.click();
   await simpleChat.getByText('Помощник по задачам',{exact:true}).waitFor();
   assert.equal(await simpleChat.getByText('История именно этой задачи',{exact:true}).count(),0);
+  assert.equal(await simpleChat.getByText('Ответ только по этой задаче',{exact:true}).count(),0);
   await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
+  await simpleChat.waitFor({state:'hidden'});
+  await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
+  await focus.getByRole('button',{name:'Спросить ИИ'}).click();
+  await contextSpeech.waitFor({state:'visible'});
+  await focus.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await contextSpeech.waitFor({state:'hidden'});
+  await page.waitForTimeout(2600);
+  assert.equal(await simpleChat.count(),0,'Closing focus must cancel the pending chat opening');
+  taskContextSmokeEnabled=false;
+  console.log('[Simple contextual Planik] PASS: floating task history, scoped send, general reset and cancelled intro');
   await page.goto(baseUrl+'/test-page?joinTask=smoke-invite-token',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Принять приглашение'}).click();
   await page.getByRole('dialog',{name:'Фокус задачи'}).waitFor({state:'visible'});

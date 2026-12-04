@@ -333,7 +333,10 @@ export default function TestPage() {
   },[focusChatId,floatingChatTaskId,resetTaskChat]);
   useEffect(()=>{
     if(!floatingChatTaskId||!taskContextLoading)return;
-    const timer=window.setTimeout(()=>{setTaskContextLoading(false);setAssistantOpen(true);},TASK_CONTEXT_INTRO_MS);
+    const timer=window.setTimeout(()=>{
+      if(activeFocusRef.current!==floatingChatTaskId&&activeSubtaskFocusRef.current!==floatingChatTaskId)return;
+      setTaskContextLoading(false);setAssistantOpen(true);
+    },TASK_CONTEXT_INTRO_MS);
     return()=>window.clearTimeout(timer);
   },[floatingChatTaskId,taskContextLoading]);
   const focusSubtasks = focusTask ? subtasks.filter(task => task.parentTaskId === focusTask.id).sort((a,b)=>{
