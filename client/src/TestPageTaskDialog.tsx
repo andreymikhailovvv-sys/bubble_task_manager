@@ -131,7 +131,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         </div></header>
       <form id="tp-task-settings-form" className="tp-task-settings-form" onSubmit={event=>void submit(event)}>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
-        <div className="tp-task-settings-row"><label htmlFor="tp-task-name"><span className="tp-task-field-icon" style={{background:'#2563b6'}} aria-hidden="true"><Pencil size={15}/></span>Название</label>
+        <div className="tp-task-settings-row"><label htmlFor="tp-task-name"><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}} aria-hidden="true"><Pencil size={15}/></span>Название</label>
           <input id="tp-task-name" value={title} maxLength={180} required autoFocus onChange={e=>setTitle(e.target.value)}
             placeholder={isSubtask?'Что нужно сделать?':'Название задачи'}/></div>
         <div className="tp-task-settings-row tp-task-description-row"><label><span className="tp-task-field-icon" style={{background:'#596578'}} aria-hidden="true"><FileText size={15}/></span>Описание</label>
@@ -139,27 +139,27 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
             onChange={setDescription} richInlineEditing enterCreatesLineBreak placeholder="Краткое описание или заметки к задаче…"/>
           <button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>Редактировать описание</button>
         </div>
-        {!isSubtask&&<div className="tp-task-settings-row"><label htmlFor="tp-task-sphere"><span className="tp-task-field-icon" style={{background:'#7348c4'}} aria-hidden="true"><FolderKanban size={15}/></span>Сектор</label>
+        {!isSubtask&&<div className="tp-task-settings-row"><label htmlFor="tp-task-sphere"><span className="tp-task-field-icon" style={{background:'var(--tp-create)'}} aria-hidden="true"><FolderKanban size={15}/></span>Сектор</label>
           <select id="tp-task-sphere" className="tp-task-native-select" value={sphereId||''}
             onChange={e=>setSphereId(e.target.value)}>
             <option value="">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select></div>}
-        <div className="tp-task-settings-row"><label htmlFor="tp-task-due"><span className="tp-task-field-icon" style={{background:'#167c91'}} aria-hidden="true"><CalendarDays size={15}/></span>Дата и время</label>
+        <div className="tp-task-settings-row"><label htmlFor="tp-task-due"><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}} aria-hidden="true"><CalendarDays size={15}/></span>Дата и время</label>
           <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&monitoring} value={dueDate}
             onChange={e=>setDueDate(e.target.value)}/><TestPageTimelinePick value={dueDate} timeZone={timeZone} tasks={tasks} spheres={spheres} excludeId={task?.id} disabled={busy||(!isSubtask&&monitoring)} onPick={setDueDate}/>{recurring&&!monitoring&&<small className="tp-recurrence-date-hint">Перенос ближайшего повторения; расписание сохраняется.</small>}</div>
-        <div className="tp-task-settings-row"><label htmlFor="tp-task-importance"><span className="tp-task-field-icon" style={{background:'#b83243'}} aria-hidden="true"><Flag size={15}/></span>Важность</label>
+        <div className="tp-task-settings-row"><label htmlFor="tp-task-importance"><span className="tp-task-field-icon" style={{background:'var(--tp-delete)'}} aria-hidden="true"><Flag size={15}/></span>Важность</label>
           <select id="tp-task-importance" className="tp-task-native-select" value={importance}
             onChange={e=>setImportance(Number(e.target.value))}>
             {levels.map(i=><option key={i} value={i}>{i}</option>)}
           </select></div>
-        <div className="tp-task-settings-row"><label htmlFor="tp-task-reminder"><span className="tp-task-field-icon" style={{background:'#a05c16'}} aria-hidden="true"><BellRing size={15}/></span>Уведомление</label>
+        <div className="tp-task-settings-row"><label htmlFor="tp-task-reminder"><span className="tp-task-field-icon" style={{background:'var(--tp-feature)'}} aria-hidden="true"><BellRing size={15}/></span>Уведомление</label>
           <select id="tp-task-reminder" className="tp-task-native-select" value={reminder}
             onChange={e=>setReminder(e.target.value)}>
             {reminders.map(r=><option key={r.value} value={r.value}>{r.label}</option>)}
           </select></div>
         {!isSubtask&&<>
-          {task&&onOpenCollaboration&&<div className="tp-task-settings-row"><label htmlFor="tp-task-shared"><span className="tp-task-field-icon" style={{background:'#a66a0a'}} aria-hidden="true"><Users size={15}/></span>Совместная задача</label><div className="tp-shared-setting-actions"><button id="tp-task-shared" type="button" role="switch" aria-checked={!!task.isCollaborative} className={'tp-setting-toggle'+(task.isCollaborative?' on':'')} disabled={busy} onClick={onOpenCollaboration}>{task.isCollaborative?'Включена':'Выключена'}</button>{task.isCollaborative&&<button type="button" className="tp-secondary tp-action-shared" onClick={onOpenCollaboration}>Участники и ссылка</button>}</div></div>}
-          <div className="tp-task-settings-row"><label htmlFor="tp-task-monitoring"><span className="tp-task-field-icon" style={{background:'#7348c4'}} aria-hidden="true"><Sparkles size={15}/></span>Автомониторинг ИИ</label>
+          {task&&onOpenCollaboration&&<div className="tp-task-settings-row"><label htmlFor="tp-task-shared"><span className="tp-task-field-icon" style={{background:'var(--tp-shared)'}} aria-hidden="true"><Users size={15}/></span>Совместная задача</label><div className="tp-shared-setting-actions"><button id="tp-task-shared" type="button" role="switch" aria-checked={!!task.isCollaborative} className={'tp-setting-toggle'+(task.isCollaborative?' on':'')} disabled={busy} onClick={onOpenCollaboration}>{task.isCollaborative?'Включена':'Выключена'}</button>{task.isCollaborative&&<button type="button" className="tp-secondary tp-action-shared" onClick={onOpenCollaboration}>Участники и ссылка</button>}</div></div>}
+          <div className="tp-task-settings-row"><label htmlFor="tp-task-monitoring"><span className="tp-task-field-icon" style={{background:'var(--tp-create)'}} aria-hidden="true"><Sparkles size={15}/></span>Автомониторинг ИИ</label>
             <button id="tp-task-monitoring" type="button" className={'tp-setting-toggle'+(monitoring?' on':'')}
               role="switch" aria-checked={monitoring} onClick={()=>setMonitoring(x=>!x)}>
               {monitoring?'Включён':'Выключен'}</button></div>
@@ -168,18 +168,18 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
               onChange={e=>setMonitoringModel(e.target.value as AiChatModel)}>
               {models.map(m=><option value={m.value} key={m.value}>{m.label}</option>)}
             </select></div>}
-          <div className="tp-task-settings-row"><label htmlFor="tp-task-repeat"><span className="tp-task-field-icon" style={{background:'#23804b'}} aria-hidden="true"><Repeat size={15}/></span>Повторение</label>
+          <div className="tp-task-settings-row"><label htmlFor="tp-task-repeat"><span className="tp-task-field-icon" style={{background:'var(--tp-complete)'}} aria-hidden="true"><Repeat size={15}/></span>Повторение</label>
             <button id="tp-task-repeat" type="button" className={'tp-setting-toggle'+(recurring?' on':'')}
               role="switch" aria-checked={recurring} onClick={()=>setRecurring(x=>!x)}>
               {recurring?'Включено':'Выключено'}</button></div>
           {recurring&&<div className="tp-task-recurrence">
-            <div className="tp-task-settings-row"><label htmlFor="tp-task-period"><span className="tp-task-field-icon" style={{background:'#167c91'}} aria-hidden="true"><Clock3 size={15}/></span>Периодичность</label>
+            <div className="tp-task-settings-row"><label htmlFor="tp-task-period"><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}} aria-hidden="true"><Clock3 size={15}/></span>Периодичность</label>
               <select id="tp-task-period" className="tp-task-native-select" value={period}
                 onChange={e=>{setPeriod(e.target.value as RecurrencePeriod);setRuleChanged(true);}}>
                 {periods.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}
               </select></div>
             {slots.map((slot,index)=><div key={index} className="tp-task-repeat-slot">
-              <label><span className="tp-task-field-icon" style={{background:'#167c91'}} aria-hidden="true"><Clock3 size={15}/></span>Повторение {index+1}</label>
+              <label><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}} aria-hidden="true"><Clock3 size={15}/></span>Повторение {index+1}</label>
               <input type="time" aria-label={'Время повторения '+(index+1)} value={slot.time}
                 onChange={e=>editSlot(index,{time:e.target.value})}/>
               {period==='WEEKLY'&&<select className="tp-task-native-select" aria-label="День недели"
@@ -196,14 +196,14 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
             <button type="button" className="tp-secondary" disabled={slots.length>=31}
               onClick={()=>{setSlots(items=>[...items,{...defaultRecurrenceSlots()[0]}]);setRuleChanged(true);}}>
               <Plus size={15}/> Добавить время</button>
-            <div className="tp-task-settings-row"><label htmlFor="tp-task-until"><span className="tp-task-field-icon" style={{background:'#23804b'}} aria-hidden="true"><CalendarDays size={15}/></span>Повторять до</label>
+            <div className="tp-task-settings-row"><label htmlFor="tp-task-until"><span className="tp-task-field-icon" style={{background:'var(--tp-complete)'}} aria-hidden="true"><CalendarDays size={15}/></span>Повторять до</label>
               <input type="datetime-local" id="tp-task-until" value={recurrenceUntil}
                 onChange={e=>setRecurrenceUntil(e.target.value)}/></div>
             {task?.recurrenceJson&&!parsed&&!ruleChanged&&
               <p className="tp-task-settings-hint">Существующее расписание сохранится до изменения периодичности.</p>}
           </div>}
           {task?.isCollaborative&&task.collaborationOwner&&<div className="tp-task-settings-row">
-            <label htmlFor="tp-task-collaboration-scope"><span className="tp-task-field-icon" style={{background:'#a66a0a'}} aria-hidden="true"><Users size={15}/></span>Применить изменения для</label>
+            <label htmlFor="tp-task-collaboration-scope"><span className="tp-task-field-icon" style={{background:'var(--tp-shared)'}} aria-hidden="true"><Users size={15}/></span>Применить изменения для</label>
             <select id="tp-task-collaboration-scope" className="tp-task-native-select" value={scope}
               onChange={e=>setScope(e.target.value as 'me'|'all')}>
               <option value="me">Только для меня</option><option value="all">Для всех участников</option>
@@ -215,7 +215,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
             onClick={()=>void onDelete()}><Trash2 size={15}/> Удалить</button>}
           <span className="tp-task-settings-space"/>
           <button type="button" className="tp-secondary" onClick={onClose}>Отмена</button>
-          <button type="submit" className={task?'tp-primary tp-action-edit':'tp-primary tp-action-create'} disabled={busy}>
+          <button type="submit" className={task?'tp-primary tp-action-complete':'tp-primary tp-action-create'} disabled={busy}>
             {busy?<Loader2 className="tp-spin" size={16}/>:<Check size={16}/>} Сохранить
           </button>
         </footer>

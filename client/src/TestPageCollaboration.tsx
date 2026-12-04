@@ -32,7 +32,7 @@ export function TestPageCollaboration({task,onClose,onChanged}:{task:Task;onClos
       const {token}=await api.createTaskShare(task.id);
       setLink(window.location.origin+'/test-page?joinTask='+encodeURIComponent(token));setCopied(false);
     })}>{busy?<Loader2 className="tp-spin" size={16}/>:<Users size={16}/>} {link?'Получить актуальную ссылку':'Создать ссылку-приглашение'}</button>
-    {link&&<div className="tp-share-link"><input readOnly aria-label="Ссылка-приглашение" value={link} onFocus={event=>event.currentTarget.select()}/><button type="button" className="tp-secondary tp-action-shared" onClick={()=>{void navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(cause=>setError(message(cause)));}}>{copied?<Check size={16}/>:<Copy size={16}/>} {copied?'Скопировано':'Копировать'}</button></div>}
+    {link&&<div className="tp-share-link"><input readOnly aria-label="Ссылка-приглашение" value={link} onFocus={event=>event.currentTarget.select()}/><button type="button" className="tp-secondary tp-action-shared tp-action-soft" onClick={()=>{void navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(cause=>setError(message(cause)));}}>{copied?<Check size={16}/>:<Copy size={16}/>} {copied?'Скопировано':'Копировать'}</button></div>}
     {task.isCollaborative&&<>
       <h3>Ваш цвет</h3><div className="tp-collaboration-colors">{colors.map(color=><button type="button" key={color} style={{background:color}} aria-label={'Цвет '+color} aria-pressed={task.collaborationColor===color} disabled={busy} onClick={()=>void run(()=>api.updateTaskCollaboration(task.id,color))}>{task.collaborationColor===color&&<Check size={17}/>}</button>)}</div>
       <h3>Участники</h3>

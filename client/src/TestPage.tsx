@@ -939,7 +939,7 @@ export default function TestPage() {
       <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
       </div>
       <div className="tp-focus-actions"><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
-        <button className="tp-primary" type="button" onClick={() => { void saveFocusDescription().then(() => { if(activeFocusRef.current===focusTask.id)openTaskChat(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
+        <button className="tp-primary tp-ask-ai tp-action-feature tp-action-soft" type="button" onClick={() => { void saveFocusDescription().then(() => { if(activeFocusRef.current===focusTask.id)openTaskChat(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>
     </div></FocusedTaskWindowFrame>}</TestPageWindowPresence>
@@ -975,7 +975,7 @@ export default function TestPage() {
           <button type="button" aria-label="Закрыть" onClick={()=>setParentCompletionId(null)}><X size={19}/></button></header>
         <div className="tp-dialog-content"><p>Все подзадачи задачи «{taskLookup.get(parentCompletionId)?.title}» выполнены.</p>
           <button type="button" className="tp-secondary" onClick={()=>setParentCompletionId(null)}>Оставить в работе</button>
-          <button type="button" className="tp-primary" onClick={()=>{
+          <button type="button" className="tp-primary tp-action-complete" onClick={()=>{
             const parent=taskLookup.get(parentCompletionId);
             setParentCompletionId(null);
             if(parent&&!isDone(parent)&&!subtasks.some(item=>item.parentTaskId===parent.id&&!isDone(item)))void setComplete(parent);
