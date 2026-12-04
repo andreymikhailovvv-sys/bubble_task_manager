@@ -631,3 +631,15 @@ test('settings descriptions, inline mode menu, expanded checkups and attachment 
  assert.match(chat,/noticeTimeline\.buckets\[messages\.length\]\.map\(renderNotice\)/);
  assert.doesNotMatch(chat,/notifications\.filter\(item=>!item\.eventKey/);
 });
+
+test('simple planner uses professional streaming markup and preserves fast intro at reset',()=>{
+ const chat=read('../src/TestPageChat.tsx'),navigation=read('../src/components/PlannerNavigation.tsx');
+ assert.match(chat,/onTextReset:\(\)=>\{started=false;\}/);
+ assert.match(chat,/first\?delta:current\+delta/);
+ assert.match(chat,/<AiStreamingMessageBody content=\{streamText\}/);
+ assert.match(chat,/index===finalStreamIndex\?streamTurn!\.key/);
+ assert.match(navigation,/planner-mode-segments/);
+ assert.match(navigation,/planner-mode-illustration/);
+ assert.match(styles,/\.tp-overview-tasks-card \.tp-add-inline\{align-self:flex-start;width:max-content/);
+ assert.match(styles,/\.tp-focus-attachment-tools>\.tp-description-notes-button\{margin-top:0;min-height:39px/);
+});

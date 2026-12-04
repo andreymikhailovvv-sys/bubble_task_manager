@@ -770,3 +770,8 @@ body[data-theme='light'] .planik-mascot .planik-completion-card { color: #1e293b
   .ninja-notification-throw { display:none; }
   .planik-mascot[data-skin="ninja"][data-mode="clearing"] .planik-notif-static { animation:none; opacity:0; }
 }
+
+/* The planner launcher floats without a ground patch or button highlight. */
+.ai-chat-launcher:not(.work-ai-launcher) .planik-mascot:not(.planik-mascot--economic) .planik-ground-shadow{display:none;}
+.ai-chat-launcher:not(.work-ai-launcher) .planik-mascot:not(.planik-mascot--economic) .planik-svg{filter:none;}
+.ai-chat-launcher:not(.work-ai-launcher) .planik-launcher-button:not(:focus-visible){outline:none!important;box-shadow:none!important;background:transparent!important;}

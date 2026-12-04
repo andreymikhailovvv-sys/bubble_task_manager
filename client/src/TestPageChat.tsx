@@ -6,6 +6,7 @@ import { prepareAiChatImageFile } from './lib/ai-image-upload';
 import { clipboardImageFiles } from './lib/aiClipboard';
 import { AiAttachmentTiles, AiMessageAttachments, splitAiMessageAttachments, makeAiAttachmentPreviews } from './components/AiAttachmentTiles';
 import { AiProgress } from './components/AiProgress';
+import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { formatCreditsSpent } from './lib/credits';
 import { reconcileSimpleQuickHistory, QUICK_CHAT_ID } from './lib/simpleQuickHistory';
@@ -73,6 +74,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const [dragActive,setDragActive]=useState(false);
   const [uploadProgress,setUploadProgress]=useState<number|null>(null);
   const [streamText,setStreamText]=useState('');
+  const [streamTurn,setStreamTurn]=useState<{key:string;answer?:string;userId:string;question:string}|null>(null);
   const fileInputRef=useRef<HTMLInputElement|null>(null);
   const [loading,setLoading]=useState(!!task);
   const [error,setError]=useState('');
@@ -166,7 +168,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     const question=message.trim();
     if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
     inFlight.current=true;historyVersion.current++;setBusy(true);setError('');setProgress('analyzing_request');
-    setUploadProgress(null);setStreamText('');
+    setUploadProgress(null);setStreamText('');setStreamTurn(null);
     const forAi=serializeAiReply(question||'Проанализируй прикреплённые файлы.',replyTo);
     const sendingFiles=[...pendingFiles];setPendingFiles([]);
     setReplyTo(null);setDraft('');
@@ -175,6 +177,12 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     const attachmentsPreview=await makeAiAttachmentPreviews(sendingFiles).catch(()=>[]);
     const names=sendingFiles.map(file=>file.name);
     const requestId=crypto.randomUUID();
+    const streamKey='stream:'+requestId;
+    setStreamTurn({key:streamKey,userId:requestId,question:forAi+(names.length?'\n\n📎 Файлы: '+names.join(', '):'')});
+    let started=false;
+    const textStream={onTextDelta:(delta:string)=>{if(!delta)return;const first=!started;started=true;setStreamText(current=>first?delta:current+delta);},
+      // Same handoff as professional Planner: retain the introduction until primary text arrives.
+      onTextReset:()=>{started=false;}};
     const userMessage:ChatMessage={id:requestId,role:'user',createdAt:new Date().toISOString(),
       content:forAi+(names.length?'\n\n📎 Файлы: '+names.join(', '):''),
       attachmentPreviews:attachmentsPreview};
@@ -186,8 +194,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         const answer=await api.askTaskAssistantStreaming(task.id,{
           clientRequestId:requestId, question:forAi, userMessage:userMessage.content, model, clientSurface:'web', interactionContext:'focus',attachments
         },{onStatus:setProgress,onUploadProgress:setUploadProgress,
-          onTextDelta:delta=>setStreamText(current=>current+delta),
-          onTextReset:()=>setStreamText('')});
+          ...textStream});
         // The task conversation is owned by the server. Read it back so
         // proposals and replies share the same history as the classic Focus.
         const latest=await api.getTaskAssistantHistory(task.id).catch(()=>null);
@@ -198,6 +205,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           telegramSendDraft:answer.telegramSendDraft||undefined,mailSendDraft:answer.mailSendDraft||undefined};
         // Prefer authoritative history only if it includes this turn.
         // Never replace a visible user message with an incomplete snapshot.
+        setStreamTurn(current=>current?.key===streamKey?{...current,answer:answer.answer}:current);
+        setStreamText('');
         const lastUser=latest?.messages.reduce((found,message,index)=>message.role==='user'&&(message.id===requestId||message.content===userMessage.content)?index:found,-1)??-1;
         if(latest&&lastUser>=0&&latest.messages.slice(lastUser+1).some(message=>message.role==='assistant'&&message.content===answer.answer)){
           setMessages(latest.messages.map((message,index)=>index===lastUser?{...message,attachmentPreviews:attachmentsPreview}:message));
@@ -206,8 +215,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       }else{
         const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',attachments},
           {onStatus:setProgress,onUploadProgress:setUploadProgress,
-            onTextDelta:delta=>setStreamText(current=>current+delta),
-            onTextReset:()=>setStreamText('')});
+            ...textStream});
         const responseMessage:ChatMessage={
           id:crypto.randomUUID(),createdAt:new Date().toISOString(),role:'assistant',content:answer.answer,creditsSpentMilli:answer.billing?.creditsSpentMilli,
           taskProposal:answer.taskProposal||null,
@@ -220,6 +228,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         };
         if(responseMessage.id)optimisticIds.current.add(responseMessage.id);
         const latest=await api.getGeneralAssistantHistory().catch(()=>null);
+        setStreamTurn(current=>current?.key===streamKey?{...current,answer:answer.answer}:current);
+        setStreamText('');
         setMessages(old=>{
           const next=[...old,responseMessage];
           return latest?reconcileSimpleQuickHistory(next,latest.messages,optimisticIds.current):next;
@@ -228,12 +238,20 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         onDataChanged();
       }
       setPendingFiles([]);
-    }catch(cause){optimisticIds.current.delete(requestId);setMessages(current=>current.filter(item=>item.id!==requestId));setDraft(question);setPendingFiles(sendingFiles);setError(messageError(cause));}
+    }catch(cause){setStreamTurn(null);optimisticIds.current.delete(requestId);setMessages(current=>current.filter(item=>item.id!==requestId));setDraft(question);setPendingFiles(sendingFiles);setError(messageError(cause));}
     finally{inFlight.current=false;setBusy(false);setUploadProgress(null);setStreamText('');}
   };
   const copy=async(content:string,index:number)=>{
     try{await navigator.clipboard.writeText(content);setCopied(index);}catch{setError('Не удалось скопировать сообщение.');}
   };
+  // Match the final server message to the same React key as the preview. Neither
+  // preview text nor its UI key is written into the conversation history.
+  const finalStreamIndex=useMemo(()=>{
+    if(!streamTurn||streamTurn.answer===undefined)return -1;
+    const userIndex=messages.reduce((found,message,index)=>message.role==='user'&&(message.id===streamTurn.userId||message.content===streamTurn.question)?index:found,-1);
+    return userIndex<0?-1:messages.findIndex((message,index)=>index>userIndex&&message.role==='assistant'&&message.content===streamTurn.answer);
+  },[messages,streamTurn]);
+  const showStream=busy&&!!streamText&&!!streamTurn&&finalStreamIndex<0;
   const renderNotice=(item:SystemNotice)=><button type="button" className="tp-chat-system-notice" key={'notice:'+item.id}
     onClick={()=>onOpenNotification?.(item)} title="Открыть уведомление">
     <span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{item.content}</strong>
@@ -258,7 +276,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
       {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{task?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
         <p>{task?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
-      {messages.map((message,index)=><Fragment key={message.id||index}>
+      {messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
         {noticeTimeline.buckets[index].map(renderNotice)}
         <article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
@@ -287,9 +305,11 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
       </article></Fragment>)}
       {noticeTimeline.buckets[messages.length].map(renderNotice)}
-      {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/>
-        {streamText&&<div className="tp-ai-stream-text" aria-live="off"><WorkAiMessageBody content={streamText}/></div>}
-      </div>}
+      {showStream&&<Fragment key={streamTurn!.key}><article className="tp-chat-message is-streaming" aria-live="off">
+        <div className="tp-message-top"><span>ИИ</span></div>
+        <div className="tp-message-body"><AiStreamingMessageBody content={streamText}/></div>
+      </article></Fragment>}
+      {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/></div>}
       {error&&<p className="tp-alert" role="alert">{error}</p>}
     </div>
     {replyTo&&<div className="tp-reply-zone"><AiReplyPreview target={replyTo} onDismiss={()=>setReplyTo(null)} compact/></div>}
