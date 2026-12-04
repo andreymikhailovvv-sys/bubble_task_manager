@@ -437,7 +437,8 @@ try {
   const myRows=page.locator('.tp-overview-task-list .tp-task-open');
   const upcomingRows=page.locator('.tp-upcoming-list .tp-task-open');
   await myRows.filter({hasText:tasks[0].title}).waitFor();
-  assert.equal(await period.getByRole('button',{name:'Сегодня',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await period.getByRole('button',{name:'На неделю',exact:true}).getAttribute('aria-pressed'),'true');
+  await period.getByRole('button',{name:'Сегодня',exact:true}).click();
   if(tasks[2]&&tasks[3]&&tasks[4]&&tasks[5]){
     assert.equal(await myRows.filter({hasText:tasks[2].title}).count(),0);
     await upcomingRows.filter({hasText:tasks[4].title}).waitFor();
