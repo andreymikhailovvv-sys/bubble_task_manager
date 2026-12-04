@@ -68,9 +68,9 @@ test('monitoring unread events light up Planik badge without duplicate chat bubb
     read('../../client/src/components/PlanikMascot.css')
   ]);
   assert.match(delivery, /systemNotification\.create\(/);
-  assert.match(app, /const visibleNotifications = result.notifications;/);
+  assert.match(app, /const visibleNotifications = result\.notifications\.filter\(isWebSystemNotification\);/);
   assert.match(app, /systemNotifications\.filter\(notification => !notification\.eventKey\?\.startsWith\('monitoring:'\)\)/);
-  assert.match(app, /setUnreadSystemNotificationCount\(result\.notifications\.filter\(notification => notification\.readAt == null\)\.length\)/);
+  assert.match(app, /setUnreadSystemNotificationCount\(visibleNotifications\.filter\(notification => notification\.readAt == null\)\.length\)/);
   assert.match(app, /<PlanikMascot notificationCount=\{unreadSystemNotificationCount\}/);
   assert.match(mascot, /data-has-notifs=\{count > 0 \? 'true' : 'false'\}/);
   assert.match(mascotStyles, /data-mode="idle"\]\[data-has-notifs="true"\] \.planik-notif-static/);

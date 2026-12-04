@@ -338,6 +338,7 @@ export type CreditUsageStatistics = {
   averageDailyCreditsMilli: number;
   byModel: CreditUsageBreakdownItem[];
   byFeature: CreditUsageBreakdownItem[];
+  breakdowns?: Record<'day'|'week'|'month',{byModel:CreditUsageBreakdownItem[];byFeature:CreditUsageBreakdownItem[]}>;
   daily: Array<{ date: string; creditsMilli: number }>;
   trackingStartedAt: string | null;
 };
@@ -352,6 +353,7 @@ export type AdminUser = {
   aiCreditsPeriod: string;
   subscriptionPlan: AdminSubscriptionPlan;
   subscriptionExpiresAt: string | null;
+  subscriptionAllowanceMilli?: number;
   aiIncludedCreditsMilli: number;
   aiBonusCreditsMilli: number;
   aiPurchasedCreditsMilli: number;
@@ -360,7 +362,7 @@ export type AdminUser = {
   createdAt: string;
 };
 export type AdminSubscriptionChange = {
-  id: string; action: 'grant' | 'replace' | 'cancel' | 'noop';
+  id: string; action: 'grant' | 'replace' | 'cancel' | 'noop' | 'limit';
   previousPlan: AdminSubscriptionPlan; nextPlan: AdminSubscriptionPlan;
   previousExpiresAt: string | null; nextExpiresAt: string | null;
   previousIncludedMilli: number; nextIncludedMilli: number;
@@ -1065,10 +1067,11 @@ export const api = {
     const fileNameMatch = disposition.match(/filename="?([^";]+)"?/i);
     return { blob: await response.blob(), fileName: fileNameMatch?.[1] ?? `credit-usage-${payload.month}.xls` };
   },
+  adminSetSubscriptionAllowance: (payload:{password:string;userId:string;credits:number;expectedPeriod:string;expectedAllowanceMilli:number;requestId:string;reason:string}) => request<{user:Partial<AdminUser>&{id:string};changed:boolean;replay:boolean}>(`/api/admin/users/${encodeURIComponent(payload.userId)}/subscription-allowance`,{method:'POST',body:JSON.stringify(payload)}),
   adminSetSubscriptionPlan: (payload: {
     password: string; userId: string; subscriptionPlan: AdminSubscriptionPlan; requestId: string;
     expectedPeriod: string; expectedPlan: AdminSubscriptionPlan; expectedExpiresAt: string | null; reason: string;
-  }) => request<{ user: Pick<AdminUser, 'id' | 'subscriptionPlan' | 'subscriptionExpiresAt' | 'aiCreditsPeriod' | 'aiCredits' | 'aiIncludedCreditsMilli' | 'aiBonusCreditsMilli' | 'aiPurchasedCreditsMilli' | 'isGuest'>; changed: boolean; replay: boolean }>(`/api/admin/users/${encodeURIComponent(payload.userId)}/subscription`, {
+  }) => request<{ user: Pick<AdminUser, 'id' | 'subscriptionPlan' | 'subscriptionExpiresAt' | 'aiCreditsPeriod' | 'aiCredits' | 'subscriptionAllowanceMilli' | 'aiIncludedCreditsMilli' | 'aiBonusCreditsMilli' | 'aiPurchasedCreditsMilli' | 'isGuest'>; changed: boolean; replay: boolean }>(`/api/admin/users/${encodeURIComponent(payload.userId)}/subscription`, {
     method: 'POST', body: JSON.stringify(payload)
   }),
   adminGetSubscriptionHistory: (password: string, userId: string) =>

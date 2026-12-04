@@ -10,7 +10,7 @@ export class AdminSubscriptionError extends Error {
 }
 
 const walletSelect = {
-  id: true, subscriptionPlan: true, subscriptionExpiresAt: true, aiCreditsPeriod: true,
+  id: true, subscriptionPlan: true, subscriptionExpiresAt: true, aiCreditsPeriod: true, subscriptionAllowanceMilli: true,
   aiCredits: true, aiIncludedCreditsMilli: true, aiBonusCreditsMilli: true, aiPurchasedCreditsMilli: true,
   deviceId: true, username: true, passwordHash: true, googleSub: true, email: true, telegramChatId: true
 } satisfies Prisma.UserSelect;
@@ -19,7 +19,7 @@ type Wallet = Prisma.UserGetPayload<{ select: typeof walletSelect }>;
 function snapshot(user: Wallet) {
   return {
     id: user.id, subscriptionPlan: user.subscriptionPlan, subscriptionExpiresAt: user.subscriptionExpiresAt,
-    aiCreditsPeriod: user.aiCreditsPeriod, aiCredits: user.aiCredits,
+    aiCreditsPeriod: user.aiCreditsPeriod, aiCredits: user.aiCredits, subscriptionAllowanceMilli:user.subscriptionAllowanceMilli,
     aiIncludedCreditsMilli: user.aiIncludedCreditsMilli, aiBonusCreditsMilli: user.aiBonusCreditsMilli,
     aiPurchasedCreditsMilli: user.aiPurchasedCreditsMilli, isGuest: isGuestAccount(user)
   };
@@ -89,5 +89,28 @@ export async function setAdminSubscription(input: AdminSubscriptionInput, db: Pi
       reason: input.reason.trim(), createdAt: now
     } });
     return { user: snapshot(updated), changed: !unchanged, replay: false };
+  });
+}
+
+/** Adjust only the active prepaid term. Preserve charged usage, reservations, expiry and paid/bonus balances. */
+export async function setAdminSubscriptionAllowance(input:{userId:string;credits:unknown;expectedPeriod:unknown;expectedAllowanceMilli:unknown;requestId:string;reason:unknown}){
+  if(typeof input.credits!=='number'||!Number.isInteger(input.credits)||input.credits<1||input.credits>1000000||typeof input.expectedPeriod!=='string'||typeof input.expectedAllowanceMilli!=='number'||!Number.isInteger(input.expectedAllowanceMilli)||typeof input.reason!=='string'||input.reason.length>500||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId))throw new AdminSubscriptionError(400,'Некорректный лимит или параметры операции');
+  const nextAllowance=input.credits*1000;
+  return prisma.$transaction(async tx=>{
+    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id"=${input.userId} FOR UPDATE`);
+    const user=await tx.user.findUnique({where:{id:input.userId},select:walletSelect});
+    if(!user)throw new AdminSubscriptionError(404,'Пользователь не найден');
+    const replay=await tx.adminSubscriptionChange.findUnique({where:{id:input.requestId}});
+    if(replay){if(replay.userId!==user.id||replay.action!=='limit')throw new AdminSubscriptionError(409,'Идентификатор уже использован');return {user:snapshot(user),changed:false,replay:true};}
+    const plan=getSubscriptionPlanByKey(user.subscriptionPlan);
+    if(!plan||!user.subscriptionExpiresAt||user.subscriptionExpiresAt<=new Date()||isGuestAccount(user))throw new AdminSubscriptionError(409,'Требуется активная подписка');
+    if(user.aiCreditsPeriod!==input.expectedPeriod||user.subscriptionAllowanceMilli!==input.expectedAllowanceMilli)throw new AdminSubscriptionError(409,'Лимит изменился. Обновите список пользователей.');
+    const previous=user.subscriptionAllowanceMilli||plan.creditsAmount*1000;
+    const spent=Math.max(0,previous-user.aiIncludedCreditsMilli);
+    if(nextAllowance<spent)throw new AdminSubscriptionError(409,'Новый лимит меньше уже использованной и зарезервированной суммы');
+    const remaining=nextAllowance-spent;
+    const updated=await tx.user.update({where:{id:user.id},select:walletSelect,data:{subscriptionAllowanceMilli:nextAllowance,aiIncludedCreditsMilli:remaining,aiCredits:Math.floor((remaining+user.aiBonusCreditsMilli+user.aiPurchasedCreditsMilli)/1000)}});
+    await tx.adminSubscriptionChange.create({data:{id:input.requestId,userId:user.id,action:'limit',previousPlan:user.subscriptionPlan,nextPlan:user.subscriptionPlan,previousExpiresAt:user.subscriptionExpiresAt,nextExpiresAt:user.subscriptionExpiresAt,previousIncludedMilli:user.aiIncludedCreditsMilli,nextIncludedMilli:remaining,previousPeriod:user.aiCreditsPeriod,nextPeriod:user.aiCreditsPeriod,reason:('Лимит '+previous/1000+' → '+nextAllowance/1000+'. '+String(input.reason)).slice(0,500)}});
+    return {user:snapshot(updated),changed:previous!==nextAllowance,replay:false};
   });
 }

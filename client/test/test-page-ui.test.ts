@@ -661,8 +661,8 @@ test('task conversations use Planik floating panel, preserve task API and reset 
  assert.match(styles,/\.tp-task-context-speech/);
 });
 
-test('simple overview defaults to today and filters both task lists in account time zone',()=>{
- assert.match(testPage,/useState<'today'\|'tomorrow'\|'week'>\('today'\)/);
+test('simple overview defaults to week and filters both task lists in account time zone',()=>{
+ assert.match(testPage,/useState<'today'\|'tomorrow'\|'week'>\('week'\)/);
  assert.match(testPage,/overviewSearchTasks\.filter\(task=>matchesDeadline\(task\.dueDate,isDone\(task\),overviewPeriod,clock,timeZone\)/);
  assert.match(testPage,/subtasks\.filter\(task=>!isDone\(task\)&&matchesDeadline\(task\.dueDate,isDone\(task\),overviewPeriod,clock,timeZone\)/);
  assert.match(testPage,/aria-label="Период задач на обзоре"/);

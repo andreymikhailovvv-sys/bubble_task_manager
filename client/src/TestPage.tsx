@@ -15,7 +15,7 @@ import {
   TrendingUp, UserPlus, MessageCircle, Pencil, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
-import { registerVisiblePlannerWorkspace, showBrowserSystemNotification } from './lib/browser-system-notifications';
+import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
 import type { ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { TaskEditor } from './components/TaskEditor';
 import { SectorEditor } from './components/SectorEditor';
@@ -116,7 +116,7 @@ export default function TestPage() {
   const [overviewSearchOpen, setOverviewSearchOpen] = useState(false);
   const [overviewQuery, setOverviewQuery] = useState('');
   const [overviewCalendar,setOverviewCalendar]=useState<'tasks'|null>(null);
-  const [overviewPeriod,setOverviewPeriod]=useState<'today'|'tomorrow'|'week'>('today');
+  const [overviewPeriod,setOverviewPeriod]=useState<'today'|'tomorrow'|'week'>('week');
   const [tasksCalendar,setTasksCalendar]=useState(false);
   const [postponing,setPostponing]=useState<string|null>(null);
   const [postponedIds,setPostponedIds]=useState<string[]>([]);
@@ -450,7 +450,7 @@ export default function TestPage() {
       try{
         const result=await api.getSystemNotifications();
         if(!active)return;
-        const notices=result.notifications;
+        const notices=result.notifications.filter(isWebSystemNotification);
         const newcomers=notices.filter(item=>!noticedIds.current.has(item.id));
         notices.forEach(item=>noticedIds.current.add(item.id));
         setSystemNotices(notices);
@@ -682,7 +682,7 @@ export default function TestPage() {
     </div>
   );
   const progressCard = (title: string, done: number, total: number, subtitle: string, extraClass = '') => (
-    <TestPageLocalDetails label={title} className="tp-progress-local" buttonClassName={'tp-card tp-progress-card '+extraClass} trigger={<>
+    <TestPageLocalDetails label={title} className="tp-progress-local" dismissOnAction buttonClassName={'tp-card tp-progress-card '+extraClass} trigger={<>
       <div className="tp-card-eyebrow"><TrendingUp size={16}/>{title}</div>
       <div className="tp-progress-head"><strong>{done}<span> / {total}</span></strong><b>{percent(done, total)}%</b></div>
       <div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(done, total)}>
@@ -692,7 +692,8 @@ export default function TestPage() {
     </>}>
       <div className="tp-local-balance"><span>Выполнено</span><strong>{done} из {total}</strong></div>
       <ul className="tp-local-action-list"><li><span>Осталось в работе</span><b>{total-done}</b></li><li><span>Процент выполнения</span><b>{percent(done,total)}%</b></li></ul>
-      <p>{subtitle}</p><button type="button" className="tp-local-link" onClick={()=>{setSection('tasks');setStatusFilter('all');setTasksCalendar(false);}}>Открыть задачи <ChevronRight size={14}/></button>
+      {([['Основные задачи',title==='План на сегодня'?todayTasks.filter(t=>!t.parentTaskId):rootTasks],['Подзадачи',title==='План на сегодня'?todayTasks.filter(t=>!!t.parentTaskId):subtasks]] as const).map(([label,items])=>{const completed=items.filter(isDone).length;return <section key={label} className="tp-progress-detail-section"><div className="tp-progress-detail-heading"><strong>{label}</strong><b>{completed} / {items.length}</b></div><div className="tp-progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(completed,items.length)}><span style={{width:percent(completed,items.length)+'%'}}/></div><small>В работе: {items.length-completed} · Выполнено: {completed}</small>{([['В работе',items.filter(t=>!isDone(t))],['Выполнено',items.filter(isDone)]] as const).map(([status,rows])=><div key={status} className="tp-progress-detail-list"><strong>{status} ({rows.length})</strong>{rows.length?rows.map(t=><button type="button" key={t.id} className="tp-progress-detail-task" onClick={()=>{if(t.parentTaskId)setSubtaskFocusId(t.id);else setFocusId(t.id);}}><span>{t.title}</span><ChevronRight size={13}/></button>):<small>Нет задач</small>}</div>)}</section>;})}
+      <p>{subtitle}</p><button type="button" className="tp-local-link" onClick={()=>{setSection('tasks');setStatusFilter('all');setDeadlineFilter(title==='План на сегодня'?'today':'all');setTasksCalendar(false);}}>Открыть задачи <ChevronRight size={14}/></button>
     </TestPageLocalDetails>
   );
   const openCalendarItem=(task:Task)=>{

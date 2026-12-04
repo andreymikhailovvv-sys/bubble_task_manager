@@ -11,6 +11,11 @@ export type BrowserSystemNotification = {
   eventKey?: string;
 };
 
+/** Android action-card alerts are redundant in website chats. Preserve every other event. */
+export function isWebSystemNotification(notification: Pick<BrowserSystemNotification, 'eventKey'>): boolean {
+  return !notification.eventKey?.startsWith('android-ai-proposal:');
+}
+
 const SEEN_LIMIT = 150;
 const SEEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const memorySeen = new Set<string>();
@@ -79,7 +84,7 @@ export function shouldShowBrowserNotification(
   input: { enabled: boolean; pageHidden: boolean; permission: NotificationPermission | 'unsupported'; anotherWorkspaceVisible?: boolean }
 ): boolean {
   return input.enabled && input.pageHidden && !input.anotherWorkspaceVisible && input.permission === 'granted'
-    && notification.readAt == null && Boolean(notification.id?.trim()) && Boolean(notification.content?.trim());
+    && isWebSystemNotification(notification) && notification.readAt == null && Boolean(notification.id?.trim()) && Boolean(notification.content?.trim());
 }
 
 const storageKey = (userId: string) => 'btm:browser-system-notifications:seen:' + userId;

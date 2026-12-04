@@ -46,10 +46,26 @@ function actionIds(action: TaskProposalAction): string[] {
 function label(action: TaskProposalAction): string {
   return String(action.operation ?? action.type ?? 'Изменение');
 }
-function afterValue(action: TaskProposalAction): string {
-  return ['title', 'dueDate', 'description', 'status', 'sphereId', 'importance', 'urgency']
-    .filter(key => action[key] !== undefined && action[key] !== null)
-    .map(key => key + ': ' + String(action[key]).slice(0, 120)).join(' · ').slice(0, 240);
+const DISPLAY_FIELDS:Record<string,string>={title:'Название',dueDate:'Срок',description:'Описание',status:'Статус',importance:'Важность',urgency:'Срочность',notifyBeforeMinutes:'Напоминание',location:'Место'};
+const DISPLAY_STATUSES:Record<string,string>={TODO:'Не начато',IN_PROGRESS:'В работе',DONE:'Выполнено'};
+function displayValue(value:string){return DISPLAY_STATUSES[value]??value;}
+/** Convert legacy display text only. Keep command IDs and editable fields untouched. */
+export function humanizeProposalDisplay(value:string|undefined):string|undefined{
+  if(!value)return value;
+  return value.split(' · ').map(part=>{
+    const i=part.indexOf(': ');
+    if(i<0)return displayValue(part);
+    const key=part.slice(0,i),raw=part.slice(i+2);
+    if(key==='sphereId')return 'Сектор изменён';
+    if(/^(?:[a-z][a-zA-Z]*Id|id|revision|requestId|operation|type)$/i.test(key))return '';
+    return DISPLAY_FIELDS[key]?DISPLAY_FIELDS[key]+': '+displayValue(raw):displayValue(part);
+  }).filter(Boolean).join(' · ');
+}
+function afterValue(action: TaskProposalAction,sphereNames:Map<string,string>): string {
+  const values=Object.entries(DISPLAY_FIELDS).filter(([key])=>action[key]!==undefined&&action[key]!==null)
+    .map(([key,label])=>label+': '+displayValue(String(action[key]).slice(0,120)));
+  if(typeof action.sphereId==='string')values.push(sphereNames.has(action.sphereId)?'Сектор: '+sphereNames.get(action.sphereId):'Сектор изменён');
+  return values.join(' · ').slice(0,240);
 }
 function isCreate(action: TaskProposalAction): boolean {
   return ['create_task', 'create_event', 'create_reminder', 'create_subtask', 'telegram_suggestion'].includes(label(action));
@@ -79,7 +95,7 @@ export function proposalView(row: {
     operations:display.map((item,index)=>{
       const localIndex=selected?selected.indexOf(index):index;
       const edited=localIndex<0?undefined:actions[localIndex]?.__chipEdit as TaskChipValues|undefined;
-      return {...item,...(item.editable?{editable:{...item.editable,...(edited??{})}}:{})};
+      return {...item,after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),...(item.editable?{editable:{...item.editable,...(edited??{})}}:{})};
     }),
     result: row.result, error: row.error
   };
@@ -164,7 +180,7 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
         const habit = validateAiCreateHabitArgs(action);
         const schedule = habit.recurrenceType === 'DAILY' ? 'Ежедневно' :
           habit.recurrenceType === 'INTERVAL' ? 'Каждые ' + habit.intervalDays + ' дн.' :
-          'Дни недели: ' + habit.weekdays.join(', ') + ' (0 — воскресенье)';
+          'Дни недели: ' + habit.weekdays.map(day=>['вс','пн','вт','ср','чт','пт','сб'][day]).join(', ');
         return { type: 'create_habit', title: habit.icon + ' ' + habit.name,
           details: [schedule, 'Повторов в день: ' + habit.targetCount,
             'Уведомления: ' + (habit.reminderTimes.join(', ') || 'не заданы'), habitDurationLabel(habit)] };
@@ -202,7 +218,7 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
         type: label(action),
         title: isCreate(action) ? String(action.title ?? 'Новая задача').slice(0, 180) : target?.title ?? 'Задача',
         before: target ? [target.title, target.dueDate?.toISOString(), target.status].filter(Boolean).join(' · ') : undefined,
-        after: typeof action.recurrenceText==='string'&&action.recurrenceText.trim() ? 'Повторение: '+action.recurrenceText : afterValue(action) || (['complete', 'complete_subtask', 'complete_task'].includes(label(action)) ? 'Выполнено' : undefined),
+        after: typeof action.recurrenceText==='string'&&action.recurrenceText.trim() ? 'Повторение: '+action.recurrenceText : afterValue(action,sphereNames) || (['complete', 'complete_subtask', 'complete_task'].includes(label(action)) ? 'Выполнено' : undefined),
         dueDate: typeof action.dueDate === 'string' ? action.dueDate : null,
         parentTitle: action.parentTaskId && target ? target.title : undefined,
         editable: action.operation==='set_recurrence' ? null : taskChipInitial(action,target),

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Copy } from 'lucide-react';
 import { parseAiMarkdownTables, type AiMarkdownTableData } from '../lib/aiMarkdownTables';
 import { AiInlineMarkup } from './AiInlineMarkup';
+import { AiHtmlVisualization } from './AiHtmlVisualization';
 
 const CODE_BLOCK_PATTERN = /```([\w+-]+)?\n?([\s\S]*?)```/g;
 
@@ -82,7 +83,7 @@ export function renderAiContentBlocks(content: string, renderText: (text: string
     const [full, language, code] = match;
     const before = content.slice(lastIndex, match.index);
     if (before) blocks.push(renderTextAndTables(before, 'text-' + lastIndex, renderText));
-    blocks.push(<AiCodeBlock key={`code-${match.index}`} code={code} language={language} />);
+    blocks.push(language?.toLowerCase()==='html-viz'?<AiHtmlVisualization key={`visual-${match.index}`} markup={code}/>:<AiCodeBlock key={`code-${match.index}`} code={code} language={language} />);
     lastIndex = match.index + full.length;
   }
 

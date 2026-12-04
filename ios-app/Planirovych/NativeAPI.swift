@@ -64,6 +64,10 @@ struct CreditUsageItem: Decodable, Identifiable {
     var id: String { key }
 }
 
+struct CreditUsageBreakdown: Decodable {
+    let byModel: [CreditUsageItem]
+    let byFeature: [CreditUsageItem]
+}
 struct CreditUsageStatistics: Decodable {
     let todayCreditsMilli: Int
     let weekCreditsMilli: Int
@@ -71,6 +75,7 @@ struct CreditUsageStatistics: Decodable {
     let averageDailyCreditsMilli: Int
     let byModel: [CreditUsageItem]
     let byFeature: [CreditUsageItem]
+    let breakdowns: [String: CreditUsageBreakdown]?
 }
 
 private struct CreditStatisticsEnvelope: Decodable {

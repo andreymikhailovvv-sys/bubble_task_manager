@@ -74,6 +74,7 @@ export type CreditUsageStatistics = {
   averageDailyCreditsMilli: number;
   byModel: CreditUsageBreakdownItem[];
   byFeature: CreditUsageBreakdownItem[];
+  breakdowns?: Record<'day'|'week'|'month', {byModel:CreditUsageBreakdownItem[];byFeature:CreditUsageBreakdownItem[]}>;
   daily: CreditUsageDailyItem[];
   trackingStartedAt: string | null;
 };
@@ -184,6 +185,7 @@ export async function getCreditUsageStatistics(userId: string): Promise<CreditUs
   const modelTotals = new Map<string, number>();
   const featureTotals = new Map<string, number>();
   const dailyTotals = new Map<string, number>();
+  const periodTotals={day:{models:new Map<string,number>(),features:new Map<string,number>()},week:{models:new Map<string,number>(),features:new Map<string,number>()}};
 
   for (const event of events) {
     const amount = chargeAmount(event);
@@ -197,6 +199,12 @@ export async function getCreditUsageStatistics(userId: string): Promise<CreditUs
     modelTotals.set(event.model, (modelTotals.get(event.model) ?? 0) + amount);
     // Web search is already counted by model; avoid duplicating it in tools.
     if (event.feature !== 'web_search') featureTotals.set(event.feature, (featureTotals.get(event.feature) ?? 0) + amount);
+    for(const period of ['day','week'] as const){
+      if(period==='day'?dateKey!==todayKey:!weekKeys.has(dateKey))continue;
+      const {models,features}=periodTotals[period];
+      models.set(event.model,(models.get(event.model)??0)+amount);
+      if(event.feature!=='web_search')features.set(event.feature,(features.get(event.feature)??0)+amount);
+    }
   }
 
   const daily = Array.from({ length: 30 }, (_, index) => {
@@ -204,13 +212,7 @@ export async function getCreditUsageStatistics(userId: string): Promise<CreditUs
     return { date, creditsMilli: dailyTotals.get(date) ?? 0 };
   });
 
-  return {
-    todayCreditsMilli,
-    weekCreditsMilli,
-    monthCreditsMilli,
-    averageDailyCreditsMilli: Math.round(monthCreditsMilli / 30),
-    byModel: sortBreakdown(modelTotals, modelLabel),
-    byFeature: (() => {
+  const featureBreakdown=(featureTotals:Map<string,number>):CreditUsageBreakdownItem[]=>{
       const taskRequests = featureTotals.get('task_chat') ?? 0;
       const automated = featureTotals.get('task_monitoring') ?? 0;
       const combined = taskRequests + automated;
@@ -226,7 +228,17 @@ export async function getCreditUsageStatistics(userId: string): Promise<CreditUs
           ]
         } : row
       );
-    })(),
+  };
+  const breakdown=(models:Map<string,number>,features:Map<string,number>)=>({byModel:sortBreakdown(models,modelLabel),byFeature:featureBreakdown(features)});
+  const breakdowns={day:breakdown(periodTotals.day.models,periodTotals.day.features),week:breakdown(periodTotals.week.models,periodTotals.week.features),month:breakdown(modelTotals,featureTotals)};
+  return {
+    todayCreditsMilli,
+    weekCreditsMilli,
+    monthCreditsMilli,
+    averageDailyCreditsMilli: Math.round(monthCreditsMilli / 30),
+    byModel: sortBreakdown(modelTotals, modelLabel),
+    byFeature: breakdowns.month.byFeature,
+    breakdowns,
     daily,
     trackingStartedAt: events[0]?.createdAt.toISOString() ?? null
   };
