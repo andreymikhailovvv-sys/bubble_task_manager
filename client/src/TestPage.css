@@ -2296,3 +2296,11 @@ body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:ho
 .tp-root .tp-account-edit-actions button[type=submit]{background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;}
 .tp-root .tp-collaboration-overlay{z-index:1100;}
 .tp-root :is(.tp-assistant>header,.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions) button[aria-label^="Закрыть"]{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;border:1px solid var(--tp-border);background:var(--tp-panel2);color:var(--tp-text);}
+
+.tp-root .tp-task-settings-overlay{z-index:900;}
+.tp-root .tp-collaboration-overlay{z-index:1100;}
+.tp-root .tp-task-settings-overlay .tp-task-settings-form{min-height:0;}
+/* Apply the same icon controls to header buttons in the simple planner's other dialogs. */
+.tp-root [role=dialog] button:is([aria-label="Сохранить и закрыть"],[title="Сохранить и закрыть"]){display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;background:#e8f7ed!important;border:1px solid #76b98c!important;color:#16803c!important;}
+.tp-root.tp-dark [role=dialog] button:is([aria-label="Сохранить и закрыть"],[title="Сохранить и закрыть"]){background:#173c2a!important;border-color:#3b9862!important;color:#76e3a1!important;}
+.tp-root [role=dialog]>header button[aria-label^="Закрыть"]{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;border:1px solid var(--tp-border);background:var(--tp-panel2);color:var(--tp-text);}

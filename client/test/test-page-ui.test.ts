@@ -526,7 +526,7 @@ test('overview and account controls retain the new compact accessible interactio
  const navigation=read('../src/components/PlannerNavigation.tsx');
  const chat=read('../src/TestPageChat.tsx');
  assert.match(testPage,/Обзор продуктивности/);
- assert.match(testPage,/overviewTasks\.map\(task=>taskRow\(task\)\)/);
+ assert.match(testPage,/overviewTasks\.slice\(0,6\)\.map\(task=>taskRow\(task\)\)/);
  assert.match(navigation,/aria-label="Режим"/);
  assert.match(navigation,/onPointerEnter/);
  assert.match(navigation,/api\.updateUserSettings\(\{plannerWorkspaceMode:target\}\)/);
@@ -595,4 +595,18 @@ test('simplified workspace uses one canvas, stacked overview cards and a dark no
  assert.doesNotMatch(styles,/\.tp-upcoming-list\{height:0/);
  assert.match(styles,/body:has\(\.tp-root\.tp-dark\) \.notes-editor-panel \{[^}]*--panel-bg:#1d2027;[^}]*color-scheme:dark;/);
  assert.match(styles,/body:has\(\.tp-root\.tp-light\) \.notes-editor-panel[^\n]*\{[^}]*color-scheme:light;/);
+});
+
+test('overview renders bounded lists, settings categories and semantic actions',()=>{
+ assert.match(testPage,/overviewTasks\.slice\(0,6\)/);
+ assert.match(testPage,/upcomingSubtasks\.slice\(0,9\)/);
+ assert.match(testPage,/aria-label="Все ближайшие подзадачи"/);
+ assert.doesNotMatch(testPage,/tp-collaboration-trigger|tp-account-action|<PlannerModeSwitch/);
+ const settings=read('../src/TestPageSettings.tsx'),taskDialog=read('../src/TestPageTaskDialog.tsx'),add=read('../src/TestPageCalendarAdd.tsx');
+ assert.match(settings,/tp-settings-index/);
+ assert.match(settings,/section==='mode'/);
+ assert.match(taskDialog,/id="tp-task-shared"/);
+ assert.match(add,/onPointerEnter/);
+ assert.match(styles,/--tp-create:#6944bd;--tp-edit:#2563b6;--tp-delete:#b83243;--tp-complete:#18733d/);
+ assert.match(styles,/\.tp-root \.tp-overview-task-list,\.tp-root \.tp-upcoming-list\{height:auto;max-height:none;overflow:visible/);
 });

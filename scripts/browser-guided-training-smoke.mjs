@@ -381,7 +381,7 @@ try {
     await primary.waitFor({state:'visible',timeout:30000});
     const toolbar=page.locator('.fullscreen-workspace-toolbar--one-row');
     await toolbar.locator('[data-tour="feature-focus-button"]').click({trial:true});
-    await toolbar.getByRole('button',{name:'Режим',exact:true}).click({trial:true});
+    await toolbar.getByRole('button',{name:'Настройки',exact:true}).click({trial:true});
     await toolbar.locator('[data-tour="feature-telegram-button"] button').first().click({trial:true});
     console.log('[Workspace toolbar] '+width+'px PASS');
   }
@@ -394,14 +394,20 @@ try {
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   assert.equal(await page.locator('[data-bubble-task-id]').count(),0);
-  await page.locator('.tp-actions').getByRole('button',{name:'Режим',exact:true}).click();
-  await page.locator('.tp-actions').getByRole('button',{name:'Профессиональный режим',exact:true}).click();
+  await page.locator('.tp-actions').getByRole('button',{name:'Настройки',exact:true}).click();
+  const simpleSettings=page.getByRole('dialog',{name:'Настройки Планировыча'});
+  await simpleSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
+  await simpleSettings.getByRole('button',{name:'Режим',exact:true}).click();
+  await simpleSettings.getByRole('button',{name:'Профессиональный режим',exact:true}).click();
   await page.waitForURL('**/professional');
   await primary.waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await primary.waitFor({state:'visible',timeout:30000});
-  await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Режим',exact:true}).click();
-  await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Упрощённый режим',exact:true}).click();
+  await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Настройки',exact:true}).click();
+  const professionalSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
+  await professionalSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
+  await professionalSettings.getByRole('button',{name:'Режим',exact:true}).click();
+  await professionalSettings.getByRole('button',{name:'Упрощённый режим',exact:true}).click();
   await page.waitForURL('**/test-page');
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
@@ -412,12 +418,15 @@ try {
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
   const focus=page.getByRole('dialog',{name:'Фокус задачи'});
-  await focus.getByRole('button',{name:'Совместная задача',exact:true}).click();
+  await focus.getByRole('button',{name:'Настроить задачу',exact:true}).click();
+  const taskSettings=page.getByRole('dialog',{name:'Настройки задачи'});
+  await taskSettings.locator('#tp-task-shared').click();
   await page.getByRole('button',{name:'Создать ссылку-приглашение'}).click();
   const invite=page.getByRole('textbox',{name:'Ссылка-приглашение'});
   await invite.waitFor({state:'visible'});
   assert.equal(await invite.inputValue(),baseUrl+'/test-page?joinTask=smoke-invite-token');
   await page.getByRole('dialog',{name:'Участники задачи'}).getByRole('button',{name:'Закрыть',exact:true}).click();
+  await taskSettings.getByRole('button',{name:'Закрыть',exact:true}).click();
   await focus.getByRole('button',{name:'Редактировать описание'}).click();
   await page.locator('.notes-editor-panel').waitFor({state:'visible'});
   const simpleLauncher=page.locator('.tp-floating-layer .tp-mascot');
