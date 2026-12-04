@@ -1036,6 +1036,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [settingsSavingKey, setSettingsSavingKey] = useState<'timeZone' | 'checkupEnabled' | 'checkupTime' | 'browserNotifications' | 'taskReport' | null>(null);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [classicReminderDate,setClassicReminderDate]=useState<Date|null>(null);
+  const [classicReminderTask,setClassicReminderTask]=useState<Task|null>(null);
   const [timelineViewMode, setTimelineViewMode] = useState<'day' | 'week' | 'month'>('month');
   const [isTimelineToolbarHidden, setIsTimelineToolbarHidden] = useState(false);
   // Legacy AI nudges are retired; keep the persistence field disabled for older task records.
@@ -3589,13 +3590,13 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const refreshSystemNotifications = async () => {
     try {
       const result = await api.getSystemNotifications();
-      const visibleNotifications = result.notifications;
+      const visibleNotifications = result.notifications.filter(notification=>!notification.eventKey?.startsWith('android-ai-proposal:'));
       const newNotifications = visibleNotifications.filter(notification => !knownSystemNotificationIdsRef.current.has(notification.id));
       const newestUnseen = [...newNotifications].reverse()[0];
       result.notifications.forEach((notification) => knownSystemNotificationIdsRef.current.add(notification.id));
       setSystemNotifications(visibleNotifications);
       // Monitoring notifications are badge-only: they do not duplicate the real AI message.
-      setUnreadSystemNotificationCount(result.notifications.filter(notification => notification.readAt == null).length);
+      setUnreadSystemNotificationCount(visibleNotifications.filter(notification => notification.readAt == null).length);
       deliverBrowserSystemNotifications(newNotifications);
       announceConfirmedNotificationSends(newNotifications);
       if (newestUnseen && newestUnseen.readAt == null && document.visibilityState === 'visible') setSystemNotificationToast(newestUnseen);
@@ -3618,13 +3619,13 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       try {
         const result = await api.getSystemNotifications();
         if (cancelled) return;
-        const visibleNotifications = result.notifications;
+        const visibleNotifications = result.notifications.filter(notification=>!notification.eventKey?.startsWith('android-ai-proposal:'));
       const newNotifications = visibleNotifications.filter(notification => !knownSystemNotificationIdsRef.current.has(notification.id));
         const newestUnseen = [...newNotifications].reverse()[0];
         result.notifications.forEach((notification) => knownSystemNotificationIdsRef.current.add(notification.id));
         setSystemNotifications(visibleNotifications);
         // Monitoring notifications are badge-only: they do not duplicate the real AI message.
-      setUnreadSystemNotificationCount(result.notifications.filter(notification => notification.readAt == null).length);
+      setUnreadSystemNotificationCount(visibleNotifications.filter(notification => notification.readAt == null).length);
         // The first load is a baseline: never produce a pile of historical OS alerts.
         if (baselineLoaded) {
           deliverBrowserSystemNotifications(newNotifications);
@@ -5528,7 +5529,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           cancelTimelineHover();
         }}
         onClick={() => {
-          if (options?.disableOpenOnClick || isReminderChip) return;
+          if (options?.disableOpenOnClick) return;
+          if(isReminderChip){setClassicReminderTask(task);return;}
           openTaskWithFocusGuard(taskById.get(task.id) ?? task);
         }}
         onContextMenu={(event) => {
@@ -8628,7 +8630,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         error={subtaskCommentError} sending={subtaskCommentSending}
         autoFocus={subtaskCommentPanel.compose} scrollRef={subtaskCommentScrollRef}
       />}
-      {timelineOnly&&classicReminderDate&&<ClassicTimelineReminderDialog date={classicReminderDate} onClose={()=>setClassicReminderDate(null)} onSaved={async()=>{setClassicReminderDate(null);await load();}}/>}
+      {(classicReminderDate||classicReminderTask)&&<ClassicTimelineReminderDialog key={classicReminderTask?.id??'new'} date={classicReminderTask?.dueDate?new Date(classicReminderTask.dueDate):classicReminderDate??new Date()} task={classicReminderTask} onClose={()=>{setClassicReminderDate(null);setClassicReminderTask(null);}} onSaved={async()=>{setClassicReminderDate(null);setClassicReminderTask(null);await load();}}/>}
       {editorState ? (
         <TaskEditor
           inlineTarget={embeddedEventEditor ? fullscreenEventTarget : embeddedSubtaskEditor ? fullscreenFocusTarget : null}

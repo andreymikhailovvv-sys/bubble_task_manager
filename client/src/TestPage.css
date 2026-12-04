@@ -2618,3 +2618,14 @@ body:has(.tp-workspace) .standalone-group-manager button[type=submit]{background
 @media(prefers-reduced-motion:reduce){
  .tp-root :is(.tp-primary,.tp-secondary,.tp-action-soft,.tp-hero-add,.tp-focus-attach-button){transition:none!important;}
 }
+
+/* Inner habit hit area and mascot do not draw rectangular mouse-focus frames. */
+.tp-root .tp-habit-open,.tp-root .tp-habit-open:hover,.tp-root .tp-habit-open:focus:not(:focus-visible),.tp-mascot,.tp-mascot:hover,.tp-mascot:focus:not(:focus-visible){outline:none!important;box-shadow:none!important;border-color:transparent!important;background:transparent!important;}
+.tp-root .tp-habit-open:focus-visible,.tp-mascot:focus-visible{outline:none!important;box-shadow:none!important;}
+.tp-root .tp-habit-open:focus-visible .tp-habit-ring,.tp-mascot:focus-visible .planik-svg{filter:drop-shadow(0 0 3px #a78bfa);}
+.tp-progress-local .tp-local-popover{width:min(440px,calc(100vw - 32px));max-height:min(65vh,560px);overflow:auto;}
+.tp-progress-detail-section{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--tp-border);}
+.tp-progress-detail-heading{display:flex;justify-content:space-between;gap:10px;}
+.tp-progress-detail-list{display:grid;gap:3px;margin-top:5px;}
+.tp-progress-detail-task{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;background:transparent;border:0;color:var(--tp-text);padding:5px 0;min-width:0;}
+.tp-progress-detail-task span{overflow-wrap:anywhere;min-width:0;}

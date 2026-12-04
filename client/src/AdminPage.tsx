@@ -194,6 +194,18 @@ export default function AdminPage() {
     return () => { alive = false; };
   }, [selectedUserId, password, subscriptionHistoryRevision]);
 
+  async function updateAllowance(){
+    if(!selectedUser||subscriptionUpdating||!activePlan(selectedUser))return;
+    const target=selectedUser;
+    const raw=window.prompt('Новый общий лимит на текущий период (в кредитах). Уже потраченная сумма сохранится.',String((target.subscriptionAllowanceMilli||PLAN_CREDITS[target.subscriptionPlan]*1000)/1000));
+    if(raw===null)return;
+    const credits=Number(raw);
+    if(!Number.isInteger(credits)||credits<1||credits>1000000){setError('Введите целое число от 1 до 1 000 000');return;}
+    setSubscriptionUpdating(true);setError('');setSubscriptionNotice('');
+    try{const result=await api.adminSetSubscriptionAllowance({password,userId:target.id,credits,expectedPeriod:target.aiCreditsPeriod,expectedAllowanceMilli:target.subscriptionAllowanceMilli??0,requestId:crypto.randomUUID(),reason:subscriptionReason});
+      setUsers(prev=>prev.map(user=>user.id===result.user.id?{...user,...result.user}:user));setSubscriptionHistoryRevision(v=>v+1);setSubscriptionNotice('Лимит текущего периода обновлён.');
+    }catch(error){setError(error instanceof Error?error.message:'Не удалось изменить лимит');}finally{setSubscriptionUpdating(false);}
+  }
   async function updateSubscriptionPlan(subscriptionPlan: AdminSubscriptionPlan) {
     if (!selectedUser || subscriptionUpdating) return;
     const target = selectedUser;
@@ -515,6 +527,7 @@ export default function AdminPage() {
                     <div>Действует до: {formatAdminDate(selectedUser.subscriptionExpiresAt)}</div>
                     <div>Источник: {selectedUser.aiCreditsPeriod.startsWith('admin-subscription:') ? 'Администратор' : selectedUser.aiCreditsPeriod.startsWith('subscription:') ? 'Оплата' : '—'}</div>
                     <div>Остаток лимита: {(selectedUser.aiIncludedCreditsMilli / 1000).toLocaleString('ru-RU')}</div>
+                    {activePlan(selectedUser)&&<div>Общий лимит: {((selectedUser.subscriptionAllowanceMilli||PLAN_CREDITS[selectedUser.subscriptionPlan]*1000)/1000).toLocaleString('ru-RU')} <button type="button" disabled={subscriptionUpdating} onClick={()=>void updateAllowance()} className="ml-2 rounded-md border border-cyan-400/40 px-2 py-1 text-cyan-200">Изменить лимит</button></div>}
                     <div>Бонусные: {(selectedUser.aiBonusCreditsMilli / 1000).toLocaleString('ru-RU')}</div>
                     <div>Купленные: {(selectedUser.aiPurchasedCreditsMilli / 1000).toLocaleString('ru-RU')}</div>
                   </div>

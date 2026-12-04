@@ -7,6 +7,7 @@ type SubscriptionWallet = {
   subscriptionExpiresAt?: Date | null;
   aiCreditsPeriod?: string;
   aiIncludedCreditsMilli?: number;
+  subscriptionAllowanceMilli?: number;
 };
 
 export function subscriptionWindowBounds(now: Date) {
@@ -43,8 +44,9 @@ export async function getSubscriptionWindowLimits(
       if (record.createdAt >= dayStart) dailyUsed += used;
     }
   }
-  const weeklyCap = Math.floor(plan.creditsAmount * 1000 / 4);
-  const dailyCap = Math.floor(plan.creditsAmount * 1000 / 20);
+  const allowance = wallet.subscriptionAllowanceMilli || plan.creditsAmount * 1000;
+  const weeklyCap = Math.floor(allowance / 4);
+  const dailyCap = Math.floor(allowance / 20);
   const monthlyRemaining = Math.max(0, wallet.aiIncludedCreditsMilli ?? 0);
   const weeklyOwnRemaining = Math.max(0, weeklyCap - weeklyUsed - weeklyReserved);
   const dailyOwnRemaining = Math.max(0, dailyCap - dailyUsed - dailyReserved);
