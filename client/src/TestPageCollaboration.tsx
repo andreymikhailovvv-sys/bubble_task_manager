@@ -28,11 +28,11 @@ export function TestPageCollaboration({task,onClose,onChanged}:{task:Task;onClos
     <strong>{task.title}</strong>
     {error&&<p role="alert" className="tp-alert">{error}</p>}
     <p>Пригласите зарегистрированного пользователя. Задача, подзадачи и общение с ИИ будут доступны участникам.</p>
-    <button type="button" className="tp-primary" disabled={busy} onClick={()=>void run(async()=>{
+    <button type="button" className="tp-primary tp-action-shared" disabled={busy} onClick={()=>void run(async()=>{
       const {token}=await api.createTaskShare(task.id);
       setLink(window.location.origin+'/test-page?joinTask='+encodeURIComponent(token));setCopied(false);
     })}>{busy?<Loader2 className="tp-spin" size={16}/>:<Users size={16}/>} {link?'Получить актуальную ссылку':'Создать ссылку-приглашение'}</button>
-    {link&&<div className="tp-share-link"><input readOnly aria-label="Ссылка-приглашение" value={link} onFocus={event=>event.currentTarget.select()}/><button type="button" className="tp-secondary" onClick={()=>{void navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(cause=>setError(message(cause)));}}>{copied?<Check size={16}/>:<Copy size={16}/>} {copied?'Скопировано':'Копировать'}</button></div>}
+    {link&&<div className="tp-share-link"><input readOnly aria-label="Ссылка-приглашение" value={link} onFocus={event=>event.currentTarget.select()}/><button type="button" className="tp-secondary tp-action-shared" onClick={()=>{void navigator.clipboard.writeText(link).then(()=>setCopied(true)).catch(cause=>setError(message(cause)));}}>{copied?<Check size={16}/>:<Copy size={16}/>} {copied?'Скопировано':'Копировать'}</button></div>}
     {task.isCollaborative&&<>
       <h3>Ваш цвет</h3><div className="tp-collaboration-colors">{colors.map(color=><button type="button" key={color} style={{background:color}} aria-label={'Цвет '+color} aria-pressed={task.collaborationColor===color} disabled={busy} onClick={()=>void run(()=>api.updateTaskCollaboration(task.id,color))}>{task.collaborationColor===color&&<Check size={17}/>}</button>)}</div>
       <h3>Участники</h3>
@@ -57,7 +57,7 @@ export function TestPageInvitation({token,spheres,authenticated,onLogin,onClose,
   return <CollaborationDialog title="Приглашение в совместную задачу" onClose={onClose}>
     {!authenticated?<><p>Войдите в аккаунт, чтобы принять приглашение.</p><button className="tp-primary" type="button" onClick={onLogin}>Войти</button></>:<>
       {busy&&!preview&&<p>Загружаем приглашение…</p>}{error&&<p className="tp-alert" role="alert">{error}</p>}
-      {preview&&<><h3>{preview.title}</h3><p>Автор: {preview.ownerName} · Подзадач: {preview.subtaskCount}</p><p className="tp-share-description">{preview.description||'Без описания'}</p><label>Добавить в сектор<select value={sphereId} onChange={event=>setSphereId(event.target.value)}><option value="">Без сектора</option>{spheres.map(sphere=><option key={sphere.id} value={sphere.id}>{sphere.name}</option>)}</select></label><button type="button" className="tp-primary" disabled={busy} onClick={()=>void accept()}>Принять приглашение</button></>}
+      {preview&&<><h3>{preview.title}</h3><p>Автор: {preview.ownerName} · Подзадач: {preview.subtaskCount}</p><p className="tp-share-description">{preview.description||'Без описания'}</p><label>Добавить в сектор<select value={sphereId} onChange={event=>setSphereId(event.target.value)}><option value="">Без сектора</option>{spheres.map(sphere=><option key={sphere.id} value={sphere.id}>{sphere.name}</option>)}</select></label><button type="button" className="tp-primary tp-action-shared" disabled={busy} onClick={()=>void accept()}>Принять приглашение</button></>}
     </>}
   </CollaborationDialog>;
 }
@@ -82,6 +82,6 @@ export function TestPageSubtaskComments({task,onClose,onChanged}:{task:Task;onCl
   return <CollaborationDialog title="Комментарии к подзадаче" onClose={()=>{onClose();void onChanged();}}>
     <strong>{task.title}</strong>{error&&<p role="alert" className="tp-alert">{error}</p>}
     <div className="tp-shared-comments">{!comments.length&&<p className="tp-empty">Комментариев пока нет.</p>}{comments.map(comment=><article key={comment.id}><header><i style={{background:comment.authorColor||'#64748b'}}/><b>{comment.authorName}</b><small>{new Date(comment.createdAt).toLocaleString('ru-RU')}</small></header>{comment.parentCommentId&&<small>Ответ на: {comments.find(item=>item.id===comment.parentCommentId)?.content.slice(0,100)||'комментарий'}</small>}<p>{comment.content}</p><button type="button" className="tp-text-action" onClick={()=>setReply(comment)}>Ответить</button></article>)}</div>
-    <form className="tp-shared-comment-form" onSubmit={event=>void send(event)}>{reply&&<div>Ответ: {reply.authorName}<button type="button" onClick={()=>setReply(null)} aria-label="Отменить ответ"><X size={15}/></button></div>}<textarea aria-label="Комментарий" placeholder="Написать комментарий…" maxLength={3000} value={draft} onChange={event=>setDraft(event.target.value)}/><button className="tp-primary" type="submit" disabled={busy||!draft.trim()}><Send size={16}/> Отправить</button></form>
+    <form className="tp-shared-comment-form" onSubmit={event=>void send(event)}>{reply&&<div>Ответ: {reply.authorName}<button type="button" onClick={()=>setReply(null)} aria-label="Отменить ответ"><X size={15}/></button></div>}<textarea aria-label="Комментарий" placeholder="Написать комментарий…" maxLength={3000} value={draft} onChange={event=>setDraft(event.target.value)}/><button className="tp-primary tp-action-shared" type="submit" disabled={busy||!draft.trim()}><Send size={16}/> Отправить</button></form>
   </CollaborationDialog>;
 }
