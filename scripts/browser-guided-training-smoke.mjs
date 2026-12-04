@@ -398,7 +398,6 @@ try {
   await page.locator('.tp-actions').getByRole('button',{name:'Настройки',exact:true}).click();
   const simpleSettings=page.getByRole('dialog',{name:'Настройки Планировыча'});
   await simpleSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
-  await simpleSettings.getByRole('button',{name:'Режим',exact:true}).click();
   await simpleSettings.getByRole('button',{name:'Профессиональный режим',exact:true}).click();
   await page.waitForURL('**/professional');
   await primary.waitFor({state:'visible',timeout:30000});
@@ -407,7 +406,6 @@ try {
   await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Настройки',exact:true}).click();
   const professionalSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
   await professionalSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
-  await professionalSettings.getByRole('button',{name:'Режим',exact:true}).click();
   await professionalSettings.getByRole('button',{name:'Упрощённый режим',exact:true}).click();
   await page.waitForURL('**/test-page');
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
