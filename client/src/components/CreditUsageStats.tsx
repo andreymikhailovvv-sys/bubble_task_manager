@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CreditUsageStatistics } from '../lib/api';
 
 type CreditUsageStatsProps = {
@@ -16,6 +17,7 @@ export const formatCreditsMilli = (creditsMilli: number) => {
 };
 
 export function CreditUsageStats({ statistics, loading = false, error = null, compact = false, allowanceMilli }: CreditUsageStatsProps) {
+  const [period,setPeriod]=useState<'day'|'week'|'month'>('month');
   if (loading) return <div className="rounded-xl border border-slate-500/20 p-4 text-sm text-muted">Загружаем статистику…</div>;
   if (error) return <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{error}</div>;
   if (!statistics) return <div className="rounded-xl border border-slate-500/20 p-4 text-sm text-muted">Статистика пока недоступна.</div>;
@@ -28,6 +30,8 @@ export function CreditUsageStats({ statistics, loading = false, error = null, co
     ['Среднее / день · 30 дн.', statistics.averageDailyCreditsMilli]
   ] as const;
 
+  const selected=statistics.breakdowns?.[period]??(period==='month'?statistics:null);
+  const periodLabel={day:'Сегодня',week:'7 дней',month:'30 дней'}[period];
   const renderBreakdown = (title: string, items: CreditUsageStatistics['byModel']) => (
     <section className="rounded-xl border border-slate-500/20 p-3">
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h4>
@@ -62,10 +66,13 @@ export function CreditUsageStats({ statistics, loading = false, error = null, co
           </div>
         ))}
       </div>
-      <div className={compact ? 'space-y-2' : 'grid gap-3 md:grid-cols-2'}>
-        {renderBreakdown('По моделям · 30 дней', statistics.byModel)}
-        {renderBreakdown('По ИИ-инструментам · 30 дней', statistics.byFeature)}
+      <div role="group" aria-label="Период статистики" className="flex flex-wrap gap-2">
+        {(['day','week','month'] as const).map(p=><button type="button" key={p} aria-pressed={p===period} onClick={()=>setPeriod(p)} className={'rounded-lg border px-3 py-1.5 text-xs '+(p===period?'border-violet-400 bg-violet-500/15 text-primary':'border-slate-500/30 text-muted')}>{p==='day'?'День':p==='week'?'Неделя':'Месяц'}</button>)}
       </div>
+      {selected?<div className={compact ? 'space-y-2' : 'grid gap-3 md:grid-cols-2'}>
+        {renderBreakdown('По моделям · '+periodLabel, selected.byModel)}
+        {renderBreakdown('По ИИ-инструментам · '+periodLabel, selected.byFeature)}
+      </div>:<p className="text-xs text-muted">Разбивка за этот период пока недоступна.</p>}
       <p className="text-[10px] leading-relaxed text-muted">
         {allowanceMilli ? 'Расход за выбранные интервалы в процентах от текущего общего лимита. Включены все подтверждённые списания, в том числе из дополнительного баланса.' : 'Учитываются подтверждённые списания, записанные после включения этой статистики.'}
       </p>

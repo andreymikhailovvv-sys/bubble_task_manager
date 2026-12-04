@@ -168,6 +168,7 @@ internal fun NativeAiCreditsDialog(
     var tab by remember{mutableIntStateOf(0)}
     var catalog by remember{mutableStateOf<AiCreditCatalog?>(null)}
     var usage by remember{mutableStateOf<AiCreditUsage?>(null)}
+    var usagePeriod by remember{mutableStateOf("month")}
     var loadingCatalog by remember{mutableStateOf(true)}
     var loadingStats by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -358,8 +359,15 @@ internal fun NativeAiCreditsDialog(
                             }
                         }
                     }
-                    listOf("По моделям · 30 дней" to usage!!.byModel,
-                        "По ИИ-инструментам · 30 дней" to usage!!.byFeature)
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("day" to "День","week" to "Неделя","month" to "Месяц").forEach{(key,title)->
+                            TextButton(onClick={usagePeriod=key}){Text(title,fontWeight=if(usagePeriod==key)FontWeight.Bold else FontWeight.Normal)}
+                        }
+                    }
+                    val selected=usage!!.breakdowns[usagePeriod]
+                    val periodLabel=when(usagePeriod){"day"->"Сегодня";"week"->"7 дней";else->"30 дней"}
+                    listOf("По моделям · $periodLabel" to (selected?.byModel?:if(usagePeriod=="month")usage!!.byModel else emptyList()),
+                        "По ИИ-инструментам · $periodLabel" to (selected?.byFeature?:if(usagePeriod=="month")usage!!.byFeature else emptyList()))
                         .forEach{(title,items)->
                             Column(Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))

@@ -338,6 +338,7 @@ export type CreditUsageStatistics = {
   averageDailyCreditsMilli: number;
   byModel: CreditUsageBreakdownItem[];
   byFeature: CreditUsageBreakdownItem[];
+  breakdowns?: Record<'day'|'week'|'month',{byModel:CreditUsageBreakdownItem[];byFeature:CreditUsageBreakdownItem[]}>;
   daily: Array<{ date: string; creditsMilli: number }>;
   trackingStartedAt: string | null;
 };

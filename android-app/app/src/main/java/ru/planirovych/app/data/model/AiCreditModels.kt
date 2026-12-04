@@ -27,11 +27,14 @@ data class AiCreditPurchaseStatus(val purchase:AiCreditPurchase)
 data class AiCreditUsageItem(val key:String="",val label:String="",val creditsMilli:Long=0,
     val children:List<AiCreditUsageItem> = emptyList())
 @Serializable
+data class AiCreditBreakdown(val byModel:List<AiCreditUsageItem> = emptyList(),val byFeature:List<AiCreditUsageItem> = emptyList())
+@Serializable
 data class AiCreditUsage(
     val todayCreditsMilli:Long=0,val weekCreditsMilli:Long=0,
     val monthCreditsMilli:Long=0,val averageDailyCreditsMilli:Long=0,
     val byModel:List<AiCreditUsageItem> = emptyList(),
     val byFeature:List<AiCreditUsageItem> = emptyList(),
+    val breakdowns:Map<String,AiCreditBreakdown> = emptyMap(),
     val trackingStartedAt:String?=null
 )
 @Serializable

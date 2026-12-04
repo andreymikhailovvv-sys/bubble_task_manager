@@ -8,6 +8,7 @@ struct NativeCreditsSheet: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var selectedTab = 0
+    @State private var usagePeriod = "month"
 
     private var accent: Color { Color(red: 0.53, green: 0.39, blue: 0.89) }
     private var currentCredits: Double {
@@ -65,8 +66,13 @@ struct NativeCreditsSheet: View {
                                 metric("В среднем за день", stats.averageDailyCreditsMilli)
                             }
                         } else {
-                            breakdown("По функциям", stats.byFeature)
-                            breakdown("По моделям", stats.byModel)
+                            Picker("Период", selection: $usagePeriod) {
+                                Text("День").tag("day")
+                                Text("Неделя").tag("week")
+                                Text("Месяц").tag("month")
+                            }.pickerStyle(.segmented)
+                            breakdown("По функциям", stats.breakdowns?[usagePeriod]?.byFeature ?? (usagePeriod == "month" ? stats.byFeature : []))
+                            breakdown("По моделям", stats.breakdowns?[usagePeriod]?.byModel ?? (usagePeriod == "month" ? stats.byModel : []))
                         }
                     } else if isLoading {
                         ProgressView("Загружаем статистику…").padding()
