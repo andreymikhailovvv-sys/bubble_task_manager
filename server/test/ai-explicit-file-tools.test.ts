@@ -49,7 +49,12 @@ test('вложения для долговременного хранения п
   assert.equal(validateConversationUploads([document]).length, 1);
   assert.throws(() => validateConversationUploads([{ ...document, size: 50 }]), /Размер/);
   assert.throws(() => validateConversationUploads([{ ...document, contentBase64: '!invalid!' }]), /Некорректное/);
-  assert.throws(() => validateConversationUploads(Array(4).fill(document)), /не более трёх/);
+  assert.equal(validateConversationUploads(Array(8).fill(document)).length, 8);
+  assert.throws(() => validateConversationUploads(Array(9).fill(document)), /не более восьми/);
+  const maxBytes = 20 * 1024 * 1024;
+  const maxFile = { ...document, size: maxBytes, contentBase64: Buffer.alloc(maxBytes).toString('base64') };
+  assert.equal(validateConversationUploads([maxFile]).length, 1);
+  assert.throws(() => validateConversationUploads([{ ...maxFile, size: maxBytes + 1 }]), /20 МБ/);
 });
 
 test('tool loop отправляет выбранное содержимое модели только после read_file, а не при простом перечислении', async () => {
