@@ -278,7 +278,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         <p>{task?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
       {messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
         {noticeTimeline.buckets[index].map(renderNotice)}
-        <article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
+        <article key="reply" className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
           <WorkAiMessageBody content={splitAiMessageAttachments(message.content.replace(TASK_REF,'').trim()).text}/>
@@ -305,7 +305,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
       </article></Fragment>)}
       {noticeTimeline.buckets[messages.length].map(renderNotice)}
-      {showStream&&<Fragment key={streamTurn!.key}><article className="tp-chat-message is-streaming" aria-live="off">
+      {showStream&&<Fragment key={streamTurn!.key}><article key="reply" className="tp-chat-message is-streaming" aria-live="off">
         <div className="tp-message-top"><span>ИИ</span></div>
         <div className="tp-message-body"><AiStreamingMessageBody content={streamText}/></div>
       </article></Fragment>}

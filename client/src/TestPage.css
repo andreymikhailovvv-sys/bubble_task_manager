@@ -2374,3 +2374,6 @@ body:has(.tp-workspace){background-attachment:scroll;background-repeat:no-repeat
 @keyframes tp-stream-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:700px){.tp-root .tp-chat-list .tp-chat-message:not(.mine),.tp-root .tp-task-chat .tp-chat-list .tp-chat-message:not(.mine){width:92%;}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-chat-list .tp-chat-message.is-streaming{animation:none;}}
+
+/* Seamless workspace background, without a divider along the sidebar. */
+.tp-root.tp-workspace .tp-sidebar{border-inline:0;border-bottom:0;}
