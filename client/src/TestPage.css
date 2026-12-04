@@ -2403,8 +2403,9 @@ html:has(.tp-workspace.tp-dark){background:#131419;}
 body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh;background:transparent!important;}
 .tp-root.tp-workspace{min-height:100dvh;background:var(--tp-workspace-background)!important;background-repeat:no-repeat!important;background-size:100% 100%!important;}
 .tp-root.tp-workspace :is(.tp-shell,.tp-main,.tp-sidebar){background:transparent!important;}
-.tp-root .tp-parent-chip.tp-sector-chip,.tp-root .tp-parent-chip.tp-sector-chip:hover{color:#fff!important;background:color-mix(in srgb,var(--tp-sector-color,#64748b) 35%,#111827)!important;border-color:transparent;}
-.tp-root .tp-parent-chip.tp-sector-chip:not(:disabled):hover{filter:brightness(1.12);}
+/* High-contrast parent task links are dark-theme only. Keep the original light palette. */
+.tp-root.tp-dark .tp-parent-chip.tp-sector-chip,.tp-root.tp-dark .tp-parent-chip.tp-sector-chip:hover{color:#fff!important;background:color-mix(in srgb,var(--tp-sector-color,#64748b) 35%,#111827)!important;border-color:transparent;}
+.tp-root.tp-dark .tp-parent-chip.tp-sector-chip:not(:disabled):hover{filter:brightness(1.12);}
 .tp-root.tp-light .tp-actions>button.auth-register-button,.tp-root.tp-light .tp-actions>button.auth-register-button:hover{background:var(--tp-create)!important;border-color:var(--tp-create)!important;color:#fff!important;}
 .tp-root.tp-light .tp-actions>button.auth-login-button,.tp-root.tp-light .tp-actions>button.auth-login-button:hover{color:var(--tp-text)!important;background:var(--tp-panel)!important;border-color:var(--tp-border)!important;}
 .tp-root.tp-light .tp-actions>button.auth-login-button:hover{background:#e8e4f6!important;border-color:var(--tp-accent-strong)!important;}
