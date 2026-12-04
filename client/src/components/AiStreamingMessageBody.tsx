@@ -12,5 +12,5 @@ export const AiStreamingMessageBody = memo(function AiStreamingMessageBody({ con
         </div>
       ))}
     </div>
-  ))}</>;
+  ), true)}</>;
 });

@@ -720,7 +720,7 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
                         fontSize=14.sp,
                         taskTitles=taskTitles,
                         completedTaskIds=completedTaskIds,
-                        onOpenTaskReference=onOpenTaskReference)
+                        onOpenTaskReference=onOpenTaskReference,streaming=pending)
                     else Text(content,color=c.userText,fontSize=14.sp,lineHeight=22.sp)
                     if(attachmentNames.isNotEmpty()){
                         NativeAiMessageAttachmentTiles(attachmentNames,c)

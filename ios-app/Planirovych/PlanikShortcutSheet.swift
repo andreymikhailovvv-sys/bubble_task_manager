@@ -49,7 +49,7 @@ struct PlanikShortcutSheet: View {
                 Text(progressLabel).font(.headline)
                 ProgressView().tint(accent)
                 if !session.chatStreamText.isEmpty {
-                    ScrollView { NativeAIMessageBody(session: session, content: session.chatStreamText).frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView { NativeAIMessageBody(session: session, content: session.chatStreamText, streaming: true).frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(maxHeight: 120)
                 }
                 Spacer(minLength: 0)
