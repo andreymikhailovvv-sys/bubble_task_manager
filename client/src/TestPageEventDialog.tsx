@@ -26,7 +26,7 @@ export function TestPageEventDialog({task,day,initialKind='EVENT',timeZone,spher
         <label>Уведомление<select value={notify} onChange={event=>setNotify(event.target.value)}>{Array.from(new Set(['off','0','15','30','60','180',notify])).map(v=><option key={v} value={v}>{v==='off'?'Без уведомления':v==='0'?'В момент начала':'За '+v+' мин.'}</option>)}</select></label>
         <label>Описание<textarea rows={3} value={description} onChange={event=>setDescription(event.target.value)}/></label>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
-        <div className="tp-event-actions">{onDelete&&<button type="button" disabled={busy} className="tp-task-settings-danger" onClick={()=>{if(window.confirm('Удалить событие?'))void run(onDelete);}}>Удалить</button>}<button type="submit" className="tp-primary" disabled={busy}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+        <div className="tp-event-actions">{onDelete&&<button type="button" disabled={busy} className="tp-task-settings-danger" onClick={()=>{if(window.confirm('Удалить событие?'))void run(onDelete);}}>Удалить</button>}<button type="submit" className={task?'tp-primary tp-action-edit':'tp-primary tp-action-create'} disabled={busy}>{busy?'Сохраняем…':'Сохранить'}</button></div>
       </form>
     </section>
   </div>;
