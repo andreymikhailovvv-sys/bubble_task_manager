@@ -660,3 +660,28 @@ test('task conversations use Planik floating panel, preserve task API and reset 
  assert.match(chat,/const title=modalTask\?'ИИ по задаче':'Планик AI'/);
  assert.match(styles,/\.tp-task-context-speech/);
 });
+
+test('simple overview defaults to today and filters both task lists in account time zone',()=>{
+ assert.match(testPage,/useState<'today'\|'tomorrow'\|'week'>\('today'\)/);
+ assert.match(testPage,/overviewSearchTasks\.filter\(task=>matchesDeadline\(task\.dueDate,isDone\(task\),overviewPeriod,clock,timeZone\)/);
+ assert.match(testPage,/subtasks\.filter\(task=>!isDone\(task\)&&matchesDeadline\(task\.dueDate,isDone\(task\),overviewPeriod,clock,timeZone\)/);
+ assert.match(testPage,/aria-label="Период задач на обзоре"/);
+ assert.match(testPage,/calendar\(\[\.\.\.overviewSearchTasks/);
+});
+test('simple controls preserve semantic colors, keyboard focus and full-height canvas',()=>{
+ const deadline=read('../src/TestPageDeadlineDialog.tsx'),timeline=read('../src/TestPageTimelinePick.tsx'),settings=read('../src/TestPageSettings.tsx'),taskDialog=read('../src/TestPageTaskDialog.tsx'),event=read('../src/TestPageEventDialog.tsx');
+ assert.match(deadline,/tp-secondary tp-action-edit/);
+ assert.match(deadline,/tp-secondary tp-action-complete/);
+ assert.match(timeline,/tp-timeline-pick tp-action-feature/);
+ assert.match(settings,/tp-secondary tp-action-create" type="button" onClick=\{\(\) => void runCheckup/);
+ assert.match(taskDialog,/\{task&&<button type="submit" form="tp-task-settings-form" className="tp-save-close"/);
+ assert.match(event,/kind==='REMINDER'\?' tp-reminder-dialog'/);
+ assert.match(styles,/\.tp-task-open:not\(:focus-visible\):hover\{outline:none!important/);
+ assert.match(styles,/\.tp-task-open:focus-visible\{outline:2px/);
+ assert.match(styles,/\.tp-root\.tp-workspace\{min-height:100dvh;background:var\(--tp-workspace-background\)!important/);
+ assert.match(styles,/\.tp-parent-chip\.tp-sector-chip:hover\{color:#fff!important/);
+ assert.match(styles,/\.tp-notes-area :is\(\.standalone-notes-create/);
+ assert.match(styles,/\.tp-capability-tier\{top:9px;right:9px;border:1px/);
+ assert.match(styles,/@property --tp-habit-progress/);
+ assert.match(read('../src/TestPageHabits.tsx'),/style=\{\{'--tp-habit-progress':\(progress\*100\)\+'%'\}/);
+});

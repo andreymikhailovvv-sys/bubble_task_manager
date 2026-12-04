@@ -116,6 +116,7 @@ export default function TestPage() {
   const [overviewSearchOpen, setOverviewSearchOpen] = useState(false);
   const [overviewQuery, setOverviewQuery] = useState('');
   const [overviewCalendar,setOverviewCalendar]=useState<'tasks'|null>(null);
+  const [overviewPeriod,setOverviewPeriod]=useState<'today'|'tomorrow'|'week'>('today');
   const [tasksCalendar,setTasksCalendar]=useState(false);
   const [postponing,setPostponing]=useState<string|null>(null);
   const [postponedIds,setPostponedIds]=useState<string[]>([]);
@@ -312,10 +313,12 @@ export default function TestPage() {
   const totalDone = rootTasks.filter(isDone).length;
   const searchRootTasks=useMemo(()=>tasks.filter(task=>!task.parentTaskId),[tasks]);
   const activeTasks = useMemo(()=>rootTasks.filter(task => !isDone(task)).sort(sortByDate),[rootTasks]);
-  const upcomingSubtasks = useMemo(()=>subtasks.filter(task => !isDone(task) && !!task.dueDate).sort(sortByDate),[subtasks]);
-  const overviewTasks = useMemo(()=>overviewQuery.trim()
+  const overviewPeriodLabel={today:'Сегодня',tomorrow:'Завтра',week:'На неделю'}[overviewPeriod];
+  const overviewSearchTasks = useMemo(()=>overviewQuery.trim()
     ? activeTasks.filter(task => matchesWorkspaceText(task.title+' '+(task.description||''),overviewQuery))
     : activeTasks,[activeTasks,overviewQuery]);
+  const overviewTasks = useMemo(()=>overviewSearchTasks.filter(task=>matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone)),[overviewSearchTasks,overviewPeriod,clock,timeZone]);
+  const upcomingSubtasks = useMemo(()=>subtasks.filter(task=>!isDone(task)&&matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone)).sort(sortByDate),[subtasks,overviewPeriod,clock,timeZone]);
   const deferredQuery=useDeferredValue(query);
   const visibleTasks = useMemo(()=>rootTasks.filter(task => {
     if (sphereFilter !== 'all' && (task.sphereId || 'none') !== sphereFilter) return false;
@@ -801,8 +804,9 @@ export default function TestPage() {
             <TestPageHabits key={user.id} timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
             <TestPageRating user={user}/>
             {SHOW_OVERDUE_OVERVIEW&&overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
+            <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>
             <div className="tp-board">
-              <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>Ближайшие дела и ваши приоритеты</p></div>
+              <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>{overviewPeriodLabel} · Ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
                   {overviewSearchOpen&&<label className="tp-overview-search-field tp-overview-search-inline">
                     <input type="text" autoFocus value={overviewQuery} onChange={event=>setOverviewQuery(event.target.value)}
@@ -816,14 +820,14 @@ export default function TestPage() {
                   <button type="button" onClick={() => setSection('tasks')}>Все задачи <ChevronRight size={16}/></button>
                 </div></div>
 
-                {overviewCalendar==='tasks'?calendar([...overviewTasks,...subtasks.filter(item=>!overviewQuery.trim()||matchesWorkspaceText(item.title+' '+(item.description||''),overviewQuery)),...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
+                {overviewCalendar==='tasks'?calendar([...overviewSearchTasks,...subtasks.filter(item=>!overviewQuery.trim()||matchesWorkspaceText(item.title+' '+(item.description||''),overviewQuery)),...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
                 <div className="tp-overview-task-list">{overviewTasks.slice(0,6).map(task=>taskRow(task))}</div>
-                {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Активных задач нет. Можно заняться чем-то приятным.'}</p>}
+                {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Нет активных задач на выбранный период.'}</p>}
                 <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button></>}
               </section>
-              <section className="tp-card tp-upcoming-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>Конкретные следующие шаги</p></div><button type="button" onClick={()=>{setUpcomingLimit(40);setUpcomingOpen(true);}}>Посмотреть все <ChevronRight size={16}/></button></div>
+              <section className="tp-card tp-upcoming-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>{overviewPeriodLabel} · Конкретные следующие шаги</p></div><button type="button" onClick={()=>{setUpcomingLimit(40);setUpcomingOpen(true);}}>Посмотреть все <ChevronRight size={16}/></button></div>
                 <div className="tp-upcoming-list">{upcomingSubtasks.slice(0,9).map(task => taskRow(task, true))}
-                {!upcomingSubtasks.length && <p className="tp-empty">Подзадач с установленным сроком пока нет.</p>}</div>
+                {!upcomingSubtasks.length && <p className="tp-empty">Нет подзадач на выбранный период.</p>}</div>
               </section>
             </div>
           </>}
@@ -894,7 +898,7 @@ export default function TestPage() {
       {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
     </button>,document.body)}
     <TestPageWindowPresence>{deadlineTaskId&&taskLookup.get(deadlineTaskId)&&<TestPageDeadlineDialog key={deadlineTaskId} task={taskLookup.get(deadlineTaskId)!} timeZone={timeZone} tasks={tasks} spheres={spheres} onSave={value=>updateDueDate(taskLookup.get(deadlineTaskId)!,value)} onClose={()=>setDeadlineTaskId(null)}/>}</TestPageWindowPresence>
-    <TestPageWindowPresence>{upcomingOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setUpcomingOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все ближайшие подзадачи"><header><div><h2>Ближайшие подзадачи</h2><p>{upcomingSubtasks.length} подзадач</p></div><button type="button" aria-label="Закрыть" onClick={()=>setUpcomingOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overdue-dialog-list">{upcomingSubtasks.slice(0,upcomingLimit).map(task=>taskRow(task,true))}{!upcomingSubtasks.length&&<p>Подзадач с установленным сроком пока нет.</p>}{upcomingLimit<upcomingSubtasks.length&&<button type="button" className="tp-secondary" onClick={()=>setUpcomingLimit(value=>value+40)}>Показать ещё</button>}</div></section></div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{upcomingOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setUpcomingOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все ближайшие подзадачи"><header><div><h2>Ближайшие подзадачи</h2><p>{upcomingSubtasks.length} подзадач</p></div><button type="button" aria-label="Закрыть" onClick={()=>setUpcomingOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overdue-dialog-list">{upcomingSubtasks.slice(0,upcomingLimit).map(task=>taskRow(task,true))}{!upcomingSubtasks.length&&<p>Нет подзадач на выбранный период.</p>}{upcomingLimit<upcomingSubtasks.length&&<button type="button" className="tp-secondary" onClick={()=>setUpcomingLimit(value=>value+40)}>Показать ещё</button>}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{overdueOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverdueOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все просроченные задачи и подзадачи"><header><div><h2>Все просроченные</h2><p>{overdueItems.length} задач и подзадач</p></div><div className="tp-overdue-header-actions">{bulkPostpone()}<button type="button" onClick={()=>setOverdueOpen(false)} aria-label="Закрыть"><X size={19}/></button></div></header><div className="tp-dialog-content tp-overdue-dialog-list">{overdueItems.map(overdueRow)}{!overdueItems.length&&<p>Просроченных задач нет.</p>}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
       <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><div className="tp-focus-title-line">{titleEdit?.id===focusTask.id?<form className="tp-focus-title-edit" onSubmit={event=>{event.preventDefault();void saveFocusTitle();}}><input autoFocus aria-label="Название задачи" maxLength={180} value={titleEdit.value} onChange={event=>setTitleEdit({id:focusTask.id,value:event.target.value})} onKeyDown={event=>{if(event.key==='Escape')setTitleEdit(null);}}/><button type="submit" disabled={titleSaving||!titleEdit.value.trim()} aria-label="Сохранить название"><Check size={17}/></button><button type="button" disabled={titleSaving} onClick={()=>setTitleEdit(null)} aria-label="Отменить редактирование"><X size={17}/></button></form>:<><h2>{focusTask.title}<SharedTaskIcon task={focusTask}/></h2><button className="tp-title-pencil" type="button" aria-label="Изменить название задачи" title="Изменить название" onClick={()=>setTitleEdit({id:focusTask.id,value:focusTask.title})}><Pencil size={15}/></button></>}</div>
