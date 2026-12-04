@@ -39,6 +39,7 @@ type Props = {
   onOpenTask: (task: Task) => void;
   onDataChanged: () => void;
   incomingMessage?: ChatMessage | null;
+  incomingFiles?: File[] | null;
 };
 const model: AiChatModel = 'gpt-6-luna';
 const TASK_REF = /\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]/g;
@@ -49,7 +50,7 @@ function refs(content:string, tasks:Task[]):Task[] {
 }
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
@@ -92,15 +93,17 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     const allowed=items.filter(file=>/\.(pdf|docx|xlsx?|png|jpe?g|webp|gif|txt)$/i.test(file.name)
       || ['application/pdf','image/png','image/jpeg','image/webp','image/gif','text/plain'].includes(file.type));
     if(items.length!==allowed.length)setError('Допустимы PDF, DOCX, XLS/XLSX, TXT и изображения.');
-    if(allowed.some(file=>file.size>8*1024*1024)){
-      setError('Размер каждого файла не должен превышать 8 МБ.');return;
+    if(allowed.some(file=>file.size>20*1024*1024)){
+      setError('Размер каждого файла не должен превышать 20 МБ.');return;
     }
     setPendingFiles(current=>{
       const next=[...current,...allowed];
-      if(next.length>3)setError('Можно прикрепить максимум три файла.');
-      return next.slice(0,3);
+      if(next.length>8)setError('Можно прикрепить максимум 8 файлов.');
+      return next.slice(0,8);
     });
   };
+  const lastIncomingFiles=useRef<File[]|null>(null);
+  useEffect(()=>{if(incomingFiles&&incomingFiles!==lastIncomingFiles.current){lastIncomingFiles.current=incomingFiles;addFiles(incomingFiles);}},[incomingFiles]);
   const encodeFile=async(file:File):Promise<ChatAttachmentPayload>=>{
     const source=await prepareAiChatImageFile(file);
     const base64=await new Promise<string>((resolve,reject)=>{

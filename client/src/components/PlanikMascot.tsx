@@ -25,6 +25,7 @@ const POPPER_CONFETTI = Array.from({ length: 24 }, (_, index) => ({
 }));
 
 type Props = {
+  onFilesDrop?: (files: File[]) => void;
   notificationCount?: number;
   typingSignal?: number;
   busy?: boolean;
@@ -49,6 +50,7 @@ type Props = {
  * provide the existing notification, draft, progress and completion signals.
  */
 export const PlanikMascot = memo(function PlanikMascot({
+  onFilesDrop,
   notificationCount = 0,
   busy = false,
   responding = false,
@@ -65,6 +67,7 @@ export const PlanikMascot = memo(function PlanikMascot({
   arrivalKey: surfaceArrivalKey = 0,
   trainingPoint
 }: Props) {
+  const [fileHover,setFileHover]=useState(false);
   const identity = useMascotIdentity();
   const baseVariant = variantOverride ?? identity?.variant ?? 'planner';
   const baseSkinId = skinOverride ?? identity?.skinId ?? 'classic';
@@ -272,6 +275,10 @@ export const PlanikMascot = memo(function PlanikMascot({
     <span
       className={`planik-mascot planik-mascot--${size} ${variant === 'economic' ? 'planik-mascot--economic' : ''} ${className}`}
       data-mode={mode}
+      data-file-hover={fileHover||undefined}
+      onDragOver={event=>{if(!onFilesDrop||!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';setFileHover(true);}}
+      onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFileHover(false);}}
+      onDrop={event=>{if(!onFilesDrop||!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setFileHover(false);const files=Array.from(event.dataTransfer.files);if(files.length)onFilesDrop(files);}}
       data-completion={showCompletion ? "true" : undefined}
       data-arriving={arriving}
       data-finance-leaving={leaving || undefined}
@@ -560,7 +567,9 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g></g>
         </g>}
         </g>
+      {fileHover&&<g className="planik-file-briefcase" aria-hidden="true" pointerEvents="none"><path d="M174 248 L183 210 L247 210 L256 248" fill="#b9afff" stroke="#514785" strokeWidth="5"/><rect x="161" y="246" width="108" height="52" rx="9" fill="#56528c" stroke="#b9afff" strokeWidth="4"/><path d="M202 269h26M215 256v26" stroke="#fff" strokeWidth="5" strokeLinecap="round"/></g>}
       </svg>
+      {fileHover&&<span className="planik-file-drop-label">Отпустите файлы</span>}
     </span>
   );
 });

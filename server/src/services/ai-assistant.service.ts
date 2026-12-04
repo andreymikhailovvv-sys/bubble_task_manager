@@ -1,7 +1,7 @@
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, modelAccessError, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
-import { deductEfficiencyPenalty } from './efficiency-rating.service.js';
+import { EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty } from './efficiency-rating.service.js';
 import { randomUUID } from 'node:crypto';
 import { FormData } from 'undici';
 import { openAiFetch } from '../lib/openai-fetch.js';
@@ -421,8 +421,8 @@ const AI_CHAT_MODEL_BY_OPTION: Record<AiChatModel, string> = {
   'gpt-6.1-sol': AI_CHAT_MODEL_FULL
 };
 const SUPPORTED_REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh'] as const;
-const MAX_ATTACHMENTS = 3;
-const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const MAX_ATTACHMENTS = 8;
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MOSCOW_TIMEZONE = 'Europe/Moscow';
 const formatTimeZoneLabel = (timeZone: string) => `${timeZone}${timeZone === MOSCOW_TIMEZONE ? ', UTC+3' : ''}`;
 
@@ -457,7 +457,7 @@ const resolveModelCredits = (model: string): number => {
   return 1;
 };
 
-const AI_PRODUCT_ACTION_RATING_BONUS = 0.3;
+const AI_PRODUCT_ACTION_RATING_BONUS = 0.24;
 type AiProductAction = 'optimize_timeline' | 'generate_task' | 'generate_subtasks' | 'parse_recurrence';
 
 const aiCreditEfficiencyData = (cost: number, period: string, currentPeriod: string | undefined) => (
@@ -498,7 +498,7 @@ async function recordAiEfficiencyBonus(userId: string, delta: number) {
     const penaltyAtMs = fromMs + (3 + index) * hourMs;
     const hour = localHour(penaltyAtMs, user.timeZone || 'Europe/Moscow');
     const bucketPenalty = hour >= 0 && hour < 8 ? 0.5 : 1;
-    Object.assign(scores, deductEfficiencyPenalty(scores, bucketPenalty * 4));
+    Object.assign(scores, deductEfficiencyPenalty(scores, bucketPenalty * 4 * EFFICIENCY_PENALTY_MULTIPLIER));
   }
   if (efficiencyTotal(scores) < 100) scores.ai = clampEfficiencyBucket(scores.ai + Math.min(delta, 100 - efficiencyTotal(scores)));
   await prisma.user.update({

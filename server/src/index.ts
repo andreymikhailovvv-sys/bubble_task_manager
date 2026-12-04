@@ -8,7 +8,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apiRouter } from './routes/api.js';
-import { authSession } from './middleware/auth.js';
+import { authSession, requireAuth } from './middleware/auth.js';
 import { accountMailConfigurationIssues } from './services/account-email.service.js';
 import { dispatchOneLegacyVerificationReminder } from './services/legacy-email-outreach.service.js';
 import { dispatchOneTelegramEmailVerificationOutreach } from './services/telegram-email-outreach.service.js';
@@ -77,7 +77,11 @@ app.use((req, res, next) => {
   if (req.hostname.toLowerCase() === 'work.planirovych.ru') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   next();
 });
-app.use(express.json({ limit: requestBodyLimit }));
+// Eight 20 MiB files become ~214 MiB of base64. Only upload endpoints need the larger parser.
+const uploadJson = express.json({ limit: '225mb' });
+const normalJson = express.json({ limit: requestBodyLimit });
+const isUploadRequest=(req:express.Request)=>req.method==='POST' && /^\/api\/(?:ai-chat|ai-general-chat|tasks\/ai-generate|tasks\/[^/]+\/(?:ai-chat|attachments))\/?$/.test(req.path);
+app.use((req,res,next)=>isUploadRequest(req)?next():normalJson(req,res,next));
 app.use(express.urlencoded({ extended: true, limit: requestBodyLimit }));
 app.use(cookieParser());
 app.use(passport.initialize());
@@ -89,6 +93,7 @@ if (authMailIssues.length) {
   console.info('[AuthEmail] transactional SMTP settings present (delivery not yet tested).');
 }
 app.use(authSession);
+app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(req,res,next)):next());
 app.use('/api', apiRouter);
 
 app.use('/api', (error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {

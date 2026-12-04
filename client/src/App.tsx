@@ -35,6 +35,7 @@ import { AiCheckupScheduleSettings } from './components/AiCheckupScheduleSetting
 import { TaskCompletionReportDialog } from './components/TaskCompletionReportDialog';
 import { TaskAiEmptyState } from './components/TaskAiEmptyState';
 import { CustomSelect } from './components/CustomSelect';
+import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
 import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, formatStorageMiB, type AttachmentStorage, type AccountAttachment, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
 import { calcScore, getTaskCoefficient, type BubbleRankingMode } from './lib/layout';
 import { resolveSphereIcon } from './lib/sphereIcons';
@@ -149,8 +150,8 @@ const SUBSCRIPTION_PLANS: Array<{ key: keyof SubscriptionLinks; name: string; pr
   { key: 'pro', name: 'Про', price: '599 ₽/мес', badge: 'Оптимальный выбор', features: [...PLAN_FEATURES.pro] },
   { key: 'max', name: 'Максимум', price: '1290 ₽/мес', badge: 'Все возможности', features: [...PLAN_FEATURES.max] }
 ];
-const MAX_AI_ATTACHMENTS = 3;
-const MAX_AI_ATTACHMENT_SIZE = 8 * 1024 * 1024;
+const MAX_AI_ATTACHMENTS = 8;
+const MAX_AI_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 const SUPPORTED_AI_FILE_TYPES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -931,7 +932,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsSection,setSettingsSection]=useState<'home'|'mode'|'theme'|'timezone'|'notifications'|'checkup'|'report'>('home');
+  const [settingsSection,setSettingsSection]=useState<'home'|'mode'|'theme'|'timezone'|'notifications'|'checkup'|'report'|'attachments'>('home');
+  const settingsAttachmentStorage = useAttachmentStorage(isSettingsOpen);
   useEffect(()=>{if(!isSettingsOpen)setSettingsSection('home');},[isSettingsOpen]);
   const [reportPromptTask, setReportPromptTask] = useState<Task | null>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
@@ -2950,14 +2952,14 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
     if (oversized) {
-      setAiError(`Файл ${oversized.name} превышает лимит 8MB.`);
+      setAiError(`Файл ${oversized.name} превышает лимит 20MB.`);
       return;
     }
 
     setAiPendingFiles((prev) => {
       const merged = [...prev, ...normalized];
       if (merged.length > MAX_AI_ATTACHMENTS) {
-        setAiError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файла.`);
+        setAiError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файлов.`);
         return merged.slice(0, MAX_AI_ATTACHMENTS);
       }
       return merged;
@@ -2972,9 +2974,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const addAiChatFiles = (files: File[]) => {
     const normalized = files.filter((file) => SUPPORTED_AI_FILE_TYPES.has(file.type) || /\.(pdf|docx|xlsx?|png|jpe?g|webp|gif|txt)$/i.test(file.name));
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
-    if (oversized) { setAiChatError(`Файл ${oversized.name} превышает лимит 8MB.`); return; }
+    if (oversized) { setAiChatError(`Файл ${oversized.name} превышает лимит 20MB.`); return; }
     if (normalized.length !== files.length) setAiChatError('Можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения.');
-    setAiChatPendingFiles((previous) => [...previous, ...normalized].slice(0, MAX_AI_ATTACHMENTS));
+    setAiChatPendingFiles((previous) => {if(previous.length+normalized.length>MAX_AI_ATTACHMENTS)setAiChatError('Можно прикрепить максимум 8 файлов.');return [...previous, ...normalized].slice(0, MAX_AI_ATTACHMENTS);});
   };
 
   const uploadFocusedTaskFiles = async (files: File[]) => {
@@ -2987,7 +2989,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
     if (oversized) {
-      setAiError(`Файл ${oversized.name} превышает лимит 8MB.`);
+      setAiError(`Файл ${oversized.name} превышает лимит 20MB.`);
       return;
     }
 
@@ -3397,14 +3399,14 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     if (normalized.length !== selectedFiles.length) setFocusAiError('Можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения (PNG/JPG/WEBP/GIF).');
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
     if (oversized) {
-      setFocusAiError(`Файл ${oversized.name} превышает лимит 8MB.`);
+      setFocusAiError(`Файл ${oversized.name} превышает лимит 20MB.`);
       event.target.value = '';
       return;
     }
     setFocusAiPendingFiles((prev) => {
       const merged = [...prev, ...normalized];
       if (merged.length > MAX_AI_ATTACHMENTS) {
-        setFocusAiError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файла.`);
+        setFocusAiError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файлов.`);
         return merged.slice(0, MAX_AI_ATTACHMENTS);
       }
       return merged;
@@ -3415,10 +3417,10 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const addFocusAiClipboardImages = (files: File[]) => {
     const valid = files.filter(file => SUPPORTED_AI_FILE_TYPES.has(file.type) || /\.(png|jpe?g|webp|gif)$/i.test(file.name));
     const oversized = valid.find(file => file.size > MAX_AI_ATTACHMENT_SIZE);
-    if (oversized) { setFocusAiError(`Файл ${oversized.name} превышает лимит 8MB.`); return; }
+    if (oversized) { setFocusAiError(`Файл ${oversized.name} превышает лимит 20MB.`); return; }
     if (valid.length !== files.length) setFocusAiError('Разрешены изображения PNG/JPEG/WEBP/GIF.');
     setFocusAiPendingFiles(previous => {
-      if (previous.length + valid.length > MAX_AI_ATTACHMENTS) setFocusAiError(`Максимум ${MAX_AI_ATTACHMENTS} файла.`);
+      if (previous.length + valid.length > MAX_AI_ATTACHMENTS) setFocusAiError(`Максимум ${MAX_AI_ATTACHMENTS} файлов.`);
       return [...previous, ...valid].slice(0, MAX_AI_ATTACHMENTS);
     });
   };
@@ -7026,7 +7028,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           aria-label={inChat ? "Перейти к вводу сообщения" : "Открыть общий чат с ИИ"}
           onClick={() => { if (inChat) { expandedChatTarget?.querySelector<HTMLTextAreaElement>('textarea')?.focus(); return; } if (guidedStep === "ai-open-chat") { setActiveAiChatProjectId(aiChatProjects[0]?.id ?? ''); setActiveAiChatId(QUICK_AI_CHAT_ID); advanceAdvancedTraining(); return; } if ((hasGeneralAiPane && !mascotSurface.modal) || mascotSurface.expandedChat) { (mascotSurface.expandedChat ? expandedChatTarget : fullscreenChatTarget)?.querySelector<HTMLTextAreaElement>('textarea')?.focus(); return; } setActiveAiChatProjectId(aiChatProjects[0]?.id ?? ''); setActiveAiChatId(QUICK_AI_CHAT_ID); setIsAiChatOpen(true); }}
         >
-          <PlanikMascot notificationCount={unreadSystemNotificationCount} busy={quickAiChatLoading || aiChatLoading || Boolean(aiLoadingTaskId) || focusAiLoading} progress={focusAiLoading ? focusAiProgress : aiLoadingTaskId ? aiProgressByTask[aiLoadingTaskId] : aiChatProgress} celebrationKey={planikCelebrationKey} completion={planikCompletion} skinId={wardrobe.selected('planner')} arrivalKey={mascotSurface.arrivalKey} />
+          <PlanikMascot notificationCount={unreadSystemNotificationCount} onFilesDrop={files=>{if(!inChat){setActiveAiChatProjectId(aiChatProjects[0]?.id ?? '');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);}addAiChatFiles(files);}} busy={quickAiChatLoading || aiChatLoading || Boolean(aiLoadingTaskId) || focusAiLoading} progress={focusAiLoading ? focusAiProgress : aiLoadingTaskId ? aiProgressByTask[aiLoadingTaskId] : aiChatProgress} celebrationKey={planikCelebrationKey} completion={planikCompletion} skinId={wardrobe.selected('planner')} arrivalKey={mascotSurface.arrivalKey} />
         </button>
         {currentUser&&<MascotWardrobeTrigger onClick={wardrobe.show}/>}
         </div>
@@ -7078,7 +7080,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 onClick={() => setIsSettingsOpen(false)}><X size={18} /></button>
             </div>
             <div className="settings-modal-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-6 pt-4 sm:px-6">
-              {settingsSection==='home'&&!activeTourStep&&!advancedTraining&&<div className="professional-settings-index">{([{id:'account',label:'Аккаунт',Icon:UserRound,color:'#2563b6',description:'Личные данные, пароль и выход'},{id:'mode',label:'Режим интерфейса',Icon:LayoutGrid,color:'#7348c4',description:'Упрощённое или профессиональное пространство'},{id:'theme',label:'Тема интерфейса',Icon:Settings,color:'#596578',description:'Светлая, тёмная или автоматическая тема'},{id:'timezone',label:'Часовой пояс',Icon:Clock3,color:'#167c91',description:'Местное время задач и расписаний'},{id:'notifications',label:'Уведомления браузера',Icon:BellRing,color:'#b83243',description:'Разрешения и оповещения браузера'},{id:'checkup',label:'ИИ-чекап',Icon:Sparkles,color:'#a05c16',description:'Расписание и инструкции для ИИ'},{id:'report',label:'Отчёты о выполнении',Icon:FileText,color:'#23804b',description:'Предложения отчётов после выполнения'}] as const).filter(item=>item.id!=='account'||hasAccount).filter(item=>item.id!=='mode'||!timelineOnly).map(({id,label,Icon,color,description})=><button type="button" key={id} aria-label={label} className="surface-card" onClick={()=>{if(id==='account'){setIsSettingsOpen(false);openProfileModal();}else setSettingsSection(id);}}><span style={{background:color}}><Icon size={18}/></span><span className="professional-settings-copy"><strong>{label}</strong><small>{description}</small></span><ChevronRight size={16}/></button>)}</div>}
+              {settingsSection==='home'&&!activeTourStep&&!advancedTraining&&<div className="professional-settings-index">{([{id:'attachments',label:'Вложения',Icon:Paperclip,color:'#167c91',description:'Хранилище файлов'},{id:'account',label:'Аккаунт',Icon:UserRound,color:'#2563b6',description:'Личные данные, пароль и выход'},{id:'mode',label:'Режим интерфейса',Icon:LayoutGrid,color:'#7348c4',description:'Упрощённое или профессиональное пространство'},{id:'theme',label:'Тема интерфейса',Icon:Settings,color:'#596578',description:'Светлая, тёмная или автоматическая тема'},{id:'timezone',label:'Часовой пояс',Icon:Clock3,color:'#167c91',description:'Местное время задач и расписаний'},{id:'notifications',label:'Уведомления браузера',Icon:BellRing,color:'#b83243',description:'Разрешения и оповещения браузера'},{id:'checkup',label:'ИИ-чекап',Icon:Sparkles,color:'#a05c16',description:'Расписание и инструкции для ИИ'},{id:'report',label:'Отчёты о выполнении',Icon:FileText,color:'#23804b',description:'Предложения отчётов после выполнения'}] as const).filter(item=>item.id!=='account'||hasAccount).filter(item=>item.id!=='mode'||!timelineOnly).map(({id,label,Icon,color,description})=><button type="button" key={id} aria-label={label} className="surface-card" onClick={()=>{if(id==='account'){setIsSettingsOpen(false);openProfileModal();}else setSettingsSection(id);}}><span style={{background:color}}><Icon size={18}/></span><span className="professional-settings-copy"><strong>{label}</strong><small>{id==='attachments'?<AttachmentStorageSummary storage={settingsAttachmentStorage.storage}/>:description}</small></span><ChevronRight size={16}/></button>)}</div>}
+              {settingsSection==='attachments'&&<AttachmentStorageSettings state={settingsAttachmentStorage} onChanged={()=>void load()}/>}
               {!timelineOnly&&(settingsSection==='mode'||!!activeTourStep||!!advancedTraining)&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-setting"/>}
               {(settingsSection==='theme'||!!activeTourStep||!!advancedTraining)&&<div className="surface-card light-dropdown-panel mb-3 rounded-lg border p-2">
                 <div className="mb-2 text-xs font-medium text-primary">Тема интерфейса</div>

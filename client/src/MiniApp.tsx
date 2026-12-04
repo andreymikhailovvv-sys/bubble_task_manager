@@ -153,8 +153,8 @@ const TIMELINE_SUBTASK_CARD_HEIGHT = 42;
 const TIMELINE_CARD_GAP = 8;
 const TIMELINE_QUARTER_PADDING = 8;
 const TIMELINE_HOUR_EDGE_PADDING = 6;
-const MAX_AI_ATTACHMENTS = 3;
-const MAX_AI_ATTACHMENT_SIZE = 8 * 1024 * 1024;
+const MAX_AI_ATTACHMENTS = 8;
+const MAX_AI_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 const SUPPORTED_AI_FILE_TYPES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -3754,14 +3754,14 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     if (normalized.length !== selectedFiles.length) setAiChatError('Можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения (PNG/JPG/WEBP/GIF).');
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
     if (oversized) {
-      setAiChatError(`Файл ${oversized.name} превышает лимит 8MB.`);
+      setAiChatError(`Файл ${oversized.name} превышает лимит 20MB.`);
       event.target.value = '';
       return;
     }
     setAiChatPendingFiles((prev) => {
       const merged = [...prev, ...normalized.filter((file) => !prev.some((item) => item.name === file.name && item.size === file.size))];
       if (merged.length > MAX_AI_ATTACHMENTS) {
-        setAiChatError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файла.`);
+        setAiChatError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файлов.`);
         return merged.slice(0, MAX_AI_ATTACHMENTS);
       }
       return merged;
@@ -3894,7 +3894,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
 
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
     if (oversized) {
-      setError(`Файл ${oversized.name} превышает лимит 8MB.`);
+      setError(`Файл ${oversized.name} превышает лимит 20MB.`);
       return;
     }
 
@@ -3982,7 +3982,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     if (normalized.length !== files.length) setError('Для подзадачи можно прикреплять только PDF, DOCX, XLS/XLSX, TXT и изображения.');
     if (normalized.length === 0) return;
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
-    if (oversized) { setError(`Файл ${oversized.name} превышает лимит 8MB.`); return; }
+    if (oversized) { setError(`Файл ${oversized.name} превышает лимит 20MB.`); return; }
     setIsUploadingSubtaskAttachment(true);
     try {
       for (const file of normalized) await api.createTaskAttachment(openedSubtask.id, await fileToAttachmentPayload(file));
@@ -4254,14 +4254,14 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     if (normalized.length !== selectedFiles.length) setError('Можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения (PNG/JPG/WEBP/GIF).');
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
     if (oversized) {
-      setError(`Файл ${oversized.name} превышает лимит 8MB.`);
+      setError(`Файл ${oversized.name} превышает лимит 20MB.`);
       event.target.value = '';
       return;
     }
     setAiPendingFiles((prev) => {
       const merged = [...prev, ...normalized.filter((file) => !prev.some((item) => item.name === file.name && item.size === file.size))];
       if (merged.length > MAX_AI_ATTACHMENTS) {
-        setError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файла.`);
+        setError(`Можно прикрепить максимум ${MAX_AI_ATTACHMENTS} файлов.`);
         return merged.slice(0, MAX_AI_ATTACHMENTS);
       }
       return merged;
@@ -6343,7 +6343,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                             setError('Поддерживаются PDF, DOCX, XLS/XLSX, TXT и изображения.'); return;
                           }
                           if (files.some((file) => file.size > MAX_AI_ATTACHMENT_SIZE || file.size === 0)) {
-                            setError('Файл должен быть от 1 байта до 8 МБ.'); return;
+                            setError('Файл должен быть от 1 байта до 20 МБ.'); return;
                           }
                           setError(null);
                           setCreateTaskPendingFiles((previous) => [...previous, ...files]);

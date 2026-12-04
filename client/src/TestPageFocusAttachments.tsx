@@ -5,12 +5,12 @@ import type { TaskAttachment,ChatAttachmentPayload } from './lib/types';
 import {getAiAttachmentKind} from './components/AiAttachmentTiles';
 const mimeByExt:Record<string,string>={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',txt:'text/plain'};
 const allowed=new Set(Object.values(mimeByExt));
-const maxSize=8*1024*1024;
+const maxSize=20*1024*1024;
 async function payload(file:File):Promise<ChatAttachmentPayload>{
  const ext=file.name.split('.').pop()?.toLowerCase()||'';
  const mimeType=allowed.has(file.type)?file.type:mimeByExt[ext];
  if(!mimeType)throw new Error('Поддерживаются PDF, DOCX, XLS/XLSX, TXT и изображения.');
- if(file.size>maxSize)throw new Error('Файл «'+file.name+'» превышает лимит 8 МБ.');
+ if(file.size>maxSize)throw new Error('Файл «'+file.name+'» превышает лимит 20 МБ.');
  const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
  return {name:file.name,mimeType,size:file.size,contentBase64:btoa(binary)};

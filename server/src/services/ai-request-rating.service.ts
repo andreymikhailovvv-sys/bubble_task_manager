@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { deductEfficiencyPenalty } from './efficiency-rating.service.js';
+import { EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty, type EfficiencyBucketKey } from './efficiency-rating.service.js';
 
 export const AI_CHAT_RATING_BONUS = 0.1;
 const rounded = (value: number) => Number(Math.max(0, value).toFixed(6));
@@ -9,6 +9,9 @@ const rounded = (value: number) => Number(Math.max(0, value).toFixed(6));
  * Use serializable isolation because another device may change the same buckets.
  */
 export async function grantAiChatRequestRating(userId: string, requestKey: string) {
+  return grantRatingOnce(userId,requestKey,AI_CHAT_RATING_BONUS,'ai');
+}
+export async function grantRatingOnce(userId:string,requestKey:string,bonus:number,bucket:EfficiencyBucketKey) {
   if (!requestKey || requestKey.length > 190) throw new TypeError('Invalid AI rating request key');
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
@@ -39,11 +42,11 @@ export async function grantAiChatRequestRating(userId: string, requestKey: strin
             hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone,
               hour: '2-digit', hour12: false }).format(new Date(at))) % 24;
           } catch { hour = new Date(at).getUTCHours(); }
-          scores = deductEfficiencyPenalty(scores, (hour < 8 ? 0.5 : 1) * 4);
+          scores = deductEfficiencyPenalty(scores, (hour < 8 ? 0.5 : 1) * 4 * EFFICIENCY_PENALTY_MULTIPLIER);
         }
         const total = scores.task + scores.habit + scores.ai + scores.focus;
-        const applied = rounded(Math.min(AI_CHAT_RATING_BONUS, Math.max(0, 100 - total)));
-        scores.ai = rounded(scores.ai + applied);
+        const applied = rounded(Math.min(bonus, Math.max(0, 100 - total)));
+        scores[bucket] = rounded(scores[bucket] + applied);
         await tx.aiRequestRatingGrant.create({ data: { userId, requestKey } });
         await tx.user.update({ where: { id: userId }, data: {
           efficiencyTaskScore: scores.task, efficiencyHabitScore: scores.habit,

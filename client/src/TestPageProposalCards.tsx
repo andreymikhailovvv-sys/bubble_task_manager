@@ -14,6 +14,7 @@ type FinancePayload = Record<string, Value>;
 type FinanceOptions = { accounts: Array<{id:string;name:string;isPrimary:boolean}>; categories:Array<{kind:string;name:string}> };
 
 const taskLabels: Record<string,string> = {
+  set_recurrence:'Повторение задачи',
   create_task:'Новая задача',create_subtask:'Новая подзадача',create_event:'Событие',
   update_task:'Изменение задачи',update_subtask:'Изменение подзадачи',
   rename:'Переименование',rename_task:'Переименование',rename_subtask:'Переименование',
@@ -189,7 +190,7 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
       {checkup&&proposal.status==='PENDING'&&<input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i].sort((a,b)=>a-b):old.filter(k=>k!==i))}/>}
       <div><small>{taskLabels[item.type]||item.type}</small><strong>{item.editable?.title||item.title}</strong>
         {item.parentTitle&&<span>В задаче «{item.parentTitle}»</span>}
-        {(item.editable?.description||item.after||item.details?.length) ? <div className="ai-proposal-description" tabIndex={0}><WorkAiMessageBody content={item.editable?.description||[item.after,...(item.details||[])].filter(Boolean).join('\n')}/></div> : null}
+        {(item.editable?.description||item.after||item.details?.length) ? <div className="ai-proposal-description" tabIndex={0}><WorkAiMessageBody content={[item.editable?.description,item.after,...(item.details||[])].filter(Boolean).join('\n')}/></div> : null}
       </div>
     </div>)}</div>
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}

@@ -82,8 +82,8 @@ type Props = {
   inlineTarget?: HTMLElement | null;
   notesInlineTarget?: HTMLElement | null;
 };
-const MAX_AI_ATTACHMENTS = 3;
-const MAX_AI_ATTACHMENT_SIZE = 8 * 1024 * 1024;
+const MAX_AI_ATTACHMENTS = 8;
+const MAX_AI_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 const SUPPORTED_AI_FILE_TYPES = new Set([
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -603,7 +603,7 @@ export function TaskEditor({
       (file) => file.size > MAX_AI_ATTACHMENT_SIZE,
     );
     if (oversized) {
-      setAiError(`Файл "${oversized.name}" превышает лимит 8MB.`);
+      setAiError(`Файл "${oversized.name}" превышает лимит 20MB.`);
       return;
     }
     setAiError(null);
@@ -626,7 +626,7 @@ export function TaskEditor({
     const normalized = files.filter((file) => SUPPORTED_AI_FILE_TYPES.has(file.type) || /\.(pdf|docx|xlsx?|png|jpe?g|webp|gif|txt)$/i.test(file.name));
     if (normalized.length !== files.length) { setAiError("Для события или подзадачи можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения."); return; }
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
-    if (oversized) { setAiError(`Файл "${oversized.name}" превышает лимит 8MB.`); return; }
+    if (oversized) { setAiError(`Файл "${oversized.name}" превышает лимит 20MB.`); return; }
     if (!task?.id) {
       setPendingEventFiles((previous) => [...previous, ...normalized]);
       setAiError(null);

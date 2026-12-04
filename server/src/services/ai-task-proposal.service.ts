@@ -202,10 +202,10 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
         type: label(action),
         title: isCreate(action) ? String(action.title ?? 'Новая задача').slice(0, 180) : target?.title ?? 'Задача',
         before: target ? [target.title, target.dueDate?.toISOString(), target.status].filter(Boolean).join(' · ') : undefined,
-        after: afterValue(action) || (['complete', 'complete_subtask', 'complete_task'].includes(label(action)) ? 'Выполнено' : undefined),
+        after: typeof action.recurrenceText==='string'&&action.recurrenceText.trim() ? 'Повторение: '+action.recurrenceText : afterValue(action) || (['complete', 'complete_subtask', 'complete_task'].includes(label(action)) ? 'Выполнено' : undefined),
         dueDate: typeof action.dueDate === 'string' ? action.dueDate : null,
         parentTitle: action.parentTaskId && target ? target.title : undefined,
-        editable: taskChipInitial(action,target),
+        editable: action.operation==='set_recurrence' ? null : taskChipInitial(action,target),
         details: isCreate(action) ? [
           typeof action.description === 'string' && action.description.trim()
             ? 'Описание: ' + action.description.trim().slice(0, 180) : null,
