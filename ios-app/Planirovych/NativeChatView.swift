@@ -769,6 +769,28 @@ private func nativeAIVisualSegments(_ content: String) -> [NativeAIVisualSegment
     if cursor < value.length { segments.append(.init(content: value.substring(from: cursor), visualization: false)) }
     return segments
 }
+private func safeNativeAIVisualizationMarkup(_ markup: String) -> Bool {
+    guard !markup.isEmpty, markup.utf8.count <= 24000 else { return false }
+    let tags = Set("div span p h1 h2 h3 h4 strong b em i small ul ol li table thead tbody tr th td caption br hr section article figure figcaption pre code svg g path rect circle ellipse line polyline polygon text tspan title desc defs lineargradient radialgradient stop".split(separator: " ").map(String.init))
+    let attrs = Set("style class role aria-label width height viewbox preserveaspectratio x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity fill-opacity stroke-opacity transform text-anchor dominant-baseline font-size font-weight offset stop-color stop-opacity colspan rowspan id".split(separator: " ").map(String.init))
+    guard let tagPattern = try? NSRegularExpression(pattern: #"</?([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z][A-Za-z0-9-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*/?>"#),
+          let attrPattern = try? NSRegularExpression(pattern: #"([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"[^"<]*"|'[^'<]*')"#) else { return false }
+    let value = markup as NSString
+    let matches = tagPattern.matches(in: markup, range: NSRange(location: 0, length: value.length))
+    guard !matches.isEmpty, matches.count <= 1500 else { return false }
+    var cursor = 0
+    for match in matches {
+        guard !value.substring(with: NSRange(location: cursor, length: match.range.location - cursor)).contains("<"),
+              tags.contains(value.substring(with: match.range(at: 1)).lowercased()) else { return false }
+        let raw = value.substring(with: match.range)
+        let rawValue = raw as NSString
+        for attribute in attrPattern.matches(in: raw, range: NSRange(location: 0, length: rawValue.length)) {
+            guard attrs.contains(rawValue.substring(with: attribute.range(at: 1)).lowercased()), attribute.range.length <= 3000 else { return false }
+        }
+        cursor = NSMaxRange(match.range)
+    }
+    return !value.substring(from: cursor).contains("<")
+}
 private struct NativeAIVisualization: UIViewRepresentable {
     let markup: String
     final class Coordinator: NSObject, WKNavigationDelegate {
@@ -804,7 +826,7 @@ private struct NativeAIVisualization: UIViewRepresentable {
                 web.configuration.userContentController.removeAllContentRuleLists()
                 web.configuration.userContentController.add(list)
                 coordinator.initialLoad = true
-                let fragment = markup.utf8.count <= 24000 ? markup : "<p>Визуализация недоступна.</p>"
+                let fragment = safeNativeAIVisualizationMarkup(markup) ? markup : "<p>Визуализация недоступна.</p>"
                 web.loadHTMLString("""
                 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>html{color-scheme:light dark}body{margin:0;padding:12px;font:14px/1.45 system-ui,sans-serif;color:CanvasText;background:Canvas;overflow-wrap:anywhere}*{box-sizing:border-box}svg{max-width:100%;height:auto}</style></head><body>\(fragment)</body></html>
                 """, baseURL: nil)

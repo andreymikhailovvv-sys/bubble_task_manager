@@ -329,10 +329,27 @@ private fun NativeAiTable(table:AiTextBlock.Table,textColor:Color,linkColor:Colo
     }
 }
 
+private val visualTags="div span p h1 h2 h3 h4 strong b em i small ul ol li table thead tbody tr th td caption br hr section article figure figcaption pre code svg g path rect circle ellipse line polyline polygon text tspan title desc defs lineargradient radialgradient stop".split(" ").toSet()
+private val visualAttrs="style class role aria-label width height viewbox preserveaspectratio x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity fill-opacity stroke-opacity transform text-anchor dominant-baseline font-size font-weight offset stop-color stop-opacity colspan rowspan id".split(" ").toSet()
+private val visualTagPattern=Regex("""</?([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z][A-Za-z0-9-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*/?>""")
+private val visualAttrPattern=Regex("""([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"[^"<]*"|'[^'<]*')""")
+internal fun safeAiVisualizationMarkup(markup:String):Boolean {
+    if(markup.isBlank()||markup.length>24000)return false
+    var cursor=0
+    var count=0
+    for(match in visualTagPattern.findAll(markup)){
+        if(markup.substring(cursor,match.range.first).contains('<')||++count>1500)return false
+        if(match.groupValues[1].lowercase() !in visualTags)return false
+        if(visualAttrPattern.findAll(match.value).any{it.groupValues[1].lowercase() !in visualAttrs||it.value.length>3000})return false
+        cursor=match.range.last+1
+    }
+    return count>0&&!markup.substring(cursor).contains('<')
+}
+
 /** Display-only HTML: no scripts, file access, network or navigation. */
 @Composable
 internal fun NativeAiVisualization(markup:String){
-    if(markup.length>24000){Text("Визуализация недоступна");return}
+    if(!safeAiVisualizationMarkup(markup)){Text("Визуализация недоступна");return}
     val context=LocalContext.current
     val view=remember(context){
         android.webkit.WebView(context).apply{
