@@ -104,9 +104,11 @@ export async function getPlannerAchievements(userId:string){
      prior.amount+=row.amount;prior.target=Math.max(prior.target,row.targetAtCompletion);historical.set(key,prior);
    }
    const dayEvents=await tx.plannerAchievementEvent.findMany({where:{userId,kind:'habitDays'},select:{data:true}});
-   const days=[...historical.values()].filter(r=>r.amount>=r.target).map(r=>r.day).concat(dayEvents.map(r=>r.data).filter(isDay));
+   const days:Day[]=[...historical.values()].filter(r=>r.amount>=r.target).map(r=>r.day);
+   for(const event of dayEvents){const data:unknown=event.data;if(isDay(data))days.push(data);}
    while(!progress.completedAt){
-     const level=progress.level,start=progress.startedAt;
+     const level:number=progress.level;
+     const start:Date=progress.startedAt;
      const [tasks,subtasks,events]=await Promise.all([
        tx.plannerAchievementTask.count({where:{userId,level:1,isSubtask:false,completedAt:{gte:start}}}),
        tx.plannerAchievementTask.count({where:{userId,level:1,isSubtask:true,completedAt:{gte:start}}}),
