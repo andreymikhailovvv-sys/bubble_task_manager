@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronUp, FileText, GripVertical, ListChecks, LoaderCircle, Search, StickyNote, X } from 'lucide-react';
 import { api, type StandaloneNote } from '../lib/api';
@@ -123,7 +123,8 @@ export function WorkspaceGlobalSearch({
   // HTML can be large; strip formatting once when notes are fetched, not on
   // every keystroke. Search scoring stays lightweight even with many notes.
   const indexedNotes = useMemo(() => notes.map(note => ({ ...note, content: noteSearchText(note.content) })), [notes]);
-  const results = useMemo(() => searchWorkspace(tasks, subtasks, indexedNotes, value), [tasks, subtasks, indexedNotes, value]);
+  const deferredValue=useDeferredValue(value);
+  const results = useMemo(() => searchWorkspace(tasks, subtasks, indexedNotes, open?deferredValue:''), [tasks, subtasks, indexedNotes, deferredValue, open]);
   const entries = useMemo(() => [...sections.flatMap(({kind}) => results[kind]), ...results.closed], [results]);
   useEffect(() => setFocusedIndex(0), [value]);
   const selectResult = (item: WorkspaceSearchHit) => {
@@ -143,7 +144,7 @@ export function WorkspaceGlobalSearch({
     if (!open && (event.key === 'ArrowDown' || event.key === 'Enter') && hasQuery) {
       event.preventDefault(); setOpen(true); return;
     }
-    if (!open || entries.length === 0) return;
+    if (!open || entries.length === 0 || deferredValue!==value) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault(); setFocusedIndex(i => (i + 1) % entries.length);
     } else if (event.key === 'ArrowUp') {

@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
 import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
@@ -302,13 +302,14 @@ export default function TestPage() {
   const overviewTasks = useMemo(()=>overviewQuery.trim()
     ? activeTasks.filter(task => matchesWorkspaceText(task.title+' '+(task.description||''),overviewQuery))
     : activeTasks,[activeTasks,overviewQuery]);
-  const visibleTasks = rootTasks.filter(task => {
+  const deferredQuery=useDeferredValue(query);
+  const visibleTasks = useMemo(()=>rootTasks.filter(task => {
     if (sphereFilter !== 'all' && (task.sphereId || 'none') !== sphereFilter) return false;
     if (statusFilter === 'active' && isDone(task)) return false;
     if (statusFilter === 'done' && !isDone(task)) return false;
     if (!matchesDeadline(task.dueDate,isDone(task),deadlineFilter,clock,timeZone)) return false;
-    return !query.trim() || matchesWorkspaceText(task.title+' '+(task.description||''),query);
-  }).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || sortByDate(a, b));
+    return !deferredQuery.trim() || matchesWorkspaceText(task.title+' '+(task.description||''),deferredQuery);
+  }).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || sortByDate(a, b)),[rootTasks,sphereFilter,statusFilter,deadlineFilter,clock,timeZone,deferredQuery]);
   const focusTask = focusId ? taskLookup.get(focusId) : undefined;
   const subtaskFocus = subtaskFocusId ? taskLookup.get(subtaskFocusId) : undefined;
   const focusSubtasks = focusTask ? subtasks.filter(task => task.parentTaskId === focusTask.id).sort((a,b)=>{
@@ -676,7 +677,7 @@ export default function TestPage() {
     setDeadlineTaskId(null);
     await refresh();
   };
-  const overdueItems=[...rootTasks,...subtasks].filter(isOverdue).filter(task=>!task.aiMonitoringEnabled).sort(sortByDate);
+  const overdueItems=useMemo(()=>[...rootTasks,...subtasks].filter(isOverdue).filter(task=>!task.aiMonitoringEnabled).sort(sortByDate),[rootTasks,subtasks,clock]);
   const postpone=async(items:Task[],kind:PostponeOption|'all')=>{
     if(postponeGuard.current)return;
     postponeGuard.current=true;setPostponing(kind==='all'?'all':items[0]?.id||null);setError('');
@@ -795,7 +796,7 @@ export default function TestPage() {
             </div>
           </>}
           {section === 'tasks' && <section className="tp-work-area">
-            <div className="tp-section-heading"><div><h2>Все задачи</h2><p>Ваши дела по секторам, срокам и статусу.</p></div><div className="tp-calendar-section-actions">{calendarSwitch(tasksCalendar,()=>setTasksCalendar(v=>!v),'всех задач')}<button className="tp-secondary" onClick={() => setTestTaskDialog({})}><Plus size={17}/> Задача</button></div></div>
+            <div className="tp-section-heading"><div><h2>Все задачи</h2><p>Ваши дела по секторам, срокам и статусу.</p></div><div className="tp-calendar-section-actions">{calendarSwitch(tasksCalendar,()=>setTasksCalendar(v=>!v),'всех задач')}<button className="tp-secondary tp-action-create" onClick={() => setTestTaskDialog({})}><Plus size={17}/> Задача</button></div></div>
             <div className="tp-filters">
               <label className="tp-search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Найти задачу…" aria-label="Поиск задач"/></label>
               <CustomSelect value={sphereFilter} onChange={setSphereFilter} ariaLabel="Фильтр по сектору"

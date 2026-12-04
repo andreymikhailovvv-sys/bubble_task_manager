@@ -931,6 +931,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsSection,setSettingsSection]=useState<'home'|'mode'|'theme'|'timezone'|'notifications'|'checkup'|'report'>('home');
+  useEffect(()=>{if(!isSettingsOpen)setSettingsSection('home');},[isSettingsOpen]);
   const [reportPromptTask, setReportPromptTask] = useState<Task | null>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = useState(() => new URLSearchParams(window.location.search).get('openCredits') === '1');
@@ -5260,10 +5262,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     || currentUser.email?.trim()
     || currentUser.googleSub?.trim()
   );
-  const accountDisplayName = currentUser.name?.trim()
-    || currentUser.username?.trim()
-    || currentUser.email?.trim()
-    || 'Пользователь';
+
 
   const formatTaskDueDate = (value?: string | null) => {
     if (!value) return 'Без дедлайна';
@@ -7074,13 +7073,14 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             className="settings-modal-shell surface-popover light-dropdown relative flex h-[min(88dvh,820px)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
             onMouseDown={(event) => event.stopPropagation()}>
             <div className="flex shrink-0 items-center justify-between border-b border-[color:var(--panel-border)] px-5 py-4 sm:px-6">
-              <h2 className="text-xl font-bold text-primary">Настройки Планировыча</h2>
+              <div className="flex items-center gap-2">{settingsSection!=='home'&&<button type="button" className="surface-muted rounded-xl p-2 text-primary" aria-label="Назад к настройкам" onClick={()=>setSettingsSection('home')}><ChevronRight size={18} className="rotate-180"/></button>}<h2 className="text-xl font-bold text-primary">Настройки Планировыча</h2></div>
               <button type="button" className="surface-muted rounded-xl p-2 text-muted transition hover:text-primary" aria-label="Закрыть настройки"
                 onClick={() => setIsSettingsOpen(false)}><X size={18} /></button>
             </div>
             <div className="settings-modal-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-6 pt-4 sm:px-6">
-              {!timelineOnly&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-setting"/>}
-              <div className="surface-card light-dropdown-panel mb-3 rounded-lg border p-2">
+              {settingsSection==='home'&&!activeTourStep&&!advancedTraining&&<div className="professional-settings-index">{([{id:'account',label:'Аккаунт',Icon:UserRound,color:'#2563b6'},{id:'mode',label:'Режим интерфейса',Icon:LayoutGrid,color:'#7348c4'},{id:'theme',label:'Тема интерфейса',Icon:Settings,color:'#596578'},{id:'timezone',label:'Часовой пояс',Icon:Clock3,color:'#167c91'},{id:'notifications',label:'Уведомления браузера',Icon:BellRing,color:'#b83243'},{id:'checkup',label:'ИИ-чекап',Icon:Sparkles,color:'#a05c16'},{id:'report',label:'Отчёты о выполнении',Icon:FileText,color:'#23804b'}] as const).filter(item=>item.id!=='account'||hasAccount).filter(item=>item.id!=='mode'||!timelineOnly).map(({id,label,Icon,color})=><button type="button" key={id} className="surface-card" onClick={()=>{if(id==='account'){setIsSettingsOpen(false);openProfileModal();}else setSettingsSection(id);}}><span style={{background:color}}><Icon size={18}/></span><strong>{label}</strong><ChevronRight size={16}/></button>)}</div>}
+              {!timelineOnly&&(settingsSection==='mode'||!!activeTourStep||!!advancedTraining)&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-setting"/>}
+              {(settingsSection==='theme'||!!activeTourStep||!!advancedTraining)&&<div className="surface-card light-dropdown-panel mb-3 rounded-lg border p-2">
                 <div className="mb-2 text-xs font-medium text-primary">Тема интерфейса</div>
                 <div className="theme-preference-switch grid grid-cols-3 gap-1 rounded-lg surface-muted p-1 text-xs" role="group" aria-label="Тема интерфейса">
                   {(['light', 'dark', 'auto'] as const).map((mode) => (
@@ -7096,8 +7096,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   ))}
                 </div>
                 <p className="mt-2 text-[11px] leading-snug text-subtle">Авто: тёмная с 20:00 до 05:00 по выбранному часовому поясу.</p>
-              </div>
-              <div className="mb-2 text-xs text-muted">Часовой пояс пользователя</div>
+              </div>}
+              {(settingsSection==='timezone'||!!activeTourStep||!!advancedTraining)&&<><div className="mb-2 text-xs text-muted">Часовой пояс пользователя</div>
               <CustomSelect detachedPopup popupVariant="settings"
                 value={userTimeZone}
                 onChange={(nextTimeZone) => {
@@ -7119,9 +7119,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 }}
               >
                 Сбросить на Москву
-              </button>
+              </button></>}
 
-              <div className="mt-3 border-t border-[color:var(--panel-border)] pt-3" data-tour="browser-notification-settings">
+              {(settingsSection==='notifications'||!!activeTourStep||!!advancedTraining)&&<div className="mt-3 border-t border-[color:var(--panel-border)] pt-3" data-tour="browser-notification-settings">
                 <div className="mb-1 flex items-center justify-between gap-2 text-xs text-primary">
                   <span className="inline-flex items-center gap-1.5 font-semibold"><BellRing size={14} /> Уведомления браузера</span>
                   <span className="text-[10px] text-subtle">По умолчанию включены</span>
@@ -7151,9 +7151,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                       )}
                   </div>
                 ) : null}
-              </div>
+              </div>}
 
-              <AiCheckupScheduleSettings user={currentUser} onUserUpdated={setCurrentUser}>
+              {(settingsSection==='checkup'||!!activeTourStep||!!advancedTraining)&&<AiCheckupScheduleSettings user={currentUser} onUserUpdated={setCurrentUser}>
                 <button type="button" onClick={() => { void generateManualCheckup(); }}
                   disabled={manualCheckupLoading}
                   className="primary-button mt-3 w-full rounded-lg px-3 py-2 text-xs font-semibold disabled:cursor-wait disabled:opacity-60">
@@ -7161,9 +7161,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 </button>
                 <p className="mt-2 text-[11px] leading-snug text-subtle">Ручной запуск без ограничений по количеству дней или проверок. Кредиты списываются по фактическим токенам.</p>
                 {manualCheckupError ? <p className="mt-2 text-[11px] text-rose-500" role="alert">{manualCheckupError}</p> : null}
-              </AiCheckupScheduleSettings>
+              </AiCheckupScheduleSettings>}
               {settingsError ? <div className="mt-2 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1.5 text-[11px] text-rose-200">{settingsError}</div> : null}
-              <div className="mt-3 border-t border-[color:var(--panel-border)] pt-3">
+              {(settingsSection==='report'||!!activeTourStep||!!advancedTraining)&&<div className="mt-3 border-t border-[color:var(--panel-border)] pt-3">
                 <div className="mb-2 text-xs font-semibold text-primary">Предлагать отчёт по выполнению задачи</div>
                 <CustomSelect detachedPopup popupVariant="settings"
                   value={currentUser?.offerTaskCompletionReport !== false ? 'enabled' : 'disabled'}
@@ -7172,7 +7172,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   ariaLabel="Предлагать отчёт по выполнению задачи"
                   disabled={settingsSavingKey === 'taskReport'}
                 />
-              </div>
+              </div>}
             </div>
           </section>
         </div>,
@@ -7304,37 +7304,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             <button type="button" data-tour="feature-focus-button" className="focus-mode-button topbar-action-button inline-flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-white shadow-lg transition hover:-translate-y-0.5 hover:scale-105 focus-visible:ring-2 focus-visible:ring-violet-300" onClick={advancedTraining?.step === 'feature-focus-button' ? advanceAdvancedTraining : openFocusSetup} aria-label="Режим концентрации" title="Режим концентрации"><Bot size={17}/></button>
         <div data-tour="feature-telegram-button"><TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} /></div>
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
-        <PlannerModeSwitch mode="professional"/>
-        <div className="auth-actions" aria-label="Управление аккаунтом">
-          {hasAccount ? (
-            <>
-              <button type="button" className="auth-user-pill" title={`${accountDisplayName} — изменить профиль`} onClick={openProfileModal}>
-                <UserRound size={16} aria-hidden="true" />
-                <span>{accountDisplayName}</span>
-              </button>
-              <button
-                type="button"
-                className="auth-logout-button"
-                onClick={async () => {
-                  try {
-                    await api.logout();
-                  } finally {
-                    const me = await api.getMe();
-                    setCurrentUser(me.user);
-                    setAuthError(null);
-                  }
-                }}
-              >
-                Выйти
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="auth-login-button" onClick={() => setAuthModalMode('login')}>Войти</button>
-              <button type="button" className="auth-register-button" onClick={() => setAuthModalMode('register')}>Регистрация</button>
-            </>
-          )}
-        </div>
+        {!hasAccount&&<div className="auth-actions" aria-label="Управление аккаунтом"><button type="button" className="auth-login-button" onClick={() => setAuthModalMode('login')}>Войти</button>
+              <button type="button" className="auth-register-button" onClick={() => setAuthModalMode('register')}>Регистрация</button></div>}
             <div className="relative shrink-0" ref={settingsMenuRef}>
               <button type="button" data-tour="fullscreen-workspace-settings"
                 className="surface-popover light-menu-trigger topbar-settings-button inline-flex h-10 w-10 items-center justify-center rounded-xl border transition hover:border-cyan-300/70"
@@ -7375,37 +7346,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         />
         <TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} />
         <a className="public-nav-link shrink-0 px-2 py-2 text-sm" href="/about">О сервисе</a>
-        <PlannerModeSwitch mode="professional"/>
-        <div className="auth-actions" aria-label="Управление аккаунтом">
-          {hasAccount ? (
-            <>
-              <button type="button" className="auth-user-pill" title={`${accountDisplayName} — изменить профиль`} onClick={openProfileModal}>
-                <UserRound size={16} aria-hidden="true" />
-                <span>{accountDisplayName}</span>
-              </button>
-              <button
-                type="button"
-                className="auth-logout-button"
-                onClick={async () => {
-                  try {
-                    await api.logout();
-                  } finally {
-                    const me = await api.getMe();
-                    setCurrentUser(me.user);
-                    setAuthError(null);
-                  }
-                }}
-              >
-                Выйти
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="auth-login-button" onClick={() => setAuthModalMode('login')}>Войти</button>
-              <button type="button" className="auth-register-button" onClick={() => setAuthModalMode('register')}>Регистрация</button>
-            </>
-          )}
-        </div>
+        {!hasAccount&&<div className="auth-actions" aria-label="Управление аккаунтом"><button type="button" className="auth-login-button" onClick={() => setAuthModalMode('login')}>Войти</button>
+              <button type="button" className="auth-register-button" onClick={() => setAuthModalMode('register')}>Регистрация</button></div>}
       </header> : null}
 
       {!timelineOnly && !isBubbleFullscreen && !sectorEditorSphere ? <section className="top-control-bar mb-4 flex flex-wrap items-center gap-2 rounded-2xl border p-2.5 backdrop-blur">
@@ -8132,6 +8074,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className="profile-cancel-button" onClick={closeProfileModal} disabled={profileSaving}>Отмена</button>
+              <button type="button" className="rounded-xl bg-red-700 px-3 py-2 text-xs font-semibold text-white" disabled={profileSaving} onClick={async()=>{try{await api.logout();}finally{closeProfileModal();const me=await api.getMe();setCurrentUser(me.user);setAuthError(null);}}}>Выйти из аккаунта</button>
               <button type="button" className="profile-save-button" onClick={() => void submitProfile()} disabled={profileSaving}>{profileSaving ? 'Сохраняем…' : 'Сохранить'}</button>
             </div>
             <div className="mt-5 border-t border-rose-500/30 pt-4">
@@ -10241,6 +10184,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           progress={aiChatProgress}
           onOpenCheckups={() => {
             setIsAiChatOpen(false);
+            setSettingsSection('checkup');
             setIsSettingsOpen(true);
             requestAnimationFrame(() => {
               const section = document.querySelector<HTMLElement>('[data-tour="ai-checkup-settings"]');

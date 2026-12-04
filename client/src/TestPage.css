@@ -2289,3 +2289,10 @@ body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:ho
 .tp-root .tp-shared-setting-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 /* More space for the right-side controls without widening the workspace. */
 @media(min-width:901px){.tp-root.tp-workspace .tp-main{padding-right:clamp(22px,2.4vw,44px);}.tp-root .tp-row-edit{flex:0 0 34px;width:34px;}.tp-root .tp-row-chevron{flex:0 0 16px;}.tp-root .tp-task-row{gap:10px;}}
+
+.tp-root .tp-focus-dialog header .tp-focus-complete,.tp-root .tp-subtask-focus-dialog>header .tp-subtask-complete{background:var(--tp-complete)!important;color:white!important;border-color:var(--tp-complete)!important;}
+.tp-root .tp-focus-dialog header .tp-focus-complete.is-complete,.tp-root .tp-subtask-focus-dialog>header .tp-subtask-complete.is-complete{background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;}
+.tp-root .tp-focus-filter .tp-filter-active{background:var(--tp-edit)!important;color:white!important;border-color:var(--tp-edit)!important;}
+.tp-root .tp-account-edit-actions button[type=submit]{background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;}
+.tp-root .tp-collaboration-overlay{z-index:1100;}
+.tp-root :is(.tp-assistant>header,.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions) button[aria-label^="Закрыть"]{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;border:1px solid var(--tp-border);background:var(--tp-panel2);color:var(--tp-text);}

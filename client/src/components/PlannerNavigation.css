@@ -159,3 +159,9 @@
   .app-shell .fullscreen-workspace-toolbar--one-row .topbar-overdue-trigger>span:not(.topbar-overdue-counter){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
   .app-shell .fullscreen-workspace-toolbar--one-row .auth-user-pill{max-width:65px;}
 }
+
+.professional-settings-index{display:grid;gap:8px;}
+.professional-settings-index>button{display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:12px;border:1px solid var(--panel-border);border-radius:12px;color:var(--text-primary);}
+.professional-settings-index>button>span{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;color:white;flex:none;}
+.professional-settings-index>button>strong{flex:1;font-size:13px;}
+.professional-settings-index>button:hover{border-color:var(--accent);}
