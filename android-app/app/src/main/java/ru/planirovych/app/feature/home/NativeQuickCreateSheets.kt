@@ -2,7 +2,6 @@ package ru.planirovych.app.feature.home
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.text.Html
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -136,7 +135,7 @@ fun NativeQuickNoteCreateSheet(vm:HomeViewModel,dark:Boolean,onClose:()->Unit) {
                 IconButton(onClick=onClose){Icon(Icons.Default.Close,"Закрыть")}
             }
             OutlinedTextField(value=title,onValueChange={title=it},label={Text("Название")},
-                modifier=Modifier.fillMaxWidth())
+                modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),singleLine=true)
             Box{
                 OutlinedButton(onClick={groupsOpen=true},modifier=Modifier.fillMaxWidth()){
                     Text(state.noteGroups.firstOrNull{it.id==group}?.name ?: "Без группы")
@@ -157,7 +156,7 @@ fun NativeQuickNoteCreateSheet(vm:HomeViewModel,dark:Boolean,onClose:()->Unit) {
                 minLines=5)
             state.notesError?.let{Text(it,color=MaterialTheme.colorScheme.error)}
             Button(onClick={
-                vm.createNote(title.trim(),Html.escapeHtml(body).replace("\n","<br>"),group,onClose)
+                vm.createNote(title.trim(),plainTextToNoteHtml(body),group,onClose)
             },modifier=Modifier.fillMaxWidth(),enabled=!state.notesBusy,
                 shape=RoundedCornerShape(14.dp)){Text(if(state.notesBusy)"Сохраняем…" else "Создать заметку")}
         }

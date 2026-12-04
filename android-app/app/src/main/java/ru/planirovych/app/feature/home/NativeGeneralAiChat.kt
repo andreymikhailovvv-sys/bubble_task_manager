@@ -505,7 +505,7 @@ internal fun NativeGeneralAiChatPage(
                 LazyColumn(state=listState,
                     modifier=Modifier.fillMaxSize().alpha(if(historyPositioned)1f else 0f),
                     contentPadding=PaddingValues(start=12.dp,end=12.dp,
-                        top=82.dp,bottom=bottomPadding),
+                        top=64.dp,bottom=bottomPadding),
                     verticalArrangement=Arrangement.spacedBy(11.dp)){
                     items(messages,key={m->m.id?:
                         m.role+"-"+messages.indexOf(m)} ){message->
@@ -618,8 +618,7 @@ internal fun NativeGeneralAiChatPage(
                         background=if(dark)c.panel else Color.White,
                         controlBorder=c.border,
                         focusModifier=Modifier.focusRequester(draftFocus),
-                        controlSpacing=5.dp,compact=true
-                    ) {
+                        controlSpacing=5.dp,compact=true,leading={
                         Box(Modifier.size(44.dp).clip(CircleShape)
                             .background(Color.Transparent)
                             .clickable(enabled=!isBusy&&!attaching&&!isTelegram){
@@ -627,6 +626,8 @@ internal fun NativeGeneralAiChatPage(
                             },contentAlignment=Alignment.Center){
                             TaskChatPaperclip(c.accent)
                         }
+                        }
+                    ) {
                         AiChatMicrophoneButton(
                             enabled=!isBusy&&!isTelegram&&!attaching,
                             background=Color.Transparent,

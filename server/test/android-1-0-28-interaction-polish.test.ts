@@ -33,7 +33,7 @@ test('completion feedback follows successful mutation, and reminder text is read
   const focus=read('feature/home/MiniAppTaskFocusSheet.kt');
   const timeline=read('feature/home/NativeTimeline.kt');
   const child=read('feature/home/MiniAppSubtaskEditorSheet.kt');
-  assert.match(vm,/mutateTask\(\{ repository\.updateStatus\(id, status\) \}\) \{[\s\S]*?completionNotice=TaskCompletionNotice/);
+  assert.match(vm,/mutateTask\(\{ repository\.updateStatus\(id, status\) \}\) \{[\s\S]*?completionNotice=notice/);
   assert.match(home,/NativeCompletionCelebration/);
   assert.match(home,/FLAG_BLUR_BEHIND/);
   assert.match(focus,/exit=fadeOut\(tween\(220\)\)\+shrinkVertically\(tween\(280\)\)/);
@@ -52,4 +52,32 @@ test('finance hero cannot remain hidden by legacy preference and skeleton repres
   assert.match(finance,/PullToRefreshBox\(isRefreshing=loading/);
   assert.match(skeleton,/repeat\(2\)\{[\s\S]*?RoundedCornerShape\(21\.dp\)/);
   assert.match(financeSkeleton,/repeat\(2\)\{[\s\S]*?136\.dp/);
+});
+test('completion notice uses confirmed progress and server timezone',()=>{
+  const vm=read('feature/home/HomeViewModel.kt');
+  const home=read('feature/home/HomeScreen.kt');
+  assert.match(vm,/taskCompletionNotice\(previous.tasks,current.tasks,task,previous.user\?\.timeZone\)/);
+  assert.match(vm,/updated.none\{it.id==task.id && it.status==TaskStatus.DONE\}/);
+  assert.match(home,/shine.animateTo/);
+  assert.match(home,/notice.after else notice.before/);
+});
+
+test('quick note saves wrapped UTF-8 HTML and old entity fragments decode once',()=>{
+  const quick=read('feature/home/NativeQuickCreateSheets.kt');
+  const rich=read('feature/home/NativeRichTextEditor.kt');
+  assert.match(quick,/plainTextToNoteHtml\(body\)/);
+  assert.match(rich,/legacyNoteEntity.replace\(escaped\)/);
+  assert.match(rich,/Html.fromHtml\(value,Html.FROM_HTML_MODE_COMPACT\)/);
+  assert.match(quick,/shape=RoundedCornerShape\(16.dp\),singleLine=true/);
+});
+
+test('dashboard details are sheets and achievements use shared backend',()=>{
+  const detail=read('feature/home/NativeDashboardDetails.kt');
+  const workspace=read('feature/home/ModernWorkspace.kt');
+  const achievements=read('feature/home/NativePlannerAchievements.kt');
+  const api=read('core/network/PlanirovychApi.kt');
+  assert.match(detail,/ModalBottomSheet\(onDismissRequest=onClose/);
+  assert.match(workspace,/WorkspaceProgressCard\("За сегодня"[\s\S]*?NativePlannerAchievements\(/);
+  assert.match(achievements,/api.plannerAchievements\(\)/);
+  assert.match(api,/api\/planner\/achievements/);
 });

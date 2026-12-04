@@ -575,20 +575,20 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                         enabled=!busy,colors=c,placeholder="Сообщение ИИ…",
                         background=if(dark)c.panel else Color.White,
                         controlBorder=c.border,
-                        controlSpacing=6.dp
-                    ) {
+                        controlSpacing=5.dp,compact=true,leading={
                         Box(Modifier.size(44.dp).clip(CircleShape)
-                            .background(if(dark)Color(0xFF253349) else Color.White)
-                            .border(1.dp,c.border.copy(alpha=.88f),CircleShape)
+                            .background(Color.Transparent)
                             .clickable(enabled=!busy&&!attaching){
                                 picker.launch(arrayOf("*/*"))
                             },contentAlignment=Alignment.Center){
-                            TaskChatPaperclip(c.secondary)
+                            TaskChatPaperclip(c.accent)
                         }
+                        }
+                    ) {
                         AiChatMicrophoneButton(
                             enabled=!busy&&!attaching,
-                            background=if(dark)Color(0xFF253349) else Color(0xFFF8FAFC),
-                            border=c.border,tint=c.secondary,onClick=speechInput
+                            background=Color.Transparent,
+                            border=Color.Transparent,tint=c.accent,onClick=speechInput
                         )
                         val canSend=!busy&&!attaching&&(draft.isNotBlank()||files.isNotEmpty())
                         Box(Modifier.size(44.dp).clip(CircleShape)
@@ -599,7 +599,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                             contentAlignment=Alignment.Center){
                             if(busy)CircularProgressIndicator(Modifier.size(19.dp),
                                 strokeWidth=2.dp,color=Color.White)
-                            else MiniAppAiSendIcon(Color.White)
+                            else Icon(Icons.Default.ArrowUpward,"Отправить сообщение",tint=Color.White,modifier=Modifier.size(23.dp))
                         }
                     }
                     if(pendingRetry && !busy){
