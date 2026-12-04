@@ -15,6 +15,6 @@ export function TestPageDeadlineDialog({task,timeZone,tasks,spheres,onSave,onClo
  <TestPageTimelinePick value={date?date+'T'+time:''} timeZone={timeZone} tasks={tasks} spheres={spheres} excludeId={task.id} disabled={busy} onPick={local=>{setDate(local.slice(0,10));setTime(local.slice(11));}}/>
  {task.isRecurring&&<p className="tp-deadline-hint">Меняется срок ближайшего повторения, правило повторения сохраняется.</p>}
  {error&&<p className="tp-alert" role="alert">{error}</p>}
- <div className="tp-deadline-actions"><button type="button" className="tp-secondary tp-action-edit" disabled={busy||!task.dueDate} onClick={()=>void apply(true)}><Trash2 size={15}/> Очистить</button><button type="submit" className="tp-secondary tp-action-complete" disabled={busy||!date}><Check size={16}/> {busy?'Сохраняем…':'Принять'}</button></div>
+ <div className="tp-deadline-actions"><button type="button" className="tp-secondary tp-action-edit tp-action-soft" disabled={busy||!task.dueDate} onClick={()=>void apply(true)}><Trash2 size={15}/> Очистить</button><button type="submit" className="tp-secondary tp-action-complete" disabled={busy||!date}><Check size={16}/> {busy?'Сохраняем…':'Принять'}</button></div>
  </form></section></div>;
 }
