@@ -2334,7 +2334,7 @@ body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:ho
 .tp-root :is(.tp-shared-icon,.tp-task-open .tp-shared-icon){color:var(--tp-shared-icon);}
 .tp-root .tp-chat-system-notice time{font-size:10px;color:var(--tp-muted);align-self:flex-end;}
 /* No fixed background repaint on scroll, no gradient for every overdue row. */
-body:has(.tp-workspace){background-attachment:scroll;background-repeat:no-repeat;}
+/* The workspace itself paints the full scroll height; never clip its canvas to body height. */
 .tp-root .tp-task-row.is-overdue{background:rgba(226,66,79,.055);box-shadow:none;}
 .tp-root.tp-light .tp-task-row.is-overdue{background:rgba(201,43,59,.045);}
 .tp-root .tp-task-row.is-overdue .tp-row-deadline{color:#b43e53;}
@@ -2389,3 +2389,45 @@ body:has(.tp-workspace){background-attachment:scroll;background-repeat:no-repeat
 @keyframes tp-context-speech-in{from{opacity:0;transform:translate(5px,5px) scale(.97)}to{opacity:1;transform:translate(0,0) scale(1)}}
 .tp-root .tp-mascot:disabled{opacity:1;cursor:default;}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-task-context-speech,.tp-context-dots i{animation:none;}}
+
+/* Simple planner semantic action palette. See docs/planner-ui-colors.md. */
+.tp-root{--tp-feature:#b12d76;}
+.tp-root :is(.tp-action-feature,.tp-timeline-pick){background:var(--tp-feature)!important;border:1px solid var(--tp-feature)!important;color:#fff!important;border-radius:10px;font-weight:700;}
+.tp-root .tp-notes-area :is(.standalone-notes-create,.standalone-notes-icon-button[aria-label="Создать заметку"],.standalone-group-add){background:var(--tp-create)!important;border:1px solid var(--tp-create)!important;color:#fff!important;border-radius:10px;}
+.tp-root .tp-notes-area :is(.standalone-notes-create,.standalone-notes-icon-button[aria-label="Создать заметку"],.standalone-group-add):not(:disabled):hover,.tp-root .tp-action-feature:not(:disabled):hover,.tp-root .tp-timeline-pick:not(:disabled):hover{filter:brightness(1.13);}
+.tp-root .tp-task-main .tp-task-open:not(:focus-visible):hover{outline:none!important;box-shadow:none!important;background:transparent!important;}
+.tp-root .tp-task-main .tp-task-open:focus-visible{outline:2px solid var(--tp-accent-strong);outline-offset:2px;border-radius:4px;}
+/* Color the full document canvas, rather than a 100%-height body gradient. */
+html:has(.tp-workspace.tp-light){background:#f4f5f8;}
+html:has(.tp-workspace.tp-dark){background:#131419;}
+body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh;background:transparent!important;}
+.tp-root.tp-workspace{min-height:100dvh;background:var(--tp-workspace-background)!important;background-repeat:no-repeat!important;background-size:100% 100%!important;}
+.tp-root.tp-workspace :is(.tp-shell,.tp-main,.tp-sidebar){background:transparent!important;}
+.tp-root .tp-parent-chip.tp-sector-chip,.tp-root .tp-parent-chip.tp-sector-chip:hover{color:#fff!important;background:color-mix(in srgb,var(--tp-sector-color,#64748b) 55%,#111827)!important;border-color:transparent;}
+.tp-root .tp-parent-chip.tp-sector-chip:not(:disabled):hover{filter:brightness(1.12);}
+.tp-root.tp-light .tp-actions>button.auth-register-button,.tp-root.tp-light .tp-actions>button.auth-register-button:hover{background:var(--tp-create)!important;border-color:var(--tp-create)!important;color:#fff!important;}
+.tp-root.tp-light .tp-actions>button.auth-login-button,.tp-root.tp-light .tp-actions>button.auth-login-button:hover{color:var(--tp-text)!important;background:var(--tp-panel)!important;border-color:var(--tp-border)!important;}
+.tp-root.tp-light .tp-actions>button.auth-login-button:hover{background:#e8e4f6!important;border-color:var(--tp-accent-strong)!important;}
+.tp-root.tp-light .tp-welcome-actions>button:not(.tp-primary):hover{background:#e8e4f6!important;border-color:var(--tp-accent-strong)!important;color:#29223a!important;}
+.tp-root .tp-overview-period-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:0 2px;flex-wrap:wrap;}
+.tp-root .tp-overview-period-bar>div:first-child{display:flex;align-items:center;gap:8px;color:var(--tp-text);}
+.tp-root .tp-overview-period-bar>div:first-child svg{color:var(--tp-accent-strong);}
+.tp-root .tp-overview-period-switch{display:inline-flex;align-items:center;gap:3px;padding:4px;border:1px solid var(--tp-border);border-radius:11px;background:var(--tp-panel);}
+.tp-root .tp-overview-period-switch>button{padding:7px 12px;border:0;border-radius:8px;color:var(--tp-muted);background:transparent;font-size:12px;font-weight:700;white-space:nowrap;transition:background .18s,color .18s;}
+.tp-root .tp-overview-period-switch>button[aria-pressed=true]{background:var(--tp-edit);color:#fff;}
+.tp-root .tp-overview-period-switch>button[aria-pressed=false]:hover{background:var(--tp-panel2);color:var(--tp-text);}
+@media(max-width:480px){.tp-root .tp-overview-period-switch{width:100%;}.tp-root .tp-overview-period-switch>button{flex:1;}}
+/* Compact, centered reminder editor, with the original reminder API intact. */
+.tp-root .tp-reminder-dialog{width:min(390px,calc(100vw - 24px));max-height:calc(100dvh - 32px);border-radius:18px;}
+.tp-root .tp-reminder-dialog>header{padding:14px 18px;}
+.tp-root .tp-reminder-dialog .tp-event-form{padding:14px 18px;gap:9px;}
+.tp-root .tp-reminder-dialog .tp-event-form textarea{min-height:56px;resize:vertical;}
+/* Subscription labels are compact badges, not loose captions. */
+.tp-capabilities-overlay .tp-capability{padding-right:15px;}
+.tp-capabilities-overlay .tp-capability>div{min-width:0;flex:1;}
+.tp-capabilities-overlay .tp-capability>div>strong{display:block;padding-right:66px;min-height:22px;}
+.tp-capabilities-overlay .tp-capability-tier{top:9px;right:9px;border:1px solid color-mix(in srgb,currentColor 36%,transparent);background:color-mix(in srgb,currentColor 12%,var(--tp-panel));padding:3px 6px;border-radius:7px;font-size:10px;line-height:1.2;white-space:nowrap;}
+/* Interpolable percentage makes completion/undo animate even with conic gradients. */
+@property --tp-habit-progress{syntax:"<percentage>";inherits:true;initial-value:0%;}
+.tp-root .tp-habit-ring{transition:--tp-habit-progress .55s cubic-bezier(.22,.68,.26,1);}
+@media(prefers-reduced-motion:reduce){.tp-root .tp-habit-ring{transition:none;}}

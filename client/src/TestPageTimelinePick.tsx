@@ -8,6 +8,6 @@ export function TestPageTimelinePick({value,timeZone,tasks=[],spheres=[],exclude
  const preview=useMemo(()=>tasks.filter(task=>task.id!==excludeId&&task.status!=='DONE'&&task.dueDate).map(task=>({id:task.id,title:task.title,dueDate:task.dueDate,isSubtask:!!task.parentTaskId,taskType:task.taskType,sphereColor:spheres.find(sphere=>sphere.id===task.sphereId)?.color||null})),[tasks,spheres,excludeId]);
  let initial:string|null=null;
  try{if(value)initial=calendarInstant(value,timeZone);}catch{/* Allow selecting a valid slot even when the draft is invalid. */}
- return <><button type="button" className="tp-secondary tp-timeline-pick" disabled={disabled} onClick={()=>setOpen(true)}><PanelsTopLeft size={15}/> Выбрать в таймлайне</button>
+ return <><button type="button" className="tp-secondary tp-timeline-pick tp-action-feature" disabled={disabled} onClick={()=>setOpen(true)}><PanelsTopLeft size={15}/> Выбрать в таймлайне</button>
  {open&&<DateTimePickerWithApply timelinePreviewOnly openTimelinePreviewSignal={1} timelineTimeZone={timeZone} timelineTasks={preview} value={initial} onTimelinePreviewClose={()=>setOpen(false)} onChange={next=>{if(next)onPick(calendarLocalValue(next,timeZone));setOpen(false);}}/>}</>;
 }

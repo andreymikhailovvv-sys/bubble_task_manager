@@ -143,7 +143,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
         </div>}
         {section==='checkup'&&<div className="tp-setting-row">
           <AiCheckupScheduleSettings user={user} onUserUpdated={onUserUpdated} alwaysExpanded>
-            <button className="tp-secondary" type="button" onClick={() => void runCheckup()} disabled={checkupBusy}>
+            <button className="tp-secondary tp-action-create" type="button" onClick={() => void runCheckup()} disabled={checkupBusy}>
               {checkupBusy ? <Loader2 size={15} className="tp-spin"/> : <Check size={15}/>}
               Сформировать чекап сейчас
             </button>
