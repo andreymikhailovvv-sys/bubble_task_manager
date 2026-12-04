@@ -48,7 +48,7 @@ import { ResizableDescriptionSurface } from './components/ResizableDescriptionSu
 import { measureTitleTextareaRows } from './lib/titleTextareaRows';
 import { newestFocusSubtaskFirst, urgentFocusSubtaskFirst } from './lib/focusSubtaskSort';
 import { loadThemePreference, resolveThemeMode, type ThemePreference } from './lib/autoTheme';
-import { browserNotificationPermission, requestBrowserNotificationPermission, registerVisiblePlannerWorkspace, showBrowserSystemNotification } from './lib/browser-system-notifications';
+import { browserNotificationPermission, requestBrowserNotificationPermission, registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
 import { NotesEditor } from './components/NotesEditor';
 import { StandaloneNotesWorkspace } from './components/StandaloneNotesWorkspace';
 import { WorkspaceGlobalSearch } from './components/WorkspaceGlobalSearch';
@@ -3590,7 +3590,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const refreshSystemNotifications = async () => {
     try {
       const result = await api.getSystemNotifications();
-      const visibleNotifications = result.notifications.filter(notification=>!notification.eventKey?.startsWith('android-ai-proposal:'));
+      const visibleNotifications = result.notifications.filter(isWebSystemNotification);
       const newNotifications = visibleNotifications.filter(notification => !knownSystemNotificationIdsRef.current.has(notification.id));
       const newestUnseen = [...newNotifications].reverse()[0];
       result.notifications.forEach((notification) => knownSystemNotificationIdsRef.current.add(notification.id));
@@ -3619,7 +3619,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       try {
         const result = await api.getSystemNotifications();
         if (cancelled) return;
-        const visibleNotifications = result.notifications.filter(notification=>!notification.eventKey?.startsWith('android-ai-proposal:'));
+        const visibleNotifications = result.notifications.filter(isWebSystemNotification);
       const newNotifications = visibleNotifications.filter(notification => !knownSystemNotificationIdsRef.current.has(notification.id));
         const newestUnseen = [...newNotifications].reverse()[0];
         result.notifications.forEach((notification) => knownSystemNotificationIdsRef.current.add(notification.id));

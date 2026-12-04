@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import {
   browserNotificationPermission,
   hasVisiblePlannerWorkspace,
+  isWebSystemNotification,
   shouldShowBrowserNotification
 } from '../../client/src/lib/browser-system-notifications.js';
 
@@ -70,7 +71,7 @@ test('browser notification module does not use Notification API in unsupported s
 
 test('monitoring notifications are no longer hidden from the system toast and browser channel', async () => {
   const app = await readFile(new URL('../../client/src/App.tsx', import.meta.url), 'utf8');
-  assert.equal((app.match(/const visibleNotifications = result\.notifications;/g) ?? []).length, 2);
+  assert.equal((app.match(/const visibleNotifications = result\.notifications\.filter\(isWebSystemNotification\);/g) ?? []).length, 2);
   assert.match(app, /const newNotifications = visibleNotifications\.filter/);
   assert.match(app, /deliverBrowserSystemNotifications\(newNotifications\)/);
   assert.match(app, /setSystemNotificationToast\(newestUnseen\)/);
@@ -92,4 +93,20 @@ test('visible workspace in another tab blocks delivery for either mode, not othe
   assert.equal(hasVisiblePlannerWorkspace('alice',storage,now),false);
   assert.equal(hasVisiblePlannerWorkspace('bob',storage,now),true);
   assert.equal(shouldShowBrowserNotification(incoming,{enabled:true,pageHidden:true,permission:'granted',anotherWorkspaceVisible:false}),true);
+});
+
+test('web proposal duplicates are hidden but reminder, monitoring and other notifications remain visible', async () => {
+  const events = [
+    { ...incoming, eventKey: 'android-ai-proposal:123' },
+    { ...incoming, eventKey: 'monitoring:123' },
+    { ...incoming, eventKey: 'reminder:123:2026-12-05T12:00:00Z' },
+    { ...incoming, eventKey: 'subscription-limit:123' },
+    incoming
+  ];
+  assert.deepEqual(events.filter(isWebSystemNotification), events.slice(1));
+  const options = { enabled: true, pageHidden: true, permission: 'granted' as const };
+  assert.equal(shouldShowBrowserNotification(events[0], options), false);
+  for (const event of events.slice(1)) assert.equal(shouldShowBrowserNotification(event, options), true);
+  const simple = await readFile(new URL('../../client/src/TestPage.tsx', import.meta.url), 'utf8');
+  assert.ok(simple.includes('result.notifications.filter(isWebSystemNotification)'));
 });

@@ -15,7 +15,7 @@ import {
   TrendingUp, UserPlus, MessageCircle, Pencil, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
-import { registerVisiblePlannerWorkspace, showBrowserSystemNotification } from './lib/browser-system-notifications';
+import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
 import type { ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { TaskEditor } from './components/TaskEditor';
 import { SectorEditor } from './components/SectorEditor';
@@ -450,7 +450,7 @@ export default function TestPage() {
       try{
         const result=await api.getSystemNotifications();
         if(!active)return;
-        const notices=result.notifications.filter(item=>!item.eventKey?.startsWith('android-ai-proposal:'));
+        const notices=result.notifications.filter(isWebSystemNotification);
         const newcomers=notices.filter(item=>!noticedIds.current.has(item.id));
         notices.forEach(item=>noticedIds.current.add(item.id));
         setSystemNotices(notices);

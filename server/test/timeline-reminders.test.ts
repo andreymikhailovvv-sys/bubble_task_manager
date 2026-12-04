@@ -28,12 +28,17 @@ test('AI exposes a dedicated create_reminder with non-null time',()=>{
   assert.match(assistant,/action\.type=create_reminder/);
   assert.match(assistant,/taskType: 'REMINDER'/);
 });
-test('reminders only appear in timeline with distinct light/dark styles and inert clicks',()=>{
+test('reminders appear in timeline with distinct styles and a compact web editor',()=>{
   const web=src('../../client/src/App.tsx');
   const mini=src('../../client/src/MiniApp.tsx');
   const css=src('../../client/src/styles.css');
   assert.match(web,/timeline-reminder-chip/);
-  assert.match(web,/if \(options\?\.disableOpenOnClick \|\| isReminderChip\) return/);
+  assert.match(web,/if \(options\?\.disableOpenOnClick\) return;\s*if\(isReminderChip\)\{setClassicReminderTask\(task\);return;\}/);
+  assert.match(web,/<ClassicTimelineReminderDialog key=\{classicReminderTask\?\.id/);
+  const dialog=src('../../client/src/components/ClassicTimelineReminderDialog.tsx');
+  assert.match(dialog,/useState\(task\?\.title\?\?''\)/);
+  assert.match(dialog,/if\(task\)await api\.updateTask\(task\.id,\{title:title\.trim\(\),dueDate:new Date\(due\)\.toISOString\(\)\}\)/);
+  assert.match(dialog,/else await api\.createTask\(\{title:title\.trim\(\),taskType:'REMINDER'/);
   assert.match(web,/draggable=\{canDragTask\}/);
   assert.match(web,/task\.taskType !== 'EVENT' && task\.taskType !== 'REMINDER'/);
   assert.match(mini,/const accent = isReminder \? '#0284c7'/);
