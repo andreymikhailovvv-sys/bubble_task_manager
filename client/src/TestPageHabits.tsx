@@ -1,3 +1,4 @@
+import { habitRingColor, SIMPLE_HABIT_COLORS } from './lib/simplePlannerPalette';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown, ChevronRight, Flame, Loader2, Minus, Plus, Settings2, X } from 'lucide-react';
@@ -122,7 +123,8 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
             const progress=Math.min(1,amount/target);
             const isToday=scheduled(habit,key,timeZone,clock);
             const nextDay=isToday?'':nextHabitWeekday(habit,key,timeZone);
-            const style={'--tp-habit-color':habit.color||'#63aee9'} as CSSProperties;
+            const habitColor=habit.color||SIMPLE_HABIT_COLORS[1];
+            const style={'--tp-habit-color':habitColor,'--tp-habit-ring-light':habitRingColor(habitColor,'light'),'--tp-habit-ring-dark':habitRingColor(habitColor,'dark')} as CSSProperties;
             return <article className={'tp-habit-item'+(isToday?'':' tp-habit-not-today')+(amount>=target&&isToday?' is-complete':'')}
               key={habit.id} style={style}>
               <button type="button" className="tp-habit-open" onClick={()=>setSelected(habit)} aria-label={'Статистика привычки '+habit.name}>

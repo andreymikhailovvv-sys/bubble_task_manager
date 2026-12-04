@@ -1,3 +1,4 @@
+import { SIMPLE_HABIT_COLORS } from './lib/simplePlannerPalette';
 import { useState, type FormEvent } from 'react';
 import { Check, Loader2, Minus, Palette, Plus, Trash2, X } from 'lucide-react';
 import type { Habit, HabitDurationMode, HabitRecurrenceType } from './lib/types';
@@ -10,7 +11,7 @@ type Props = {
   onFinish?: () => Promise<void>;
 };
 const icons = ['💧','🏃','📚','🧘','💊','🥗','📝','💪','🎯','✨'];
-const colors = ['#22c55e','#38bdf8','#a78bfa','#f97316','#f43f5e','#eab308'];
+const colors = SIMPLE_HABIT_COLORS;
 const days = [{day:1,label:'Пн'},{day:2,label:'Вт'},{day:3,label:'Ср'},{day:4,label:'Чт'},
   {day:5,label:'Пт'},{day:6,label:'Сб'},{day:0,label:'Вс'}];
 function uniqueTimes(values:string[]) {
@@ -20,7 +21,7 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
   const [name,setName]=useState(habit?.name||'');
   const [icon,setIcon]=useState(habit?.icon||'✨');
   const [customIcon,setCustomIcon]=useState(false);
-  const [color,setColor]=useState(habit?.color||'#22c55e');
+  const [color,setColor]=useState(habit?.color||SIMPLE_HABIT_COLORS[0] as string);
   const [targetCount,setTargetCount]=useState(habit?.targetCount||1);
   const [times,setTimes]=useState<string[]>(habit?.reminderTimes?.length?habit.reminderTimes:
     habit?.reminderTime?[habit.reminderTime]:[]);
@@ -129,7 +130,7 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
             onClick={()=>void destructive(onFinish,'Завершить привычку «'+habit.name+'»?')}><Check size={15}/> Завершить</button>}
           <span className="tp-task-settings-space"/>
           <button type="button" className="tp-secondary" disabled={busy} onClick={onClose}>Отмена</button>
-          <button type="submit" className="tp-primary" disabled={busy}>
+          <button type="submit" className={habit?'tp-primary tp-action-complete':'tp-primary tp-action-create'} disabled={busy}>
             {busy?<Loader2 className="tp-spin" size={15}/>:<Check size={15}/>} Сохранить</button>
         </footer>
       </form>
