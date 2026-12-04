@@ -21,7 +21,7 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
   const [name,setName]=useState(habit?.name||'');
   const [icon,setIcon]=useState(habit?.icon||'✨');
   const [customIcon,setCustomIcon]=useState(false);
-  const [color,setColor]=useState(habit?.color||SIMPLE_HABIT_COLORS[0] as string);
+  const [color,setColor]=useState<string>(habit?.color||SIMPLE_HABIT_COLORS[0]);
   const [targetCount,setTargetCount]=useState(habit?.targetCount||1);
   const [times,setTimes]=useState<string[]>(habit?.reminderTimes?.length?habit.reminderTimes:
     habit?.reminderTime?[habit.reminderTime]:[]);
