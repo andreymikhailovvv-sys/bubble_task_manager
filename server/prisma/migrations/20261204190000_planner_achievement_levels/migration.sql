@@ -11,7 +11,7 @@ CREATE INDEX "PlannerAchievementEvent_userId_kind_occurredAt_idx" ON "PlannerAch
 -- Normal task IDs remain globally deduplicated by the existing level-one ledger.
 -- For recurrence, each already-due server-side occurrence can be credited only once.
 CREATE FUNCTION planner_achievement_capture_extra() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE t RECORD; h RECORD; zone TEXT; local_day DATE; origin_day DATE; total INTEGER; goal INTEGER;
+DECLARE t RECORD; h RECORD; zone TEXT; local_day DATE; origin_day DATE; total INTEGER; goal INTEGER; launch TIMESTAMP(3);
 BEGIN
  IF TG_TABLE_NAME='StandaloneNote' THEN
    IF length(btrim(NEW."title"))>0 OR length(btrim(NEW."content"))>0 THEN
@@ -31,6 +31,8 @@ BEGIN
    END IF;
  ELSIF TG_TABLE_NAME='HabitCompletion' THEN
    IF NEW."source"<>'MANUAL' THEN RETURN NEW; END IF;
+   SELECT "activatedAt" INTO launch FROM "PlannerAchievementLevel" WHERE "level"=1;
+   IF launch IS NULL OR NEW."createdAt"<launch OR NEW."completedAt"<launch THEN RETURN NEW; END IF;
    SELECT * INTO h FROM "Habit" WHERE "id"=NEW."habitId" AND "userId"=NEW."userId";
    IF NOT FOUND THEN RETURN NEW; END IF;
    SELECT "timeZone" INTO zone FROM "User" WHERE "id"=NEW."userId";
@@ -38,12 +40,15 @@ BEGIN
    local_day:=(CURRENT_TIMESTAMP AT TIME ZONE zone)::date;
    origin_day:=((h."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE zone)::date;
    -- No future or retrospective manual marks qualify for new achievement counters.
-   IF NEW."dateKey"<>local_day::text OR ((NEW."completedAt" AT TIME ZONE 'UTC') AT TIME ZONE zone)::date<>local_day OR local_day<origin_day THEN RETURN NEW; END IF;
+   IF NEW."dateKey"<>local_day::text OR ((NEW."completedAt" AT TIME ZONE 'UTC') AT TIME ZONE zone)::date<>local_day OR ((NEW."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE zone)::date<>local_day OR NEW."completedAt">CURRENT_TIMESTAMP AT TIME ZONE 'UTC' OR local_day<origin_day THEN RETURN NEW; END IF;
    IF h."durationMode"='UNTIL_DATE' AND h."endDate" IS NOT NULL AND local_day>h."endDate"::date THEN RETURN NEW; END IF;
    IF h."recurrenceType"='WEEKDAYS' AND NOT (h."weekdays" @> to_jsonb(ARRAY[extract(dow FROM local_day)::integer])) THEN RETURN NEW; END IF;
    IF h."recurrenceType"='INTERVAL' AND mod(local_day-origin_day,greatest(1,coalesce(h."intervalDays",1)))<>0 THEN RETURN NEW; END IF;
    SELECT coalesce(sum("amount"),0),coalesce(max("targetAtCompletion"),1) INTO total,goal FROM "HabitCompletion"
-      WHERE "habitId"=NEW."habitId" AND "userId"=NEW."userId" AND "dateKey"=NEW."dateKey" AND "source"='MANUAL';
+      WHERE "habitId"=NEW."habitId" AND "userId"=NEW."userId" AND "dateKey"=NEW."dateKey" AND "source"='MANUAL'
+        AND "createdAt">=launch AND "completedAt">=launch AND "completedAt"<=CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+        AND (("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE zone)::date=local_day
+        AND (("completedAt" AT TIME ZONE 'UTC') AT TIME ZONE zone)::date=local_day;
    IF total>=goal THEN
      INSERT INTO "PlannerAchievementEvent" ("userId","kind","key","data") VALUES
       (NEW."userId",'habitDays',NEW."habitId"||':'||NEW."dateKey",jsonb_build_object('habitId',NEW."habitId",'dateKey',NEW."dateKey",'recurrenceType',h."recurrenceType",'weekdays',h."weekdays",'intervalDays',h."intervalDays",'origin',origin_day::text)) ON CONFLICT DO NOTHING;

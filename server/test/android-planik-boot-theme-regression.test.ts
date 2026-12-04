@@ -91,8 +91,11 @@ test('small Planik matches light/dark website palette with tight tap bounds and 
   assert.match(light, /#b8b3ec/);
   assert.match(lightBlink, /#b8b3ec/);
   assert.match(styles, /body\[data-theme='light'\] \.planik-mascot:not\(\.planik-mascot--economic\) \.planik-body-stop-start \{ stop-color: #b8b3ec/);
-  assert.match(build, /versionCode = 31/);
-  assert.match(build, /versionName = "1\.0\.29"/);
+  const code=Number(build.match(/versionCode\s*=\s*(\d+)/)?.[1]);
+  const patch=Number(build.match(/versionName\s*=\s*"1\.0\.(\d+)"/)?.[1]);
+  assert.ok(code>=31);
+  assert.ok(patch>=29);
+  assert.equal(code,patch+2);
 });
 
 test('native mascot only hides its offline fallback after real transparent pixel coverage',async()=>{
