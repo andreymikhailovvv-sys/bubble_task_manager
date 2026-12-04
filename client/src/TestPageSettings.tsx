@@ -1,7 +1,7 @@
 import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { BellRing, CalendarClock, Check, ClipboardList, Loader2, Settings2, UserRound, X } from 'lucide-react';
+import { ArrowLeft, BellRing, CalendarClock, Check, ChevronRight, ClipboardList, LayoutDashboard, Loader2, Settings2, Sparkles, UserRound, X } from 'lucide-react';
 import { api, type CurrentUser } from './lib/api';
 import type { ChatMessage } from './lib/types';
 import { AiCheckupScheduleSettings } from './components/AiCheckupScheduleSettings';
@@ -20,6 +20,7 @@ const booleanOptions = [{ value: 'enabled', label: 'Включены' }, { value
 type Props = {
   user: CurrentUser;
   initialProfileOpen?: boolean;
+  initialSection?: 'home'|'checkup';
   themeMode: ThemePreference;
   onThemeMode: (next: ThemePreference) => void;
   onUserUpdated: (user: CurrentUser) => void;
@@ -27,7 +28,9 @@ type Props = {
   onClose: () => void;
 };
 
-export function TestPageSettings({ user, initialProfileOpen=false, themeMode, onThemeMode, onUserUpdated, onCheckup, onClose }: Props) {
+export function TestPageSettings({ user, initialProfileOpen=false, initialSection='home', themeMode, onThemeMode, onUserUpdated, onCheckup, onClose }: Props) {
+  const [section,setSection]=useState<'home'|'account'|'mode'|'theme'|'timezone'|'notifications'|'report'|'checkup'>(initialProfileOpen?'account':initialSection);
+  const accountOpen=section==='account';
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
   const [checkupBusy, setCheckupBusy] = useState(false);
@@ -104,40 +107,41 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
   };
 
   return <><div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className={"tp-dialog tp-settings-dialog"+(initialProfileOpen?" tp-account-dialog":"")} role="dialog" aria-label={initialProfileOpen?"Настройки аккаунта":"Настройки Планировыча"} aria-modal="true">
-      <header><div><span className="tp-eyebrow">{initialProfileOpen?'АККАУНТ':'ПРЕДПОЧТЕНИЯ СЕРВИСА'}</span><h2>{initialProfileOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
+    <section className={"tp-dialog tp-settings-dialog"+(accountOpen?" tp-account-dialog":"")} role="dialog" aria-label={accountOpen?"Настройки аккаунта":"Настройки Планировыча"} aria-modal="true">
+      <header><div className="tp-settings-heading">{section!=='home'&&<button type="button" aria-label="Назад к настройкам" disabled={!!saving} onClick={()=>{cancelProfile();setSection('home');}}><ArrowLeft size={19}/></button>}<div><span className="tp-eyebrow">{accountOpen?'АККАУНТ':'ПРЕДПОЧТЕНИЯ СЕРВИСА'}</span><h2>{accountOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-settings-content">
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')}><X size={15}/></button></div>}
-        {!initialProfileOpen?<>
-        <div className="tp-setting-row"><div><strong>Режим интерфейса</strong><p>Выбор сохраняется в аккаунте на всех устройствах.</p></div><PlannerModeSwitch mode="simple"/></div>
-        <div className="tp-setting-row">
+        {section==='home'&&<div className="tp-settings-index">{([{id:'account',title:'Аккаунт',Icon:UserRound,color:'#2563b6'},{id:'mode',title:'Режим интерфейса',Icon:LayoutDashboard,color:'#7348c4'},{id:'theme',title:'Тема интерфейса',Icon:Settings2,color:'#596578'},{id:'timezone',title:'Часовой пояс',Icon:CalendarClock,color:'#167c91'},{id:'notifications',title:'Уведомления браузера',Icon:BellRing,color:'#b83243'},{id:'report',title:'Отчёты о выполнении',Icon:ClipboardList,color:'#23804b'},{id:'checkup',title:'ИИ-чекап',Icon:Sparkles,color:'#a05c16'}] as const).map(({id,title,Icon,color})=><button type="button" key={id} onClick={()=>{setError('');setSection(id);}}><span className="tp-settings-section-icon" style={{background:color}}><Icon size={19}/></span><strong>{title}</strong><ChevronRight size={17}/></button>)}</div>}
+        {!accountOpen?<>
+        {section==='mode'&&<div className="tp-setting-row"><div><strong>Режим интерфейса</strong><p>Выбор сохраняется в аккаунте на всех устройствах.</p></div><PlannerModeSwitch mode="simple"/></div>}
+        {section==='theme'&&<div className="tp-setting-row">
           <div><strong><Settings2 size={16}/> Тема интерфейса</strong><p>Автоматическая тема переключается в 20:00 и 05:00 по выбранному часовому поясу.</p></div>
           <div className="tp-theme-switch" role="group" aria-label="Тема интерфейса">
             {(['light','dark','auto'] as const).map(mode => <button key={mode} type="button"
               aria-pressed={themeMode === mode} className={themeMode === mode ? 'selected' : ''}
               onClick={() => onThemeMode(mode)}>{mode === 'light' ? 'Светлая' : mode === 'dark' ? 'Тёмная' : 'Авто'}</button>)}
           </div>
-        </div>
-        <div className="tp-setting-row"><div><strong><CalendarClock size={16}/> Часовой пояс</strong><p>Используется в расписаниях, уведомлениях и прогрессе за день.</p></div>
+        </div>}
+        {section==='timezone'&&<div className="tp-setting-row"><div><strong><CalendarClock size={16}/> Часовой пояс</strong><p>Используется в расписаниях, уведомлениях и прогрессе за день.</p></div>
           <CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" ariaLabel="Часовой пояс" value={user.timeZone || 'Europe/Moscow'}
             options={[...new Set([user.timeZone || 'Europe/Moscow', ...ZONES])].map(value => ({ value, label:value }))}
             onChange={value => void saveSetting('timezone', { timeZone: value })}
             disabled={saving === 'timezone'}/>
           <button className="tp-text-action" type="button" disabled={!!saving} onClick={() => void saveSetting('timezone', { timeZone: 'Europe/Moscow' })}>Сбросить на Москву</button>
-        </div>
-        <div className="tp-setting-row"><div><strong><BellRing size={16}/> Уведомления браузера</strong><p>Показываются, только когда ни один из двух режимов Планировыча не виден в браузере. Браузер должен разрешить отправку.</p></div>
+        </div>}
+        {section==='notifications'&&<div className="tp-setting-row"><div><strong><BellRing size={16}/> Уведомления браузера</strong><p>Показываются, только когда ни один из двух режимов Планировыча не виден в браузере. Браузер должен разрешить отправку.</p></div>
           <CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" ariaLabel="Уведомления браузера" value={user.browserNotificationsEnabled === false ? 'disabled' : 'enabled'}
             options={booleanOptions} disabled={saving === 'notifications'}
             onChange={value => void saveSetting('notifications', { browserNotificationsEnabled: value === 'enabled' })}/>
           {user.browserNotificationsEnabled !== false && <button type="button" className="tp-text-action" onClick={() => void requestPermission()}>Разрешить в браузере</button>}
-        </div>
-        <div className="tp-setting-row"><div><strong><ClipboardList size={16}/> Отчёт о выполнении задачи</strong><p>Предлагать отчёт после закрытия задачи.</p></div>
+        </div>}
+        {section==='report'&&<div className="tp-setting-row"><div><strong><ClipboardList size={16}/> Отчёт о выполнении задачи</strong><p>Предлагать отчёт после закрытия задачи.</p></div>
           <CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" ariaLabel="Отчёт о выполнении" value={user.offerTaskCompletionReport === false ? 'disabled' : 'enabled'}
             options={[{value:'enabled',label:'Включено'},{value:'disabled',label:'Выключено'}]}
             disabled={saving === 'taskReport'}
             onChange={value => void saveSetting('taskReport', { offerTaskCompletionReport: value === 'enabled' })}/>
-        </div>
-        <div className="tp-setting-row">
+        </div>}
+        {section==='checkup'&&<div className="tp-setting-row">
           <AiCheckupScheduleSettings user={user} onUserUpdated={onUserUpdated}>
             <button className="tp-secondary" type="button" onClick={() => void runCheckup()} disabled={checkupBusy}>
               {checkupBusy ? <Loader2 size={15} className="tp-spin"/> : <Check size={15}/>}
@@ -145,7 +149,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
             </button>
             <p className="tp-hint">ИИ-чекап использует реальные задачи и списывает кредиты за фактическое использование модели.</p>
           </AiCheckupScheduleSettings>
-        </div>
+        </div>}
         </>:<div className="tp-setting-row tp-profile-priority">
           <div className="tp-account-heading"><strong><UserRound size={17}/> Данные профиля</strong>
             {!profileEditing&&<button type="button" className="tp-secondary tp-account-edit" disabled={!!saving} onClick={()=>{if(window.confirm('Изменение логина, почты или пароля влияет на вход в аккаунт. Убедитесь, что у вас есть доступ к указанной почте. Продолжить?')){setProfileEditing(true);setError('');}}}>Изменить</button>}
@@ -167,6 +171,6 @@ export function TestPageSettings({ user, initialProfileOpen=false, themeMode, on
       </div>
     </section>
   </div>
-  {initialProfileOpen&&<EmailVerificationDialog open={verifyOpen} email={user.pendingEmail||user.email||''} initialNotice={verifyNotice} onClose={()=>setVerifyOpen(false)} onVerified={async()=>{const me=await api.getMe();onUserUpdated(me.user);setVerifyOpen(false);}}/>}
+  {accountOpen&&<EmailVerificationDialog open={verifyOpen} email={user.pendingEmail||user.email||''} initialNotice={verifyNotice} onClose={()=>setVerifyOpen(false)} onVerified={async()=>{const me=await api.getMe();onUserUpdated(me.user);setVerifyOpen(false);}}/>}
   </>;
 }
