@@ -55,7 +55,7 @@ export function selectPilotTools(question:string|undefined,required?:string,cont
   const scope=continuation||(!taskPattern.test(q)&&!notePattern.test(q)&&!habitPattern.test(q)&&!financePattern.test(q)&&!mailPattern.test(q)&&!telegramPattern.test(q)&&!filePattern.test(q))
     ? q+'\n'+(context.recentText??'').slice(-4000):q;
   const task=taskPattern.test(scope),note=notePattern.test(scope),habit=habitPattern.test(scope);
-  const changing=changePattern.test(q)||continuation;
+  const changing=changePattern.test(q)||continuation||/повтор|регулярн|кажд(?:ый|ую|ое|ые)|ежеднев|еженедел|ежемесяч/i.test(q);
   if(task){
     add('search_tasks','list_tasks','get_task_summary','list_sectors','get_task');
     if(changing)add('task_action','task_actions','edit_task_description');

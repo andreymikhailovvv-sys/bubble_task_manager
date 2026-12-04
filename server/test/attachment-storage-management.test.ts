@@ -25,6 +25,7 @@ test('удаляются только старые AI chat файлы, сумм�
     { id: 'new8', size: 8 * M }, { id: 'old8', size: 8 * M }
   ], 10 * M), ['old8']);
   assert.deepEqual(getExpiredAiChatUploadIds([]), []);
+  assert.deepEqual(getExpiredAiChatUploadIds(Array.from({length:8},(_,i)=>({id:String(i),size:20*M}))),[]);
 });
 
 test('новая квота применяется в serializable транзакции, старые вложения не трогает', async () => {

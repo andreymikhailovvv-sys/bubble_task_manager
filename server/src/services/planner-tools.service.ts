@@ -5,7 +5,7 @@ import { labSearchScore } from './code-mode-lab-read-quality.js';
 export const PLANNER_OPERATIONS = [
   'create_task', 'create_event', 'create_reminder', 'create_subtask', 'rename', 'set_description',
   'reschedule', 'clear_due_date', 'complete', 'reopen', 'delete', 'set_priority',
-  'set_notification', 'change_sphere'
+  'set_notification', 'change_sphere', 'set_recurrence'
 ] as const;
 
 export type PlannerOperation = typeof PLANNER_OPERATIONS[number];
@@ -48,6 +48,7 @@ export type PlannerActionInput = {
   notifyBeforeMinutes: number | null;
   sphereId: string | null;
   location: string | null;
+  recurrenceText?: string | null;
 };
 export const PLANNER_BATCH_OPERATIONS = ['reschedule', 'clear_due_date', 'complete', 'reopen', 'set_priority', 'set_notification', 'change_sphere'] as const;
 export type PlannerBatchOperation = typeof PLANNER_BATCH_OPERATIONS[number];
@@ -137,6 +138,10 @@ export function validatePlannerActionResolution(action: PlannerActionInput, reso
   if (action.dueDate !== null && !validIsoDate(action.dueDate)) return errorResult('INVALID_DUE_DATE', 'dueDate должен быть корректной датой ISO-8601.');
   if ((action.operation === 'reschedule' || action.operation === 'create_reminder') && action.dueDate === null) return errorResult('DUE_DATE_REQUIRED', 'Для переноса необходимо указать dueDate.');
   if (['create_task', 'create_event', 'create_reminder', 'create_subtask', 'rename'].includes(action.operation) && !action.title?.trim()) return errorResult('TITLE_REQUIRED', 'Название не может быть пустым.');
+  if (action.operation === 'set_recurrence' || action.recurrenceText != null) {
+    if (!['create_task','set_recurrence'].includes(action.operation) || typeof action.recurrenceText !== 'string' || !action.recurrenceText.trim() || action.recurrenceText.length > 1000)
+      return errorResult('INVALID_RECURRENCE', 'Укажите расписание повторения обычной задачи (до 1000 символов).');
+  }
   if (action.notifyBeforeMinutes !== null && (!Number.isFinite(action.notifyBeforeMinutes) || action.notifyBeforeMinutes < 0)) return errorResult('INVALID_NOTIFICATION', 'notifyBeforeMinutes должен быть неотрицательным.');
   return null;
 }
@@ -257,9 +262,16 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
     const createOperation = ['create_task', 'create_event', 'create_reminder', 'create_subtask'].includes(value.operation);
     let item: any = null;
     if (!createOperation) {
-      item = await db.task.findFirst({ where: { id: value.itemId!, ...plannerTaskAccessWhere(userId) }, select: { id: true, title: true, dueDate: true, status: true, parentTaskId: true, importance: true, urgency: true, collaborationId: true } });
+      item = await db.task.findFirst({ where: { id: value.itemId!, ...plannerTaskAccessWhere(userId) }, select: { id: true, title: true, dueDate: true, status: true, parentTaskId: true, importance: true, urgency: true, collaborationId: true, taskType: true } });
       if (!item) return errorResult('ITEM_NOT_FOUND', 'Объект не найден или недоступен этому пользователю.');
       if (item.parentTaskId && ['set_priority', 'set_notification', 'change_sphere'].includes(value.operation)) return errorResult('SUBTASK_OPERATION_NOT_ALLOWED', 'Эта операция недоступна для подзадачи.');
+    }
+    if(value.operation==='set_recurrence'&&(item.parentTaskId||item.taskType!=='TASK'||item.collaborationId))return errorResult('RECURRENCE_NOT_ALLOWED','Повторение доступно для личной основной задачи.');
+    let recurrence: Pick<Parameters<typeof taskService.update>[2],'isRecurring'|'recurrenceText'|'recurrenceJson'|'recurrenceSummary'|'recurrenceUntil'|'dueDate'>|undefined;
+    if(value.recurrenceText?.trim()){
+      const {aiAssistantService}=await import('./ai-assistant.service.js');
+      const parsed=await aiAssistantService.parseRecurrence({userId,text:value.recurrenceText.trim(),userTimeZone});
+      recurrence={isRecurring:true,recurrenceText:value.recurrenceText.trim(),recurrenceJson:parsed.schedule,recurrenceSummary:parsed.summary,recurrenceUntil:parsed.schedule.until??null,dueDate:null};
     }
     if (value.operation === 'create_subtask') {
       const parent = await db.task.findFirst({ where: { id: value.parentTaskId!, parentTaskId: null, ...plannerTaskAccessWhere(userId) }, select: { id: true, title: true } });
@@ -270,11 +282,16 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
     if (value.operation === 'create_task' || value.operation === 'create_event' || value.operation === 'create_reminder') {
       if (value.sphereId && !resolvedSphereIds.has(value.sphereId)) return errorResult('SPHERE_NOT_RESOLVED', 'Сначала получите сектор через list_planner_spheres.');
       const importance = Math.max(1, Math.min(5, Math.round(value.importance ?? 3))); const urgency = Math.max(1, Math.min(5, Math.round(value.urgency ?? 3)));
+      if(recurrence){
+        item=await mutations.create(userId,{title:(value.title??'').trim().slice(0,180),description:value.description??'',sphereId:value.sphereId,importance,urgency,status:'TODO',taskType:'TASK',notifyBeforeMinutes:Math.round(value.notifyBeforeMinutes??0),...recurrence});
+        return {ok:true,operation:value.operation,itemId:item.id,report:'Создана повторяющаяся задача «'+item.title+'»: '+recurrence.recurrenceSummary};
+      }
       item = await db.task.create({ data: { userId, title: (value.title ?? '').trim().slice(0, 180), description: (value.description ?? ''), dueDate: value.dueDate ? new Date(value.dueDate) : null, taskType: value.operation === 'create_reminder' ? 'REMINDER' : value.operation === 'create_event' ? 'EVENT' : 'TASK', location: value.location?.slice(0, 500) ?? null, importance, urgency, priorityScore: Number((importance * .6 + urgency * .4).toFixed(2)), status: 'TODO', sphereId: value.sphereId, notifyBeforeMinutes: value.operation === 'create_reminder' ? 0 : Math.round(value.notifyBeforeMinutes ?? 0), aiNotificationsEnabled: value.operation === 'create_reminder' ? false : true } });
       return { ok: true, operation: value.operation, itemId: item.id, report: `Создано ${value.operation === 'create_reminder' ? 'напоминание' : value.operation === 'create_event' ? 'событие' : 'задача'} «${item.title}».` };
     }
     const undoOperation: PlannerUndoOperation | undefined = ['reschedule', 'clear_due_date', 'complete', 'reopen'].includes(value.operation) ? { taskId: item.id, previous: { dueDate: item.dueDate?.toISOString() ?? null, status: item.status } } : undefined;
     const patch: Parameters<typeof taskService.update>[2] = {};
+    if(value.operation==='set_recurrence'&&recurrence)Object.assign(patch,recurrence);
     if (value.operation === 'rename') patch.title = (value.title ?? '').trim().slice(0, 180);
     if (value.operation === 'set_description') patch.description = value.description ?? '';
     if (value.operation === 'reschedule') patch.dueDate = new Date(value.dueDate!);
@@ -289,7 +306,7 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
     if (value.operation === 'change_sphere') patch.sphereId = value.sphereId;
     if (value.operation === 'delete') await mutations.remove(item.id, userId);
     else await mutations.update(item.id, userId, patch);
-    const labels: Record<string, string> = { rename: `Переименован объект «${item.title}».`, set_description: `Обновлено описание «${item.title}».`, reschedule: `Перенесён объект «${item.title}» на ${new Date(value.dueDate!).toLocaleString('ru-RU', { timeZone: userTimeZone })}.`, clear_due_date: `Срок объекта «${item.title}» очищен.`, complete: `Объект «${item.title}» отмечен выполненным.`, reopen: `Объект «${item.title}» снова открыт.`, delete: `Удалён объект «${item.title}».`, set_priority: `Обновлён приоритет «${item.title}».`, set_notification: `Обновлено уведомление «${item.title}».`, change_sphere: `Изменён сектор «${item.title}».` };
+    const labels: Record<string, string> = { set_recurrence: `Настроено повторение «${item.title}»: ${recurrence?.recurrenceSummary}`, rename: `Переименован объект «${item.title}».`, set_description: `Обновлено описание «${item.title}».`, reschedule: `Перенесён объект «${item.title}» на ${new Date(value.dueDate!).toLocaleString('ru-RU', { timeZone: userTimeZone })}.`, clear_due_date: `Срок объекта «${item.title}» очищен.`, complete: `Объект «${item.title}» отмечен выполненным.`, reopen: `Объект «${item.title}» снова открыт.`, delete: `Удалён объект «${item.title}».`, set_priority: `Обновлён приоритет «${item.title}».`, set_notification: `Обновлено уведомление «${item.title}».`, change_sphere: `Изменён сектор «${item.title}».` };
     return { ok: true, operation: value.operation, itemId: item.id, report: labels[value.operation], ...(undoOperation ? { undoOperation } : {}) };
   };
   return { search, list, getItem, getSummary, listSpheres, groupForCode, action };

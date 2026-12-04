@@ -188,11 +188,11 @@ export const AI_CHAT_OPENAI_TOOLS = [
     parameters: { type: 'object', additionalProperties: false, required: [], properties: {} }
   },
   {
-    type: 'function', name: 'task_action', strict: true, description: 'Подготовить одну операцию над задачей для последующего подтверждения пользователем. До подтверждения НЕ выполнено. Не используй последовательно для массового запроса, если доступен task_actions.',
-    parameters: { type: 'object', additionalProperties: false, required: ['operation', 'itemId', 'parentTaskId', 'title', 'description', 'dueDate', 'importance', 'urgency', 'notifyBeforeMinutes', 'sphereId', 'location'], properties: {
-      operation: { type: 'string', enum: ['create_task', 'create_event', 'create_reminder', 'create_subtask', 'rename', 'set_description', 'reschedule', 'clear_due_date', 'complete', 'reopen', 'delete', 'set_priority', 'set_notification', 'change_sphere'] },
+    type: 'function', name: 'task_action', strict: true, description: 'Подготовить одну операцию над задачей для последующего подтверждения пользователем. До подтверждения НЕ выполнено. Для повторяющейся задачи используй create_task с recurrenceText; для существующей личной основной задачи — set_recurrence с recurrenceText (естественный язык с днями, временем и при необходимости датой окончания). Для остальных действий recurrenceText=null. Не используй последовательно для массового запроса, если доступен task_actions.',
+    parameters: { type: 'object', additionalProperties: false, required: ['operation', 'itemId', 'parentTaskId', 'title', 'description', 'dueDate', 'importance', 'urgency', 'notifyBeforeMinutes', 'sphereId', 'location', 'recurrenceText'], properties: {
+      operation: { type: 'string', enum: ['create_task', 'create_event', 'create_reminder', 'create_subtask', 'rename', 'set_description', 'reschedule', 'clear_due_date', 'complete', 'reopen', 'delete', 'set_priority', 'set_notification', 'change_sphere', 'set_recurrence'] },
       itemId: nullable('string'), parentTaskId: nullable('string'), title: nullable('string'), description: nullable('string'), dueDate: nullable('string'),
-      importance: nullable('number'), urgency: nullable('number'), notifyBeforeMinutes: nullable('number'), sphereId: nullable('string'), location: nullable('string')
+      importance: nullable('number'), urgency: nullable('number'), notifyBeforeMinutes: nullable('number'), sphereId: nullable('string'), location: nullable('string'), recurrenceText: nullable('string')
     } }
   },
   {

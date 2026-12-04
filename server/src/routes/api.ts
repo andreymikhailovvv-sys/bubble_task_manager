@@ -47,7 +47,7 @@ import { onboardingService } from '../services/onboarding.service.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { calendarExportController } from '../controllers/calendar-export.controller.js';
 import { AccountRegistrationError, PERSONAL_DATA_CONSENT_VERSION, accountRegistrationService, normalizeAccountLogin, validatePersonalDataConsent } from '../services/account-registration.service.js';
-import { deductEfficiencyPenalty, EFFICIENCY_BUCKET_ORDER, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
+import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty, EFFICIENCY_BUCKET_ORDER, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
 import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, getSubscriptionWindowSnapshot, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
 import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
@@ -450,7 +450,7 @@ const applyEfficiencyPenalty = (scores: EfficiencyBucketScores, fromMs: number, 
   for (let index = 1; index <= penaltyHours; index += 1) {
     const penaltyAtMs = fromMs + (EFFICIENCY_INACTIVITY_GRACE_HOURS + index) * hourMs;
     const bucketPenalty = isNightHour(penaltyAtMs, timeZone) ? EFFICIENCY_NIGHT_BUCKET_PENALTY : EFFICIENCY_DAY_BUCKET_PENALTY;
-    next = deductEfficiencyPenalty(next, bucketPenalty * EFFICIENCY_BUCKET_KEYS.length);
+    next = deductEfficiencyPenalty(next, bucketPenalty * EFFICIENCY_BUCKET_KEYS.length * EFFICIENCY_PENALTY_MULTIPLIER);
   }
   return next;
 };
@@ -477,7 +477,7 @@ export const persistEfficiencyDelta = async (userId: string, delta: number, buck
   const scores = applyEfficiencyPenalty(getEfficiencyBuckets(user), lastActivityAt.getTime(), now.getTime(), timeZone);
   if (delta > 0 && sumEfficiencyBuckets(scores) < 100) {
     const available = 100 - sumEfficiencyBuckets(scores);
-    scores[bucket] = clampBucketScore(scores[bucket] + Math.min(delta, available));
+    scores[bucket] = clampBucketScore(scores[bucket] + Math.min(delta * EFFICIENCY_GAIN_MULTIPLIER, available));
   }
 
   const updated = await prisma.user.update({

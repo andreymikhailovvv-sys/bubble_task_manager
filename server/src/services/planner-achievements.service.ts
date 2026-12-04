@@ -1,3 +1,4 @@
+import { grantRatingOnce } from './ai-request-rating.service.js';
 import {prisma} from '../db/prisma.js';
 export function longestNewHabitStreak(rows:ReadonlyArray<{habitId:string;dateKey:string;amount:number;targetAtCompletion:number}>){
  const habits=new Map<string,Map<string,{amount:number;target:number}>>();
@@ -40,5 +41,9 @@ export async function getPlannerAchievements(userId:string){
  await prisma.plannerAchievementProgress.upsert({where:{userId_level:{userId,level}},create:{userId,level,bestHabitStreak:streak},update:{}});
  await prisma.plannerAchievementProgress.updateMany({where:{userId,level,bestHabitStreak:{lt:streak}},data:{bestHabitStreak:streak}});
  const progress=await prisma.plannerAchievementProgress.findUniqueOrThrow({where:{userId_level:{userId,level}}});
+ // A unique grant key makes these rewards permanent and idempotent across devices.
+ if(tasks>=5)await grantRatingOnce(userId,'achievement:1:tasks',3,'task');
+ if(subtasks>=10)await grantRatingOnce(userId,'achievement:1:subtasks',4,'task');
+ if(progress.bestHabitStreak>=10)await grantRatingOnce(userId,'achievement:1:habit-streak',5,'habit');
  return {level,activatedAt:activation.activatedAt.toISOString(),tasks:Math.min(tasks,5),subtasks:Math.min(subtasks,10),habitStreak:progress.bestHabitStreak};
 }

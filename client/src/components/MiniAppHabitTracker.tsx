@@ -148,7 +148,8 @@ export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: {
   const tracker = useMemo(() => computeHabitTracker(historyHabit, shownMonth, today), [historyHabit, monthOffset, today.getDate(), today.getMonth(), today.getFullYear()]);
   const oldestMonth = new Date(tracker.created.getFullYear(), tracker.created.getMonth(), 1);
   const canGoBack = shownMonth > oldestMonth;
-  const canGoForward = monthOffset < 0;
+  const finishKey=habit.finishedAt||habit.autoCompletedAt ? dayKey(new Date((habit.finishedAt||habit.autoCompletedAt)!)) : habit.durationMode==='UNTIL_DATE'?habit.endDate?.slice(0,10):null;
+  const canGoForward = monthOffset < 0 || Boolean(finishKey && dayKey(new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,0)) < finishKey);
   const moveMonth = (direction: -1 | 1) => {
     if (direction === -1 && !canGoBack) return;
     if (direction === 1 && !canGoForward) return;
@@ -228,7 +229,6 @@ export function MiniAppHabitTracker({ habit, onHabitChanged, readOnly=false }: {
           <div className="miniapp-habit-tracker-days">
             {tracker.days.map((day) => {
               const belongsToMonth = day.date.getMonth() === shownMonth.getMonth();
-              const finishKey=habit.finishedAt||habit.autoCompletedAt ? dayKey(new Date((habit.finishedAt||habit.autoCompletedAt)!)) : habit.durationMode==='UNTIL_DATE'?habit.endDate?.slice(0,10):null;
               const isFinish=belongsToMonth&&day.key===finishKey;
               const active = belongsToMonth && day.date <= tracker.today && day.scheduled;
               return <button
