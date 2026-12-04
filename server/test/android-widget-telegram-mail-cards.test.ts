@@ -107,10 +107,13 @@ test('mail card is editable but only submits after confirmation and checks SMTP 
   assert.ok(api.includes('api/mail-assistant/recent-recipients'));
 });
 
-test('next Android release is 1.0.29 with increasing versionCode=31',async()=>{
+test('Android release keeps a non-regressing, consistent version code',async()=>{
   const gradle=await read('../../android-app/app/build.gradle.kts');
-  assert.ok(gradle.includes('versionCode = 31'));
-  assert.ok(gradle.includes('versionName = "1.0.29"'));
+  const code=Number(gradle.match(/versionCode\s*=\s*(\d+)/)?.[1]);
+  const patch=Number(gradle.match(/versionName\s*=\s*"1\.0\.(\d+)"/)?.[1]);
+  assert.ok(code>=31);
+  assert.ok(patch>=29);
+  assert.equal(code,patch+2);
   assert.ok(gradle.includes('applicationId = "ru.planirovych.app"'));
 });
 
