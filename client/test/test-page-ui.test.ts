@@ -421,7 +421,7 @@ test('test-page chat sends the server-required userMessage and actual billing, u
   assert.match(chat,/<TelegramMessageQuickShare/);
   assert.match(chat,/useLayoutEffect/);
   assert.match(chat,/listRef\.current\.scrollTop=listRef\.current\.scrollHeight/);
-  assert.match(testPage,/visible=\{assistantOpen\}/);
+  assert.match(testPage,/visible=\{assistantOpen&&!floatingChatTaskId\}/);
 });
 test('neutral backgrounds and classic completion progress replace the violet wash', () => {
   assert.match(styles,/--tp-bg:#14161b;--tp-panel:#1d2027/);
@@ -642,4 +642,21 @@ test('simple planner uses professional streaming markup and preserves fast intro
  assert.match(navigation,/planner-mode-illustration/);
  assert.match(styles,/\.tp-overview-tasks-card \.tp-add-inline\{align-self:flex-start;width:max-content/);
  assert.match(styles,/\.tp-focus-attachment-tools>\.tp-description-notes-button\{margin-top:0;min-height:39px/);
+});
+
+test('task conversations use Planik floating panel, preserve task API and reset when focus closes',()=>{
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(testPage,/const USE_LEGACY_TASK_CHAT: boolean = false/);
+ assert.match(testPage,/const TASK_CONTEXT_INTRO_MS = 2500/);
+ assert.match(testPage,/floatingTask task=\{floatingChatTask\} visible=\{assistantOpen&&!taskContextLoading\}/);
+ assert.match(testPage,/focusTask\?\.id===focusChatId\|\|subtaskFocus\?\.id===focusChatId/);
+ assert.match(testPage,/focusChatId&&!floatingChatTaskId\)resetTaskChat/);
+ assert.match(testPage,/return\(\)=>window\.clearTimeout\(timer\)/);
+ assert.match(testPage,/Загружаю контекст задачи/);
+ assert.match(testPage,/USE_LEGACY_TASK_CHAT && focusChatId/);
+ assert.match(chat,/const modalTask=!!task&&!floatingTask/);
+ assert.match(chat,/api\.getTaskAssistantHistory\(task\.id\)/);
+ assert.match(chat,/api\.askTaskAssistantStreaming\(task\.id/);
+ assert.match(chat,/const title=modalTask\?'ИИ по задаче':'Планик AI'/);
+ assert.match(styles,/\.tp-task-context-speech/);
 });

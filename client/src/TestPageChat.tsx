@@ -27,6 +27,8 @@ type Props = {
   onOpenNotification?: (notification:SystemNotice)=>void;
   onActivityChange?: (activity:{busy:boolean;progress:string|null})=>void;
   task?: Task | null;
+  /** Keep task-specific API/history while using the ordinary Planik panel. */
+  floatingTask?: boolean;
   visible?: boolean;
   activeSubscription?: boolean;
   theme: 'light' | 'dark';
@@ -47,7 +49,7 @@ function refs(content:string, tasks:Task[]):Task[] {
 }
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
@@ -257,12 +259,13 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     <span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{item.content}</strong>
     <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
   </button>;
-  const title=task?'ИИ по задаче':'Планик AI';
+  const modalTask=!!task&&!floatingTask;
+  const title=modalTask?'ИИ по задаче':'Планик AI';
   const visibility=useTestPageVisibility(visible);
   useEffect(()=>{if(!visible||busy)setDragActive(false);},[visible,busy]);
   return <>
-    {task&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
-    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(task?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={!!task}
+    {modalTask&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
+    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(modalTask?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={modalTask}
       onDragOver={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect=busy?'none':'copy';if(!busy)setDragActive(true);}}
       onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setDragActive(false);}}
       onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setDragActive(false);if(!busy)addFiles(Array.from(event.dataTransfer.files));}}>
@@ -274,8 +277,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       </header>
     <div className="tp-chat-list" ref={listRef}>
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
-      {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{task?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
-        <p>{task?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
+      {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{modalTask?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
+        <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
       {messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
         {noticeTimeline.buckets[index].map(renderNotice)}
         <article key="reply" className={'tp-chat-message '+(message.role==='user'?'mine':'')}>

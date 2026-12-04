@@ -57,6 +57,9 @@ type Section = 'overview' | 'tasks' | 'calendar' | 'sectors' | 'notes';
 type AuthMode = 'login' | 'register';
 // Keep the overdue overview and its actions available for a later release.
 const SHOW_OVERDUE_OVERVIEW = false;
+// Retain the former full-size task chat for possible future reuse.
+const USE_LEGACY_TASK_CHAT: boolean = false;
+const TASK_CONTEXT_INTRO_MS = 2500;
 const navigation = [
   { key: 'overview', title: 'Обзор', icon: LayoutDashboard },
   { key: 'tasks', title: 'Задачи', icon: ListTodo },
@@ -132,6 +135,8 @@ export default function TestPage() {
   useEffect(()=>{setSubtaskFilterOpen(false);setTitleEdit(null);},[focusId]);
   const activeFocusRef=useRef(focusId);activeFocusRef.current=focusId;
   const [focusChatId, setFocusChatId] = useState<string | null>(null);
+  const [taskContextLoading,setTaskContextLoading]=useState(false);
+  const activeSubtaskFocusRef=useRef(subtaskFocusId);activeSubtaskFocusRef.current=subtaskFocusId;
   const [focusDescription, setFocusDescription] = useState('');
   const [focusNotesOpen,setFocusNotesOpen]=useState(false);
   const [heroHidden,setHeroHidden]=useState(false);
@@ -183,7 +188,13 @@ export default function TestPage() {
   const [integrationOpen, setIntegrationOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [manualCheckup,setManualCheckup]=useState<ChatMessage|null>(null);
-  useEffect(()=>{setManualCheckup(null);setAssistantOpen(false);},[user?.id]);
+  useEffect(()=>{setManualCheckup(null);setAssistantOpen(false);setFocusChatId(null);setTaskContextLoading(false);},[user?.id]);
+  const openTaskChat=useCallback((id:string)=>{
+    setAssistantOpen(false);
+    setFocusChatId(id);
+    setTaskContextLoading(!USE_LEGACY_TASK_CHAT);
+  },[]);
+  const resetTaskChat=useCallback(()=>{setFocusChatId(null);setTaskContextLoading(false);},[]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
   const [noticeToast,setNoticeToast]=useState<SystemNotice|null>(null);
@@ -221,11 +232,14 @@ export default function TestPage() {
       // Portalled dialogs and controls owned by the chat are not outside clicks.
       if(target.closest('.tp-mascot-dressing,.tp-assistant:not(.tp-task-chat),.tp-capabilities-overlay,.telegram-quick-share,.telegram-integrations-modal,.standalone-group-manager-backdrop'))return;
       if(document.querySelector('.tp-capabilities-overlay,.telegram-quick-share'))return;
+      // A contextual chat belongs to the task window; editing or closing that
+      // window should not be treated as an unrelated outside click.
+      if(focusChatId&&target.closest('.tp-focus-dialog,.tp-subtask-focus-dialog'))return;
       setAssistantOpen(false);
     };
     document.addEventListener('pointerdown',dismiss,true);
     return()=>document.removeEventListener('pointerdown',dismiss,true);
-  },[assistantOpen]);
+  },[assistantOpen,focusChatId]);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const timeZone = user?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow';
@@ -312,6 +326,19 @@ export default function TestPage() {
   }).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || sortByDate(a, b)),[rootTasks,sphereFilter,statusFilter,deadlineFilter,clock,timeZone,deferredQuery]);
   const focusTask = focusId ? taskLookup.get(focusId) : undefined;
   const subtaskFocus = subtaskFocusId ? taskLookup.get(subtaskFocusId) : undefined;
+  const floatingChatTask=!USE_LEGACY_TASK_CHAT&&focusChatId&&(focusTask?.id===focusChatId||subtaskFocus?.id===focusChatId)?taskLookup.get(focusChatId):undefined;
+  const floatingChatTaskId=floatingChatTask?.id;
+  useEffect(()=>{
+    if(!USE_LEGACY_TASK_CHAT&&focusChatId&&!floatingChatTaskId)resetTaskChat();
+  },[focusChatId,floatingChatTaskId,resetTaskChat]);
+  useEffect(()=>{
+    if(!floatingChatTaskId||!taskContextLoading)return;
+    const timer=window.setTimeout(()=>{
+      if(activeFocusRef.current!==floatingChatTaskId&&activeSubtaskFocusRef.current!==floatingChatTaskId)return;
+      setTaskContextLoading(false);setAssistantOpen(true);
+    },TASK_CONTEXT_INTRO_MS);
+    return()=>window.clearTimeout(timer);
+  },[floatingChatTaskId,taskContextLoading]);
   const focusSubtasks = focusTask ? subtasks.filter(task => task.parentTaskId === focusTask.id).sort((a,b)=>{
     const status=Number(isDone(a))-Number(isDone(b));
     if(status)return status;
@@ -392,15 +419,20 @@ export default function TestPage() {
 
   const openNotice=useCallback((notice:SystemNotice)=>{
     setNoticeToast(null);
-    setAssistantOpen(true);
-    if(!notice.taskId)return;
-    const task=taskLookup.get(notice.taskId);
+    const task=notice.taskId?taskLookup.get(notice.taskId):undefined;
+    if(task&&notice.eventKey?.startsWith('monitoring:')){
+      if(!USE_LEGACY_TASK_CHAT){
+        if(task.parentTaskId)setSubtaskFocusId(task.id);
+        else{setSubtaskFocusId(null);setFocusId(task.id);}
+      }
+      openTaskChat(task.id);
+      return;
+    }
+    resetTaskChat();setAssistantOpen(true);
     if(!task)return;
-    if(notice.eventKey?.startsWith('monitoring:')){
-      setAssistantOpen(false);setFocusChatId(task.id);
-    }else if(task.parentTaskId)setSubtaskFocusId(task.id);
+    if(task.parentTaskId)setSubtaskFocusId(task.id);
     else setFocusId(task.id);
-  },[taskLookup]);
+  },[taskLookup,openTaskChat,resetTaskChat]);
   const openNoticeRef=useRef(openNotice);
   useEffect(()=>{openNoticeRef.current=openNotice;},[openNotice]);
   // Poll the same persisted feed as classic Planner; first load only sets a
@@ -440,11 +472,11 @@ export default function TestPage() {
     return()=>{active=false;window.clearInterval(timer);if(toastTimeout!==undefined)window.clearTimeout(toastTimeout);noticedIds.current.clear();};
   },[user?.id,user?.browserNotificationsEnabled]);
   useEffect(()=>{
-    if(!assistantOpen||!unreadCount)return;
+    if(!assistantOpen||floatingChatTaskId||!unreadCount)return;
     setUnreadCount(0);
     setSystemNotices(old=>old.map(item=>({...item,readAt:item.readAt??new Date().toISOString()})));
     void api.markSystemNotificationsRead().catch(error=>console.warn('[Test Page notifications read]',error));
-  },[assistantOpen,unreadCount]);
+  },[assistantOpen,floatingChatTaskId,unreadCount]);
   useEffect(()=>{
     const update=(event:MessageEvent)=>{if(event.origin===window.location.origin&&event.source===classicFrameRef.current?.contentWindow&&event.data?.type==='btm:test-page-timeline-updated')void reload().catch(()=>undefined);};
     window.addEventListener('message',update);return()=>window.removeEventListener('message',update);
@@ -834,7 +866,7 @@ export default function TestPage() {
     </div>
     {user&&achievementCelebration&&<AchievementCelebration key={achievementCelebration.sequence} progress={achievementCelebration} theme={theme} onClose={()=>setAchievementQueue(queue=>queue.slice(1))}/>}
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
-      <TestPageChat key={user.id} visible={assistantOpen} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
+      <TestPageChat key={user.id} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false);setSettingsSection('checkup'); setSettingsOpen(true); }}
@@ -842,10 +874,18 @@ export default function TestPage() {
       onClose={() => setAssistantOpen(false)}
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>
-      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen}
+      {floatingChatTask&&<TestPageChat key={'task:'+user.id+':'+floatingChatTask.id}
+        floatingTask task={floatingChatTask} visible={assistantOpen&&!taskContextLoading}
+        activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
+        onActivityChange={setTaskAssistantActivity} onClose={()=>setAssistantOpen(false)}
+        onOpenTask={task=>{resetTaskChat();setAssistantOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else{setSubtaskFocusId(null);setFocusId(task.id);}}}
+        onDataChanged={()=>void refresh()}/>}
+      <div className="mascot-wardrobe-anchor tp-mascot-dressing">
+      {floatingChatTaskId&&taskContextLoading&&<div className="tp-task-context-speech" role="status"><Loader2 size={17} className="tp-spin" aria-hidden="true"/><span>Загружаю контекст задачи<span className="tp-context-dots" aria-hidden="true"><i/><i/><i/></span></span></div>}
+      <button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
       onClick={()=>setAssistantOpen(previous=>!previous)}>
       <PlanikMascot notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
-        busy={taskAssistantActivity.busy||assistantActivity.busy} progress={taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
+        busy={(!!floatingChatTaskId&&taskContextLoading)||taskAssistantActivity.busy||assistantActivity.busy} progress={floatingChatTaskId&&taskContextLoading?'analyzing_request':taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}
     <TestPageWindowPresence>{wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}</TestPageWindowPresence>
@@ -895,7 +935,7 @@ export default function TestPage() {
       <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
       </div>
       <div className="tp-focus-actions"><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
-        <button className="tp-primary" type="button" onClick={() => { void saveFocusDescription().then(() => { setAssistantOpen(false); setFocusChatId(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
+        <button className="tp-primary" type="button" onClick={() => { void saveFocusDescription().then(() => { if(activeFocusRef.current===focusTask.id)openTaskChat(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>
     </div></FocusedTaskWindowFrame>}</TestPageWindowPresence>
@@ -914,8 +954,8 @@ export default function TestPage() {
       onToggleComplete={async()=>{await setComplete(subtaskFocus);}}
       onSettings={()=>setTestTaskDialog({task:subtaskFocus})}
       onOpenComments={subtaskFocus.isCollaborative?()=>setCommentsId(subtaskFocus.id):undefined}
-      onAskAi={()=>{setAssistantOpen(false);setSubtaskFocusId(null);setFocusChatId(subtaskFocus.id);}}/>}</TestPageWindowPresence>
-    <TestPageWindowPresence>{focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
+      onAskAi={()=>{if(activeSubtaskFocusRef.current===subtaskFocus.id)openTaskChat(subtaskFocus.id);}}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{USE_LEGACY_TASK_CHAT && focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
       onActivityChange={setTaskAssistantActivity} activeSubscription={activeSubscription}
       theme={theme} onOpenCheckups={() => { setFocusChatId(null);setSettingsSection('checkup'); setSettingsOpen(true); }}
       task={taskLookup.get(focusChatId)} tasks={tasks} spheres={spheres} onDataChanged={() => void refresh()}
@@ -924,7 +964,7 @@ export default function TestPage() {
 
     <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} initialSection={settingsSection} themeMode={themeMode} onThemeMode={changeThemeMode}
       onUserUpdated={setUser} onClose={() => {setSettingsOpen(false);setSettingsSection('home');}}
-      onCheckup={message => { setManualCheckup(message); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
+      onCheckup={message => { resetTaskChat();setManualCheckup(message); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
       <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">
         <header><div><span className="tp-eyebrow">ВСЕ ПОДЗАДАЧИ ВЫПОЛНЕНЫ</span><h2>Завершить основную задачу?</h2></div>
