@@ -1,14 +1,22 @@
-export type AchievementProgress={level:number;activatedAt:string;tasks:number;subtasks:number;habitStreak:number};
-const achievementDefinitions=[
- {key:'tasks',title:'Выполнить 5 задач',target:5},
- {key:'subtasks',title:'Выполнить 10 подзадач',target:10},
- {key:'habitStreak',title:'Выполнить серию из 10 дней в любой привычке',target:10}
-] as const;
+export type AchievementItem={key:string;title:string;target:number;value:number};
+export type AchievementProgress={level:number;activatedAt:string;tasks:number;subtasks:number;habitStreak:number;items?:AchievementItem[];finished?:boolean;previousCompleted?:{level:number;items:AchievementItem[]}|null};
 export type AchievementChange={title:string;before:number;after:number;total:number};
+export function achievementItems(progress:AchievementProgress|null):AchievementItem[]{
+ if(progress?.items?.length)return progress.items;
+ return [
+ {key:'tasks',title:'Выполнить 5 задач',target:5,value:progress?.tasks??0},
+ {key:'subtasks',title:'Выполнить 10 подзадач',target:10,value:progress?.subtasks??0},
+ {key:'habitStreak',title:'Серия привычки: 10 дней по расписанию',target:10,value:progress?.habitStreak??0}
+ ];
+}
 export function achievementChanges(previous:AchievementProgress|null,next:AchievementProgress):AchievementChange[]{
- if(!previous||previous.level!==next.level||previous.activatedAt!==next.activatedAt)return [];
- return achievementDefinitions.flatMap(({key,title,target})=>{
-   const before=Math.max(0,Math.min(previous[key],target)),after=Math.max(0,Math.min(next[key],target));
+ if(!previous)return [];
+ const items=previous.level===next.level&&previous.activatedAt===next.activatedAt?achievementItems(next):
+   next.previousCompleted?.level===previous.level?next.previousCompleted.items:[];
+ const prior=new Map(achievementItems(previous).map(item=>[item.key,item]));
+ return items.flatMap(({key,title,target,value})=>{
+   const old=prior.get(key);if(!old||old.target!==target)return [];
+   const before=Math.max(0,Math.min(old.value,target)),after=Math.max(0,Math.min(value,target));
    return after>before?[{title,before,after,total:target}]:[];
  });
 }

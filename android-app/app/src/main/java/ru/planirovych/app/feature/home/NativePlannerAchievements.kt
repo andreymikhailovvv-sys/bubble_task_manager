@@ -16,13 +16,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import ru.planirovych.app.core.network.NetworkModule
 import ru.planirovych.app.data.model.Task
 import ru.planirovych.app.data.model.Habit
 
 @Serializable
-data class PlannerAchievementProgress(val level:Int=1,val tasks:Int=0,val subtasks:Int=0,val habitStreak:Int=0)
+data class PlannerAchievementItem(val key:String="",val title:String="",val target:Int=1,val value:Int=0)
+@Serializable
+data class PlannerAchievementProgress(val level:Int=1,val tasks:Int=0,val subtasks:Int=0,val habitStreak:Int=0,val items:List<PlannerAchievementItem> = emptyList(),val finished:Boolean=false)
 
 @Composable
 internal fun NativeSaveCheck(onClick:()->Unit,dark:Boolean,enabled:Boolean=true){
@@ -45,10 +48,14 @@ internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:Li
     var retry by remember(userId){mutableIntStateOf(0)}
     LaunchedEffect(userId,tasks,habits,active,refreshing,retry){
         if(userId==null || !active || refreshing)return@LaunchedEffect
-        try{progress=api.plannerAchievements();failed=false}
-        catch(e:CancellationException){throw e}
-        catch(e:Exception){failed=true}
+        while(true){
+            try{progress=api.plannerAchievements();failed=false}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){failed=true}
+            delay(30000)
+        }
     }
+    val levelTitle=if(progress?.finished==true) "Все достижения выполнены" else "Уровень ${progress?.level ?: 1}"
     Surface(Modifier.fillMaxWidth().clickable{expanded=true},shape=RoundedCornerShape(20.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)){
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
@@ -56,7 +63,7 @@ internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:Li
                 Icon(Icons.Default.AutoAwesome,null,tint=colors.purple,modifier=Modifier.size(19.dp))
                 Spacer(Modifier.width(7.dp))
                 Text("Достижения",Modifier.weight(1f),color=colors.text,fontSize=16.sp,fontWeight=FontWeight.Bold)
-                Text("Уровень 1",color=colors.purple,fontSize=12.sp)
+                Text(levelTitle,color=colors.purple,fontSize=12.sp)
                 Icon(Icons.Default.ChevronRight,null,tint=colors.purple)
             }
             AchievementBars(progress,colors)
@@ -66,11 +73,10 @@ internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:Li
     if(expanded)ModalBottomSheet(onDismissRequest={expanded=false},
         sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=colors.panel){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=32.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-            Text("Достижения · Уровень 1",fontSize=22.sp,fontWeight=FontWeight.Bold,color=colors.text)
+            Text("Достижения · $levelTitle",fontSize=22.sp,fontWeight=FontWeight.Bold,color=colors.text)
             AchievementBars(progress,colors)
-            Text("Учитываются только новые выполнения после запуска уровня.",color=colors.secondaryText,fontSize=13.sp)
-            Text("Как повысить прогресс",fontWeight=FontWeight.Bold,color=colors.text)
-            Text("Задачи: отметьте выполненными пять основных задач.\nПодзадачи: завершите десять отдельных подзадач.\nПривычки: выполните план привычки десять запланированных дней подряд.",color=colors.text,fontSize=14.sp)
+            Text(if(progress?.finished==true) "Вы прошли все десять уровней." else "Учитываются новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.",color=colors.secondaryText,fontSize=13.sp)
+            Text("За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.",color=colors.text,fontSize=14.sp)
             if(failed)TextButton(onClick={retry++}){Text("Повторить")}
         }
     }
@@ -78,7 +84,7 @@ internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:Li
 
 @Composable
 private fun AchievementBars(progress:PlannerAchievementProgress?,colors:WorkspaceColors){
-    val rows=listOf(Triple("Выполнить 5 задач",progress?.tasks,5),Triple("Выполнить 10 подзадач",progress?.subtasks,10),
+    val rows=progress?.items?.takeIf{it.isNotEmpty()}?.map{Triple(it.title,it.value,it.target.coerceAtLeast(1))} ?: listOf(Triple("Выполнить 5 задач",progress?.tasks,5),Triple("Выполнить 10 подзадач",progress?.subtasks,10),
         Triple("Серия из 10 дней в любой привычке",progress?.habitStreak,10))
     rows.forEach{(label,value,target)->
         val count=value?.coerceIn(0,target)
