@@ -134,7 +134,7 @@ try {
       await route.fulfill({status:200,contentType:'application/x-ndjson',body:events.map(event=>JSON.stringify(event)).join('\n')+'\n'});return;
     }
     else if(path==='/api/system-notifications')payload={notifications:smokeNotices};
-    else if(/\/api\/tasks\/[^/]+\/ai-chat$/.test(path))payload={messages:[]};
+    else if(/\/api\/tasks\/[^/]+\/ai-chat$/.test(path))payload={messages:method==='GET'?[{id:'smoke-task-history',role:'assistant',content:'История именно этой задачи',createdAt:new Date().toISOString()}]:[]};
     else if(/\/api\/tasks\/[^/]+\/monitoring\/triggers$/.test(path))payload=[];
     else if(/\/api\/tasks\/[^/]+\/monitoring\/statuses\/unread$/.test(path))payload={unreadCount:0};
     else if(/\/api\/tasks\/[^/]+\/monitoring\/statuses$/.test(path))payload=[];
@@ -441,6 +441,17 @@ try {
   await simpleChat.locator('textarea').click({trial:true});
   await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
   await page.locator('.notes-editor-panel').getByRole('button',{name:'Закрыть заметки'}).click();
+  await focus.getByRole('button',{name:'Спросить ИИ'}).click();
+  const contextSpeech=page.locator('.tp-task-context-speech');
+  await contextSpeech.getByText('Загружаю контекст задачи',{exact:true}).waitFor();
+  await simpleChat.getByText('История именно этой задачи',{exact:true}).waitFor({timeout:8000});
+  assert.equal(await page.locator('.tp-task-chat:visible').count(),0);
+  assert.equal(await page.locator('.tp-chat-modal-backdrop:visible').count(),0);
+  assert.equal(await simpleChat.locator('.tp-chat-heading small').innerText(),tasks[0].title);
+  await focus.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await simpleChat.getByText('Помощник по задачам',{exact:true}).waitFor();
+  assert.equal(await simpleChat.getByText('История именно этой задачи',{exact:true}).count(),0);
+  await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
   await page.goto(baseUrl+'/test-page?joinTask=smoke-invite-token',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Принять приглашение'}).click();
   await page.getByRole('dialog',{name:'Фокус задачи'}).waitFor({state:'visible'});
