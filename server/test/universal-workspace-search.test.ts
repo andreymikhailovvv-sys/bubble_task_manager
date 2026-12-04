@@ -107,7 +107,9 @@ test('Mini App and mobile website share desktop global search, with note deep li
   assert.doesNotMatch(mini, /placeholder="Поиск по задачам"/);
 
   // No second search algorithm, no eager transfer of all note bodies.
-  assert.match(component, /searchWorkspace\(tasks, subtasks, indexedNotes, value\)/);
+  assert.match(component, /const deferredValue=useDeferredValue\(value\)/);
+  assert.match(component, /searchWorkspace\(tasks, subtasks, indexedNotes, open\?deferredValue:''\)/);
+  assert.match(component, /if \(!open \|\| entries.length === 0 \|\| deferredValue!==value\) return;/);
   assert.match(component, /api\.getStandaloneNotes\(\)/);
   assert.match(component, /if \(!open \|\| !hasQuery \|\| !userId\) return/);
   assert.match(component, /window\.visualViewport/);

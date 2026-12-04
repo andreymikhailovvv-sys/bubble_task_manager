@@ -108,11 +108,13 @@ test('theme-specific scrollbars, Notes and task chips use Test Page contrast var
 test('top global search reuses the interactive planner component and opens tasks, subtasks and notes', () => {
   const original = read('../src/components/WorkspaceGlobalSearch.tsx');
   assert.match(testPage, /<WorkspaceGlobalSearch key=\{user\.id\}/);
-  assert.match(testPage, /tasks=\{tasks\.filter\(task=>!task\.parentTaskId\)\} subtasks=\{subtasks\}/);
+  assert.match(testPage, /const searchRootTasks=useMemo\(\(\)=>tasks\.filter\(task=>!task\.parentTaskId\),\[tasks\]\)/);
+  assert.match(testPage, /tasks=\{searchRootTasks\} subtasks=\{subtasks\}/);
   assert.match(testPage, /onOpenSubtask=\{task=>setSubtaskFocusId\(task\.id\)\}/);
   assert.match(testPage, /onOpenNote=\{id=>\{setRequestedNote/);
   assert.match(testPage, /requestedNote=\{requestedNote\}/);
-  assert.match(original, /searchWorkspace\(tasks, subtasks, indexedNotes, value\)/);
+  assert.match(original, /const deferredValue=useDeferredValue\(value\)/);
+  assert.match(original, /searchWorkspace\(tasks, subtasks, indexedNotes, open\?deferredValue:''\)/);
   assert.match(original, /api\.getStandaloneNotes\(/);
 });
 test('overview quick filter matches task titles and descriptions and habits use real API', () => {
@@ -224,7 +226,7 @@ test('AI composer shares classic attachment tiles, clipboard paste and streaming
   assert.match(mascot, /isThinking/);
 });
 test('subtask completion bar is shared by overview and task listing and today includes subtasks', () => {
-  assert.match(testPage, /const todayTasks = \[\.\.\.rootTasks,\.\.\.subtasks\]/);
+  assert.match(testPage, /const todayTasks = useMemo\(\(\)=>\[\.\.\.rootTasks,\.\.\.subtasks\]\.filter\(task => task\.dueDate && keyOf\(task\.dueDate, timeZone\) === today\),\[rootTasks,subtasks,timeZone,today\]\)/);
   assert.match(testPage, /const subtaskProgress = useMemo/);
   assert.match(testPage, /tp-task-subtask-progress-bar/);
   assert.match(styles, /\.tp-root \.tp-task-subtask-progress-bar/);
@@ -294,7 +296,8 @@ test('Task and subtask descriptions accept explicit multiline Enter in Focus and
 
 test('Tasks search shares the keyboard-layout-aware matching from workspace search', () => {
   const search=read('../src/lib/workspaceSearch.ts');
-  assert.match(testPage, /return !query\.trim\(\) \|\| matchesWorkspaceText\(task\.title\+' '\+\(task\.description\|\|''\),query\)/);
+  assert.match(testPage, /const deferredQuery=useDeferredValue\(query\)/);
+  assert.match(testPage, /return !deferredQuery\.trim\(\) \|\| matchesWorkspaceText\(task\.title\+' '\+\(task\.description\|\|''\),deferredQuery\)/);
   assert.match(search, /const EN_LAYOUT/);
   assert.match(search, /const RU_LAYOUT/);
   assert.match(search, /export function matchesWorkspaceText/);

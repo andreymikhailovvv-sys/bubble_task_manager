@@ -7,11 +7,18 @@ test('fullscreen toolbar retains text labels, settings and account management', 
   const [app, css] = await Promise.all([load('../../client/src/App.tsx'),load('../../client/src/styles.css')]);
   const start = app.indexOf('data-tour="bubbles-fullscreen-toolbar"');
   const header = app.slice(start,app.indexOf('</header>',start));
-  for (const part of ['/icon.png','Планировыч AI','<TelegramIntegrationsMenu','О сервисе','onClick={openProfileModal}',
-    'className="auth-login-button"','className="auth-register-button"','className="auth-logout-button"',
+  for (const part of ['/icon.png','Планировыч AI','<TelegramIntegrationsMenu','О сервисе',
+    'className="auth-login-button"','className="auth-register-button"',
     'data-tour="fullscreen-workspace-settings"','<FullscreenBlockMenu']) assert.ok(header.includes(part),part);
+  assert.doesNotMatch(header, /auth-user-pill|auth-logout-button|onClick=\{openProfileModal\}/);
+  const settings = app.slice(app.indexOf('data-settings-modal'),app.indexOf('</section>',app.indexOf('data-settings-modal')));
+  assert.match(settings, /id:'account',label:'Аккаунт'/);
+  assert.match(settings, /if\(id==='account'\)\{setIsSettingsOpen\(false\);openProfileModal\(\);\}/);
+  assert.match(app, /await api\.logout\(\);[^}]*\}finally\{closeProfileModal\(\);const me=await api\.getMe\(\);setCurrentUser\(me\.user\);setAuthError\(null\);\}\}\}>Выйти из аккаунта/);
+  const navigationCss=await load('../../client/src/components/PlannerNavigation.css');
+  assert.match(navigationCss, /\.planner-mode-switch-setting \.planner-mode-menu\{position:static;min-width:0;width:100%/);
   assert.match(css, /@media \(min-width: 1200px\)/);
-  assert.match(css, /\.fullscreen-workspace-toolbar--one-row \.auth-logout-button::before \{\s*content: none;/);
+
   assert.match(css, /\.fullscreen-mode-picker \.fullscreen-mode-picker-option \{[^}]*gap: 8px;[^}]*padding: 8px 12px;/);
 });
 

@@ -165,3 +165,8 @@
 .professional-settings-index>button>span{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;color:white;flex:none;}
 .professional-settings-index>button>strong{flex:1;font-size:13px;}
 .professional-settings-index>button:hover{border-color:var(--accent);}
+
+/* Settings are a clipped, scrollable dialog. Keep the menu in its layout
+   instead of letting a right-aligned absolute popup extend beyond the panel. */
+.planner-mode-switch-setting{display:grid;width:100%;}
+.planner-mode-switch-setting .planner-mode-menu{position:static;min-width:0;width:100%;box-sizing:border-box;}
