@@ -340,7 +340,7 @@ private val richHtmlPattern=Regex(
 )
 private fun prepareEditorHtml(raw:String):String {
     if(!richHtmlPattern.containsMatchIn(raw))
-        return Html.escapeHtml(raw).replace("\n","<br>")
+        return escapeRichText(raw).replace("\r\n","\n").replace("\n","<br>")
     // Android's Html reader does not display HTML checkbox inputs. Show them
     // as editable glyphs; preserve the untouched original HTML on save.
     val lists=Regex("""<(ul|ol)\b[^>]*>(.*?)</\1>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).replace(raw){list->
@@ -570,6 +570,7 @@ internal fun NativeRichDescriptionDialog(
                             fontSize=11.sp,lineHeight=15.sp,
                             color=if(dark)Color(0xFFA5B4CA) else Color(0xFF64748B))
                     }
+                    NativeSaveCheck(onClick=onClose,dark=dark)
                     IconButton(onClick=onClose){
                         Icon(Icons.Default.Close,"Закрыть",tint=ink)
                     }

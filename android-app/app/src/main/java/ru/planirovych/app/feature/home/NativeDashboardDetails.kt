@@ -51,11 +51,15 @@ private fun detailPalette(dark:Boolean,finance:Boolean=false)=DetailPalette(
     else if(dark)Color(0xFFA997FF) else Color(0xFF7254C6)
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DashboardDetailDialog(title:String,p:DetailPalette,onClose:()->Unit,content:LazyListScope.()->Unit){
-    Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.88f),
-            shape=RoundedCornerShape(26.dp),color=p.background,contentColor=p.ink){
+    ModalBottomSheet(onDismissRequest=onClose,
+        sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+        containerColor=p.background,contentColor=p.ink,
+        shape=RoundedCornerShape(topStart=26.dp,topEnd=26.dp)){
+        Surface(Modifier.fillMaxWidth().fillMaxHeight(.86f),
+            color=p.background,contentColor=p.ink){
             Column(Modifier.fillMaxSize()){
                 Row(Modifier.fillMaxWidth().padding(start=18.dp,end=12.dp,top=10.dp,bottom=8.dp),
                     verticalAlignment=Alignment.CenterVertically){

@@ -236,6 +236,7 @@ fun MiniAppSubtaskEditorSheet(
                             }
                         }
                     }
+                    NativeSaveCheck(onClick={if(title.isNotBlank())saveThen(animatedClose)},dark=dark,enabled=!busy && title.isNotBlank())
                     ChildRoundIcon(Icons.Default.Close,c,"Сохранить и закрыть"){
                         if(isNew || title.isBlank())animatedClose() else saveThen(animatedClose)
                     }

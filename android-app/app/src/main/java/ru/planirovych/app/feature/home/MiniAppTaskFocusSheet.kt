@@ -693,7 +693,10 @@ private fun FocusTaskSettingsDialog(
                         Text(if(task.taskType==TaskType.EVENT)"Настройки события" else
                             "Настройки задачи",fontSize=15.sp,
                             color=c.text,fontWeight=FontWeight.Bold)
-                        FocusRoundIcon(Icons.Default.Close,c,"Закрыть настройки",onClose)
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            NativeSaveCheck(onClick=onClose,dark=dark)
+                            FocusRoundIcon(Icons.Default.Close,c,"Закрыть настройки",onClose)
+                        }
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                         Column(Modifier.weight(1f)) {

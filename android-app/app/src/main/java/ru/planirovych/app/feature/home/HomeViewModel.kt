@@ -54,7 +54,22 @@ data class GeneralAiChatState(
 }
 
 data class OverduePostponeNotice(val serial: Long, val count: Int)
-data class TaskCompletionNotice(val serial:Long,val title:String,val subtask:Boolean)
+data class TaskCompletionNotice(val serial:Long,val title:String,val subtask:Boolean,
+    val scopeLabel:String,val before:Int,val after:Int,val total:Int)
+
+internal fun taskCompletionNotice(previous:List<Task>,updated:List<Task>,task:Task,timeZone:String?):TaskCompletionNotice? {
+    if(task.status==TaskStatus.DONE || task.taskType!=TaskType.TASK || updated.none{it.id==task.id && it.status==TaskStatus.DONE})return null
+    val zone=runCatching{java.time.ZoneId.of(timeZone.orEmpty())}.getOrDefault(java.time.ZoneId.systemDefault())
+    val today=java.time.LocalDate.now(zone)
+    fun dueToday(t:Task):Boolean=runCatching{java.time.OffsetDateTime.parse(t.dueDate.orEmpty()).atZoneSameInstant(zone).toLocalDate()==today}.getOrDefault(false)
+    val daily=dueToday(task)
+    val subtask=task.parentTaskId!=null
+    fun scope(t:Task)=t.taskType==TaskType.TASK && (if(daily)dueToday(t) else (t.parentTaskId!=null)==subtask)
+    val old=previous.filter(::scope);val current=updated.filter(::scope)
+    return TaskCompletionNotice(System.nanoTime(),task.title,subtask,
+        if(daily)"За сегодня" else if(subtask)"Все подзадачи" else "Все задачи",
+        old.count{it.status==TaskStatus.DONE},current.count{it.status==TaskStatus.DONE},current.size)
+}
 
 data class HomeState(val loading: Boolean = true, val user: CurrentUser? = null, val spheres: List<Sphere> = emptyList(), val tasks: List<Task> = emptyList(), val habits: List<Habit> = emptyList(), val query: String = "", val error: String? = null, val authError: String? = null, val authBusy: Boolean = false, val taskBusy: Boolean = false, val taskError: String? = null,
     val postponeNotice: OverduePostponeNotice? = null,
@@ -895,10 +910,13 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
     }
 
     fun changeStatus(id: String, status: TaskStatus, done: () -> Unit = {}) {
-        val task=mutable.value.tasks.firstOrNull{it.id==id}
+        val previous=mutable.value
+        val task=previous.tasks.firstOrNull{it.id==id}
         mutateTask({ repository.updateStatus(id, status) }) {
-            if(status==TaskStatus.DONE && task!=null && task.status!=TaskStatus.DONE && task.taskType==TaskType.TASK)
-                mutable.update{it.copy(completionNotice=TaskCompletionNotice(System.nanoTime(),task.title,task.parentTaskId!=null))}
+            if(status==TaskStatus.DONE && task!=null) mutable.update{current->
+                val notice=taskCompletionNotice(previous.tasks,current.tasks,task,previous.user?.timeZone)
+                if(notice==null)current else current.copy(completionNotice=notice)
+            }
             done()
         }
     }
@@ -932,10 +950,13 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         mutateTask({ repository.deleteTask(id) }, done)
     // Mini App parity: a collaborative root owner may act on just their copy or everyone.
     fun changeSharedTaskStatus(id: String, status: TaskStatus, scope: String, done: () -> Unit) {
-        val task=mutable.value.tasks.firstOrNull{it.id==id}
+        val previous=mutable.value
+        val task=previous.tasks.firstOrNull{it.id==id}
         mutateTask({ repository.updateStatus(id, status, scope) }) {
-            if(status==TaskStatus.DONE&&task!=null&&task.status!=TaskStatus.DONE&&task.taskType==TaskType.TASK)
-                mutable.update{it.copy(completionNotice=TaskCompletionNotice(System.nanoTime(),task.title,task.parentTaskId!=null))}
+            if(status==TaskStatus.DONE && task!=null) mutable.update{current->
+                val notice=taskCompletionNotice(previous.tasks,current.tasks,task,previous.user?.timeZone)
+                if(notice==null)current else current.copy(completionNotice=notice)
+            }
             done()
         }
     }

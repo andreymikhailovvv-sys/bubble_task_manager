@@ -683,6 +683,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
 private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean,onDismiss:()->Unit) {
     val scale=remember { Animatable(.84f) }
     val opacity=remember { Animatable(0f) }
+    var filled by remember(notice.serial){mutableStateOf(false)}
+    val fraction by animateFloatAsState((if(filled)notice.after else notice.before).toFloat()/notice.total.coerceAtLeast(1),tween(750),label="completion progress")
+    val shine=remember { Animatable(-1f) }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         val view=LocalView.current
         val window=(view.parent as? DialogWindowProvider)?.window
@@ -704,12 +707,29 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
                     fontWeight=FontWeight.Bold,color=if(dark)Color.White else Color(0xFF202438))
                 Text(notice.title,fontSize=14.sp,color=if(dark)Color(0xFFBEC1CE) else Color(0xFF647181),
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis)
+                Text(notice.scopeLabel,fontSize=13.sp,color=if(dark)Color(0xFFBEC1CE) else Color(0xFF647181))
+                Text("${if(filled)notice.after else notice.before} / ${notice.total}",fontSize=24.sp,fontWeight=FontWeight.Bold,
+                    color=if(dark)Color.White else Color(0xFF202438))
+                Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(Color(0xFF35C879).copy(alpha=.17f))){
+                    Box(Modifier.fillMaxWidth(fraction.coerceIn(0f,1f)).fillMaxHeight().clip(CircleShape)
+                        .background(Color(0xFF35C879))){
+                        Canvas(Modifier.fillMaxSize()){
+                            val x=shine.value*size.width
+                            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(Color.Transparent,Color.White.copy(alpha=.65f),Color.Transparent),
+                                startX=x-size.width*.25f,endX=x+size.width*.25f))
+                        }
+                    }
+                }
             }
         }
         LaunchedEffect(notice.serial) {
             launch { scale.animateTo(1f,tween(260)) }
             opacity.animateTo(1f,tween(180))
-            delay(1100)
+            delay(220)
+            filled=true
+            launch { shine.animateTo(1.3f,tween(1150)) }
+            delay(1750)
             opacity.animateTo(0f,tween(180))
             onDismiss()
         }
