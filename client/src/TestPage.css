@@ -2347,3 +2347,33 @@ body:has(.tp-workspace){background-attachment:scroll;background-repeat:no-repeat
 }
 .tp-root button:focus-visible{outline:2px solid var(--tp-accent-strong);outline-offset:2px;}
 @media(max-width:740px){.tp-root .tp-focus-scroll-body .tp-focus-subtitle{flex-wrap:wrap;}.tp-root .tp-focus-actions>button{max-width:100%;}}
+
+/* Match the creation palette, icon alignment and focus completion button size. */
+.tp-root .tp-focus-attachment-tools{margin-top:12px;align-items:flex-start;}
+.tp-root .tp-focus-attachment-tools>.tp-description-notes-button{margin-top:0;min-height:39px;box-sizing:border-box;align-self:flex-start;}
+.tp-root .tp-focus-attach-button{width:39px;height:39px;box-sizing:border-box;border:1.5px solid var(--tp-create);background:var(--tp-create);color:#fff;}
+.tp-root .tp-focus-attach-button:not(:disabled):hover{color:#fff;border-color:var(--tp-create);}
+.tp-root .tp-focus-attach-button.is-dragging{background:color-mix(in srgb,var(--tp-create) 77%,#fff);color:#fff;border-color:#fff;outline-color:var(--tp-create);}
+.tp-root .tp-overview-tasks-card .tp-add-inline{align-self:flex-start;width:max-content;max-width:100%;min-height:36px;padding:8px 12px;justify-content:center;line-height:1.2;}
+.tp-root .tp-task-row .tp-comment-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 34px;width:34px;height:34px;padding:0;box-sizing:border-box;line-height:1;}
+.tp-root .tp-task-row .tp-comment-trigger svg{display:block;flex:none;margin:0;}
+.tp-root .tp-task-row .tp-comment-trigger b{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 3px;display:grid;place-items:center;box-sizing:border-box;border-radius:9px;background:var(--tp-shared);border:1px solid var(--tp-panel);font-size:9px;line-height:1;}
+.tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog) .tp-focus-actions{border-top:0;}
+.tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog) .tp-focus-actions>button:is(.tp-primary,.tp-secondary){min-height:37px;padding:9px 12px;font-size:12px;line-height:1.2;border-radius:10px;}
+.tp-root .tp-focus-actions button svg{width:16px;height:16px;}
+/* No rectangular hover fill or artificial shadow below the floating mascot. */
+.tp-root .tp-mascot,.tp-root .tp-mascot:not(:disabled):hover,.tp-root .tp-mascot:not(:disabled):active{background:transparent!important;box-shadow:none!important;filter:none!important;outline:none;}
+.tp-root .tp-mascot:focus-visible{outline:2px solid var(--tp-accent-strong);outline-offset:3px;border-radius:18px;}
+.tp-root .tp-mascot .planik-ground-shadow{display:none;}
+.tp-root .tp-mascot .planik-svg{filter:none;}
+/* Draft and final assistant replies occupy the same surface and width. */
+.tp-root .tp-chat-list .tp-chat-message:not(.mine){width:min(84%,680px);box-sizing:border-box;}
+.tp-root .tp-task-chat .tp-chat-list .tp-chat-message:not(.mine){width:min(76%,680px);}
+.tp-root .tp-chat-list .tp-chat-message.is-streaming{animation:tp-stream-appear .16s ease-out;}
+.tp-root .tp-chat-message.is-streaming .tp-message-top{min-height:19px;}
+@keyframes tp-stream-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){.tp-root .tp-chat-list .tp-chat-message:not(.mine),.tp-root .tp-task-chat .tp-chat-list .tp-chat-message:not(.mine){width:92%;}}
+@media(prefers-reduced-motion:reduce){.tp-root .tp-chat-list .tp-chat-message.is-streaming{animation:none;}}
+
+/* Seamless workspace background, without a divider along the sidebar. */
+.tp-root.tp-workspace .tp-sidebar{border-inline:0;border-bottom:0;}

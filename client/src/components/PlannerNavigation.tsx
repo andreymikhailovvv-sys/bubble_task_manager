@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, CircleDollarSign, LayoutDashboard, ListTodo } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CircleDollarSign, LayoutDashboard, ListTodo, Check, CalendarDays, Layers, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
 import type { PlannerWorkspaceMode } from '../lib/plannerWorkspaceMode';
 import './PlannerNavigation.css';
@@ -23,6 +23,21 @@ export function PlannerModeSwitch({mode,className=''}:{mode:PlannerWorkspaceMode
       window.location.assign(target==='professional'?'/professional':'/test-page');
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось переключить режим.');setBusy(false);}
   };
+  if(className.split(/\s+/).includes('planner-mode-switch-setting'))return <div className="planner-mode-switch planner-mode-switch-setting planner-mode-cards" aria-label="Режим интерфейса">
+    <div className="planner-mode-segments" role="group" aria-label="Выбор интерфейса">
+      {(['simple','professional'] as const).map(value=>{const Icon=value==='simple'?ListTodo:LayoutDashboard;return <button key={value} type="button" aria-pressed={mode===value} disabled={busy||mode===value} onClick={()=>void switchMode(value)}><Icon size={16}/><span>{value==='simple'?'Упрощённый режим':'Профессиональный режим'}</span>{mode===value&&<Check size={15}/>}</button>;})}
+    </div>
+    <div className="planner-mode-comparison">
+      {(['simple','professional'] as const).map(value=><section key={value} className={'planner-mode-info '+(mode===value?'is-current':'')} aria-label={value==='simple'?'Возможности упрощённого режима':'Возможности профессионального режима'}>
+        <div className={'planner-mode-illustration '+value} aria-hidden="true"><div className="planner-mode-mini-sidebar"><i/><i/><i/><i/></div><div className="planner-mode-mini-main">{value==='simple'?<><div className="planner-mode-mini-stats"><i/><i/></div><div className="planner-mode-mini-list"><i/><i/><i/></div></>:<><div className="planner-mode-mini-bubbles"><i/><i/><i/><i/><i/></div><div className="planner-mode-mini-timeline"><i/><i/><i/></div></>}</div></div>
+        <div className="planner-mode-info-title"><strong>{value==='simple'?'Упрощённый':'Профессиональный'}</strong>{mode===value&&<span>Активен</span>}</div>
+        <p>{value==='simple'?'Спокойный обзор дел и быстрый доступ к основным функциям.':'Гибкое рабочее пространство для сложных проектов и подробного планирования.'}</p>
+        <ul>{(value==='simple'?[[ListTodo,'Задачи, подзадачи и прогресс'],[CalendarDays,'Календарь, привычки и заметки'],[Sparkles,'ИИ-помощник и чекапы']]:[[Layers,'Пузыри, списки и таймлайн'],[LayoutDashboard,'Несколько рабочих окон и фильтры'],[Sparkles,'ИИ, концентрация и интеграции']]).map(([Feature,label])=>{const Icon=Feature as typeof ListTodo;return <li key={String(label)}><Icon size={15}/><span>{String(label)}</span></li>;})}</ul>
+      </section>)}
+    </div>
+    <small className="planner-mode-sync"><Check size={14}/> Задачи и данные аккаунта общие для обоих режимов.</small>
+    {busy&&<small role="status">Сохраняем режим…</small>}{error&&<small role="alert">{error}</small>}
+  </div>;
   return <div ref={root} className={'planner-mode-switch '+className} onPointerEnter={event=>{if(event.pointerType==='mouse')setOpen(true);}} onPointerLeave={event=>{if(event.pointerType==='mouse'&&!busy)setOpen(false);}}>
     <button ref={trigger} type="button" className="planner-mode-switch-button" disabled={busy} title="Режим интерфейса" aria-label="Режим" aria-expanded={open} onClick={()=>setOpen(true)}><span>{busy?'…':'Режим'}</span><ChevronDown size={13}/></button>
     {open&&<div className="planner-mode-menu" aria-label="Режим интерфейса">

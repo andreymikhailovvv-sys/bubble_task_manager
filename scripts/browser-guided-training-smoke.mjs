@@ -130,7 +130,8 @@ try {
       const body=request.postDataJSON();
       assert.equal(body.chatId,'quick-ai-requests');quickWrites++;
       quickHistory.push({id:'smoke-saved-user',role:'user',content:body.question,createdAt:new Date().toISOString()},{id:'smoke-saved-answer',role:'assistant',content:'Ответ из сохранённой истории',createdAt:new Date(Date.now()+1).toISOString()});
-      await route.fulfill({status:200,contentType:'application/x-ndjson',body:JSON.stringify({type:'result',result:{answer:'Ответ из сохранённой истории'}})+'\n'});return;
+      const events=[{type:'delta',text:'Быстрое вступление'},{type:'reset'},{type:'delta',text:'Ответ из сохранённой истории'},{type:'result',result:{answer:'Ответ из сохранённой истории'}}];
+      await route.fulfill({status:200,contentType:'application/x-ndjson',body:events.map(event=>JSON.stringify(event)).join('\n')+'\n'});return;
     }
     else if(path==='/api/system-notifications')payload={notifications:smokeNotices};
     else if(/\/api\/tasks\/[^/]+\/ai-chat$/.test(path))payload={messages:[]};
@@ -398,7 +399,8 @@ try {
   await page.locator('.tp-actions').getByRole('button',{name:'Настройки',exact:true}).click();
   const simpleSettings=page.getByRole('dialog',{name:'Настройки Планировыча'});
   await simpleSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
-  await simpleSettings.getByRole('button',{name:'Режим',exact:true}).click();
+  await simpleSettings.locator('.planner-mode-info.is-current').getByText('Упрощённый',{exact:true}).waitFor();
+  assert.equal(await simpleSettings.locator('.planner-mode-illustration').count(),2);
   await simpleSettings.getByRole('button',{name:'Профессиональный режим',exact:true}).click();
   await page.waitForURL('**/professional');
   await primary.waitFor({state:'visible',timeout:30000});
@@ -407,7 +409,6 @@ try {
   await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Настройки',exact:true}).click();
   const professionalSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
   await professionalSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
-  await professionalSettings.getByRole('button',{name:'Режим',exact:true}).click();
   await professionalSettings.getByRole('button',{name:'Упрощённый режим',exact:true}).click();
   await page.waitForURL('**/test-page');
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
@@ -456,6 +457,8 @@ try {
   await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
   await simpleChat.getByText('Ответ из сохранённой истории',{exact:true}).waitFor();
   assert.equal(quickWrites,1);
+  assert.equal(await simpleChat.locator('.tp-chat-message.is-streaming').count(),0);
+  assert.equal(await simpleChat.getByText('Быстрое вступление',{exact:true}).count(),0);
   await page.locator('.tp-topbar h1').click();
   await simpleChat.waitFor({state:'hidden'});
   await page.reload({waitUntil:'domcontentloaded'});
