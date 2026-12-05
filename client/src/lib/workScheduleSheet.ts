@@ -19,3 +19,28 @@ export function sheetSlots(events:WorkScheduleEvent[],settings:SheetSettings){
  for(const e of events)slots.add(sheetSlot(e).minute);
  return [...slots].sort((a,b)=>a-b);
 }
+
+export const SHEET_ROW_HEIGHT=32;
+export const SHEET_FROZEN_WIDTH=230;
+export const SHEET_HEADER_HEIGHT=114;
+export type SheetWindow={start:number;end:number;before:number;after:number};
+/** Pixel window with overscan; items never change the total scroll extent. */
+export function sheetWindow(sizes:readonly number[],offset:number,viewport:number,overscan:number):SheetWindow{
+ const left=Math.max(0,offset-overscan),right=Math.max(left,offset+Math.max(1,viewport)+overscan);
+ let start=0,before=0;while(start<sizes.length&&before+sizes[start]<=left){before+=sizes[start++];}
+ let end=start,edge=before;while(end<sizes.length&&edge<right)edge+=sizes[end++];
+ const total=sizes.reduce((a,b)=>a+b,0);return {start,end,before,after:Math.max(0,total-edge)};
+}
+export const SHEET_COLORS=[
+ {name:'Без заливки',background:null,foreground:null},
+ {name:'Серый',background:'#e7e7e7',foreground:'#36343c'},
+ {name:'Красный',background:'#f4cccc',foreground:'#722b3c'},
+ {name:'Персиковый',background:'#fce5cd',foreground:'#70431f'},
+ {name:'Жёлтый',background:'#ffe599',foreground:'#69510e'},
+ {name:'Зелёный',background:'#d9ead3',foreground:'#31563a'},
+ {name:'Бирюзовый',background:'#d0ece8',foreground:'#285a54'},
+ {name:'Голубой',background:'#cfe2f3',foreground:'#294f79'},
+ {name:'Лавандовый',background:'#d9d2e9',foreground:'#4b3873'},
+ {name:'Розовый',background:'#ead1dc',foreground:'#743b55'},
+] as const;
+export const SHEET_TEXT_COLORS=[{name:'По теме',color:null},{name:'Графит',color:'#282432'},{name:'Красный',color:'#a13d56'},{name:'Зелёный',color:'#247653'},{name:'Синий',color:'#3f658e'},{name:'Фиолетовый',color:'#6650a4'},{name:'Коричневый',color:'#955d23'},{name:'Белый',color:'#ffffff'}] as const;
