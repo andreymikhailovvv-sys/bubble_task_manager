@@ -171,6 +171,7 @@ workScheduleRouter.get('/:organizationId/schedule/events/:eventId',asyncHandler(
 }));
 workScheduleRouter.post('/:organizationId/schedule/events',write(async(tx,req)=>{
  const organizationId=req.params.organizationId,userId=req.user!.id,data=await eventData(tx,req);
+ if(!Object.prototype.hasOwnProperty.call(req.body??{},'recordedByMemberId')){const member=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId,userId}},select:{id:true}});data.recordedByMemberId=member?.id??null;}
  const occurrences=scheduleOccurrences(data.startsAt,data.endsAt,data.timeZone,req.body?.recurrence);
  if(!occurrences)return bad('Некорректное повторение: до 60 записей в пределах года');
  const seriesId=occurrences.length>1?randomUUID():null;

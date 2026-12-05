@@ -111,3 +111,10 @@
 .work-root .work-sheet-grid .work-sheet-add:hover{opacity:1}
 .work-root .work-sheet-shift-preview{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:12px}
 .work-root .work-sheet-shift-preview>div{display:grid;gap:4px;padding:6px;border:1px solid var(--work-border);border-radius:6px;text-align:center;font-size:10px;color:var(--work-muted)}
+
+.work-root .work-sheet-cell{display:flex;align-items:center;min-width:0}
+.work-root .work-sheet-grid td .work-sheet-open{flex:0 0 24px;width:24px;padding:4px;text-align:center;color:var(--work-accent)}
+.work-root .work-sheet-inline{display:grid;gap:2px;padding:2px;background:var(--work-accent-soft)}
+.work-root .work-sheet-inline :is(input,select){width:100%;min-width:0;min-height:26px;padding:3px;font-size:11px;border-color:var(--work-accent)}
+.work-root .work-sheet-inline>div{display:flex;justify-content:flex-end;gap:3px}
+.work-root .work-sheet-grid .work-sheet-inline button{width:26px;min-height:22px;text-align:center;padding:2px;color:var(--work-accent)}

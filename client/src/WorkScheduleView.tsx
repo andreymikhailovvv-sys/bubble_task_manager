@@ -49,8 +49,9 @@ export default function WorkScheduleView({organizationId,workspace,configuration
  const venues=dictionaryItems(configuration,'venues'),types=dictionaryItems(configuration,'excursion_types'),payments=dictionaryItems(configuration,'payment_types');
  const range=useMemo(()=>calendarRange(day,view),[day,view]);
  const viewport=useRef<HTMLDivElement>(null);
+ const loadedScope=useRef('');
  useEffect(()=>{
-  let live=true;setLoading(true);setError('');setEvents([]);setMore(false);
+  let live=true;const scope=organizationId+'/'+range.from+'/'+range.to+'/'+venue;const changed=scope!==loadedScope.current;loadedScope.current=scope;setLoading(true);setError('');if(changed){setEvents([]);setMore(false);}
   void api.listWorkScheduleEvents(organizationId,range.from,range.to,venue||undefined).then(r=>{if(live){setEvents(r.events);setMore(r.hasMore);}}).catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[organizationId,range.from,range.to,venue,refresh]);
@@ -65,7 +66,7 @@ export default function WorkScheduleView({organizationId,workspace,configuration
  const firstHour=fullDay?0:Math.max(0,Math.min(8,...all.map(e=>Math.floor(e.start/60))));
  const lastHour=fullDay?24:Math.min(24,Math.max(21,...all.map(e=>Math.ceil(e.end/60))));
  const hours=Array.from({length:lastHour-firstHour},(_,i)=>firstHour+i);
- const conflicts=events.filter(e=>e.status==='SCHEDULED'&&e.kind==='excursion'&&e.guideMemberIds.some(id=>range.days.some(d=>{const interval=layoutCalendarDay([e],d)[0];if(!interval)return false;const a=shiftState(shifts,id,d);return a.kind!=='UNKNOWN'&&(a.kind!=='WORK'||interval.start<(a.startMinute??0)||interval.end>(a.endMinute??1440));}))).length;
+ const conflicts=useMemo(()=>events.filter(e=>e.status==='SCHEDULED'&&e.kind==='excursion'&&e.guideMemberIds.length&&range.days.some(d=>{const interval=layoutCalendarDay([e],d)[0];if(!interval)return false;return e.guideMemberIds.some(id=>{const a=shiftState(shifts,id,d);return a.kind!=='UNKNOWN'&&(a.kind!=='WORK'||interval.start<(a.startMinute??0)||interval.end>(a.endMinute??1440));});})).length,[events,range.days,shifts]);
  const refreshAll=()=>setRefresh(r=>r+1);
  const create=(d=day,minute=660,kind:WorkScheduleKind='excursion')=>setEditor({seed:{day:d,minute,venue,kind}});
  const saved=(targetDay:string)=>{setDay(targetDay);refreshAll();};
@@ -87,7 +88,7 @@ export default function WorkScheduleView({organizationId,workspace,configuration
   {error&&<div role="alert" className="work-schedule-error">{error}<button type="button" className="work-schedule-secondary" onClick={refreshAll}>Повторить</button></div>}
   {conflicts>0&&<p className="work-schedule-warning">Записей с конфликтом рабочего графика: {conflicts}. Проверьте назначение экскурсоводов и смены.</p>}
   {more&&<p className="work-schedule-warning">Показано не более 2000 записей. Сузьте период или выберите площадку.</p>}
-  {loading?<div className="work-schedule-empty" role="status">Загружаем расписание…</div>:<>
+  {loading&&events.length===0?<div className="work-schedule-empty" role="status">Загружаем расписание…</div>:<>
    <div className="work-schedule-count"><span>{filtered.length} записей</span><span>{filtered.filter(e=>e.kind==='excursion'&&e.status==='SCHEDULED').length} запланировано · {filtered.filter(e=>e.kind==='excursion'&&e.status==='HELD').length} проведено</span>{view!=='table'&&view!=='list'&&<button type="button" className="work-schedule-text-button" aria-pressed={fullDay} onClick={()=>setFullDay(v=>!v)}>{fullDay?'Рабочие часы':'Все 24 часа'}</button>}{canManage&&<button type="button" className="work-schedule-text-button" onClick={()=>create(day,660,'service_note')}>+ Служебная запись</button>}</div>
    {view==='table'?<WorkScheduleSheet organizationId={organizationId} workspace={workspace} configuration={configuration} events={filtered} days={range.days} shifts={shifts} canManage={canManage} onOpen={open} onCreate={(d,m)=>create(d,m)} onUpdated={refreshAll}/>:view==='list'?<div className="work-schedule-table-wrap"><table className="work-schedule-table"><thead><tr>{['Дата и время','Название','Площадка','Участники (план / факт)','Оплата','Экскурсоводы','Заказчик','Статус'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map(e=><tr key={e.id} onClick={()=>open(e)}><td>{dayLabel(calendarDate(e.startsAt),true)}<small>{eventTime(e)}</small></td><td><button className="work-schedule-text-button" type="button" onClick={ev=>{ev.stopPropagation();open(e);}}>{e.title}</button><small>{e.kind==='service_note'?'Служебная запись':scheduleLabel(types,e.typeItemId)}</small></td><td>{scheduleLabel(venues,e.venueItemId)}</td><td>{e.plannedParticipants??'—'} / {e.actualParticipants??'—'}</td><td>{scheduleLabel(payments,e.paymentItemId)}</td><td>{guideNames(e)||'—'}</td><td>{e.customerName||'—'}</td><td><span className={'work-schedule-status '+e.status.toLowerCase()}>{scheduleStatuses[e.status]}</span></td></tr>)}</tbody></table>{!filtered.length&&<div className="work-schedule-empty">Нет записей за выбранный период.</div>}</div>:
     <div className="work-schedule-viewport" ref={viewport}>
