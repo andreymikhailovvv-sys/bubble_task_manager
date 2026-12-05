@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState,type FormEvent,type CSSProperties} from 'react';
-import {CalendarDays,ChevronLeft,ChevronRight,Clock,Plus,RefreshCw,Search,Settings2,UsersRound,MapPin,Table2} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,Clock,Plus,RefreshCw,Search,Settings2,MapPin,Table2} from 'lucide-react';
 import {api,type WorkConfiguration,type WorkScheduleEvent,type WorkScheduleKind,type WorkScheduleResource,type WorkScheduleStatus,type WorkWorkspace} from './lib/api';
 import WorkCreateDialog from './WorkCreateDialog';
 import WorkScheduleEditor,{dictionaryItems,scheduleLabel,scheduleMemberName,scheduleStatuses} from './WorkScheduleEditor';
@@ -35,6 +35,7 @@ function ResourceDialog({organizationId,configuration,resource,resources,onClose
 }
 export default function WorkScheduleView({organizationId,workspace,configuration,onConfigurationReload}:{organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;onConfigurationReload:()=>Promise<unknown>}){
  const [day,setDay]=useState(()=>calendarDate(new Date())),[view,setView]=useState<View>('day');
+ const [fullDay,setFullDay]=useState(false);
  const [venue,setVenue]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState<WorkScheduleStatus|'active'|'all'>('active'),[guide,setGuide]=useState('');
  const [events,setEvents]=useState<WorkScheduleEvent[]>([]),[resources,setResources]=useState<WorkScheduleResource[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[more,setMore]=useState(false),[refresh,setRefresh]=useState(0);
@@ -56,13 +57,13 @@ export default function WorkScheduleView({organizationId,workspace,configuration
  const filtered=events.filter(e=>(status==='all'||(status==='active'?ACTIVE.some(s=>s===e.status):e.status===status))&&(!guide||e.guideMemberIds.includes(guide))&&(!needle||[e.title,e.customerName,e.customerPhone,e.notes,guideNames(e),scheduleLabel(venues,e.venueItemId),scheduleLabel(types,e.typeItemId)].some(x=>x?.toLocaleLowerCase('ru-RU').includes(needle))));
  const layouts=useMemo(()=>range.days.map(d=>layoutCalendarDay(filtered,d)),[range.days,filtered]);
  const all=layouts.flat();
- const firstHour=Math.max(0,Math.min(8,...all.map(e=>Math.floor(e.start/60))));
- const lastHour=Math.min(24,Math.max(21,...all.map(e=>Math.ceil(e.end/60))));
+ const firstHour=fullDay?0:Math.max(0,Math.min(8,...all.map(e=>Math.floor(e.start/60))));
+ const lastHour=fullDay?24:Math.min(24,Math.max(21,...all.map(e=>Math.ceil(e.end/60))));
  const hours=Array.from({length:lastHour-firstHour},(_,i)=>firstHour+i);
  const refreshAll=()=>setRefresh(r=>r+1);
  const create=(d=day,minute=660,kind:WorkScheduleKind='excursion')=>setEditor({seed:{day:d,minute,venue,kind}});
  const saved=(targetDay:string)=>{setDay(targetDay);refreshAll();};
- const label=range.days.length===1?dayLabel(range.days[0]):dayLabel(range.days[0],true)+' – '+dayLabel(range.days[range.days.length-1],true);
+ const label=(range.days.length===1?dayLabel(range.days[0]):dayLabel(range.days[0],true)+' – '+dayLabel(range.days[range.days.length-1],true))+' · '+day.slice(0,4);
  const colorFor=(e:WorkScheduleEvent)=>{const color=types.find(t=>t.id===e.typeItemId)?.color;return color&&/^#[0-9a-f]{6}$/i.test(color)?color:undefined;};
  const open=(event:WorkScheduleEvent)=>setEditor({event});
  return <section className="work-schedule" aria-label="Расписание организации">
@@ -79,7 +80,7 @@ export default function WorkScheduleView({organizationId,workspace,configuration
   {error&&<div role="alert" className="work-schedule-error">{error}<button type="button" className="work-schedule-secondary" onClick={refreshAll}>Повторить</button></div>}
   {more&&<p className="work-schedule-warning">Показано не более 2000 записей. Сузьте период или выберите площадку.</p>}
   {loading?<div className="work-schedule-empty" role="status">Загружаем расписание…</div>:<>
-   <div className="work-schedule-count"><span>{filtered.length} записей</span><span>{filtered.filter(e=>e.kind==='excursion'&&e.status==='SCHEDULED').length} запланировано · {filtered.filter(e=>e.kind==='excursion'&&e.status==='HELD').length} проведено</span>{canManage&&<button type="button" className="work-schedule-text-button" onClick={()=>create(day,660,'service_note')}>+ Служебная запись</button>}</div>
+   <div className="work-schedule-count"><span>{filtered.length} записей</span><span>{filtered.filter(e=>e.kind==='excursion'&&e.status==='SCHEDULED').length} запланировано · {filtered.filter(e=>e.kind==='excursion'&&e.status==='HELD').length} проведено</span>{view!=='table'&&<button type="button" className="work-schedule-text-button" aria-pressed={fullDay} onClick={()=>setFullDay(v=>!v)}>{fullDay?'Рабочие часы':'Все 24 часа'}</button>}{canManage&&<button type="button" className="work-schedule-text-button" onClick={()=>create(day,660,'service_note')}>+ Служебная запись</button>}</div>
    {view==='table'?<div className="work-schedule-table-wrap"><table className="work-schedule-table"><thead><tr>{['Дата и время','Название','Площадка','Участники (план / факт)','Оплата','Экскурсоводы','Заказчик','Статус'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map(e=><tr key={e.id} onClick={()=>open(e)}><td>{dayLabel(calendarDate(e.startsAt),true)}<small>{eventTime(e)}</small></td><td><button className="work-schedule-text-button" type="button" onClick={ev=>{ev.stopPropagation();open(e);}}>{e.title}</button><small>{e.kind==='service_note'?'Служебная запись':scheduleLabel(types,e.typeItemId)}</small></td><td>{scheduleLabel(venues,e.venueItemId)}</td><td>{e.plannedParticipants??'—'} / {e.actualParticipants??'—'}</td><td>{scheduleLabel(payments,e.paymentItemId)}</td><td>{guideNames(e)||'—'}</td><td>{e.customerName||'—'}</td><td><span className={'work-schedule-status '+e.status.toLowerCase()}>{scheduleStatuses[e.status]}</span></td></tr>)}</tbody></table>{!filtered.length&&<div className="work-schedule-empty">Нет записей за выбранный период.</div>}</div>:
     <div className="work-schedule-viewport" ref={viewport}>
      <div className={'work-schedule-grid '+(view==='week'?'is-week':'is-day')} style={{gridTemplateColumns:'56px '+layouts.map(l=>'minmax('+Math.max(view==='week'?180:270,Math.max(1,...l.map(e=>e.lanes))*110)+'px,1fr)').join(' ')}}>

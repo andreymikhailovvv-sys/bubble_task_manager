@@ -32,7 +32,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
  const [repeatCount,setRepeatCount]=useState(2),[interval,setInterval]=useState(1);
  const [cancelScope,setCancelScope]=useState<'single'|'future'|'series'>('single');
  const [cancelOpen,setCancelOpen]=useState(false);
- const [mode,setMode]=useState<'edit'|'move'>( 'edit');
+ const [mode,setMode]=useState<'edit'|'move'>('edit');
  const fields=configuration.fields.filter(f=>f.scope==='excursion'&&f.visible).sort((a,b)=>a.sortOrder-b.sortOrder);
  const readonly=!canManage||event?.status==='CANCELLED'||event?.status==='MOVED';
  const venues=dictionaryItems(configuration,'venues'),types=dictionaryItems(configuration,'excursion_types'),payments=dictionaryItems(configuration,'payment_types'),sources=dictionaryItems(configuration,'booking_sources');
@@ -44,6 +44,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
   const startsAt=event&&draft.start===initial.start?event.startsAt:localToInstant(draft.start);
   const endsAt=event&&draft.end===initial.end?event.endsAt:localToInstant(draft.end);
   if(!startsAt||!endsAt||Date.parse(endsAt)<=Date.parse(startsAt)){setError('Окончание должно быть позже начала. Проверьте дату и время.');return;}
+  if(event&&mode==='move'&&draft.start===initial.start&&draft.end===initial.end){setError('Укажите новое время записи.');return;}
   if(event&&mode==='edit'&&event.status==='SCHEDULED'&&(draft.start!==initial.start||draft.end!==initial.end)){setError('Для изменения времени запланированной записи используйте «Перенести».');return;}
   const values:WorkScheduleValues={title:draft.title,kind:draft.kind,startsAt,endsAt,timeZone:event?.timeZone??WORK_CALENDAR_ZONE,venueItemId:draft.venue||null,resourceId:draft.resource||null,typeItemId:draft.type||null,paymentItemId:draft.payment||null,sourceItemId:draft.source||null,customerName:draft.customer||null,customerPhone:draft.phone||null,plannedParticipants:draft.planned===''?null:Number(draft.planned),actualParticipants:draft.actual===''?null:Number(draft.actual),guideMemberIds:draft.guides,notes:draft.notes||null,customValues:{}};
   for(const field of fields){
@@ -88,7 +89,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
  };
  return <WorkCreateDialog title={event?(mode==='move'?'Перенести запись':draft.kind==='service_note'?'Служебная запись':'Экскурсия'):'Новая запись'} busy={busy} error={error} onClose={onClose}>
   {event&&<div className="work-schedule-detail-meta"><span className={'work-schedule-status '+event.status.toLowerCase()}>{scheduleStatuses[event.status]}</span><span>{dayLabel(calendarDate(event.startsAt))} · {eventTime(event)}</span>{event.seriesId&&<span>Серия · №{event.occurrence}</span>}</div>}
-  <form className="work-schedule-form" onSubmit={save}>
+  <form className="work-schedule-form" onSubmit={event=>void save(event)}>
    <fieldset disabled={busy||readonly}>
     {!event&&<div className="work-schedule-segment" aria-label="Вид записи"><button type="button" aria-pressed={draft.kind==='excursion'} onClick={()=>set('kind','excursion')}>Экскурсия</button><button type="button" aria-pressed={draft.kind==='service_note'} onClick={()=>set('kind','service_note')}>Служебная запись</button></div>}
     <Field label="Название *"><input autoFocus={!event} required minLength={2} maxLength={240} value={draft.title} placeholder={draft.kind==='excursion'?'Например, обзорная экскурсия':'Например, инструктаж'} onChange={e=>set('title',e.target.value)}/></Field>
@@ -105,8 +106,8 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
       <Field label="Участников (план)"><input type="number" min={0} max={100000} step={1} value={draft.planned} onChange={e=>set('planned',e.target.value)} placeholder="Неизвестно"/></Field>
       <Field label="Участников (факт)"><input type="number" min={0} max={100000} step={1} value={draft.actual} onChange={e=>set('actual',e.target.value)} placeholder="Неизвестно"/></Field>
      </div>
-     <details className="work-schedule-details" open={draft.guides.length>0||undefined}><summary><UsersRound size={15}/> Экскурсоводы <span>{draft.guides.length||'Не назначены'}</span><ChevronDown size={15}/></summary><div className="work-schedule-guide-list">{workspace.members.map(m=><label key={m.id}><input type="checkbox" checked={draft.guides.includes(m.id)} onChange={e=>set('guides',e.target.checked?[...draft.guides,m.id]:draft.guides.filter(id=>id!==m.id))}/>{scheduleMemberName(m)}</label>)}{draft.guides.filter(id=>!workspace.members.some(m=>m.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>set('guides',draft.guides.filter(x=>x!==id))}/> Бывший сотрудник</label>)}</div></details>
-     <details className="work-schedule-details" open={!!(draft.customer||draft.phone||draft.source)||undefined}><summary>Заказчик и источник <ChevronDown size={15}/></summary><div className="work-schedule-fields-2"><Field label="Организация / ФИО"><input value={draft.customer} maxLength={240} onChange={e=>set('customer',e.target.value)}/></Field><Field label="Контактный телефон"><input type="tel" value={draft.phone} maxLength={80} onChange={e=>set('phone',e.target.value)}/></Field><Field label="Источник записи"><select value={draft.source} onChange={e=>set('source',e.target.value)}><Options items={sources} value={draft.source}/></select></Field></div></details>
+     <details className="work-schedule-details" open={event?true:undefined}><summary><UsersRound size={15}/> Экскурсоводы <span>{draft.guides.length||'Не назначены'}</span><ChevronDown size={15}/></summary><div className="work-schedule-guide-list">{workspace.members.map(m=><label key={m.id}><input type="checkbox" checked={draft.guides.includes(m.id)} onChange={e=>set('guides',e.target.checked?[...draft.guides,m.id]:draft.guides.filter(id=>id!==m.id))}/>{scheduleMemberName(m)}</label>)}{draft.guides.filter(id=>!workspace.members.some(m=>m.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>set('guides',draft.guides.filter(x=>x!==id))}/> Бывший сотрудник</label>)}</div></details>
+     <details className="work-schedule-details" open={event?true:undefined}><summary>Заказчик и источник <ChevronDown size={15}/></summary><div className="work-schedule-fields-2"><Field label="Организация / ФИО"><input value={draft.customer} maxLength={240} onChange={e=>set('customer',e.target.value)}/></Field><Field label="Контактный телефон"><input type="tel" value={draft.phone} maxLength={80} onChange={e=>set('phone',e.target.value)}/></Field><Field label="Источник записи"><select value={draft.source} onChange={e=>set('source',e.target.value)}><Options items={sources} value={draft.source}/></select></Field></div></details>
      {fields.length>0&&<div className="work-schedule-custom"><h3>Дополнительные поля</h3><div className="work-schedule-fields-2">{fields.map(renderCustom)}</div></div>}
     </>}
     <Field label="Примечание"><textarea rows={3} maxLength={20000} value={draft.notes} onChange={e=>set('notes',e.target.value)} placeholder="Пожелания группы, служебная информация…"/></Field>
