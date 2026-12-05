@@ -35,6 +35,7 @@ const readBroadcastImage = (file: File): Promise<{ payload: AdminBroadcastImage;
   reader.readAsDataURL(file);
 });
 
+import WorkStorageQuota from './WorkStorageQuota';
 import WorkModuleSettings from './WorkModuleSettings';
 import WorkCreateDialog from './WorkCreateDialog';
 
@@ -475,7 +476,7 @@ export default function AdminPage() {
               <form className="grid gap-4" onSubmit={createWorkCompany}>
                 <label className="grid gap-2">Название<input className="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" required minLength={2} maxLength={100} value={workCreateName} onChange={e=>setWorkCreateName(e.target.value)}/></label>
                 <label className="grid gap-2">Владелец (зарегистрированный аккаунт)<select className="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" required value={workCreateOwner} onChange={e=>setWorkCreateOwner(e.target.value)}><option value="">Выберите владельца</option>{users.filter(user=>!user.isGuest).map(user=><option key={user.id} value={user.id}>{user.name||user.username||user.email||user.id} · {user.username||user.email||user.id}</option>)}</select></label>
-                <div className="grid gap-2 text-sm">{(['projects','schedule','ai'] as const).map(key=><label key={key} className="flex items-center gap-2"><input type="checkbox" checked={workCreatePolicy.enabledModules.includes(key)} onChange={e=>{const checked=e.target.checked;setWorkCreatePolicy(p=>({...p,enabledModules:checked?[...p.enabledModules,key]:p.enabledModules.filter(k=>k!==key),hiddenTabs:key==='ai'?(checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]):p.hiddenTabs}));}}/>{key==='projects'?'Проекты':key==='schedule'?'Расписание':'Общий чат с ИИ'}</label>)}
+                <div className="grid gap-2 text-sm">{(['projects','schedule','storage','ai'] as const).map(key=><label key={key} className="flex items-center gap-2"><input type="checkbox" checked={workCreatePolicy.enabledModules.includes(key)} onChange={e=>{const checked=e.target.checked;setWorkCreatePolicy(p=>({...p,enabledModules:checked?[...p.enabledModules,key]:p.enabledModules.filter(k=>k!==key),hiddenTabs:key==='ai'?(checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]):p.hiddenTabs}));}}/>{key==='projects'?'Проекты':key==='schedule'?'Расписание':key==='storage'?'Файлы':'Общий чат с ИИ'}</label>)}
                   <label className="flex items-center gap-2"><input type="checkbox" checked={!workCreatePolicy.hiddenTabs.includes('team')} onChange={e=>{const checked=e.target.checked;setWorkCreatePolicy(p=>({...p,hiddenTabs:checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}));}}/> Команда в меню</label>
                 </div>
                 <button type="submit" className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white disabled:opacity-50" disabled={workCreateBusy||!workCreateOwner||workCreateName.trim().length<2}>{workCreateBusy?'Создаём…':'Создать'}</button>
@@ -493,6 +494,7 @@ export default function AdminPage() {
             {selectedWork?<><h2 className="text-lg font-semibold">{selectedWork.name}</h2>
               <p className="mt-2 text-sm text-slate-300">Корпоративный баланс: <strong>{(selectedWork.aiCreditsMilli/1000).toLocaleString('ru-RU',{maximumFractionDigits:3})}</strong> кредитов</p>
               <p className="mt-1 text-xs text-slate-500">ID: {selectedWork.id}</p>
+              <WorkStorageQuota key={selectedWork.id} organization={selectedWork} password={password} onSaved={storageQuotaMiB=>setWorkOrganizations(prev=>prev.map(org=>org.id===selectedWork.id?{...org,storageQuotaMiB}:org))}/>
               <WorkModuleSettings key={selectedWork.id} policy={selectedWork} platform onSave={async policy=>{
                 const result=await api.adminUpdateWorkModules(password,selectedWork.id,policy);
                 setWorkOrganizations(prev=>prev.map(org=>org.id===selectedWork.id?{...org,...result.policy}:org));
