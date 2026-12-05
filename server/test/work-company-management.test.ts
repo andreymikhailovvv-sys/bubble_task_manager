@@ -363,3 +363,25 @@ test('shift cycle and exceptions take priority and enforce assignment interval',
  assert.equal(shiftConflict('a',start,end,[p],[e]),null);
  assert.equal(shiftConflict('a',start,end,[],[]),null);
 });
+
+test('sheet preserves pinned columns, never compacts a gap, and validates formatting',async()=>{
+ const {assignSheetColumns,parseSheetStyle}=await import('../src/lib/work-sheet.js');
+ const rows=[{id:'a',startsAt:'2026-12-05T08:00:00Z',sheetColumn:3},{id:'b',startsAt:'2026-12-05T08:00:00Z',sheetColumn:null},{id:'c',startsAt:'2026-12-05T08:00:20Z',sheetColumn:null}];
+ const columns=assignSheetColumns(rows);
+ assert.equal(columns.get(3)?.id,'a');assert.equal(columns.get(0)?.id,'b');assert.equal(columns.get(1)?.id,'c');assert.equal(columns.has(2),false);
+ assert.deepEqual(parseSheetStyle({background:'#abcdef',bold:true,foreground:null}),{background:'#abcdef',bold:true,foreground:null});
+ assert.equal(parseSheetStyle({background:'url(x)'}),null);assert.equal(parseSheetStyle({bold:'yes'}),null);assert.equal(parseSheetStyle({position:'fixed'}),null);
+});
+test('sheet records, annotations, customer links and notifications remain tenant-scoped',async()=>{
+ const [route,sheet,view,schema]=await Promise.all([read('../src/routes/business-schedule.ts'),read('../../client/src/WorkScheduleSheet.tsx'),read('../../client/src/WorkScheduleView.tsx'),read('../prisma/schema.prisma')]);
+ assert.match(route,/assignSheetColumns\(rows\)/);
+ assert.match(route,/isDraft:!ready/);
+ assert.match(route,/organizationId_month_venueScope_cellKey:key/);
+ assert.match(route,/authorUserId:req\.user!\.id/);
+ assert.match(route,/recipientMemberId:actor\.id/);
+ assert.match(route,/project:\{organizationId,isArchived:false\}/);
+ assert.match(sheet,/api\.createWorkSheetRecord/);
+ assert.match(sheet,/api\.updateWorkSheetAnnotation/);
+ assert.match(view,/allEvents=\{events\}/);
+ assert.match(schema,/model OrganizationScheduleCustomer/);
+});
