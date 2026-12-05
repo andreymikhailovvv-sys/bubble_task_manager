@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {workModuleEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { askCompanyAi } from './work-ai-assistant.service.js';
 import { CompanyInsufficientCreditsError } from './work-ai-wallet.service.js';
@@ -61,6 +62,11 @@ export async function pollCorporateMonitoring(now=new Date()){
       const active=await prisma.organizationWorkTask.findFirst({where:{
         id:job.taskId,project:{organizationId:job.organizationId},aiMonitoringEnabled:true,status:{not:'DONE'}
       },select:{id:true,aiMonitoringRevision:true}});
+      const policy=await prisma.organization.findUnique({where:{id:job.organizationId},select:{enabledModules:true}});
+      if(!policy||!workModuleEnabled(policy.enabledModules,'ai')){
+        await prisma.organizationAiMonitoringJob.update({where:{id:job.id},data:{state:'CANCELLED'}});
+        continue;
+      }
       const isDeadline=job.eventKey.startsWith('work:deadline:');
       if(!active||(isDeadline&&job.eventKey!==workDeadlineEventKey(job.taskId,active.aiMonitoringRevision))){
         await prisma.organizationAiMonitoringJob.update({where:{id:job.id},data:{state:'CANCELLED'}});

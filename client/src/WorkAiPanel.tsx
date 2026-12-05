@@ -1,3 +1,4 @@
+import WorkCreateDialog from './WorkCreateDialog';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Bot, Send, RefreshCw, Radar, Plus, X, Wallet, Search, Maximize2, Minimize2, SendHorizontal, Loader2, Check, Copy, ChevronDown} from 'lucide-react';
@@ -31,6 +32,7 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
   const [loading,setLoading]=useState(true);
   const [progress,setProgress]=useState<'searching_tasks'|'forming_answer'>('searching_tasks');
   const [showTriggers,setShowTriggers]=useState(false);
+  const [createTriggerOpen,setCreateTriggerOpen]=useState(false);
   const [recipient,setRecipient]=useState('ai');
   const [replyTo,setReplyTo]=useState<AiReplyTarget|null>(null);
   const bottomRef=useRef<HTMLDivElement|null>(null);
@@ -101,7 +103,7 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
     try{
       await api.workMonitoringAddTrigger(organizationId,taskId,new Date(dueAt).toISOString(),instruction.trim());
       const result=await api.workMonitoringStatus(organizationId,taskId);
-      setJobs(result.jobs);setInstruction('');setDueAt('');
+      setJobs(result.jobs);setInstruction('');setDueAt('');setCreateTriggerOpen(false);
     }catch(e){setError(errText(e));}finally{setMonitorBusy(false);}
   };
   const cancel=async(id:string)=>{
@@ -197,12 +199,13 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
     const triggers=<div className="work-focus-monitor-triggers">
       <div className="work-focus-monitor-trigger-head"><strong>Триггеры задачи</strong>
         <button title="Закрыть" onClick={()=>setShowTriggers(false)}><X size={14}/></button></div>
-      {canManage&&monitoring&&<form onSubmit={addTrigger} className="work-ai-trigger-form">
+      {canManage&&monitoring&&<button type="button" className="work-create-button" onClick={()=>{setError('');setInstruction('');setDueAt('');setCreateTriggerOpen(true);}}><Plus size={14}/> Создать триггер</button>}
+      {canManage&&monitoring&&createTriggerOpen&&<WorkCreateDialog title="Создать триггер" busy={monitorBusy} error={error} onClose={()=>setCreateTriggerOpen(false)}><form onSubmit={addTrigger} className="work-ai-trigger-form">
         <label>Время<input type="datetime-local" required value={dueAt} onChange={e=>setDueAt(e.target.value)}/></label>
         <label>Что проверить<input value={instruction} minLength={5} maxLength={700} required
           onChange={e=>setInstruction(e.target.value)} placeholder="Инструкция для ИИ"/></label>
         <button disabled={monitorBusy||!dueAt||instruction.trim().length<5}><Plus size={14}/> Добавить</button>
-      </form>}
+      </form></WorkCreateDialog>}
       {jobs.filter(job=>job.state==='PENDING').map(job=><div className="work-ai-job" key={job.id}>
         <span><strong>{job.instruction}</strong><small>{new Date(job.dueAt).toLocaleString('ru-RU')}</small></span>
         {canManage&&<button type="button" disabled={monitorBusy} title="Отменить триггер"
@@ -310,11 +313,12 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
     {taskId&&<div className="work-ai-monitor">
       <div className="work-ai-monitor-head"><strong><Radar size={17}/> Автомониторинг</strong>
         {canManage&&<button type="button" onClick={()=>void toggle()} disabled={monitorBusy} className={monitoring?'work-on':'work-off'}>{monitoring?'Включён':'Выключен'}</button>}</div>
-      {monitoring&&canManage&&<form onSubmit={addTrigger} className="work-ai-trigger-form">
+      {monitoring&&canManage&&<button type="button" className="work-create-button" onClick={()=>{setError('');setInstruction('');setDueAt('');setCreateTriggerOpen(true);}}><Plus size={14}/> Создать триггер</button>}
+      {monitoring&&canManage&&createTriggerOpen&&<WorkCreateDialog title="Создать триггер" busy={monitorBusy} error={error} onClose={()=>setCreateTriggerOpen(false)}><form onSubmit={addTrigger} className="work-ai-trigger-form">
         <label>Время проверки<input type="datetime-local" required value={dueAt} onChange={e=>setDueAt(e.target.value)}/></label>
         <label>Инструкция<input value={instruction} onChange={e=>setInstruction(e.target.value)} minLength={5} maxLength={700} required/></label>
         <button disabled={monitorBusy||!dueAt||instruction.trim().length<5}><Plus size={14}/> Добавить</button>
-      </form>}
+      </form></WorkCreateDialog>}
       <div className="work-ai-jobs">{jobs.filter(job=>job.state==='PENDING').map(job=><div key={job.id} className="work-ai-job">
         <span>{job.instruction} · {new Date(job.dueAt).toLocaleString('ru-RU')}</span>
         {canManage&&<button onClick={()=>void cancel(job.id)} title="Отменить"><X size={14}/></button>}

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { startAiIntroOverlay } from '../services/ai-quick-intro.service.js';
+import {workModuleEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
@@ -41,6 +42,8 @@ async function check(req:any,res:any){
   const id=req.params.organizationId;
   const member=await authorizeWorkAi(req.user.id,id);
   if(!member){res.status(404).json({error:'Организация не найдена'});return null;}
+  const policy=await prisma.organization.findUnique({where:{id},select:{enabledModules:true}});
+  if(!policy||!workModuleEnabled(policy.enabledModules,'ai')){res.status(403).json({error:'Модуль ИИ отключён'});return null;}
   return member;
 }
 async function scopedTask(req:any,res:any,member:{id:string;role:string}){

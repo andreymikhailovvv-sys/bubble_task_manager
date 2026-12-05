@@ -6,7 +6,7 @@ const labels:Record<string,string>={
  ORGANIZATION_CREATED:'Создана организация',ORGANIZATION_RENAMED:'Изменено название организации',
  DEPARTMENT_CREATED:'Создано подразделение',DEPARTMENT_RENAMED:'Переименовано подразделение',DEPARTMENT_DELETED:'Удалено подразделение',
  MEMBER_UPDATED:'Изменены права или отдел сотрудника',MEMBER_REMOVED:'Сотрудник исключён или вышел',MEMBER_JOINED:'Сотрудник присоединился',
- INVITATION_CREATED:'Создано приглашение',INVITATION_REVOKED:'Отозвано приглашение',ACCOUNT_REMOVED:'Удалён аккаунт сотрудника'
+ INVITATION_CREATED:'Создано приглашение',INVITATION_REVOKED:'Отозвано приглашение',ACCOUNT_REMOVED:'Удалён аккаунт сотрудника',MODULES_UPDATED:'Изменены доступные модули',TABS_UPDATED:'Изменена видимость вкладок'
 };
 const roles:Record<string,string>={OWNER:'Владелец',ADMIN:'Администратор',MANAGER:'Руководитель',MEMBER:'Сотрудник',VIEWER:'Наблюдатель'};
 export default function WorkAuditLog({organizationId,members}:{organizationId:string;members:WorkMember[]}){
@@ -29,7 +29,7 @@ export default function WorkAuditLog({organizationId,members}:{organizationId:st
      const target=members.find(member=>member.id===event.targetId);
      const detail=event.details;
      return <article key={event.id} className="work-audit-row"><div><strong>{labels[event.action]||event.action}</strong>
-       <small>{actor?.name||actor?.username||'Бывший участник'}{target?' · '+(target.name||target.username||'Сотрудник'):''}{typeof detail?.role==='string'?' · '+(roles[detail.role]||detail.role):''}{typeof detail?.name==='string'?' · '+detail.name:''}</small></div>
+       <small>{event.actorUserId==='platform-admin'?'Администратор сервиса':actor?.name||actor?.username||'Бывший участник'}{target?' · '+(target.name||target.username||'Сотрудник'):''}{typeof detail?.role==='string'?' · '+(roles[detail.role]||detail.role):''}{typeof detail?.name==='string'?' · '+detail.name:''}</small></div>
        <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('ru-RU')}</time></article>;
    })}
   </div>}

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import {workPolicyFields} from '../lib/work-modules.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -24,7 +25,7 @@ businessOrganizationsRouter.get('/', asyncHandler(async (req, res) => {
     where: { userId: req.user!.id },
     select: {
       role: true,
-      organization: { select: { id: true, name: true, createdAt: true, updatedAt: true } }
+      organization: { select: { id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields } }
     },
     orderBy: { createdAt: 'asc' }
   });
@@ -60,7 +61,7 @@ businessOrganizationsRouter.post('/', asyncHandler(async (req, res) => {
   const organization = await prisma.$transaction(async tx=>{
     const created=await tx.organization.create({
       data: { name, members: { create: { userId: actorId, role: 'OWNER' } } },
-      select: { id: true, name: true, createdAt: true, updatedAt: true }
+      select: { id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields }
     });
     await recordWorkAudit(tx,created.id,actorId,'ORGANIZATION_CREATED',created.id);
     return created;
@@ -77,7 +78,7 @@ businessOrganizationsRouter.get('/:organizationId', asyncHandler(async (req, res
   const organization = await prisma.organization.findFirst({
     where: { id: req.params.organizationId, ...organizationMemberWhere(req.user!.id) },
     select: {
-      id: true, name: true, createdAt: true, updatedAt: true,
+      id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields,
       members: { where: { userId: req.user!.id }, select: { role: true } }
     }
   });

@@ -1,4 +1,5 @@
 import { Prisma, type WorkTaskPriority, type WorkTaskStatus } from '@prisma/client';
+import {workModuleEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { rescheduleWorkMonitoringAfterTaskChange } from './work-ai-monitoring.service.js';
 
@@ -229,6 +230,8 @@ export async function applyWorkChangeProposal(organizationId:string,actor:Actor,
   const changedTaskIds:string[]=[];
   try{
     const result=await prisma.$transaction(async tx=>{
+      const policy=await tx.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
+      if(!policy||!workModuleEnabled(policy.enabledModules,'ai'))throw new Error('Модуль ИИ отключён');
       const member=await tx.organizationMember.findFirst({where:{id:actor.id,organizationId},select:{id:true,role:true}});
       if(!member)fail('Членство в компании прекращено');
       const row=await tx.organizationAiChangeProposal.findFirst({where:{id:proposalId,organizationId,actorMemberId:actor.id}});

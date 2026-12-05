@@ -10,6 +10,7 @@ import {
   INVITATION_LIFETIME_MS
 } from '../lib/work-company-roles.js';
 
+import {canConfigureWorkTabs,parseWorkKeys,WORK_OPTIONAL_TABS,workPolicyFields} from '../lib/work-modules.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 
 export const workCompanyRouter = Router();
@@ -47,7 +48,7 @@ async function managerFor(req: Request, res: Response): Promise<Actor | null> {
   }
   return actor;
 }
-const orgFields = { id: true, name: true, createdAt: true, updatedAt: true } as const;
+const orgFields = { id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields } as const;
 const dbFailure = (cause: unknown, res: Response): boolean => {
   if(cause instanceof WorkAccessChanged){res.status(403).json({error:'Права доступа изменились'});return true;}
   if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === 'P2002') {
@@ -99,6 +100,25 @@ workCompanyRouter.get('/:organizationId/workspace', asyncHandler(async (req, res
       ...(canManageOrganization(actor.role) ? { email: member.user.email } : {})
     })),
     departments, invitations });
+}));
+
+// Organization navigation settings do not grant any additional data access.
+workCompanyRouter.patch('/:organizationId/tabs',asyncHandler(async(req,res)=>{
+  const actor=await actorFor(req,res);if(!actor)return;
+  if(!canConfigureWorkTabs(actor.role)){res.status(403).json({error:'Недостаточно прав для настройки вкладок'});return;}
+  const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs,WORK_OPTIONAL_TABS);
+  if(!hiddenTabs){res.status(400).json({error:'Некорректный список вкладок'});return;}
+  const organizationId=req.params.organizationId;
+  try{
+    const organization=await prisma.$transaction(async tx=>{
+      const current=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId,userId:actor.userId}},select:{role:true}});
+      if(!current||!canConfigureWorkTabs(current.role))throw new WorkAccessChanged();
+      const organization=await tx.organization.update({where:{id:organizationId},data:{hiddenTabs},select:orgFields});
+      await recordWorkAudit(tx,organizationId,actor.userId,'TABS_UPDATED',organizationId,{hiddenTabs});
+      return {...organization,role:current.role};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    res.json({organization});
+  }catch(error){if(!dbFailure(error,res))throw error;}
 }));
 
 // The log is restricted to organization owners/admins, not platform-wide readers.

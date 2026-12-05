@@ -3,6 +3,7 @@ import { Prisma, type WorkTaskPriority, type WorkTaskStatus } from '@prisma/clie
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
+import {workModuleEnabled} from '../lib/work-modules.js';
 import { canManageOrganization } from '../lib/work-company-roles.js';
 import { rescheduleWorkMonitoringAfterTaskChange } from '../services/work-ai-monitoring.service.js';
 
@@ -26,14 +27,17 @@ const parseDueAt = (value: unknown): Date | null | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
 type Member = { id: string; role: 'OWNER'|'ADMIN'|'MANAGER'|'MEMBER'|'VIEWER' };
-async function memberFor(req: Request, res: Response): Promise<Member|null> {
+async function memberFor(req: Request, res: Response, allowDisabled=false): Promise<Member|null> {
   const organizationId = req.params.organizationId;
   if (!organizationId || organizationId.length > 128) { res.status(404).json({error:'Организация не найдена'});return null; }
   const member = await prisma.organizationMember.findUnique({
     where: { organizationId_userId: { organizationId, userId: req.user!.id } },
-    select: { id: true, role: true }
+    select: { id: true, role: true,organization:{select:{enabledModules:true}} }
   });
-  if (!member) res.status(404).json({error:'Организация не найдена'});
+  if (!member){res.status(404).json({error:'Организация не найдена'});return null;}
+  if(!workModuleEnabled(member.organization.enabledModules,'projects')&&!allowDisabled){
+    res.status(403).json({error:'Модуль проектов отключён'});return null;
+  }
   return member;
 }
 async function managerFor(req:Request,res:Response) {
@@ -83,9 +87,13 @@ workProjectsRouter.use((req,res,next)=>{
 // in which they are an assignee or the creator. Project and task IDs never leak
 // from another organization.
 workProjectsRouter.get('/:organizationId/dashboard',asyncHandler(async(req,res)=>{
-  const member=await memberFor(req,res);
+  const member=await memberFor(req,res,true);
   if(!member)return;
   const organizationId=req.params.organizationId;
+  const policy=await prisma.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
+  if(!policy||!workModuleEnabled(policy.enabledModules,'projects')){
+    res.json({role:member.role,memberId:member.id,projects:[],tasks:[],stats:{projects:0,tasks:0,open:0,overdue:0},hasMoreTasks:false});return;
+  }
   const management=canManageOrganization(member.role)||member.role==='MANAGER';
   const accessFilter=management?{}:{OR:[{assignedMemberId:member.id},{createdByMemberId:member.id}]};
   const [projects,taskRows,taskCount,overdueCount,openCount]=await Promise.all([

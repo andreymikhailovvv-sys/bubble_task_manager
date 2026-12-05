@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { planWorkChanges, workChangesTool, proposalView, type WorkChangeAction } from './work-ai-actions.service.js';
 import { randomUUID } from 'node:crypto';
+import {workModuleEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
 import { readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
@@ -34,9 +35,10 @@ export async function askCompanyAi(input:{
     if(!member)throw new Error('Нет доступа к организации');
   }
   const org=await prisma.organization.findUnique({
-    where:{id:organizationId},select:{id:true,name:true,aiModel:true}
+    where:{id:organizationId},select:{id:true,name:true,aiModel:true,enabledModules:true}
   });
   if(!org)throw new Error('Организация не найдена');
+  if(!workModuleEnabled(org.enabledModules,'ai'))throw new Error('Модуль ИИ отключён');
   const selected=org.aiModel||MODEL;
   if(!['gpt-6-luna','gpt-6.1-terra','gpt-6.1-sol'].includes(selected))
     throw new Error('Модель ИИ организации не поддерживается');

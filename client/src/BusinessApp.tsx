@@ -4,6 +4,8 @@ import { api, type CurrentUser, type WorkOrganization } from './lib/api';
 import './BusinessApp.css';
 import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
 import WorkCompanyView from './WorkCompanyView';
+import WorkCreateDialog from './WorkCreateDialog';
+import {isWorkTabVisible} from './WorkModuleSettings';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
 type Section = 'overview' | 'projects' | 'team' | 'ai' | 'settings';
@@ -87,6 +89,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
   const [signingOut,setSigningOut]=useState(false);
   const [organizations,setOrganizations]=useState<WorkOrganization[]>([]);
   const [organizationName,setOrganizationName]=useState('');
+  const [createOpen,setCreateOpen]=useState(false);
   const [organizationsLoading,setOrganizationsLoading]=useState(true);
   const [organizationSaving,setOrganizationSaving]=useState(false);
   const [organizationError,setOrganizationError]=useState('');
@@ -101,7 +104,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
     const navigate=()=>{
       const match=window.location.pathname.match(/^\/organizations\/([^/]+)\/?$/);
       setActiveOrganizationId(match?decodeURIComponent(match[1]):null);
-      setCompanyCardOpen(false);setSection('overview');
+      setCompanyCardOpen(false);setSection('overview');setCreateOpen(false);
     };
     window.addEventListener('popstate',navigate);
     return()=>window.removeEventListener('popstate',navigate);
@@ -126,7 +129,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
   function selectOrganization(id:string){
     if(!organizations.some(org=>org.id===id))return;
     window.history.pushState({},'','/organizations/'+encodeURIComponent(id));
-    setActiveOrganizationId(id);setCompanyCardOpen(false);
+    setActiveOrganizationId(id);setCompanyCardOpen(false);setSection('overview');setCreateOpen(false);
   }
   async function createOrganization(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -134,9 +137,9 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
     setOrganizationSaving(true);setOrganizationError('');
     try{
       const {organization}=await api.createWorkOrganization(organizationName);
-      setOrganizations(previous=>[...previous,organization]);setOrganizationName('');
+      setOrganizations(previous=>[...previous,organization]);setOrganizationName('');setCreateOpen(false);setSection('overview');
       window.history.pushState({},'','/organizations/'+encodeURIComponent(organization.id));
-      setActiveOrganizationId(organization.id);
+      setActiveOrganizationId(organization.id);setCompanyCardOpen(false);
     }catch(error){setOrganizationError(error instanceof Error?error.message:'Не удалось создать организацию');}
     finally{setOrganizationSaving(false);}
   }
@@ -146,11 +149,26 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
     catch{setAccess({phase:'error',message:'Не удалось завершить сеанс'});}
     finally{setSigningOut(false);}
   }
+  const chosen=organizations.find(org=>org.id===activeOrganizationId);
+  const visibleSections=sections.filter(item=>isWorkTabVisible(chosen||{},item.id));
+  const activeSection=visibleSections.some(item=>item.id===section)||section==='team'&&Boolean(chosen&&['OWNER','ADMIN'].includes(chosen.role))?section:'overview';
+  useEffect(()=>{
+    if(activeSection!==section)setSection(activeSection);
+  },[activeSection,section]);
+  // Refresh current membership and module policy after returning to the tab.
+  useEffect(()=>{
+    if(access.phase!=='ready')return;
+    let live=true;
+    const refresh=()=>{void api.listWorkOrganizations().then(result=>{
+      if(live)setOrganizations(result.organizations);
+    }).catch(()=>{});};
+    window.addEventListener('focus',refresh);
+    return()=>{live=false;window.removeEventListener('focus',refresh);};
+  },[access.phase]);
   if(access.phase!=='ready'||!access.user)
     return <AccessPage access={access} onAccess={setAccess} onLogout={()=>{void logout();}}/>;
-  const active=sections.find(item=>item.id===section)||sections[0];
+  const active=sections.find(item=>item.id===activeSection)||sections[0];
   const name=access.user.name||access.user.username||'Пользователь';
-  const chosen=organizations.find(org=>org.id===activeOrganizationId);
   return <div className="work-root work-shell">
     <aside className="work-sidebar">
       <Brand/>
@@ -158,11 +176,11 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
       <button type="button" className="work-org work-org-selector" onClick={()=>{setSection('overview');setCompanyCardOpen(false);}}
         title="Выбрать организацию"><BriefcaseBusiness size={20}/><span><strong>{chosen?.name||'Планировыч.Work'}</strong>
         <small>Выбор компании в «Обзоре»</small></span><ChevronRight size={16}/></button>
-      <nav aria-label="Разделы Планировыч Work">{sections.map(item=>{
+      <nav aria-label="Разделы Планировыч Work">{visibleSections.map(item=>{
         const Icon=item.icon;
-        return <button type="button" key={item.id} className={section===item.id?'work-nav selected':'work-nav'}
+        return <button type="button" key={item.id} className={activeSection===item.id?'work-nav selected':'work-nav'}
           onClick={()=>{setSection(item.id);setCompanyCardOpen(false);}}
-          aria-current={section===item.id?'page':undefined}><Icon size={18}/>{item.title}</button>;
+          aria-current={activeSection===item.id?'page':undefined}><Icon size={18}/>{item.title}</button>;
       })}</nav>
       <div className="work-side-footer"><span><ShieldCheck size={15}/> Корпоративное пространство</span>
         <a href="https://planirovych.ru/">Личный Планировыч <ArrowRight size={14}/></a></div>
@@ -173,7 +191,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
           <button type="button" onClick={()=>{void logout();}} disabled={signingOut} title="Выйти" aria-label="Выйти"><LogOut size={17}/></button></div>
       </header>
       <main className="work-content">
-        {section==='overview'&&organizations.length>0&&<div className="work-org-picker">
+        {activeSection==='overview'&&organizations.length>0&&<div className="work-org-picker">
           <div><span>АКТИВНАЯ ОРГАНИЗАЦИЯ</span><strong>{chosen?.name||'Выберите компанию'}</strong></div>
           <label htmlFor="work-active-org">Переключить компанию
             <select id="work-active-org" value={activeOrganizationId||''}
@@ -181,26 +199,30 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
               {organizations.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}
             </select>
           </label>
+          {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
         </div>}
         {organizationsLoading?<div className="work-company-state" role="status">Загружаем организации…</div>
           :activeOrganizationId&&chosen?
-          <WorkCompanyView key={activeOrganizationId} id={activeOrganizationId} section={section}
+          <WorkCompanyView key={activeOrganizationId} id={activeOrganizationId} section={activeSection} policy={chosen}
             showCompanyCard={companyCardOpen} onOpenCompanyCard={()=>setCompanyCardOpen(true)}
-            onOpenProjects={()=>{setSection('projects');setCompanyCardOpen(false);}}
+            onOpenProjects={()=>{if(isWorkTabVisible(chosen,'projects')){setSection('projects');setCompanyCardOpen(false);}}}
+            onOpenTeam={()=>{setSection('team');setCompanyCardOpen(false);}}
             currentUserId={access.user.id} onBack={()=>setCompanyCardOpen(false)}
             onRenamed={updated=>setOrganizations(prev=>prev.map(org=>org.id===updated.id?updated:org))}/>
           :<section className="work-company-panel">
             <h1>Организации</h1>
             <p>{organizations.length?'Не удалось выбрать компанию.':'Создайте первую организацию или получите приглашение от администратора.'}</p>
-            <form className="work-org-create" onSubmit={createOrganization}>
+            {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
+
+            {organizationError&&<p className="work-org-error" role="alert">{organizationError}</p>}
+          </section>}
+        {createOpen&&<WorkCreateDialog title="Создать организацию" busy={organizationSaving} error={organizationError} onClose={()=>setCreateOpen(false)}><form className="work-org-create" onSubmit={createOrganization}>
               <label htmlFor="work-org-name">Название организации</label>
               <div><input id="work-org-name" maxLength={100} minLength={2} required
                 placeholder="Название компании" value={organizationName} onChange={e=>setOrganizationName(e.target.value)}/>
                 <button disabled={organizationSaving||organizationName.trim().length<2}>
                   {organizationSaving?'Создаём…':'Создать организацию'} <ArrowRight size={16}/></button></div>
-            </form>
-            {organizationError&&<p className="work-org-error" role="alert">{organizationError}</p>}
-          </section>}
+            </form></WorkCreateDialog>}
         {organizationError&&chosen&&<p className="work-org-error" role="alert">{organizationError}</p>}
       </main>
     </div>
