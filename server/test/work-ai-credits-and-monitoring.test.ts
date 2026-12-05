@@ -43,7 +43,7 @@ test('work AI wallet uses atomic conditional reservation and usage-based finaliz
   assert.doesNotMatch(ai,/reserveAiCreditsMilli\(/);
   assert.match(ai,/project:\{organizationId\}/);
   assert.match(router,/await check\(req,res\)/);
-  assert.match(router,/await scopedTask\(req,res,member\)/);
+  assert.match(router,/res\.status\(410\)/);
   assert.match(router,/if\(!manager\(member\.role\)\)/);
   // Viewer may be assigned a task for reading, but can never spend company credits.
   assert.match(router,/member\.role==='VIEWER'\|\|/);
@@ -81,6 +81,6 @@ test('UI separates admin organizations from users and Work AI from personal chat
   assert.match(admin,/adminGrantWorkCredits/);
   assert.match(work,/Баланс организации/);
   assert.match(work,/workMonitoringSet/);
-  assert.match(company,/WorkAiPanel/);
-  assert.match(task,/WorkAiPanel/);
+  assert.doesNotMatch(company,/WorkAiPanel/);
+  assert.doesNotMatch(task,/WorkAiPanel/);
 });

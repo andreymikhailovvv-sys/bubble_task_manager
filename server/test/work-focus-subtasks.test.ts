@@ -39,7 +39,7 @@ test('Focus uses real personal-style controls with popup settings and foreground
  assert.match(focus,/work-simple-focus-settings/);
  assert.match(focus,/type="datetime-local"/);
  assert.match(focus,/work-simple-focus-header/);
- assert.match(focus,/onCloseFocus=\{\(\)=>setAiOpen\(false\)\}/);
+ assert.doesNotMatch(focus,/WorkAiPanel|setAiOpen/);
  assert.match(ai,/work-focus-ai-toolbar/);
  assert.match(ai,/work-focus-monitor-pill/);
  assert.match(ai,/AiProgress status=\{progress\}/);

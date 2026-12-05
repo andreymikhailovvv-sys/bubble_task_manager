@@ -68,13 +68,13 @@ async function customValues(tx:Prisma.TransactionClient,organizationId:string,va
  const result:Prisma.InputJsonObject={};
  const entries:Record<string,Prisma.InputJsonValue>={};
  // Historical values for archived fields survive updates, but cannot be supplied by a client.
- for(const [key,v] of Object.entries(old))if(!definitions.some(f=>f.id===key)&&v!==null)entries[key]=v;
+ for(const [key,v] of Object.entries(old))if(!definitions.some(f=>f.id===key)&&v!==null)entries[key]=v as Prisma.InputJsonValue;
  for(const key of Object.keys(incoming))if(!definitions.some(f=>f.id===key&&f.visible))return bad('Неизвестное или скрытое поле');
  for(const field of definitions){
   const v=Object.prototype.hasOwnProperty.call(incoming,field.id)?incoming[field.id]:old[field.id];
   if(v===undefined||v===null||v===''){if(required&&field.visible&&field.required)return bad('Заполните поле «'+field.name+'»');continue;}
   if(!field.visible){if(old[field.id]!==undefined&&old[field.id]!==null)entries[field.id]=old[field.id] as Prisma.InputJsonValue;continue;}
-  if(field.kind==='text'){const val=text(v,4000);if(val!==null)entries[field.id]=val;}
+  if(field.kind==='text'){const val=text(v,4000);if(val!==null)entries[field.id]=val;else if(required&&field.required)return bad('Заполните поле «'+field.name+'»');}
   else if(field.kind==='number'){if(typeof v!=='number'||!Number.isFinite(v))return bad('Поле «'+field.name+'» должно быть числом');entries[field.id]=v;}
   else if(field.kind==='list'){
    if(!field.dictionaryId)return bad('Поле не связано со справочником');
@@ -98,7 +98,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  const kind=get('kind','excursion');
  if(!SCHEDULE_KINDS.includes(kind as typeof SCHEDULE_KINDS[number]))return bad('Неизвестный вид записи');
  const resourceId=get('resourceId');
- const resource=resourceId?await tx.organizationScheduleResource.findFirst({where:{id:id(resourceId)??'',organizationId,archivedAt:null}}):null;
+ const resource=resourceId?await tx.organizationScheduleResource.findFirst({where:{id:id(resourceId)??'',organizationId,...(previous?.resourceId===resourceId&&!Object.prototype.hasOwnProperty.call(b,'resourceId')?{}:{archivedAt:null})}}):null;
  if(resourceId&&!resource)return bad('Ресурс не принадлежит организации');
  const lookup=async(k:'venueItemId'|'typeItemId'|'paymentItemId'|'sourceItemId',code:string)=>{
   if(previous&&!Object.prototype.hasOwnProperty.call(b,k))return previous[k];
@@ -183,10 +183,11 @@ workScheduleRouter.patch('/:organizationId/schedule/events/:eventId',write(async
  if(current.status==='CANCELLED'||current.status==='MOVED')return conflict('Запись отменена или перенесена');
  const status=req.body?.status??current.status;
  if(!SCHEDULE_STATUSES.includes(status))return bad('Некорректный статус');
+ if(status==='CANCELLED'){if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',event.id,{status});return {event};}
  const data=await eventData(tx,req,current);
- if(status!=='CANCELLED')await ensureSlot(tx,organizationId,data,current.id);
+ await ensureSlot(tx,organizationId,data,current.id);
  const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{...data,status,revision:{increment:1},updatedByUserId:req.user!.id}});
- await recordWorkAudit(tx,organizationId,req.user!.id,status==='CANCELLED'?'SCHEDULE_CANCELLED':'SCHEDULE_UPDATED',event.id,{status});return {event};
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_UPDATED',event.id,{status});return {event};
 }));
 workScheduleRouter.post('/:organizationId/schedule/events/:eventId/move',write(async(tx,req)=>{
  const current=await existingEvent(tx,req),organizationId=current.organizationId,userId=req.user!.id;

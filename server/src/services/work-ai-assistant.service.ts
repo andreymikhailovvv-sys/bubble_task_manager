@@ -28,8 +28,8 @@ export async function askCompanyAi(input:{
   if(input.feature!=='quick_chat'||input.taskId)throw new Error('Доступен только общий чат организации');
   const {organizationId,taskId}=input;
   const currentMember=input.userId?await authorizeWorkAi(input.userId,organizationId):null;
-  const quickMemberId=input.feature==='quick_chat'?currentMember?.id:null;
-  if(input.feature==='quick_chat'&&!quickMemberId)throw new Error('Нет доступа к рабочему чату');
+  const quickMemberId=currentMember?.id??null;
+  if(!quickMemberId)throw new Error('Нет доступа к рабочему чату');
   const question=safeText(input.question,MAX_WORK_AI_QUESTION);
   if(!question)throw new Error('Введите вопрос для ИИ');
   if(input.userId){
@@ -158,7 +158,7 @@ export async function askCompanyAi(input:{
     const billed=await settleCompanyCredits(reservation.id,providerUsage??null,'completed');
     await prisma.$transaction(async tx=>{
       await tx.organizationAiMessage.create({
-        data:{organizationId,taskId:taskId??null,memberId:quickMemberId,role:input.feature==='task_monitoring'?'system':'user',senderMemberId:taskId?currentMember?.id??null:null,content:question}
+        data:{organizationId,taskId:taskId??null,memberId:quickMemberId,role:'user',senderMemberId:taskId?currentMember?.id??null:null,content:question}
       });
       const assistantMessage=await tx.organizationAiMessage.create({
         data:{organizationId,taskId:taskId??null,memberId:quickMemberId,role:'assistant',content:answer.slice(0,24000)}

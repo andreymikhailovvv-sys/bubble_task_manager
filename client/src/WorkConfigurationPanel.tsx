@@ -18,7 +18,7 @@ export function canManageRoles(subject:WorkAccess&{role:WorkRole}){return !subje
 export function hasPermission(subject:WorkAccess&{role:WorkRole},permission:WorkPermission){
  if(subject.permissions)return subject.permissions.includes(permission);
  if(subject.customRoleId)return false;
- return ['OWNER','ADMIN','MANAGER'].includes(subject.role)||permission==='projects.read'||subject.role==='MEMBER'&&['projects.own.write','ai.use'].includes(permission);
+ return ['OWNER','ADMIN','MANAGER'].includes(subject.role)||permission==='projects.read'||permission==='schedule.read'||subject.role==='MEMBER'&&['projects.own.write','ai.use'].includes(permission);
 }
 export function roleValue(subject:WorkAccess&{role:WorkRole}){return subject.customRoleId?'custom:'+subject.customRoleId:subject.role;}
 export function rolePayload(value:string):{role:WorkRole;customRoleId:string|null}{

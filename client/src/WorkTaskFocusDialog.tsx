@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Bot,Check,Eye,EyeOff,Plus,Settings,X} from 'lucide-react';
+import {Check,Eye,EyeOff,Plus,Settings,X} from 'lucide-react';
 import {FocusedTaskWindowFrame} from './components/FocusedTaskWindowFrame';
 import {api,type WorkCompanyTask,type WorkDashboardTask,type WorkTaskStatus,type WorkTaskPriority,type WorkWorkspace,type WorkSubtask} from './lib/api';
 import WorkCreateDialog from './WorkCreateDialog';

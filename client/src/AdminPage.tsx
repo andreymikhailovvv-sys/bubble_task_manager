@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { api, type AdminBroadcastImage, type AdminBroadcastTarget, type AdminSubscriptionPlan, type AdminSubscriptionChange, type AdminUser, type CreditUsageStatistics, type SubscriptionLinks, type AdminWorkOrganization, type AdminWorkCreditHistory } from './lib/api';
+import { api, type AdminBroadcastImage, type AdminBroadcastTarget, type AdminSubscriptionPlan, type AdminSubscriptionChange, type AdminUser, type CreditUsageStatistics, type SubscriptionLinks, type AdminWorkOrganization, type AdminWorkCreditHistory, type WorkModulePolicy } from './lib/api';
 import { CreditUsageStats } from './components/CreditUsageStats';
 
 const PLAN_LABELS: Record<AdminSubscriptionPlan, string> = { free: 'Без подписки', start: 'Старт', pro: 'Про', max: 'Максимум' };
@@ -36,6 +36,7 @@ const readBroadcastImage = (file: File): Promise<{ payload: AdminBroadcastImage;
 });
 
 import WorkModuleSettings from './WorkModuleSettings';
+import WorkCreateDialog from './WorkCreateDialog';
 
 export default function AdminPage() {
   const [password, setPassword] = useState('');
@@ -45,6 +46,12 @@ export default function AdminPage() {
   const [workCreditHistory,setWorkCreditHistory]=useState<AdminWorkCreditHistory[]>([]);
   const [workBusy,setWorkBusy]=useState(false);
   const [workError,setWorkError]=useState('');
+  const [workCreateOpen,setWorkCreateOpen]=useState(false);
+  const [workCreateName,setWorkCreateName]=useState('');
+  const [workCreateOwner,setWorkCreateOwner]=useState('');
+  const [workCreatePolicy,setWorkCreatePolicy]=useState<WorkModulePolicy>({enabledModules:['projects'],hiddenTabs:['ai']});
+  const [workCreateBusy,setWorkCreateBusy]=useState(false);
+  const [workCreateError,setWorkCreateError]=useState('');
   const [workView,setWorkView]=useState<'users'|'organizations'>('users');
   const [error, setError] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -121,6 +128,15 @@ export default function AdminPage() {
       setWorkCreditHistory(rows.history);
     }catch(e){setWorkError(e instanceof Error?e.message:'Ошибка начисления кредитов');}
     finally{setWorkBusy(false);}
+  }
+  async function createWorkCompany(event:FormEvent){
+    event.preventDefault();if(workCreateBusy)return;
+    setWorkCreateBusy(true);setWorkCreateError('');
+    try{
+      const {organization}=await api.adminCreateWorkOrganization(password,workCreateName,workCreateOwner,workCreatePolicy);
+      setWorkOrganizations(prev=>[organization,...prev]);setSelectedWorkId(organization.id);setWorkCreateOpen(false);
+    }catch(e){setWorkCreateError(e instanceof Error?e.message:'Не удалось создать организацию');}
+    finally{setWorkCreateBusy(false);}
   }
   const selectedWork=workOrganizations.find(org=>org.id===selectedWorkId);
   const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
@@ -453,7 +469,18 @@ export default function AdminPage() {
         </div>
         {workView==='organizations'&&<div className="grid gap-4 md:grid-cols-[320px_1fr]">
           <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
-            <h2 className="mb-3 text-sm font-semibold">Корпоративные аккаунты</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold">Корпоративные аккаунты</h2>
+            <button type="button" className="rounded-lg bg-cyan-700 px-3 py-2 text-sm text-white" onClick={()=>{setWorkCreateName('');setWorkCreateOwner('');setWorkCreatePolicy({enabledModules:['projects'],hiddenTabs:['ai']});setWorkCreateError('');setWorkCreateOpen(true);}}>Создать организацию</button></div>
+            {workCreateOpen&&<WorkCreateDialog admin title="Создать организацию" busy={workCreateBusy} error={workCreateError} onClose={()=>setWorkCreateOpen(false)}>
+              <form className="grid gap-4" onSubmit={createWorkCompany}>
+                <label className="grid gap-2">Название<input className="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" required minLength={2} maxLength={100} value={workCreateName} onChange={e=>setWorkCreateName(e.target.value)}/></label>
+                <label className="grid gap-2">Владелец (зарегистрированный аккаунт)<select className="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" required value={workCreateOwner} onChange={e=>setWorkCreateOwner(e.target.value)}><option value="">Выберите владельца</option>{users.filter(user=>!user.isGuest).map(user=><option key={user.id} value={user.id}>{user.name||user.username||user.email||user.id} · {user.username||user.email||user.id}</option>)}</select></label>
+                <div className="grid gap-2 text-sm">{(['projects','schedule','ai'] as const).map(key=><label key={key} className="flex items-center gap-2"><input type="checkbox" checked={workCreatePolicy.enabledModules.includes(key)} onChange={e=>{const checked=e.target.checked;setWorkCreatePolicy(p=>({...p,enabledModules:checked?[...p.enabledModules,key]:p.enabledModules.filter(k=>k!==key),hiddenTabs:key==='ai'?(checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]):p.hiddenTabs}));}}/>{key==='projects'?'Проекты':key==='schedule'?'Расписание (ядро)':'Общий чат с ИИ'}</label>)}
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={!workCreatePolicy.hiddenTabs.includes('team')} onChange={e=>{const checked=e.target.checked;setWorkCreatePolicy(p=>({...p,hiddenTabs:checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}));}}/> Команда в меню</label>
+                </div>
+                <button type="submit" className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white disabled:opacity-50" disabled={workCreateBusy||!workCreateOwner||workCreateName.trim().length<2}>{workCreateBusy?'Создаём…':'Создать'}</button>
+              </form>
+            </WorkCreateDialog>}
             <div className="max-h-[60vh] space-y-2 overflow-auto">
               {workOrganizations.map(org=><button key={org.id} type="button" onClick={()=>setSelectedWorkId(org.id)}
                 className={`w-full rounded-lg border p-3 text-left text-sm ${org.id===selectedWorkId?'border-cyan-500 bg-cyan-950/40':'border-slate-700 bg-slate-800/40'}`}>

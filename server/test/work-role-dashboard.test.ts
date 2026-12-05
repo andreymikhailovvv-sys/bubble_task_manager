@@ -27,10 +27,10 @@ test('company overview uses role-scoped dashboard, live task data and shared foc
   assert.match(router,/organizationId,isArchived:false/);
   assert.match(overview,/dashboard\.stats\.overdue/);
   assert.match(overview,/WorkTaskFocusDialog/);
-  assert.match(overview,/WorkQuickAi/);
+  assert.doesNotMatch(overview,/WorkQuickAi/);
   assert.match(overview,/Мои активные задачи/);
   assert.match(overview,/Контроль работы компании/);
-  assert.match(focus,/WorkAiPanel/);
+  assert.doesNotMatch(focus,/WorkAiPanel/);
   assert.match(focus,/createdByMemberId/);
   assert.match(focus,/assignedMemberId/);
   assert.match(company,/WorkOverviewDashboard/);
@@ -68,8 +68,8 @@ test('employee quick chat segregates messages and AI context by membership and t
   assert.match(route,/\/ai\/quick\/chat/);
   assert.match(route,/workAiHistory\(req\.params\.organizationId,null,member\.id,member\.id\)/);
   assert.match(quick,/workQuickAiAsk/);
-  assert.match(quick,/dashboard\.projects\.map/);
+  assert.doesNotMatch(quick,/dashboard\.projects\.map/);
   assert.match(quick,/ExpandedAiChat/);
-  assert.match(quick,/selectedChatId/);
+  assert.match(quick,/singleChat/);
   assert.match(workProject,/WorkTaskFocusDialog/);
 });
