@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {BarChart3,Download,Printer,RefreshCw} from 'lucide-react';
-import {api,type WorkConfiguration,type WorkWorkspace,type WorkReportFilters,type WorkScheduleReport,type WorkReportDimension,type WorkReportMetrics} from './lib/api';
+import {api,type WorkConfiguration,type WorkWorkspace,type WorkReportFilters,type WorkScheduleReport as ReportData,type WorkReportDimension,type WorkReportMetrics} from './lib/api';
 import WorkCreateDialog from './WorkCreateDialog';
 import {dictionaryItems,scheduleMemberName} from './WorkScheduleEditor';
 import {calendarDate} from './lib/workScheduleCalendar';
@@ -10,7 +10,7 @@ const columns=['Группа','Запланировано','Проведено',
 const values=(m:WorkReportMetrics)=>[m.scheduled,m.held,m.cancelled,m.moved,m.plannedParticipants,m.actualParticipants,m.plannedKnown,m.actualKnown];
 const number=(n:number)=>n.toLocaleString('ru-RU');
 const caveat='План: запланированные и проведённые экскурсии; факт: только проведённые с указанным количеством. Черновики и служебные записи исключены. Переносы и отмены не включены в посещаемость. У одного мероприятия может быть несколько экскурсоводов, поэтому суммы по ним могут повторяться. Суммы денежных поступлений не рассчитываются.';
-function printReport(report:WorkScheduleReport){
+function printReport(report:ReportData){
  const win=window.open('','_blank');if(!win)throw Error('Разрешите открытие окна печати.');
  win.opener=null;
  const doc=win.document;doc.title='Отчёт по экскурсиям';
@@ -24,7 +24,7 @@ function printReport(report:WorkScheduleReport){
 }
 export default function WorkScheduleReport({organizationId,workspace,configuration,initialDay,initialVenue,onClose}:{organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;initialDay:string;initialVenue:string;onClose:()=>void}){
  const [filters,setFilters]=useState<WorkReportFilters>(()=>({from:initialDay.slice(0,7)+'-01',to:initialDay,venueItemId:initialVenue}));
- const [applied,setApplied]=useState<WorkReportFilters|null>(null),[report,setReport]=useState<WorkScheduleReport|null>(null),[dimension,setDimension]=useState<WorkReportDimension>('day');
+ const [applied,setApplied]=useState<WorkReportFilters|null>(null),[report,setReport]=useState<ReportData|null>(null),[dimension,setDimension]=useState<WorkReportDimension>('day');
  const [busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  useEffect(()=>{let live=true;if(!applied)return;setBusy(true);setError('');setReport(null);void api.getWorkScheduleReport(organizationId,applied).then(r=>{if(live)setReport(r);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Не удалось сформировать отчёт');}).finally(()=>{if(live)setBusy(false);});return()=>{live=false;};},[organizationId,applied,revision]);
  const dirty=!applied||JSON.stringify(applied)!==JSON.stringify(filters);
@@ -36,7 +36,7 @@ export default function WorkScheduleReport({organizationId,workspace,configurati
  <label className="work-schedule-field"><span>Экскурсовод</span><select value={filters.guide??''} onChange={e=>setFilters({...filters,guide:e.target.value})}><option value="">Все</option>{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select></label></div>
  <div className="work-schedule-editor-actions"><button type="button" className="work-schedule-secondary" onClick={()=>{const today=calendarDate(new Date());setFilters({from:today.slice(0,7)+'-01',to:today});}}>Текущий месяц</button><button type="submit" className="work-create-button" disabled={busy}><RefreshCw size={15}/> Сформировать</button></div></form>
  {busy?<p role="status">Формируем отчёт…</p>:report?<><p className="work-report-subtitle">{report.from} — {report.to} · {report.filtersLabel}{dirty?' · фильтры изменены, сформируйте заново':''}</p>
- <div className="work-report-metrics">{([['Запланировано',report.totals.scheduled],['Проведено',report.totals.held],['Отменено',report.totals.cancelled],['Перенесено',report.totals.moved],['Участники (план)',report.totals.plannedParticipants],['Участники (факт)',report.totals.actualParticipants]] as const).map(([label,n])=><div key={label}><span>{label}</span><strong>{number(n)}</strong></div>)}</div>
+ <div className="work-report-metrics">{([['Запланировано',report.totals.scheduled],['Проведено',report.totals.held],['Отменено',report.totals.cancelled],['Перенесено',report.totals.moved],['Участники (план)',report.totals.plannedKnown?report.totals.plannedParticipants:null],['Участники (факт)',report.totals.actualKnown?report.totals.actualParticipants:null]] as const).map(([label,n])=><div key={label}><span>{label}</span><strong>{n===null?'—':number(n)}</strong></div>)}</div>
  <div className="work-report-coverage">Количество известно: план {report.totals.plannedKnown} из {report.totals.scheduled+report.totals.held}; факт {report.totals.actualKnown} из {report.totals.held} проведённых.</div>
  <div className="work-schedule-segment work-report-segment">{(Object.keys(dimensions) as WorkReportDimension[]).map(d=><button type="button" key={d} aria-pressed={dimension===d} onClick={()=>setDimension(d)}>{dimensions[d]}</button>)}</div>
  <div className="work-report-table-wrap"><table className="work-report-table"><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{report.groups[dimension].map(r=><tr key={r.key}><th>{r.label}</th>{values(r).map((v,i)=><td key={i}>{number(v)}</td>)}</tr>)}</tbody></table>{!report.groups[dimension].length&&<p>Нет записей за период.</p>}</div>
