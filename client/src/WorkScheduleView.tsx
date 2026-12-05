@@ -1,0 +1,101 @@
+import {useEffect,useMemo,useRef,useState,type FormEvent,type CSSProperties} from 'react';
+import {CalendarDays,ChevronLeft,ChevronRight,Clock,Plus,RefreshCw,Search,Settings2,MapPin,Table2} from 'lucide-react';
+import {api,type WorkConfiguration,type WorkScheduleEvent,type WorkScheduleKind,type WorkScheduleResource,type WorkScheduleStatus,type WorkWorkspace} from './lib/api';
+import WorkCreateDialog from './WorkCreateDialog';
+import WorkScheduleEditor,{dictionaryItems,scheduleLabel,scheduleMemberName,scheduleStatuses} from './WorkScheduleEditor';
+import {hasPermission} from './WorkConfigurationPanel';
+import {calendarDate,calendarRange,addCalendarDays,dayLabel,eventTime,layoutCalendarDay,minuteLabel} from './lib/workScheduleCalendar';
+import './WorkSchedule.css';
+
+type View='day'|'week'|'table';
+type Seed={day:string;minute:number;venue:string;kind:WorkScheduleKind};
+const errorText=(e:unknown)=>e instanceof Error?e.message:'Не удалось загрузить расписание';
+const ACTIVE=['SCHEDULED','HELD'] as const;
+const ROW=84;
+function ResourceDialog({organizationId,configuration,resource,resources,onClose,onSaved}:{organizationId:string;configuration:WorkConfiguration;resource?:WorkScheduleResource;resources:WorkScheduleResource[];onClose:()=>void;onSaved:()=>void}){
+ const [edit,setEdit]=useState<WorkScheduleResource|'new'|null>(resource??null);
+ const [name,setName]=useState(resource?.name??''),[venue,setVenue]=useState(resource?.venueItemId??''),[capacity,setCapacity]=useState(resource?.capacity?.toString()??'');
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const venues=dictionaryItems(configuration,'venues');
+ const choose=(r:WorkScheduleResource|'new')=>{setEdit(r);setName(r==='new'?'':r.name);setVenue(r==='new'?'':r.venueItemId??'');setCapacity(r==='new'?'':r.capacity?.toString()??'');setError('');};
+ const save=async(e:FormEvent)=>{e.preventDefault();if(!edit||busy)return;setBusy(true);setError('');try{
+  const value={name,venueItemId:venue||null,capacity:capacity===''?null:Number(capacity)};
+  if(edit==='new')await api.createWorkScheduleResource(organizationId,value);
+  else await api.updateWorkScheduleResource(organizationId,edit.id,{name,capacity:value.capacity,...(value.venueItemId!==edit.venueItemId?{venueItemId:value.venueItemId}:{})});
+  onSaved();onClose();
+ }catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <WorkCreateDialog title={edit?(edit==='new'?'Создать ресурс':'Редактировать ресурс'):'Помещения и ресурсы'} busy={busy} error={error} onClose={onClose}>
+  {!edit?<div className="work-schedule-resource-list"><p>Ресурс нельзя назначить двум группам в одно время. Площадка сама по себе может принимать несколько групп.</p>{resources.map(r=><button type="button" className="work-schedule-resource" key={r.id} onClick={()=>choose(r)}><strong>{r.name}</strong><span>{scheduleLabel(venues,r.venueItemId)} · {r.capacity?r.capacity+' чел.':'Без лимита'}</span><ChevronRight size={16}/></button>)}{!resources.length&&<p>Ресурсов пока нет.</p>}<button type="button" className="work-create-button" onClick={()=>choose('new')}><Plus size={16}/> Создать ресурс</button></div>:
+  <form className="work-schedule-form" onSubmit={save}><label className="work-schedule-field"><span>Название *</span><input autoFocus required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
+   <label className="work-schedule-field"><span>Площадка</span><select value={venue} onChange={e=>setVenue(e.target.value)}><option value="">Не указана</option>{venue&&!venues.some(v=>v.id===venue)&&<option value={venue}>Архивная площадка</option>}{venues.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+   <label className="work-schedule-field"><span>Вместимость</span><input type="number" min={1} max={100000} value={capacity} placeholder="Без лимита" onChange={e=>setCapacity(e.target.value)}/></label>
+   <div className="work-schedule-editor-actions"><button type="button" className="work-schedule-secondary" disabled={busy} onClick={()=>setEdit(null)}>Назад</button>{edit!=='new'&&<button type="button" className="work-schedule-secondary work-schedule-danger" disabled={busy} onClick={async()=>{if(!window.confirm('Архивировать ресурс? История записей сохранится.'))return;setBusy(true);setError('');try{await api.updateWorkScheduleResource(organizationId,edit.id,{archive:true});onSaved();onClose();}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>В архив</button>}<button type="submit" className="work-create-button" disabled={busy}>Сохранить</button></div>
+  </form>}
+ </WorkCreateDialog>;
+}
+export default function WorkScheduleView({organizationId,workspace,configuration,onConfigurationReload}:{organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;onConfigurationReload:()=>Promise<unknown>}){
+ const [day,setDay]=useState(()=>calendarDate(new Date())),[view,setView]=useState<View>('day');
+ const [fullDay,setFullDay]=useState(false);
+ const [venue,setVenue]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState<WorkScheduleStatus|'active'|'all'>('active'),[guide,setGuide]=useState('');
+ const [events,setEvents]=useState<WorkScheduleEvent[]>([]),[resources,setResources]=useState<WorkScheduleResource[]>([]);
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[more,setMore]=useState(false),[refresh,setRefresh]=useState(0);
+ const [editor,setEditor]=useState<{event:WorkScheduleEvent}|{seed:Seed}|null>(null),[resourceOpen,setResourceOpen]=useState(false),[templateBusy,setTemplateBusy]=useState(false);
+ const canManage=hasPermission(workspace.organization,'schedule.manage');
+ const canCatalog=hasPermission(workspace.organization,'catalog.manage');
+ const venues=dictionaryItems(configuration,'venues'),types=dictionaryItems(configuration,'excursion_types'),payments=dictionaryItems(configuration,'payment_types');
+ const range=useMemo(()=>calendarRange(day,view),[day,view]);
+ const viewport=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  let live=true;setLoading(true);setError('');setEvents([]);setMore(false);
+  void api.listWorkScheduleEvents(organizationId,range.from,range.to,venue||undefined).then(r=>{if(live){setEvents(r.events);setMore(r.hasMore);}}).catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setLoading(false);});
+  return()=>{live=false;};
+ },[organizationId,range.from,range.to,venue,refresh]);
+ useEffect(()=>{let live=true;void api.listWorkScheduleResources(organizationId).then(r=>{if(live)setResources(r.resources);}).catch(e=>{if(live)setError(errorText(e));});return()=>{live=false;};},[organizationId,refresh]);
+ useEffect(()=>{if(view!=='table'&&viewport.current)viewport.current.scrollTop=0;},[view,range.from]);
+ const guideNames=(e:WorkScheduleEvent)=>e.guideMemberIds.map(id=>{const m=workspace.members.find(m=>m.id===id);return m?scheduleMemberName(m):'Бывший сотрудник';}).join(', ');
+ const needle=query.trim().toLocaleLowerCase('ru-RU');
+ const filtered=events.filter(e=>(status==='all'||(status==='active'?ACTIVE.some(s=>s===e.status):e.status===status))&&(!guide||e.guideMemberIds.includes(guide))&&(!needle||[e.title,e.customerName,e.customerPhone,e.notes,guideNames(e),scheduleLabel(venues,e.venueItemId),scheduleLabel(types,e.typeItemId)].some(x=>x?.toLocaleLowerCase('ru-RU').includes(needle))));
+ const layouts=useMemo(()=>range.days.map(d=>layoutCalendarDay(filtered,d)),[range.days,filtered]);
+ const all=layouts.flat();
+ const firstHour=fullDay?0:Math.max(0,Math.min(8,...all.map(e=>Math.floor(e.start/60))));
+ const lastHour=fullDay?24:Math.min(24,Math.max(21,...all.map(e=>Math.ceil(e.end/60))));
+ const hours=Array.from({length:lastHour-firstHour},(_,i)=>firstHour+i);
+ const refreshAll=()=>setRefresh(r=>r+1);
+ const create=(d=day,minute=660,kind:WorkScheduleKind='excursion')=>setEditor({seed:{day:d,minute,venue,kind}});
+ const saved=(targetDay:string)=>{setDay(targetDay);refreshAll();};
+ const label=(range.days.length===1?dayLabel(range.days[0]):dayLabel(range.days[0],true)+' – '+dayLabel(range.days[range.days.length-1],true))+' · '+day.slice(0,4);
+ const colorFor=(e:WorkScheduleEvent)=>{const color=types.find(t=>t.id===e.typeItemId)?.color;return color&&/^#[0-9a-f]{6}$/i.test(color)?color:undefined;};
+ const open=(event:WorkScheduleEvent)=>setEditor({event});
+ return <section className="work-schedule" aria-label="Расписание организации">
+  <header className="work-schedule-top"><div><h2><CalendarDays size={22}/> Расписание</h2><p>Экскурсии, группы и служебные записи · Московское время (UTC+3)</p></div><div className="work-schedule-top-actions">{canManage&&<><button type="button" className="work-schedule-secondary" onClick={()=>setResourceOpen(true)}><Settings2 size={16}/> Ресурсы</button><button type="button" className="work-create-button" onClick={()=>create()}><Plus size={17}/> Создать запись</button></>}<button type="button" className="work-schedule-icon" aria-label="Обновить расписание" title="Обновить" onClick={refreshAll}><RefreshCw size={17}/></button></div></header>
+  {canCatalog&&!venues.length&&!configuration.dictionaries.some(d=>d.code==='venues')&&<div className="work-schedule-template"><div><strong>Начало работы</strong><p>Добавьте стартовые площадки и справочники экскурсионного отдела. Существующие значения не изменятся.</p></div><button type="button" className="work-create-button" disabled={templateBusy} onClick={async()=>{setTemplateBusy(true);setError('');try{await api.saveWorkConfiguration(organizationId,'catalog-template','POST');await onConfigurationReload();}catch(e){setError(errorText(e));}finally{setTemplateBusy(false);}}}>{templateBusy?'Добавляем…':'Подключить шаблон'}</button></div>}
+  <div className="work-schedule-toolbar">
+   <div className="work-schedule-venues" aria-label="Площадки"><button type="button" aria-pressed={!venue} onClick={()=>setVenue('')}>Все площадки</button>{venues.map(v=><button type="button" key={v.id} aria-pressed={venue===v.id} onClick={()=>setVenue(v.id)}><MapPin size={14}/>{v.label}</button>)}</div>
+   <div className="work-schedule-navigation">
+    <div className="work-schedule-date-control"><button className="work-schedule-icon" aria-label="Предыдущий период" type="button" onClick={()=>setDay(d=>addCalendarDays(d,view==='day'?-1:-7))}><ChevronLeft size={18}/></button><button className="work-schedule-secondary" type="button" onClick={()=>setDay(calendarDate(new Date()))}>Сегодня</button><button className="work-schedule-icon" aria-label="Следующий период" type="button" onClick={()=>setDay(d=>addCalendarDays(d,view==='day'?1:7))}><ChevronRight size={18}/></button><input type="date" aria-label="Выбрать дату" value={day} onChange={e=>{if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value))setDay(e.target.value);}}/><strong>{label}</strong></div>
+    <div className="work-schedule-segment" aria-label="Вид календаря">{([{id:'day',label:'День'},{id:'week',label:'Неделя'},{id:'table',label:'Таблица'}] as const).map(v=><button key={v.id} type="button" aria-pressed={view===v.id} onClick={()=>setView(v.id)}>{v.id==='table'&&<Table2 size={14}/>} {v.label}</button>)}</div>
+   </div>
+   <div className="work-schedule-filters"><label className="work-schedule-search"><Search size={16}/><input aria-label="Поиск по расписанию" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название, заказчик, экскурсовод…"/></label><select aria-label="Статус записи" value={status} onChange={e=>setStatus(e.target.value as typeof status)}><option value="active">Запланированные и проведённые</option><option value="all">Все записи</option>{Object.entries(scheduleStatuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><select aria-label="Экскурсовод" value={guide} onChange={e=>setGuide(e.target.value)}><option value="">Все экскурсоводы</option>{workspace.members.map(m=><option value={m.id} key={m.id}>{scheduleMemberName(m)}</option>)}</select></div>
+  </div>
+  {error&&<div role="alert" className="work-schedule-error">{error}<button type="button" className="work-schedule-secondary" onClick={refreshAll}>Повторить</button></div>}
+  {more&&<p className="work-schedule-warning">Показано не более 2000 записей. Сузьте период или выберите площадку.</p>}
+  {loading?<div className="work-schedule-empty" role="status">Загружаем расписание…</div>:<>
+   <div className="work-schedule-count"><span>{filtered.length} записей</span><span>{filtered.filter(e=>e.kind==='excursion'&&e.status==='SCHEDULED').length} запланировано · {filtered.filter(e=>e.kind==='excursion'&&e.status==='HELD').length} проведено</span>{view!=='table'&&<button type="button" className="work-schedule-text-button" aria-pressed={fullDay} onClick={()=>setFullDay(v=>!v)}>{fullDay?'Рабочие часы':'Все 24 часа'}</button>}{canManage&&<button type="button" className="work-schedule-text-button" onClick={()=>create(day,660,'service_note')}>+ Служебная запись</button>}</div>
+   {view==='table'?<div className="work-schedule-table-wrap"><table className="work-schedule-table"><thead><tr>{['Дата и время','Название','Площадка','Участники (план / факт)','Оплата','Экскурсоводы','Заказчик','Статус'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map(e=><tr key={e.id} onClick={()=>open(e)}><td>{dayLabel(calendarDate(e.startsAt),true)}<small>{eventTime(e)}</small></td><td><button className="work-schedule-text-button" type="button" onClick={ev=>{ev.stopPropagation();open(e);}}>{e.title}</button><small>{e.kind==='service_note'?'Служебная запись':scheduleLabel(types,e.typeItemId)}</small></td><td>{scheduleLabel(venues,e.venueItemId)}</td><td>{e.plannedParticipants??'—'} / {e.actualParticipants??'—'}</td><td>{scheduleLabel(payments,e.paymentItemId)}</td><td>{guideNames(e)||'—'}</td><td>{e.customerName||'—'}</td><td><span className={'work-schedule-status '+e.status.toLowerCase()}>{scheduleStatuses[e.status]}</span></td></tr>)}</tbody></table>{!filtered.length&&<div className="work-schedule-empty">Нет записей за выбранный период.</div>}</div>:
+    <div className="work-schedule-viewport" ref={viewport}>
+     <div className={'work-schedule-grid '+(view==='week'?'is-week':'is-day')} style={{gridTemplateColumns:'56px '+layouts.map(l=>'minmax('+Math.max(view==='week'?180:270,Math.max(1,...l.map(e=>e.lanes))*110)+'px,1fr)').join(' ')}}>
+      <div className="work-schedule-time-heading">МСК</div>{range.days.map(d=><div className={'work-schedule-day-heading '+(d===calendarDate(new Date())?'is-today':'')} key={d}>{dayLabel(d,view==='week')}</div>)}
+      <div className="work-schedule-times">{hours.map(h=><div key={h} style={{height:ROW}}>{minuteLabel(h*60)}</div>)}</div>
+      {range.days.map((d,i)=><div className="work-schedule-day-column" key={d} style={{height:hours.length*ROW}}>
+       {hours.flatMap(h=>[h*60,h*60+30]).map(m=><button type="button" className="work-schedule-slot" key={m} disabled={!canManage} aria-label={'Создать запись '+dayLabel(d)+' '+minuteLabel(m)} onClick={()=>create(d,m)} style={{height:ROW/2}}>{canManage&&<Plus size={14}/>}</button>)}
+       {layouts[i].map(({event,start,end,lane,lanes})=><button key={event.id} type="button" className={'work-schedule-event '+event.status.toLowerCase()+' '+event.kind} onClick={()=>open(event)} title={[event.title,eventTime(event),scheduleLabel(venues,event.venueItemId),event.customerName,guideNames(event)].filter(Boolean).join(' · ')} style={{top:(start/60-firstHour)*ROW+1,height:Math.max(10,(end-start)/60*ROW-2),left:'calc('+lane/lanes*100+'% + 3px)',width:'calc('+100/lanes+'% - 6px)',...(colorFor(event)?{'--schedule-event-color':colorFor(event)}:{})} as CSSProperties}>
+         <span className="work-schedule-event-time"><Clock size={12}/>{eventTime(event)}{event.status!=='SCHEDULED'&&<span> · {scheduleStatuses[event.status]}</span>}</span><strong>{event.title}</strong><span className="work-schedule-event-meta">{event.kind==='service_note'?'Служебная запись':[scheduleLabel(venues,event.venueItemId),event.plannedParticipants!==null?event.plannedParticipants+' чел.':'',guideNames(event),event.customerName,scheduleLabel(payments,event.paymentItemId)].filter(x=>x&&x!=='—').join(' · ')}</span>
+       </button>)}
+      </div>)}
+     </div>
+    </div>}
+  </>}
+  {editor&&<WorkScheduleEditor organizationId={organizationId} workspace={workspace} configuration={configuration} resources={resources} event={'event'in editor?editor.event:undefined} seed={'seed'in editor?editor.seed:undefined} canManage={canManage} onClose={()=>setEditor(null)} onSaved={saved}/>}
+  {resourceOpen&&canManage&&<ResourceDialog organizationId={organizationId} configuration={configuration} resources={resources} onClose={()=>setResourceOpen(false)} onSaved={refreshAll}/>}
+ </section>;
+}

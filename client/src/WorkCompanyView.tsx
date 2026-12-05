@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, Check, Copy, Link2, Plus, ShieldCheck, Trash2, UserRoundPlus, UsersRound } from 'lucide-react';
 import { api, type WorkDepartment, type WorkInvitation, type WorkOrganization, type WorkRole, type WorkWorkspace, type WorkConfiguration } from './lib/api';
+import WorkScheduleView from './WorkScheduleView';
 import WorkProjectsView from './WorkProjectsView';
 import WorkOverviewDashboard from './WorkOverviewDashboard';
 import WorkAuditLog from './WorkAuditLog';
@@ -8,7 +9,7 @@ import WorkCreateDialog from './WorkCreateDialog';
 import WorkConfigurationPanel,{WorkRoleEditor,canManageRoles,hasPermission,roleValue,rolePayload} from './WorkConfigurationPanel';
 import WorkModuleSettings,{isWorkTabVisible} from './WorkModuleSettings';
 
-export type WorkSection = 'overview' | 'projects' | 'team' | 'settings';
+export type WorkSection = 'overview' | 'projects' | 'team' | 'schedule' | 'settings';
 const labels: Record<WorkRole,string> = {
   OWNER:'Владелец', ADMIN:'Администратор', MANAGER:'Руководитель', MEMBER:'Сотрудник', VIEWER:'Наблюдатель'
 };
@@ -17,9 +18,9 @@ const manageable = (role: WorkRole) => role === 'OWNER' || role === 'ADMIN';
 const readableError = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить действие';
 const displayName = (member: WorkWorkspace['members'][number]) => member.name || member.username || member.email || 'Пользователь';
 
-export default function WorkCompanyView({ id, section, currentUserId, onBack, onRenamed, showCompanyCard=false, onOpenCompanyCard, onOpenProjects, onOpenTeam, policy }:
+export default function WorkCompanyView({ id, section, currentUserId, onBack, onRenamed, showCompanyCard=false, onOpenCompanyCard, onOpenProjects, onOpenTeam, onOpenSchedule, policy }:
   { id: string; section: WorkSection; currentUserId: string; onBack: () => void; onRenamed: (organization: WorkOrganization) => void;
-    showCompanyCard?:boolean;onOpenCompanyCard:()=>void;onOpenProjects:()=>void;onOpenTeam:()=>void;policy:WorkOrganization }) {
+    showCompanyCard?:boolean;onOpenCompanyCard:()=>void;onOpenProjects:()=>void;onOpenTeam:()=>void;onOpenSchedule:()=>void;policy:WorkOrganization }) {
   const [data,setData] = useState<WorkWorkspace | null>(null);
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState('');
@@ -68,6 +69,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
   const organization={...data.organization,...policy};
   const workspace={...data,organization};
   const projectVisible=isWorkTabVisible(workspace.organization,'projects');
+  const scheduleVisible=isWorkTabVisible(workspace.organization,'schedule');
   const manager = manageable(organization.role);
   const owner = organization.role === 'OWNER';
   const roleManager=canManageRoles(organization);
@@ -107,7 +109,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : section === 'schedule' ? 'Расписание' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
@@ -115,6 +117,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       <div><div className="work-kicker">КОРПОРАТИВНОЕ ПРОСТРАНСТВО</div><h1>{organization.name}</h1><p className="work-lead">{sectionText} · Ваша роль: {organization.roleName||labels[organization.role]}</p></div>
     </div>}
     {error && <div className="work-company-error" role="alert">{error}<button type="button" onClick={()=>setError('')}>Закрыть</button></div>}
+    {section === 'overview'&&scheduleVisible&&<div className="work-company-panel work-schedule-overview-link"><div><h2>Расписание</h2><p>Экскурсии, группы и служебные записи</p></div><button type="button" className="work-create-button" onClick={onOpenSchedule}>Открыть расписание <ArrowRight size={16}/></button></div>}
     {section === 'overview' && (showCompanyCard ? <>
       <div className="work-company-stats">
         <article><UsersRound size={21}/><strong>{members.length}</strong><span>Участников</span></article>
@@ -190,6 +193,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {roleManager&&!isWorkTabVisible(workspace.organization,'team')&&<div className="work-company-panel"><h2>Команда</h2><p>Вкладка скрыта из меню. Управление сотрудниками остаётся доступным администраторам.</p><button className="work-create-button" type="button" onClick={onOpenTeam}>Открыть команду</button></div>}
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
+    {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}
   </div>;
 }

@@ -1,0 +1,124 @@
+import {useState,type FormEvent,type ReactNode} from 'react';
+import {CalendarDays,ChevronDown,Check,Plus,UsersRound} from 'lucide-react';
+import {api,type WorkConfiguration,type WorkScheduleEvent,type WorkScheduleKind,type WorkScheduleResource,type WorkScheduleValues,type WorkScheduleRecurrence,type WorkWorkspace,type WorkFieldDefinition,type WorkDictionaryItem} from './lib/api';
+import WorkCreateDialog from './WorkCreateDialog';
+import {WORK_CALENDAR_ZONE,calendarLocal,localToInstant,dayLabel,calendarDate,eventTime,addCalendarDays} from './lib/workScheduleCalendar';
+
+export const scheduleStatuses={SCHEDULED:'Запланирована',HELD:'Проведена',MOVED:'Перенесена',CANCELLED:'Отменена'} as const;
+export const scheduleMemberName=(member:WorkWorkspace['members'][number])=>member.name||member.username||'Сотрудник';
+export const dictionaryItems=(config:WorkConfiguration,code:string)=>config.dictionaries.find(d=>d.code===code)?.items??[];
+export function scheduleLabel(items:readonly WorkDictionaryItem[],id:string|null){return id?items.find(item=>item.id===id)?.label??'Архивное значение':'—';}
+type Seed={day:string;minute:number;venue:string;kind:WorkScheduleKind};
+type Props={organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;resources:WorkScheduleResource[];event?:WorkScheduleEvent;seed?:Seed;canManage:boolean;onClose:()=>void;onSaved:(day:string)=>void};
+type Draft={title:string;kind:WorkScheduleKind;start:string;end:string;venue:string;resource:string;type:string;payment:string;source:string;customer:string;phone:string;planned:string;actual:string;guides:string[];notes:string;custom:Record<string,string>};
+function seedTime(day:string,minute:number){
+ const adjusted=addCalendarDays(day,Math.floor(minute/1440)),m=minute%1440;
+ return adjusted+'T'+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+}
+function initialDraft(event:WorkScheduleEvent|undefined,seed:Seed|undefined):Draft{
+ const day=seed?.day??calendarDate(new Date()),minute=seed?.minute??660;
+ return {title:event?.title??'',kind:event?.kind??seed?.kind??'excursion',start:event?calendarLocal(event.startsAt).slice(0,16):seedTime(day,minute),end:event?calendarLocal(event.endsAt).slice(0,16):seedTime(day,minute+60),venue:event?.venueItemId??seed?.venue??'',resource:event?.resourceId??'',type:event?.typeItemId??'',payment:event?.paymentItemId??'',source:event?.sourceItemId??'',customer:event?.customerName??'',phone:event?.customerPhone??'',planned:event?.plannedParticipants?.toString()??'',actual:event?.actualParticipants?.toString()??'',guides:event?.guideMemberIds??[],notes:event?.notes??'',custom:Object.fromEntries(Object.entries(event?.customValues??{}).map(([k,v])=>[k,v===null?'':String(v)]))};
+}
+function Field({label,children}:{label:string;children:ReactNode}){return <label className="work-schedule-field"><span>{label}</span>{children}</label>;}
+function Options({items,value}:{items:readonly WorkDictionaryItem[];value:string}){
+ return <><option value="">Не выбрано</option>{value&&!items.some(item=>item.id===value)&&<option value={value}>Архивное значение</option>}{items.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</>;
+}
+const errorText=(e:unknown)=>e instanceof Error?e.message:'Не удалось сохранить запись';
+export default function WorkScheduleEditor({organizationId,workspace,configuration,resources,event,seed,canManage,onClose,onSaved}:Props){
+ const [initial]=useState(()=>initialDraft(event,seed));
+ const [draft,setDraft]=useState(initial);
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [frequency,setFrequency]=useState<''|'daily'|'weekly'>('');
+ const [repeatCount,setRepeatCount]=useState(2),[interval,setInterval]=useState(1);
+ const [cancelScope,setCancelScope]=useState<'single'|'future'|'series'>('single');
+ const [cancelOpen,setCancelOpen]=useState(false);
+ const [mode,setMode]=useState<'edit'|'move'>('edit');
+ const fields=configuration.fields.filter(f=>f.scope==='excursion'&&f.visible).sort((a,b)=>a.sortOrder-b.sortOrder);
+ const readonly=!canManage||event?.status==='CANCELLED'||event?.status==='MOVED';
+ const venues=dictionaryItems(configuration,'venues'),types=dictionaryItems(configuration,'excursion_types'),payments=dictionaryItems(configuration,'payment_types'),sources=dictionaryItems(configuration,'booking_sources');
+ const availableResources=resources.filter(r=>!r.venueItemId||!draft.venue||r.venueItemId===draft.venue);
+ const set=<K extends keyof Draft>(key:K,value:Draft[K])=>setDraft(old=>({...old,[key]:value}));
+ const save=async(e:FormEvent,held=false)=>{
+  e.preventDefault();if(busy||readonly)return;setError('');
+  // Preserve exact seconds and original zone for unchanged historical timestamps.
+  const startsAt=event&&draft.start===initial.start?event.startsAt:localToInstant(draft.start);
+  const endsAt=event&&draft.end===initial.end?event.endsAt:localToInstant(draft.end);
+  if(!startsAt||!endsAt||Date.parse(endsAt)<=Date.parse(startsAt)){setError('Окончание должно быть позже начала. Проверьте дату и время.');return;}
+  if(event&&mode==='move'&&draft.start===initial.start&&draft.end===initial.end){setError('Укажите новое время записи.');return;}
+  if(event&&mode==='edit'&&event.status==='SCHEDULED'&&(draft.start!==initial.start||draft.end!==initial.end)){setError('Для изменения времени запланированной записи используйте «Перенести».');return;}
+  const values:WorkScheduleValues={title:draft.title,kind:draft.kind,startsAt,endsAt,timeZone:event?.timeZone??WORK_CALENDAR_ZONE,venueItemId:draft.venue||null,resourceId:draft.resource||null,typeItemId:draft.type||null,paymentItemId:draft.payment||null,sourceItemId:draft.source||null,customerName:draft.customer||null,customerPhone:draft.phone||null,plannedParticipants:draft.planned===''?null:Number(draft.planned),actualParticipants:draft.actual===''?null:Number(draft.actual),guideMemberIds:draft.guides,notes:draft.notes||null,customValues:{}};
+  for(const field of fields){
+   if(draft.kind!=='excursion')continue;
+   const val=draft.custom[field.id]??'';
+   if(field.required&&!val.trim()){setError('Заполните поле «'+field.name+'».');return;}
+   if(field.kind==='number'&&val!==''&&!Number.isFinite(Number(val))){setError('Проверьте число в поле «'+field.name+'».');return;}
+   if(!event||val!==(initial.custom[field.id]??''))values.customValues[field.id]=val===''?null:field.kind==='number'?Number(val):val;
+  }
+  setBusy(true);
+  try{
+   if(event){
+    // Send only changed fields; archived dictionary and member references remain untouched.
+    const delta:Partial<WorkScheduleValues>={};
+    for(const key of Object.keys(values) as (keyof WorkScheduleValues)[]){
+     if(key==='customValues')continue;
+     if(JSON.stringify(values[key])!==JSON.stringify(event[key]))Object.assign(delta,{[key]:values[key]});
+    }
+    if(Object.keys(values.customValues).length)delta.customValues=values.customValues;
+    if(mode==='move')await api.moveWorkScheduleEvent(organizationId,event.id,{...delta,startsAt,endsAt,revision:event.revision});
+    else await api.updateWorkScheduleEvent(organizationId,event.id,{...delta,revision:event.revision,...(held?{status:'HELD' as const}:{})});
+   }else{
+    const recurrence:WorkScheduleRecurrence|undefined=frequency?{frequency,count:repeatCount,interval}:undefined;
+    await api.createWorkScheduleEvent(organizationId,{...values,recurrence});
+   }
+   onSaved(calendarDate(startsAt));onClose();
+  }catch(e){setError(errorText(e));}finally{setBusy(false);}
+ };
+ const cancel=async()=>{
+  if(!event||busy||readonly)return;setBusy(true);setError('');
+  try{await api.cancelWorkScheduleEvent(organizationId,event.id,event.revision,cancelScope);onSaved(calendarDate(event.startsAt));onClose();}
+  catch(e){setError(errorText(e));}finally{setBusy(false);}
+ };
+ const renderCustom=(field:WorkFieldDefinition)=>{
+  const value=draft.custom[field.id]??'',change=(v:string)=>setDraft(old=>({...old,custom:{...old.custom,[field.id]:v}}));
+  const options=field.kind==='list'?configuration.dictionaries.find(d=>d.id===field.dictionaryId)?.items??[]:[];
+  return <Field key={field.id} label={field.name+(field.required?' *':'')}>
+   {field.kind==='list'?<select value={value} required={field.required} onChange={e=>change(e.target.value)}><Options items={options} value={value}/></select>:
+    field.kind==='employee'?<select value={value} required={field.required} onChange={e=>change(e.target.value)}><option value="">Не выбран</option>{value&&!workspace.members.some(m=>m.id===value)&&<option value={value}>Бывший сотрудник</option>}{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select>:
+    <input type={field.kind==='number'?'number':'text'} step={field.kind==='number'?'any':undefined} maxLength={4000} value={value} required={field.required} onChange={e=>change(e.target.value)}/>}
+  </Field>;
+ };
+ return <WorkCreateDialog title={event?(mode==='move'?'Перенести запись':draft.kind==='service_note'?'Служебная запись':'Экскурсия'):'Новая запись'} busy={busy} error={error} onClose={onClose}>
+  {event&&<div className="work-schedule-detail-meta"><span className={'work-schedule-status '+event.status.toLowerCase()}>{scheduleStatuses[event.status]}</span><span>{dayLabel(calendarDate(event.startsAt))} · {eventTime(event)}</span>{event.seriesId&&<span>Серия · №{event.occurrence}</span>}</div>}
+  <form className="work-schedule-form" onSubmit={event=>void save(event)}>
+   <fieldset disabled={busy||readonly}>
+    {!event&&<div className="work-schedule-segment" aria-label="Вид записи"><button type="button" aria-pressed={draft.kind==='excursion'} onClick={()=>set('kind','excursion')}>Экскурсия</button><button type="button" aria-pressed={draft.kind==='service_note'} onClick={()=>set('kind','service_note')}>Служебная запись</button></div>}
+    <Field label="Название *"><input autoFocus={!event} required minLength={2} maxLength={240} value={draft.title} placeholder={draft.kind==='excursion'?'Например, обзорная экскурсия':'Например, инструктаж'} onChange={e=>set('title',e.target.value)}/></Field>
+    <div className="work-schedule-fields-2">
+     <Field label="Начало · МСК"><input type="datetime-local" required value={draft.start} disabled={!!event&&event.status==='SCHEDULED'&&mode!=='move'} onChange={e=>set('start',e.target.value)}/></Field>
+     <Field label="Окончание · МСК"><input type="datetime-local" required value={draft.end} disabled={!!event&&event.status==='SCHEDULED'&&mode!=='move'} onChange={e=>set('end',e.target.value)}/></Field>
+     <Field label="Площадка"><select value={draft.venue} onChange={e=>setDraft(old=>({...old,venue:e.target.value,resource:resources.some(r=>r.id===old.resource&&(!r.venueItemId||!e.target.value||r.venueItemId===e.target.value))?old.resource:''}))}><Options items={venues} value={draft.venue}/></select></Field>
+     <Field label="Помещение / ресурс"><select value={draft.resource} onChange={e=>{const r=resources.find(r=>r.id===e.target.value);setDraft(old=>({...old,resource:e.target.value,venue:r?.venueItemId??old.venue}));}}><option value="">Не указан</option>{draft.resource&&!availableResources.some(r=>r.id===draft.resource)&&<option value={draft.resource}>Архивный ресурс</option>}{availableResources.map(r=><option key={r.id} value={r.id}>{r.name}{r.capacity?' · '+r.capacity+' чел.':''}</option>)}</select></Field>
+    </div>
+    {draft.kind==='excursion'&&<>
+     <div className="work-schedule-fields-2">
+      <Field label="Вид экскурсии"><select value={draft.type} onChange={e=>set('type',e.target.value)}><Options items={types} value={draft.type}/></select></Field>
+      <Field label="Способ оплаты"><select value={draft.payment} onChange={e=>set('payment',e.target.value)}><Options items={payments} value={draft.payment}/></select></Field>
+      <Field label="Участников (план)"><input type="number" min={0} max={100000} step={1} value={draft.planned} onChange={e=>set('planned',e.target.value)} placeholder="Неизвестно"/></Field>
+      <Field label="Участников (факт)"><input type="number" min={0} max={100000} step={1} value={draft.actual} onChange={e=>set('actual',e.target.value)} placeholder="Неизвестно"/></Field>
+     </div>
+     <details className="work-schedule-details" open={event?true:undefined}><summary><UsersRound size={15}/> Экскурсоводы <span>{draft.guides.length||'Не назначены'}</span><ChevronDown size={15}/></summary><div className="work-schedule-guide-list">{workspace.members.map(m=><label key={m.id}><input type="checkbox" checked={draft.guides.includes(m.id)} onChange={e=>set('guides',e.target.checked?[...draft.guides,m.id]:draft.guides.filter(id=>id!==m.id))}/>{scheduleMemberName(m)}</label>)}{draft.guides.filter(id=>!workspace.members.some(m=>m.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>set('guides',draft.guides.filter(x=>x!==id))}/> Бывший сотрудник</label>)}</div></details>
+     <details className="work-schedule-details" open={event?true:undefined}><summary>Заказчик и источник <ChevronDown size={15}/></summary><div className="work-schedule-fields-2"><Field label="Организация / ФИО"><input value={draft.customer} maxLength={240} onChange={e=>set('customer',e.target.value)}/></Field><Field label="Контактный телефон"><input type="tel" value={draft.phone} maxLength={80} onChange={e=>set('phone',e.target.value)}/></Field><Field label="Источник записи"><select value={draft.source} onChange={e=>set('source',e.target.value)}><Options items={sources} value={draft.source}/></select></Field></div></details>
+     {fields.length>0&&<div className="work-schedule-custom"><h3>Дополнительные поля</h3><div className="work-schedule-fields-2">{fields.map(renderCustom)}</div></div>}
+    </>}
+    <Field label="Примечание"><textarea rows={3} maxLength={20000} value={draft.notes} onChange={e=>set('notes',e.target.value)} placeholder="Пожелания группы, служебная информация…"/></Field>
+    {!event&&<details className="work-schedule-details"><summary><CalendarDays size={15}/> Повторение <ChevronDown size={15}/></summary><Field label="Периодичность"><select value={frequency} onChange={e=>setFrequency(e.target.value as typeof frequency)}><option value="">Не повторять</option><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option></select></Field>{frequency&&<div className="work-schedule-fields-2"><Field label="Количество записей"><input type="number" required min={2} max={60} value={repeatCount} onChange={e=>setRepeatCount(Number(e.target.value))}/></Field><Field label={frequency==='daily'?'Интервал (дней)':'Интервал (недель)'}><input type="number" required min={1} max={4} value={interval} onChange={e=>setInterval(Number(e.target.value))}/></Field></div>}</details>}
+   </fieldset>
+   {!readonly&&<div className="work-schedule-editor-actions">
+    {event?.status==='SCHEDULED'&&mode==='edit'&&<><button type="button" className="work-schedule-secondary" disabled={busy} onClick={()=>{setMode('move');setCancelOpen(false);}}>Перенести</button><button type="button" className="work-schedule-secondary work-schedule-danger" disabled={busy} onClick={()=>setCancelOpen(v=>!v)}>Отменить запись</button><button type="button" className="work-schedule-secondary" disabled={busy} onClick={e=>{if(e.currentTarget.form?.reportValidity())void save(e,true);}}><Check size={16}/> Проведена</button></>}
+    {mode==='move'&&<button type="button" className="work-schedule-secondary" disabled={busy} onClick={()=>{setMode('edit');setDraft(old=>({...old,start:initial.start,end:initial.end}));}}>Назад</button>}
+    <button className="work-create-button" disabled={busy} type="submit">{busy?'Сохраняем…':mode==='move'?'Подтвердить перенос':event?'Сохранить':<><Plus size={16}/> Создать запись</>}</button>
+   </div>}
+   {cancelOpen&&!readonly&&<div className="work-schedule-cancel"><p>Отмена сохраняет запись в истории.</p>{event?.seriesId&&<Field label="Что отменить"><select value={cancelScope} onChange={e=>setCancelScope(e.target.value as typeof cancelScope)}><option value="single">Только эту запись</option><option value="future">Эту и следующие</option><option value="series">Всю серию</option></select></Field>}<button type="button" className="work-schedule-secondary work-schedule-danger" disabled={busy} onClick={()=>void cancel()}>Подтвердить отмену</button></div>}
+  </form>
+ </WorkCreateDialog>;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
+import { ArrowRight, CalendarDays, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
 import { api, type CurrentUser, type WorkOrganization, type WorkModulePolicy } from './lib/api';
 import './BusinessApp.css';
 import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
@@ -9,11 +9,12 @@ import WorkQuickAi from './WorkQuickAi';
 import {isWorkTabVisible,isWorkChatEnabled} from './WorkModuleSettings';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
-type Section = 'overview' | 'projects' | 'team' | 'settings';
+type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'settings';
 type Phase = 'loading' | 'login' | 'ready' | 'forbidden' | 'setup' | 'error';
 type Access = { phase: Phase; user?: CurrentUser; message?: string };
 const sections = [
   { id: 'overview', title: 'Обзор', icon: LayoutDashboard, summary: 'Стартовая страница корпоративного пространства.' },
+  { id: 'schedule', title: 'Расписание', icon: CalendarDays, summary: 'Экскурсии, группы и служебные записи.' },
   { id: 'projects', title: 'Проекты', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
   { id: 'team', title: 'Команда', icon: UsersRound, summary: 'Сотрудники, подразделения и роли.' },
   { id: 'settings', title: 'Настройки', icon: Settings2, summary: 'Настройка корпоративных экранов и правил.' }
@@ -207,6 +208,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
           <WorkCompanyView key={activeOrganizationId} id={activeOrganizationId} section={activeSection} policy={chosen}
             showCompanyCard={companyCardOpen} onOpenCompanyCard={()=>setCompanyCardOpen(true)}
             onOpenProjects={()=>{if(isWorkTabVisible(chosen,'projects')){setSection('projects');setCompanyCardOpen(false);}}}
+            onOpenSchedule={()=>{if(isWorkTabVisible(chosen,'schedule')){setSection('schedule');setCompanyCardOpen(false);}}}
             onOpenTeam={()=>{setSection('team');setCompanyCardOpen(false);}}
             currentUserId={access.user.id} onBack={()=>setCompanyCardOpen(false)}
             onRenamed={updated=>setOrganizations(prev=>prev.map(org=>org.id===updated.id?updated:org))}/>
@@ -225,7 +227,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
               <div className="work-config-checks">
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('projects')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'projects']:p.enabledModules.filter(k=>k!=='projects')}))}/> Проекты</label>
                 <label><input type="checkbox" checked={!createPolicy.hiddenTabs.includes('team')} onChange={e=>setCreatePolicy(p=>({...p,hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}))}/> Команда в меню</label>
-                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Расписание (серверное ядро)</label>
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Расписание</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('ai')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'ai']:p.enabledModules.filter(k=>k!=='ai'),hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]}))}/> Общий чат с ИИ</label>
               </div><div>
                 <button disabled={organizationSaving||organizationName.trim().length<2}>
