@@ -1,7 +1,6 @@
 import {useEffect,useState} from 'react';
-import {CalendarPlus,Check,CheckCircle2,Eye,EyeOff,PenLine,Plus,SendHorizontal,Settings,Trash2,X} from 'lucide-react';
+import {Bot,Check,Eye,EyeOff,Plus,Settings,X} from 'lucide-react';
 import {FocusedTaskWindowFrame} from './components/FocusedTaskWindowFrame';
-import {DateTimePickerWithApply} from './components/DateTimePickerWithApply';
 import {TaskMonitoringBadge} from './components/TaskMonitoringBadge';
 import {api,type WorkCompanyTask,type WorkDashboardTask,type WorkTaskStatus,type WorkTaskPriority,type WorkWorkspace,type WorkSubtask} from './lib/api';
 import WorkAiPanel from './WorkAiPanel';
@@ -26,6 +25,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [title,setTitle]=useState(task.title);
   const [description,setDescription]=useState(task.description||'');
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [aiOpen,setAiOpen]=useState(false);
   const [editingDescription,setEditingDescription]=useState(false);
   const [showParticipants,setShowParticipants]=useState(false);
   const [monitorEnabled,setMonitorEnabled]=useState(false);
@@ -37,8 +37,6 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [subtaskDue,setSubtaskDue]=useState<string|null>(null);
   const [addingSubtask,setAddingSubtask]=useState(false);
   const [hideCompleted,setHideCompleted]=useState(false);
-  const [editSubtaskId,setEditSubtaskId]=useState<string|null>(null);
-  const [editSubtaskTitle,setEditSubtaskTitle]=useState('');
   const [subtaskDetail,setSubtaskDetail]=useState<WorkSubtask|null>(null);
   const [subtaskComments,setSubtaskComments]=useState<WorkSubtask|null>(null);
   const role=workspace.organization.projectRole??workspace.organization.role;
@@ -56,14 +54,16 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   useEffect(()=>{
     const handler=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){
+        if(addingSubtask||subtaskDetail||subtaskComments)return;
+        if(aiOpen){setAiOpen(false);return;}
         if(settingsOpen){setSettingsOpen(false);return;}
-        onClose();
+        if(!busy&&!editingDescription)onClose();
       }
     };
     window.addEventListener('keydown',handler);
     const original=document.body.style.overflow;document.body.style.overflow='hidden';
     return()=>{window.removeEventListener('keydown',handler);document.body.style.overflow=original;};
-  },[onClose,settingsOpen]);
+  },[onClose,settingsOpen,aiOpen,addingSubtask,subtaskDetail,subtaskComments,busy,editingDescription]);
   useEffect(()=>{
     if(!aiEnabled){setMonitorEnabled(false);return;}
     let live=true;
@@ -94,7 +94,6 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     try{
       const result=await api.workUpdateSubtask(organizationId,current.projectId,current.id,id,changes);
       setSubtasks(prev=>prev.map(st=>st.id===id?result.subtask:st));
-      setEditSubtaskId(null);
     }catch(err){setSubtaskError(toError(err));}
     finally{setSubtaskBusy(false);}
   };
@@ -108,37 +107,26 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     }catch(err){setSubtaskError(toError(err));}
     finally{setSubtaskBusy(false);}
   };
-  const deleteSubtask=async(subtask:WorkSubtask)=>{
-    if(!window.confirm('Удалить подзадачу?')||subtaskBusy)return;
-    setSubtaskBusy(true);setSubtaskError('');
-    try{
-      await api.workDeleteSubtask(organizationId,current.projectId,current.id,subtask.id);
-      setSubtasks(prev=>prev.filter(st=>st.id!==subtask.id));
-    }catch(err){setSubtaskError(toError(err));}
-    finally{setSubtaskBusy(false);}
-  };
   const visibleSubtasks=hideCompleted?subtasks.filter(st=>!st.isDone):subtasks;
+  const canOpenAi=aiEnabled&&(['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)||joint);
   return <FocusedTaskWindowFrame>
-    <aside data-tour="ai-task-help"
-      className="ai-chat-lightweight app-side-panel focused-task-ai-panel focused-task-modal-panel-height relative order-2 hidden min-h-0 w-[450px] shrink-0 flex-col overflow-hidden rounded-[2rem] border p-4 lg:flex">
-      {aiEnabled?<WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
-        canManage={['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)} canSetModel={['OWNER','ADMIN'].includes(workspace.organization.role)} personalFocus onCloseFocus={onClose} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[current.createdByMemberId,current.assignedMemberId]}/>:
-        <><p className="text-sm text-muted">{aiEnabled?'Наблюдатель не может отправлять запросы ИИ.':'Модуль ИИ отключён для организации.'}</p>
-          <button className="focused-task-ai-icon-button absolute right-4 top-4" onClick={onClose} aria-label="Закрыть окно"><X size={16}/></button></>}
-    </aside>
-    <aside className="focused-task-editor-shell focus-mode-shell focused-task-modal-panel-height order-1 relative min-h-0 w-full max-w-3xl overflow-hidden rounded-[2.3rem] border p-5">
-      <div className="work-focus-toolbar absolute right-5 top-4 z-30 flex items-center gap-1.5">
-        <button type="button" disabled className="focused-task-icon-button focused-task-calendar-like-button"
-          title="Пересылка корпоративной задачи пока недоступна" aria-label="Переслать задачу (недоступно)">
-          <SendHorizontal size={16}/></button>
-        {manager&&<DateTimePickerWithApply value={current.dueAt}
-          title="Выбрать срок" iconOnly detachedPopup popupAlign="right" popupZIndex={1400}
-          onChange={value=>void patch({dueAt:value})}/>}
-        <button type="button" className="focused-task-icon-button focused-task-calendar-like-button" title="Настройки задачи"
-          aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)}><Settings size={16}/></button>
-
-      </div>
-      {settingsOpen&&<div role="dialog" aria-label="Настройки задачи" className="surface-popover work-focus-settings absolute right-5 top-16 z-[80] w-80 max-w-[calc(100%-2rem)] rounded-2xl border p-4 shadow-2xl">
+    <section className="work-simple-focus" role="dialog" aria-modal="true" aria-label="Фокус задачи">
+      <header className="work-simple-focus-header">
+        <div className="work-simple-focus-title">
+          <span className="work-kicker">ФОКУС ЗАДАЧИ</span>
+          <textarea aria-label="Название задачи" value={title} rows={title.length>45?2:1} maxLength={240} disabled={!manager||busy}
+            onChange={e=>setTitle(e.target.value)} onBlur={saveTitle}
+            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.currentTarget.blur();}}}/>
+          <p>{projectName?projectName+' · ':''}{memberName(current.assignedMemberId)} · {statuses[current.status]}</p>
+        </div>
+        <div className="work-simple-focus-actions">
+          {mayComplete&&<button type="button" className="work-simple-complete" disabled={busy||current.status==='DONE'} onClick={()=>void patch({status:'DONE'})}><Check size={16}/>{current.status==='DONE'?'Выполнено':'Выполнить'}</button>}
+          {canOpenAi&&<button type="button" className="work-simple-icon" title="Помощь ИИ" aria-label="Помощь ИИ" onClick={()=>setAiOpen(true)}><Bot size={19}/></button>}
+          <button type="button" className="work-simple-icon" title="Настройки задачи" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)}><Settings size={19}/></button>
+          <button type="button" className="work-simple-icon" title="Закрыть" aria-label="Закрыть окно" disabled={busy} onClick={()=>{if(!editingDescription||window.confirm('Закрыть без сохранения изменений описания?'))onClose();}}><X size={20}/></button>
+        </div>
+      </header>
+      {settingsOpen&&<div role="dialog" aria-label="Настройки задачи" className="work-simple-focus-settings">
         <div className="mb-3 flex items-center justify-between">
           <strong className="text-sm">Настройки задачи</strong>
           <button type="button" aria-label="Закрыть настройки" onClick={()=>setSettingsOpen(false)}><X size={15}/></button>
@@ -161,6 +149,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
             <option value="">Не назначен</option>{workspace.members.map(m=><option value={m.id} key={m.id}>
               {m.name||m.username||'Сотрудник'}</option>)}
           </select></label>}
+        {manager&&<label className="work-simple-setting">Срок<input type="datetime-local" value={current.dueAt?new Date(new Date(current.dueAt).getTime()-new Date(current.dueAt).getTimezoneOffset()*60000).toISOString().slice(0,16):''} disabled={busy} onChange={e=>void patch({dueAt:e.target.value?new Date(e.target.value).toISOString():null})}/></label>}
         <div className="mt-3 border-t border-slate-500/20 pt-3">
           <button type="button" aria-expanded={showParticipants} onClick={()=>setShowParticipants(v=>!v)}
             className="surface-muted flex w-full items-center justify-between rounded-lg p-2 text-left text-xs">Участники совместной задачи <span>{showParticipants?'−':'+'}</span></button>
@@ -171,28 +160,13 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
           </div>}
         </div>
       </div>}
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="focus-main-card flex min-h-0 flex-1 flex-col overflow-visible rounded-[2rem] border-0 p-0 shadow-none">
-          <div className="work-focus-content invisible-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
-            <div className="work-focus-heading flex items-center gap-2 pr-32">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-500">Фокус задачи</p>
-              <span className="work-shared-task-badge rounded-full border border-amber-300/70 bg-gradient-to-r from-amber-100 to-yellow-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">Совместная задача</span>
-            </div>
-            <div className="mt-5 flex items-start gap-3">
-              <textarea className="focused-task-title-input invisible-scrollbar min-w-0 w-full flex-1 resize-none border-0 bg-transparent p-0 text-left text-3xl font-bold leading-tight shadow-none outline-none"
-                value={title} rows={title.length>38?2:1} maxLength={240} disabled={!manager||busy}
-                onChange={e=>setTitle(e.target.value)} onBlur={saveTitle}
-                onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.currentTarget.blur();}}}/>
-              {mayComplete&&<button type="button" className="success-button shrink-0 rounded-xl px-3 py-2 text-sm font-semibold"
-                disabled={busy||current.status==='DONE'} onClick={()=>void patch({status:'DONE'})}>
-                {current.status==='DONE'?'Выполнено':'Выполнить'}</button>}
-            </div>
-            <div className="mt-3 flex items-center gap-2 text-sm font-medium text-violet-500">
-              <span>Дедлайн:</span>
-              {monitorEnabled?<><TaskMonitoringBadge/><span className="text-muted">На усмотрение ИИ</span></>:
-                <span>{current.dueAt?new Date(current.dueAt).toLocaleString('ru-RU'):'Не установлен'}</span>}
-            </div>
-            <div className="work-focus-description-card mt-4 rounded-2xl border p-3 text-sm">
+      <div className="work-simple-focus-body">
+        <div className="work-simple-focus-meta">
+          <span>{monitorEnabled?<><TaskMonitoringBadge/> На усмотрение ИИ</>:current.dueAt?new Date(current.dueAt).toLocaleString('ru-RU'):'Без срока'}</span>
+          <span>Приоритет: {priorities[current.priority]}</span>
+        </div>
+        <h3 className="work-simple-focus-label">Описание</h3>
+            <div className="work-simple-description">
               {editingDescription&&manager?<div className="grid gap-2">
                 <textarea className="form-field w-full min-h-24 resize-y rounded-xl border p-3 text-sm"
                   maxLength={20000} value={description} onChange={e=>setDescription(e.target.value)}/>
@@ -204,13 +178,13 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
               </div>:<button type="button" disabled={!manager} className="w-full whitespace-pre-wrap text-left text-sm leading-6 text-muted"
                 onClick={()=>setEditingDescription(true)}>{current.description||'Описание не заполнено.'}</button>}
             </div>
-            <div className="work-focus-subtask-section mt-4 flex min-h-0 flex-1 flex-col border-t border-slate-500/20 pt-3">
+            <div className="work-simple-subtask-section">
               <div className="work-focus-subtasks-header mb-3 flex shrink-0 items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-primary">Подзадачи</h3>
-                  {canCreateSubtask&&<button type="button" className="focused-task-add-subtask-button focused-task-calendar-like-button" title="Добавить подзадачу"
-                    onClick={()=>setAddingSubtask(true)} aria-label="Добавить подзадачу"><Plus size={16}/></button>}
-                  <button type="button" title={hideCompleted?'Показывать выполненные':'Скрыть выполненные'} aria-label="Скрыть или показать выполненные" className="focused-task-icon-button"
+                  {canCreateSubtask&&<button type="button" className="work-simple-icon" title="Добавить подзадачу"
+                    onClick={()=>setAddingSubtask(true)} aria-label="Добавить подзадачу"><Plus size={16}/> Добавить</button>}
+                  <button type="button" title={hideCompleted?'Показывать выполненные':'Скрыть выполненные'} aria-label="Скрыть или показать выполненные" className="work-simple-icon"
                     onClick={()=>setHideCompleted(v=>!v)}>{hideCompleted?<Eye size={15}/>:<EyeOff size={15}/>}</button>
                 </div>
                 <span className="text-[11px] text-muted">{subtasks.filter(st=>st.isDone).length} из {subtasks.length}</span>
@@ -223,10 +197,10 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
                  onCancel={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}
                /></WorkCreateDialog>}
                {subtaskError&&<p className="mb-2 text-xs text-rose-400" role="alert">{subtaskError}</p>}
-              <div className="work-focus-subtasks-list min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden pr-1">
+              <div className="work-focus-subtasks-list work-simple-subtasks">
                 {subtaskLoading?<p className="text-xs text-muted">Загружаем подзадачи…</p>:visibleSubtasks.map(st=>{
                   const mayEdit=manager||(role==='MEMBER'&&joint&&st.createdByMemberId===member?.id);
-                  return <div className="work-focus-subtask-row flex min-w-0 items-center gap-2 rounded-xl px-3 py-2" key={st.id}>
+                  return <div className="work-focus-subtask-row work-simple-subtask-row" key={st.id}>
                     <input type="checkbox" checked={st.isDone} disabled={!mayComplete||subtaskBusy}
                       onChange={e=>void updateSubtask(st.id,{isDone:e.target.checked})}
                       aria-label={'Выполнена: '+st.title}/>
@@ -248,10 +222,15 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
               </div>
             </div>
             {error&&<p className="mt-2 text-xs text-rose-400" role="alert">{error}</p>}
-          </div>
-        </div>
       </div>
-    </aside>
+    </section>
+    {aiOpen&&canOpenAi&&<div className="work-simple-ai-overlay" role="dialog" aria-modal="true" aria-label="Помощь ИИ">
+      <section className="work-simple-ai-card">
+        <WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
+          canManage={['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)} canSetModel={['OWNER','ADMIN'].includes(workspace.organization.role)}
+          personalFocus onCloseFocus={()=>setAiOpen(false)} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[current.createdByMemberId,current.assignedMemberId]}/>
+      </section>
+    </div>}
     {subtaskDetail&&<WorkSubtaskDetailDialog
       key={subtaskDetail.id} organizationId={organizationId} projectId={current.projectId}
       taskId={current.id} subtask={subtaskDetail} workspace={workspace}

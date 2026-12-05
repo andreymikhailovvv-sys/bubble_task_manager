@@ -10,7 +10,7 @@ import {
   INVITATION_LIFETIME_MS
 } from '../lib/work-company-roles.js';
 
-import {canConfigureWorkTabs,parseWorkKeys,WORK_OPTIONAL_TABS,workPolicyFields} from '../lib/work-modules.js';
+import {parseWorkKeys,WORK_OPTIONAL_TABS,workPolicyFields} from '../lib/work-modules.js';
 import {permissionFields,customRoleFields,publicWorkAccess,canManageCustomRoles,canGrantWorkRole,canChangeCustomMembership,hasWorkPermission,type PermissionSubject} from '../lib/work-permissions.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 
@@ -86,7 +86,7 @@ workCompanyRouter.get('/:organizationId/workspace', asyncHandler(async (req, res
     prisma.organizationDepartment.findMany({ where: { organizationId }, select: { id: true, name: true, createdAt: true }, orderBy: { createdAt: 'asc' } }),
     canManageCustomRoles(actor)
       ? prisma.organizationInvitation.findMany({
-          where: { organizationId, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+          where: { organizationId, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() },...(actor.role==='MANAGER'?{createdById:actor.userId}:{}) },
           select: { id: true, role: true, customRoleId:true, customRole:{select:{name:true}}, expiresAt: true, createdAt: true },
           orderBy: { createdAt: 'desc' }
         })
@@ -222,7 +222,7 @@ workCompanyRouter.patch('/:organizationId/members/:memberId', asyncHandler(async
       if (!currentActor || !canManageCustomRoles(currentActor) || !current) return { kind: 'not-found' as const };
       const nextCustom=changeCustom?req.body.customRoleId as string|null:changeRole?null:current.customRoleId;
       const nextRole=nextCustom?'VIEWER':changeRole?req.body.role as OrganizationRole:current.role;
-      if(!canChangeCustomMembership(currentActor,current)||!canGrantWorkRole(currentActor,nextRole,nextCustom))return {kind:'forbidden' as const};
+      if(!canChangeCustomMembership(currentActor,current)||((changeRole||changeCustom)&&!canGrantWorkRole(currentActor,nextRole,nextCustom)))return {kind:'forbidden' as const};
       if(nextCustom&&!await tx.organizationCustomRole.findFirst({where:{id:nextCustom,organizationId,archivedAt:null}}))return {kind:'wrong-role' as const};
       if(current.userId===currentActor.userId&&currentActor.role!=='OWNER'&&(changeRole||changeCustom))return {kind:'forbidden' as const};
       if (changeDepartment && req.body.departmentId) {

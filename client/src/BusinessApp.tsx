@@ -151,7 +151,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
   }
   const chosen=organizations.find(org=>org.id===activeOrganizationId);
   const visibleSections=sections.filter(item=>isWorkTabVisible(chosen||{},item.id));
-  const activeSection=visibleSections.some(item=>item.id===section)||section==='team'&&Boolean(chosen&&['OWNER','ADMIN'].includes(chosen.role))?section:'overview';
+  const activeSection=visibleSections.some(item=>item.id===section)||section==='team'&&Boolean(chosen&&['OWNER','ADMIN','MANAGER'].includes(chosen.role))?section:'overview';
   useEffect(()=>{
     if(activeSection!==section)setSection(activeSection);
   },[activeSection,section]);
