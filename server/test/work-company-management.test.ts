@@ -385,3 +385,44 @@ test('sheet records, annotations, customer links and notifications remain tenant
  assert.match(view,/allEvents=\{events\}/);
  assert.match(schema,/model OrganizationScheduleCustomer/);
 });
+
+test('spreadsheet virtual windows keep the total extent and overscan',async()=>{
+ const {sheetWindow,SHEET_COLORS}=await import('../../client/src/lib/workScheduleSheet.js');
+ const sizes=Array(155).fill(160);
+ const w=sheetWindow(sizes,3200,800,320);
+ assert.deepEqual(w,{start:18,end:27,before:2880,after:20480});
+ assert.equal(w.before+(w.end-w.start)*160+w.after,155*160);
+ assert.ok(w.end-w.start<155);
+ const rows=sheetWindow([320,32,320,32,320],350,200,32);
+ assert.equal(rows.start,0);
+ assert.equal(rows.end,3);
+ assert.equal(rows.before+[320,32,320].reduce((a,b)=>a+b,0)+rows.after,1024);
+ assert.ok(SHEET_COLORS.some(c=>c.background===null));
+});
+test('report excludes cancelled and moved attendance, distinguishes unknown from zero, and deduplicates guides',async()=>{
+ const {summarizeWorkSchedule}=await import('../src/lib/work-schedule-report.js');
+ const base={startsAt:'2026-12-05T22:00:00Z',venueItemId:'v',typeItemId:null,paymentItemId:null,guideMemberIds:['a','a','b']};
+ const r=summarizeWorkSchedule([
+ {...base,id:'a',status:'HELD',plannedParticipants:20,actualParticipants:18},
+ {...base,id:'b',status:'SCHEDULED',plannedParticipants:10,actualParticipants:99},
+ {...base,id:'c',status:'HELD',plannedParticipants:null,actualParticipants:0},
+ {...base,id:'d',status:'MOVED',plannedParticipants:40,actualParticipants:40},
+ {...base,id:'e',status:'CANCELLED',plannedParticipants:50,actualParticipants:50},
+ {...base,id:'f',status:'HELD',plannedParticipants:null,actualParticipants:null},
+ ],{venue:{v:'Площадка'},type:{},payment:{},guide:{a:'А',b:'Б'}});
+ assert.deepEqual(r.totals,{scheduled:1,held:3,cancelled:1,moved:1,plannedParticipants:30,actualParticipants:18,plannedKnown:2,actualKnown:2});
+ assert.equal(r.groups.day[0].key,'2026-12-06');
+ assert.equal(r.groups.guide[0].held,3);
+ assert.equal(r.groups.guide.length,2);
+});
+test('report export uses tenant-scoped queries and preset sheet formatting',async()=>{
+ const [route,view,sheet]=await Promise.all([read('../src/routes/business-schedule.ts'),read('../../client/src/WorkScheduleView.tsx'),read('../../client/src/WorkScheduleSheet.tsx')]);
+ assert.match(route,/scheduleReport\(req:Request\)/);
+ assert.match(route,/organizationId,isDraft:false,kind:'excursion',startsAt/);
+ assert.match(route,/buildExcelWorkbookBuffer/);
+ assert.match(view,/WorkScheduleReport/);
+ assert.match(sheet,/columnWindow/);
+ assert.match(sheet,/rowWindow/);
+ assert.match(sheet,/SHEET_COLORS\.map/);
+ assert.doesNotMatch(sheet,/type="color"/);
+});

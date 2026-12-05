@@ -130,3 +130,41 @@
 .work-root .work-sheet-grid td button{font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit}
 
 .work-root .work-sheet-expand{background:none;border:0;color:inherit;text-align:left;font:inherit;cursor:pointer}
+
+/* Exact row heights keep both virtual scroll axes aligned. Full values remain available in the editor and title tooltip. */
+.work-root .work-sheet-windowed{table-layout:fixed;border-spacing:0}
+.work-root .work-sheet-windowed tbody tr{height:32px}
+.work-root .work-sheet-windowed tbody td,.work-root .work-sheet-windowed tbody th{height:32px;max-height:32px;padding:0 4px;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-root .work-sheet-windowed tbody .work-sheet-time{height:auto;max-height:none;vertical-align:top;padding-top:6px}
+.work-root .work-sheet-windowed .work-sheet-cell{height:30px;overflow:hidden}
+.work-root .work-sheet-windowed td button{min-width:0;height:30px;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-root .work-sheet-windowed .work-sheet-inline{height:30px;display:flex;align-items:center;gap:2px;box-sizing:border-box;padding:0}
+.work-root .work-sheet-windowed .work-sheet-inline :is(input,select){flex:1;min-width:0;height:27px;min-height:0;padding:2px 3px}
+.work-root .work-sheet-windowed .work-sheet-inline>div{flex:0 0 auto;gap:1px}
+.work-root .work-sheet-windowed .work-sheet-inline button{width:19px;height:24px;padding:0}
+.work-root .work-sheet-windowed thead th{padding:0 4px;height:28px;max-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-root .work-sheet-windowed thead tr:nth-child(3) th{height:58px;max-height:58px;overflow:hidden;white-space:normal}
+.work-root .work-sheet-windowed thead tr:nth-child(3) th>span,.work-root .work-sheet-windowed thead tr:nth-child(3) th>small{display:block;max-height:26px;overflow:hidden}
+.work-root .work-sheet-windowed .work-sheet-spacer{padding:0!important;border:0!important;background:transparent!important;max-height:none!important}
+.work-root .work-sheet-windowed .work-sheet-notice{display:block;max-width:480px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-root .work-sheet-swatches{display:flex;flex-wrap:wrap;gap:7px}
+.work-root .work-sheet-swatch{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--work-border);border-radius:8px;font-size:15px;font-weight:600;background:var(--work-surface)}
+.work-root .work-sheet-swatch[aria-pressed=true]{outline:2px solid var(--work-accent);outline-offset:2px}
+
+.work-root .work-create-dialog:has(.work-report){width:min(920px,calc(100vw - 32px))}
+.work-root .work-report-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.work-root .work-report-metrics>div{display:grid;gap:6px;padding:13px;border:1px solid var(--work-border);border-radius:11px;background:var(--work-surface-raised)}
+.work-root .work-report-metrics span,.work-root .work-report-subtitle,.work-root .work-report-coverage{color:var(--work-muted);font-size:12px;line-height:1.5}
+.work-root .work-report-metrics strong{font-size:23px;font-variant-numeric:tabular-nums;color:var(--work-text)}
+.work-root .work-report-table-wrap{overflow:auto;max-height:300px;border:1px solid var(--work-border);border-radius:10px}
+.work-root .work-report-table{border-collapse:collapse;min-width:780px;width:100%;font-size:12px}
+.work-root .work-report-table :is(th,td){padding:9px;text-align:right;border-bottom:1px solid var(--work-border);font-variant-numeric:tabular-nums}
+.work-root .work-report-table :is(th,td):first-child{text-align:left}
+.work-root .work-report-table thead th{position:sticky;top:0;background:var(--work-surface-raised);color:var(--work-muted);font-weight:600}
+.work-root .work-report-segment{flex-wrap:wrap;width:100%}
+@media(max-width:600px){.work-root .work-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.work-root .work-sheet-scroll{overflow-anchor:none}
+.work-root .work-sheet-windowed tbody .work-sheet-row-format{max-height:24px;line-height:20px}
+.work-root .work-sheet-windowed .work-sheet-expand{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.work-root .work-sheet-swatches button:focus-visible{outline:2px solid var(--work-accent);outline-offset:2px}
