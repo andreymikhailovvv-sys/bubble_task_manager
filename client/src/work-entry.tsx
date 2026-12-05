@@ -5,7 +5,7 @@ import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
 
 const BusinessApp=React.lazy(()=>import('./BusinessApp'));
 const WorkInvitationJoin=React.lazy(()=>import('./WorkInvitationJoin'));
-type WorkUser={id:string;name?:string|null;username?:string|null};
+type WorkUser={id:string;name?:string|null;username?:string|null;canCreateWorkOrganization?:boolean};
 const routeInvite=/^\/join\/([a-f0-9]{64})\/?$/.exec(window.location.pathname);
 async function request(url:string,options?:RequestInit):Promise<{user?:WorkUser;error?:string}>{
   const response=await fetch(url,{credentials:'include',cache:'no-store',...options});

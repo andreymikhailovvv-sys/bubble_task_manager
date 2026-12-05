@@ -104,7 +104,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
     const navigate=()=>{
       const match=window.location.pathname.match(/^\/organizations\/([^/]+)\/?$/);
       setActiveOrganizationId(match?decodeURIComponent(match[1]):null);
-      setCompanyCardOpen(false);setSection('overview');
+      setCompanyCardOpen(false);setSection('overview');setCreateOpen(false);
     };
     window.addEventListener('popstate',navigate);
     return()=>window.removeEventListener('popstate',navigate);
@@ -139,7 +139,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
       const {organization}=await api.createWorkOrganization(organizationName);
       setOrganizations(previous=>[...previous,organization]);setOrganizationName('');setCreateOpen(false);setSection('overview');
       window.history.pushState({},'','/organizations/'+encodeURIComponent(organization.id));
-      setActiveOrganizationId(organization.id);
+      setActiveOrganizationId(organization.id);setCompanyCardOpen(false);
     }catch(error){setOrganizationError(error instanceof Error?error.message:'Не удалось создать организацию');}
     finally{setOrganizationSaving(false);}
   }
@@ -199,6 +199,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
               {organizations.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}
             </select>
           </label>
+          {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
         </div>}
         {organizationsLoading?<div className="work-company-state" role="status">Загружаем организации…</div>
           :activeOrganizationId&&chosen?
@@ -211,16 +212,17 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
           :<section className="work-company-panel">
             <h1>Организации</h1>
             <p>{organizations.length?'Не удалось выбрать компанию.':'Создайте первую организацию или получите приглашение от администратора.'}</p>
-            <button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>
-            {createOpen&&<WorkCreateDialog title="Создать организацию" busy={organizationSaving} error={organizationError} onClose={()=>setCreateOpen(false)}><form className="work-org-create" onSubmit={createOrganization}>
+            {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
+
+            {organizationError&&<p className="work-org-error" role="alert">{organizationError}</p>}
+          </section>}
+        {createOpen&&<WorkCreateDialog title="Создать организацию" busy={organizationSaving} error={organizationError} onClose={()=>setCreateOpen(false)}><form className="work-org-create" onSubmit={createOrganization}>
               <label htmlFor="work-org-name">Название организации</label>
               <div><input id="work-org-name" maxLength={100} minLength={2} required
                 placeholder="Название компании" value={organizationName} onChange={e=>setOrganizationName(e.target.value)}/>
                 <button disabled={organizationSaving||organizationName.trim().length<2}>
                   {organizationSaving?'Создаём…':'Создать организацию'} <ArrowRight size={16}/></button></div>
             </form></WorkCreateDialog>}
-            {organizationError&&<p className="work-org-error" role="alert">{organizationError}</p>}
-          </section>}
         {organizationError&&chosen&&<p className="work-org-error" role="alert">{organizationError}</p>}
       </main>
     </div>

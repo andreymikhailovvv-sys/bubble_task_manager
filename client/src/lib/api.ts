@@ -287,6 +287,7 @@ async function askAiChatStreaming(payload: { clientRequestId?: string; question:
 }
 
 export type CurrentUser = {
+  canCreateWorkOrganization?: boolean;
   id: string;
   email?: string | null;
   emailVerified?: boolean;

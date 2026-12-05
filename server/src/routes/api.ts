@@ -610,7 +610,7 @@ apiRouter.get('/business/bootstrap', requireAuth, asyncHandler(async (req, res) 
       return;
     }
   }
-  res.json({ user: { id: user.id, name: user.name, username: user.username }, status: 'company-shell' });
+  res.json({ user: { id: user.id, name: user.name, username: user.username, canCreateWorkOrganization:isBusinessAdmin(user.id,allowlist) }, status: 'company-shell' });
 }));
 
 // Bounded, anonymised browser-main-thread diagnostics. Unlike PerfDiag (Node.js),

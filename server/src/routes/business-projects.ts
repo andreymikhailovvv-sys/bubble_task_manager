@@ -27,7 +27,7 @@ const parseDueAt = (value: unknown): Date | null | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
 type Member = { id: string; role: 'OWNER'|'ADMIN'|'MANAGER'|'MEMBER'|'VIEWER' };
-async function memberFor(req: Request, res: Response): Promise<Member|null> {
+async function memberFor(req: Request, res: Response, allowDisabled=false): Promise<Member|null> {
   const organizationId = req.params.organizationId;
   if (!organizationId || organizationId.length > 128) { res.status(404).json({error:'Организация не найдена'});return null; }
   const member = await prisma.organizationMember.findUnique({
@@ -35,7 +35,7 @@ async function memberFor(req: Request, res: Response): Promise<Member|null> {
     select: { id: true, role: true,organization:{select:{enabledModules:true}} }
   });
   if (!member){res.status(404).json({error:'Организация не найдена'});return null;}
-  if(!workModuleEnabled(member.organization.enabledModules,'projects')&&!req.path.endsWith('/dashboard')){
+  if(!workModuleEnabled(member.organization.enabledModules,'projects')&&!allowDisabled){
     res.status(403).json({error:'Модуль проектов отключён'});return null;
   }
   return member;
@@ -87,7 +87,7 @@ workProjectsRouter.use((req,res,next)=>{
 // in which they are an assignee or the creator. Project and task IDs never leak
 // from another organization.
 workProjectsRouter.get('/:organizationId/dashboard',asyncHandler(async(req,res)=>{
-  const member=await memberFor(req,res);
+  const member=await memberFor(req,res,true);
   if(!member)return;
   const organizationId=req.params.organizationId;
   const policy=await prisma.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
