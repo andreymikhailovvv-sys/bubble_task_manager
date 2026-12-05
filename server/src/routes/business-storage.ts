@@ -74,9 +74,9 @@ workStorageRouter.delete('/:organizationId/storage/folders/:folderId',handle(asy
 }));
 let activeTransfers=0;
 function transferLimit(_req:Request,res:Response,next:NextFunction){if(activeTransfers>=4){res.status(429).json({error:'Слишком много одновременных передач. Повторите позже.'});return;}activeTransfers++;let released=false;const release=()=>{if(!released){released=true;activeTransfers--;}};res.once('finish',release);res.once('close',release);next();}
-const raw=express.raw({type:'application/octet-stream',limit:WORK_STORAGE_MAX_FILE});
+const raw=express.raw({type:'application/octet-stream',limit:WORK_STORAGE_MAX_FILE,inflate:false});
 workStorageRouter.post('/:organizationId/storage/files',asyncHandler(async(req,res,next)=>{
- try{await access(prisma,req,true);if(!workS3Config())return fail(503,'S3 ещё не настроено на сервере');if(!req.is('application/octet-stream'))return fail(415,'Нужен двоичный файл');next();}catch(e){respond(res,e);}
+ try{await access(prisma,req,true);if(!workS3Config())return fail(503,'S3 ещё не настроено на сервере');if(!req.is('application/octet-stream'))return fail(415,'Нужен двоичный файл');if(req.headers['content-encoding']&&req.headers['content-encoding']!=='identity')return fail(415,'Сжатая загрузка не поддерживается');next();}catch(e){respond(res,e);}
 }),transferLimit,(req,res,next)=>raw(req,res,e=>{if(e){res.status(413).json({error:'Файл больше допустимого размера или не удалось прочитать загрузку'});return;}next();}),handle(async(req,res)=>{
  const organizationId=req.params.organizationId,config=workS3Config();if(!config)return fail(503,'S3 не настроено');
  const name=cleanName(req.query.name),folderId=optionalId(req.query.folderId),bytes=req.body;
