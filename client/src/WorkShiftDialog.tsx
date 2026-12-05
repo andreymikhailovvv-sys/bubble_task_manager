@@ -14,13 +14,12 @@ export const shiftLabels:Record<string,string>={WORK:'На смене',OFF:'Вы
 const parseTime=(s:string)=>{const [h,m]=s.split(':').map(Number);return h*60+m;};
 const time=(n:number|null)=>n===1440?'23:59':minuteLabel(n??660);
 export default function WorkShiftDialog({organizationId,workspace,shifts,day,onClose,onSaved}:{organizationId:string;workspace:WorkWorkspace;shifts:WorkShifts;day:string;onClose:()=>void;onSaved:()=>void}){
+ const first=shifts.patterns.find(p=>p.memberId===workspace.members[0]?.id);
  const [member,setMember]=useState(workspace.members[0]?.id??''),[mode,setMode]=useState<'pattern'|'exception'>('pattern');
- const [date,setDate]=useState(day),[team,setTeam]=useState('1 смена'),[work,setWork]=useState(2),[off,setOff]=useState(2),[start,setStart]=useState('11:00'),[end,setEnd]=useState('21:00'),[kind,setKind]=useState<WorkShiftException['kind']>('OFF');
+ const [date,setDate]=useState(first?.anchorDay??day),[team,setTeam]=useState(first?.teamName??'1 смена'),[work,setWork]=useState(first?.workDays??2),[off,setOff]=useState(first?.offDays??2),[start,setStart]=useState(time(first?.startMinute??660)),[end,setEnd]=useState(time(first?.endMinute??1260)),[kind,setKind]=useState<WorkShiftException['kind']>('OFF');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const choose=(id:string)=>{setMember(id);const p=shifts.patterns.find(p=>p.memberId===id);setTeam(p?.teamName??'1 смена');setDate(p?.anchorDay??day);setWork(p?.workDays??2);setOff(p?.offDays??2);setStart(time(p?.startMinute??660));setEnd(time(p?.endMinute??1260));};
  const switchMode=(next:typeof mode)=>{setMode(next);if(next==='pattern')choose(member);else{setDate(day);const e=shifts.exceptions.find(e=>e.memberId===member&&e.day===day);setKind(e?.kind??'OFF');setStart(time(e?.startMinute??660));setEnd(time(e?.endMinute??1260));}};
- const [initialized,setInitialized]=useState(false);
- if(!initialized){setInitialized(true);choose(member);}
  const run=async(clear=false)=>{
   if(!member||busy)return;setBusy(true);setError('');
   try{

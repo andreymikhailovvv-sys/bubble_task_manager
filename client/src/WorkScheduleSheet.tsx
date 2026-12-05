@@ -16,8 +16,8 @@ export default function WorkScheduleSheet({organizationId,workspace,configuratio
  const payments=dictionaryItems(configuration,'payment_types'),types=dictionaryItems(configuration,'excursion_types');
  const rows:Row[]=[...SHEET_ROWS.map(([key,label])=>({key,label})),...configuration.fields.filter(f=>f.visible).map(f=>({key:'custom:'+f.id,label:f.name}))];
  const selected=rows.filter(r=>settings.rows.includes(r.key)),visibleRows=settings.rows.flatMap(key=>selected.filter(r=>r.key===key));
- const buckets=useMemo(()=>{const map=new Map<string,WorkScheduleEvent[]>();for(const e of events){const {day,minute}=sheetSlot(e),key=day+'/'+minute;const list=map.get(key)??[];list.push(e);map.set(key,list);}return map;},[events]);
- const slots=sheetSlots(events,settings),columns=days.map(day=>({day,count:Math.max(settings.columns,...slots.map(m=>buckets.get(day+'/'+m)?.length??0))}));
+ const buckets=useMemo(()=>{const map=new Map<string,WorkScheduleEvent[]>();for(const e of events){const {day,minute}=sheetSlot(e),key=(day<days[0]?days[0]:day)+'/'+(day<days[0]?0:minute);const list=map.get(key)??[];list.push(e);map.set(key,list);}return map;},[events,days]);
+ const slots=[...new Set([...sheetSlots(events.filter(e=>days.includes(sheetSlot(e).day)),settings),...(events.some(e=>sheetSlot(e).day<days[0])?[0]:[])])].sort((a,b)=>a-b),columns=days.map(day=>({day,count:Math.max(settings.columns,...slots.map(m=>buckets.get(day+'/'+m)?.length??0))}));
  const memberName=(id:string)=>{const m=workspace.members.find(m=>m.id===id);return m?scheduleMemberName(m):'Бывший сотрудник';};
  const raw=(e:WorkScheduleEvent,key:string):string=>key.startsWith('custom:')?String(e.customValues[key.slice(7)]??''):key==='guideMemberIds'?e.guideMemberIds.join(','):key==='participantDetails'?e.participantDetails??String(e.plannedParticipants??''):String(e[key as keyof WorkScheduleEvent]??'');
  const display=(e:WorkScheduleEvent,key:string)=>{
