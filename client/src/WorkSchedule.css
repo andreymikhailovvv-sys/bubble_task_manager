@@ -1,0 +1,83 @@
+/* Work calendar: scoped to its own surfaces and shared Lavender Graphite tokens. */
+.work-root .work-schedule{display:grid;gap:14px;min-width:0;color:var(--work-text)}
+.work-root .work-schedule-top,.work-root .work-schedule-navigation,.work-root .work-schedule-count,.work-root .work-schedule-template{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.work-root .work-schedule-top h2{display:flex;align-items:center;gap:9px;font-size:23px;margin:0;font-weight:700}
+.work-root .work-schedule-top p,.work-root .work-schedule-template p{color:var(--work-muted);font-size:13px;margin:5px 0 0}
+.work-root .work-schedule-top-actions,.work-root .work-schedule-date-control,.work-root .work-schedule-editor-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.work-root .work-schedule-secondary,.work-root .work-schedule-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--work-border);background:var(--work-surface);color:var(--work-text);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:600;min-height:36px;cursor:pointer}
+.work-root .work-schedule-icon{width:36px;padding:0}
+.work-root .work-schedule-secondary:hover,.work-root .work-schedule-icon:hover{background:var(--work-accent-soft)}
+.work-root .work-schedule-danger{color:var(--work-danger);border-color:var(--work-danger-border)}
+.work-root .work-schedule-toolbar,.work-root .work-schedule-template{border:1px solid var(--work-border);background:var(--work-surface);border-radius:16px;padding:14px;display:grid;gap:12px}
+.work-root .work-schedule-template{display:flex}
+.work-root .work-schedule-venues{display:flex;gap:7px;flex-wrap:wrap}
+.work-root .work-schedule-venues button,.work-root .work-schedule-segment button{border:1px solid transparent;background:transparent;color:var(--work-muted);border-radius:9px;padding:8px 12px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.work-root .work-schedule-venues button{border-color:var(--work-border)}
+.work-root .work-schedule-venues button[aria-pressed=true],.work-root .work-schedule-segment button[aria-pressed=true]{color:var(--work-accent);background:var(--work-accent-soft);border-color:var(--work-accent-border)}
+.work-root .work-schedule-segment{display:flex;gap:3px;padding:3px;border-radius:12px;background:var(--work-surface-raised);width:max-content;max-width:100%}
+.work-root .work-schedule-date-control strong{font-size:14px}
+.work-root .work-schedule :is(input,select),.work-root .work-schedule-form :is(input:not([type=checkbox]),select,textarea){min-height:38px;border:1px solid var(--work-control-border);border-radius:9px;background:var(--work-input);color:var(--work-text);padding:8px 10px;font:inherit;min-width:0}
+.work-root .work-schedule-filters{display:flex;gap:8px;flex-wrap:wrap}
+.work-root .work-schedule-filters select{max-width:100%;font-size:12px}
+.work-root .work-schedule-search{display:flex;align-items:center;gap:8px;flex:1;min-width:200px;border:1px solid var(--work-control-border);border-radius:10px;background:var(--work-input);padding-left:10px;color:var(--work-muted)}
+.work-root .work-schedule-search input{border:0;flex:1;width:100%;font-size:13px;background:transparent}
+.work-root .work-schedule-count{color:var(--work-muted);font-size:12px;padding:0 3px}
+.work-root .work-schedule-text-button{color:var(--work-accent);font-weight:600;text-align:left;background:none;border:0;padding:0;cursor:pointer}
+.work-root .work-schedule-viewport{max-height:70vh;min-height:360px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--work-border);border-radius:15px;background:var(--work-surface)}
+.work-root .work-schedule-grid{display:grid;min-width:100%;width:max-content}
+.work-root .work-schedule-grid.is-day{width:100%}
+.work-root .work-schedule-grid.is-week{width:100%}
+.work-root .work-schedule-time-heading,.work-root .work-schedule-day-heading{position:sticky;top:0;z-index:4;background:var(--work-surface-raised);border-bottom:1px solid var(--work-border);border-right:1px solid var(--work-border);padding:12px 8px;font-size:13px;color:var(--work-text);font-weight:600;text-align:center;white-space:nowrap}
+.work-root .work-schedule-time-heading{left:0;z-index:6;color:var(--work-muted);font-size:11px}
+.work-root .work-schedule-day-heading.is-today{background:var(--work-accent-soft);color:var(--work-accent)}
+.work-root .work-schedule-times{position:sticky;left:0;z-index:3;background:var(--work-surface);border-right:1px solid var(--work-border)}
+.work-root .work-schedule-times>div{box-sizing:border-box;border-bottom:1px solid var(--work-border);font-size:11px;padding:4px 5px;text-align:right;color:var(--work-muted);font-variant-numeric:tabular-nums}
+.work-root .work-schedule-day-column{position:relative;border-right:1px solid var(--work-border);min-width:0}
+.work-root .work-schedule-slot{display:flex;width:100%;align-items:center;justify-content:center;border:0;border-bottom:1px dashed var(--work-border);background:transparent;color:transparent;box-sizing:border-box}
+.work-root .work-schedule-slot:nth-child(even){border-bottom-style:solid}
+.work-root .work-schedule-slot:not(:disabled):hover,.work-root .work-schedule-slot:not(:disabled):focus-visible{background:var(--work-accent-wash);color:var(--work-accent)}
+.work-root .work-schedule-event{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:2px;overflow:hidden;padding:4px 7px;text-align:left;border:1px solid var(--work-accent-border);border-left:3px solid var(--schedule-event-color,var(--work-accent));border-radius:7px;background:var(--work-accent-soft);color:var(--work-text);z-index:2;min-width:0;cursor:pointer}
+.work-root .work-schedule-event:hover{outline:2px solid var(--work-accent);z-index:3}
+.work-root .work-schedule-event.held{background:var(--work-success-soft);border-color:var(--work-success-border);border-left-color:var(--work-success)}
+.work-root .work-schedule-event.service_note{background:var(--work-warning-soft);border-color:var(--work-warning-border);border-left-color:var(--work-warning)}
+.work-root .work-schedule-event.cancelled,.work-root .work-schedule-event.moved{background:var(--work-surface-raised);border-color:var(--work-border);border-left-color:var(--work-muted);color:var(--work-muted)}
+.work-root .work-schedule-event-time{display:flex;align-items:center;gap:3px;font-size:10px;line-height:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.work-root .work-schedule-event strong{max-width:100%;font-size:12px;line-height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-root .work-schedule-event-meta{font-size:10px;line-height:13px;color:var(--work-muted);overflow:hidden;max-width:100%}
+.work-root .work-schedule-table-wrap{overflow:auto;border:1px solid var(--work-border);border-radius:14px;background:var(--work-surface)}
+.work-root .work-schedule-table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}
+.work-root .work-schedule-table :is(th,td){text-align:left;padding:12px;border-bottom:1px solid var(--work-border);vertical-align:top}
+.work-root .work-schedule-table th{background:var(--work-surface-raised);font-weight:600;white-space:nowrap;color:var(--work-muted)}
+.work-root .work-schedule-table tr:hover td{background:var(--work-accent-wash);cursor:pointer}
+.work-root .work-schedule-table small{display:block;color:var(--work-muted);margin-top:5px}
+.work-root .work-schedule-status{display:inline-block;border-radius:6px;background:var(--work-accent-soft);color:var(--work-accent);font-size:11px;padding:4px 7px;white-space:nowrap}
+.work-root .work-schedule-status.held{background:var(--work-success-soft);color:var(--work-success)}
+.work-root .work-schedule-status.cancelled,.work-root .work-schedule-status.moved{background:var(--work-surface-raised);color:var(--work-muted)}
+.work-root .work-schedule-empty{padding:30px;text-align:center;color:var(--work-muted);font-size:13px}
+.work-root .work-schedule-error,.work-root .work-schedule-warning{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--work-danger-border);border-radius:10px;background:var(--work-danger-soft);color:var(--work-danger);padding:12px;font-size:13px}
+.work-root .work-schedule-warning{border-color:var(--work-warning-border);background:var(--work-warning-soft);color:var(--work-warning)}
+.work-root .work-schedule-form,.work-root .work-schedule-form fieldset{display:grid;gap:12px;min-width:0;border:0;padding:0;margin:0}
+.work-root .work-schedule-form :is(input,select,textarea){width:100%;font-size:13px}
+.work-root .work-schedule-form textarea{resize:vertical;min-height:70px}
+.work-root .work-schedule-fields-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.work-root .work-schedule-field{display:grid;gap:5px;min-width:0}
+.work-root .work-schedule-field>span{font-size:12px;font-weight:600;color:var(--work-muted)}
+.work-root .work-schedule-details,.work-root .work-schedule-custom{border:1px solid var(--work-border);border-radius:11px;padding:10px;background:var(--work-surface)}
+.work-root .work-schedule-details summary{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer;list-style:none}
+.work-root .work-schedule-details summary>span{margin-left:auto;color:var(--work-muted);font-weight:400;font-size:11px}
+.work-root .work-schedule-details summary>svg:last-child{margin-left:auto}
+.work-root .work-schedule-details[open] summary{margin-bottom:10px}
+.work-root .work-schedule-details .work-schedule-field+.work-schedule-fields-2{margin-top:10px}
+.work-root .work-schedule-custom h3{margin:0 0 10px;font-size:13px}
+.work-root .work-schedule-guide-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:170px;overflow:auto}
+.work-root .work-schedule-guide-list label{display:flex;gap:6px;align-items:center;font-size:12px}
+.work-root .work-schedule-guide-list input[type=checkbox]{width:15px;min-height:15px;accent-color:var(--work-primary)}
+.work-root .work-schedule-detail-meta{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:12px;color:var(--work-muted)}
+.work-root .work-schedule-editor-actions{justify-content:flex-end}
+.work-root .work-schedule-cancel{border:1px solid var(--work-danger-border);padding:10px;border-radius:10px;background:var(--work-danger-soft);display:grid;gap:9px;color:var(--work-danger);font-size:13px}
+.work-root .work-schedule-resource-list{display:grid;gap:10px;font-size:13px;color:var(--work-muted)}
+.work-root .work-schedule-resource{display:grid;grid-template-columns:1fr auto;gap:4px;text-align:left;border:1px solid var(--work-border);background:var(--work-surface-raised);border-radius:10px;color:var(--work-text);padding:10px}
+.work-root .work-schedule-resource span{grid-row:2;color:var(--work-muted);font-size:12px}
+.work-root .work-schedule-resource svg{grid-column:2;grid-row:1/3;align-self:center}
+.work-root .work-schedule-form fieldset:disabled{opacity:.85}
+@media(max-width:600px){.work-root .work-schedule-fields-2{grid-template-columns:1fr}.work-root .work-schedule-navigation{align-items:flex-start}.work-root .work-schedule-date-control strong{width:100%}.work-root .work-schedule-viewport{max-height:65vh}.work-root .work-schedule-guide-list{grid-template-columns:1fr}}

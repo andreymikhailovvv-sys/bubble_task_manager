@@ -292,3 +292,48 @@ test('schedule operations enforce membership, module permission, resource overla
  assert.match(company,/work-invite-new-role/);
  assert.match(admin,/post\('\/admin\/organizations\/create'[\s\S]*?requireAdminPassword\(req,res\)/);
 });
+
+test('calendar uses Moscow civil days, Monday weeks and non-overlapping lanes',async()=>{
+ const {calendarDate,calendarRange,localToInstant,layoutCalendarDay,weekStart}=await import('../../client/src/lib/workScheduleCalendar.js');
+ assert.equal(calendarDate('2026-12-05T22:00:00Z'),'2026-12-06');
+ assert.equal(localToInstant('2026-12-05T11:00'),'2026-12-05T08:00:00.000Z');
+ assert.equal(localToInstant('2026-02-31T11:00'),null);
+ assert.equal(weekStart('2026-12-06'),'2026-11-30');
+ const range=calendarRange('2026-12-05','week');
+ assert.equal(range.days.length,7);
+ assert.equal(range.from,'2026-11-29T21:00:00.000Z');
+ assert.equal(range.to,'2026-12-06T21:00:00.000Z');
+ type CalendarEvent=Parameters<typeof layoutCalendarDay>[0][number];
+ const event=(id:string,a:string,b:string)=>({id,startsAt:a,endsAt:b}) as CalendarEvent;
+ const rows=layoutCalendarDay([
+ event('a','2026-12-05T08:00:00Z','2026-12-05T09:00:00Z'),
+ event('b','2026-12-05T08:30:00Z','2026-12-05T09:30:00Z'),
+ event('c','2026-12-05T09:30:00Z','2026-12-05T10:00:00Z'),
+ event('midnight','2026-12-04T20:30:00Z','2026-12-04T21:30:00Z')
+ ],'2026-12-05');
+ assert.equal(rows.find(r=>r.event.id==='midnight')?.start,0);
+ assert.equal(rows.find(r=>r.event.id==='midnight')?.end,30);
+ assert.equal(rows.find(r=>r.event.id==='a')?.lanes,2);
+ assert.notEqual(rows.find(r=>r.event.id==='a')?.lane,rows.find(r=>r.event.id==='b')?.lane);
+ assert.equal(rows.find(r=>r.event.id==='c')?.lanes,1);
+});
+test('calendar connects the actual schedule API, permission gates and shared dialogs',async()=>{
+ const [app,company,modules,view,editor,css]=await Promise.all([
+ read('../../client/src/BusinessApp.tsx'),read('../../client/src/WorkCompanyView.tsx'),read('../../client/src/WorkModuleSettings.tsx'),
+ read('../../client/src/WorkScheduleView.tsx'),read('../../client/src/WorkScheduleEditor.tsx'),read('../../client/src/WorkSchedule.css')
+ ]);
+ assert.match(app,/id: 'schedule'/);
+ assert.match(company,/section === 'schedule' && scheduleVisible/);
+ assert.match(modules,/value\.permissions\.includes\('schedule.read'\)/);
+ assert.match(view,/hasPermission\(workspace.organization,'schedule.manage'\)/);
+ assert.match(view,/api\.listWorkScheduleEvents/);
+ assert.match(view,/layoutCalendarDay/);
+ assert.match(view,/view==='table'/);
+ assert.match(editor,/api\.createWorkScheduleEvent/);
+ assert.match(editor,/api\.moveWorkScheduleEvent/);
+ assert.match(editor,/api\.cancelWorkScheduleEvent/);
+ assert.match(editor,/revision:event.revision/);
+ assert.match(editor,/WorkCreateDialog/);
+ assert.match(editor,/field.required/);
+ assert.match(css,/var\(--work-accent-soft\)/);
+});
