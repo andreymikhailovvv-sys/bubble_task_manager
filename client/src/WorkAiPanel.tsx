@@ -130,7 +130,7 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
     value={recipient} onChange={setRecipient}
     members={potentialRecipients.map(member=>({
       id:member.id,name:member.name||member.username||'Участник',
-      color:['OWNER','ADMIN','MANAGER'].includes(member.role)?'#8b5cf6':'#0ea5b7'
+      color:['OWNER','ADMIN','MANAGER'].includes(member.role)?'#8a73b8':'#43867f'
     }))}/>:null;
   const labelFor=(m:WorkAiMessage)=>m.role==='assistant'?'ИИ':m.role==='human'?
     (m.sender?.user.name||m.sender?.user.username||'Участник') : m.role==='system'?'Мониторинг':

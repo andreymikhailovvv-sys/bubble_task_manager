@@ -1,6 +1,7 @@
 import React,{useEffect,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import './work-entry.css';
+import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
 
 const BusinessApp=React.lazy(()=>import('./BusinessApp'));
 const WorkInvitationJoin=React.lazy(()=>import('./WorkInvitationJoin'));
@@ -66,7 +67,7 @@ function WorkEntry(){
   </main>;
   if(user)return <React.Suspense fallback={null}><BusinessApp initialUser={user}/></React.Suspense>;
   return <main className="work-entry">
-    <header><div className="work-entry-brand"><div className="work-entry-mark">W</div><div><strong>Планировыч.<span>Work</span></strong><small>Корпоративное пространство</small></div></div></header>
+    <header><div className="work-entry-brand"><div className="work-entry-mark">W</div><div><strong>Планировыч.<span>Work</span></strong><small>Корпоративное пространство</small></div></div><WorkThemeToggle/></header>
     <div className="work-entry-layout">
       <section className="work-entry-intro"><div className="kicker">ЕДИНОЕ ПРОСТРАНСТВО ДЛЯ БИЗНЕСА</div>
         <h1>Управлять компанией.<br/><span>Работать с умом.</span></h1>
@@ -98,4 +99,4 @@ class EntryErrorBoundary extends React.Component<React.PropsWithChildren,{failed
     return this.props.children;
   }
 }
-createRoot(document.getElementById('root')!).render(<EntryErrorBoundary><WorkEntry/></EntryErrorBoundary>);
+createRoot(document.getElementById('root')!).render(<WorkThemeProvider><EntryErrorBoundary><WorkEntry/></EntryErrorBoundary></WorkThemeProvider>);
