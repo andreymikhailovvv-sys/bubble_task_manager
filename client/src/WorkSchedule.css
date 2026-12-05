@@ -150,3 +150,16 @@
 .work-root .work-sheet-swatches{display:flex;flex-wrap:wrap;gap:7px}
 .work-root .work-sheet-swatch{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--work-border);border-radius:8px;font-size:15px;font-weight:600;background:var(--work-surface)}
 .work-root .work-sheet-swatch[aria-pressed=true]{outline:2px solid var(--work-accent);outline-offset:2px}
+
+.work-root .work-create-dialog:has(.work-report){width:min(920px,calc(100vw - 32px))}
+.work-root .work-report-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.work-root .work-report-metrics>div{display:grid;gap:6px;padding:13px;border:1px solid var(--work-border);border-radius:11px;background:var(--work-surface-raised)}
+.work-root .work-report-metrics span,.work-root .work-report-subtitle,.work-root .work-report-coverage{color:var(--work-muted);font-size:12px;line-height:1.5}
+.work-root .work-report-metrics strong{font-size:23px;font-variant-numeric:tabular-nums;color:var(--work-text)}
+.work-root .work-report-table-wrap{overflow:auto;max-height:300px;border:1px solid var(--work-border);border-radius:10px}
+.work-root .work-report-table{border-collapse:collapse;min-width:780px;width:100%;font-size:12px}
+.work-root .work-report-table :is(th,td){padding:9px;text-align:right;border-bottom:1px solid var(--work-border);font-variant-numeric:tabular-nums}
+.work-root .work-report-table :is(th,td):first-child{text-align:left}
+.work-root .work-report-table thead th{position:sticky;top:0;background:var(--work-surface-raised);color:var(--work-muted);font-weight:600}
+.work-root .work-report-segment{flex-wrap:wrap;width:100%}
+@media(max-width:600px){.work-root .work-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

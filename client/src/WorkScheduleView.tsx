@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState,type FormEvent,type CSSProperties} fro
 import {CalendarDays,ChevronLeft,ChevronRight,Clock,Plus,RefreshCw,Search,Settings2,MapPin,Table2} from 'lucide-react';
 import {api,type WorkConfiguration,type WorkScheduleEvent,type WorkScheduleKind,type WorkScheduleResource,type WorkScheduleStatus,type WorkWorkspace,type WorkShifts} from './lib/api';
 import {WorkCustomerDialog,WorkScheduleNoticeDialog} from './WorkScheduleCollaboration';
+import WorkScheduleReport from './WorkScheduleReport';
 import WorkScheduleSheet from './WorkScheduleSheet';
 import WorkShiftDialog,{shiftState} from './WorkShiftDialog';
 import WorkCreateDialog from './WorkCreateDialog';
@@ -41,7 +42,7 @@ export default function WorkScheduleView({organizationId,currentUserId,workspace
  const [fullDay,setFullDay]=useState(false);
  const [shifts,setShifts]=useState<WorkShifts>({patterns:[],exceptions:[]});
  const [shiftOpen,setShiftOpen]=useState(false);
- const [customersOpen,setCustomersOpen]=useState(false),[noticesOpen,setNoticesOpen]=useState(false);
+ const [customersOpen,setCustomersOpen]=useState(false),[noticesOpen,setNoticesOpen]=useState(false),[reportOpen,setReportOpen]=useState(false);
  const [venue,setVenue]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState<WorkScheduleStatus|'active'|'all'>('active'),[guide,setGuide]=useState('');
  const [events,setEvents]=useState<WorkScheduleEvent[]>([]),[resources,setResources]=useState<WorkScheduleResource[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[more,setMore]=useState(false),[refresh,setRefresh]=useState(0),[eventRefresh,setEventRefresh]=useState(0);
@@ -80,7 +81,7 @@ export default function WorkScheduleView({organizationId,currentUserId,workspace
  const colorFor=(e:WorkScheduleEvent)=>{const color=types.find(t=>t.id===e.typeItemId)?.color;return color&&/^#[0-9a-f]{6}$/i.test(color)?color:undefined;};
  const open=(event:WorkScheduleEvent)=>setEditor({event});
  return <section className="work-schedule" aria-label="Расписание организации">
-  <header className="work-schedule-top"><div><h2><CalendarDays size={22}/> Расписание</h2><p>Экскурсии, группы и служебные записи · Московское время (UTC+3)</p></div><div className="work-schedule-top-actions"><button type="button" className="work-schedule-secondary" onClick={()=>setCustomersOpen(true)}>Заказчики</button><button type="button" className="work-schedule-secondary" onClick={()=>setNoticesOpen(true)}>Уведомления</button>{canManage&&<><button type="button" className="work-schedule-secondary" onClick={()=>setResourceOpen(true)}><Settings2 size={16}/> Ресурсы</button><button type="button" className="work-schedule-secondary" onClick={()=>setShiftOpen(true)}>Смены</button><button type="button" className="work-create-button" onClick={()=>create()}><Plus size={17}/> Создать запись</button></>}<button type="button" className="work-schedule-icon" aria-label="Обновить расписание" title="Обновить" onClick={refreshAll}><RefreshCw size={17}/></button></div></header>
+  <header className="work-schedule-top"><div><h2><CalendarDays size={22}/> Расписание</h2><p>Экскурсии, группы и служебные записи · Московское время (UTC+3)</p></div><div className="work-schedule-top-actions"><button type="button" className="work-schedule-secondary" onClick={()=>setReportOpen(true)}>Отчёты</button><button type="button" className="work-schedule-secondary" onClick={()=>setCustomersOpen(true)}>Заказчики</button><button type="button" className="work-schedule-secondary" onClick={()=>setNoticesOpen(true)}>Уведомления</button>{canManage&&<><button type="button" className="work-schedule-secondary" onClick={()=>setResourceOpen(true)}><Settings2 size={16}/> Ресурсы</button><button type="button" className="work-schedule-secondary" onClick={()=>setShiftOpen(true)}>Смены</button><button type="button" className="work-create-button" onClick={()=>create()}><Plus size={17}/> Создать запись</button></>}<button type="button" className="work-schedule-icon" aria-label="Обновить расписание" title="Обновить" onClick={refreshAll}><RefreshCw size={17}/></button></div></header>
   {canCatalog&&!venues.length&&!configuration.dictionaries.some(d=>d.code==='venues')&&<div className="work-schedule-template"><div><strong>Начало работы</strong><p>Добавьте стартовые площадки и справочники экскурсионного отдела. Существующие значения не изменятся.</p></div><button type="button" className="work-create-button" disabled={templateBusy} onClick={async()=>{setTemplateBusy(true);setError('');try{await api.saveWorkConfiguration(organizationId,'catalog-template','POST');await onConfigurationReload();}catch(e){setError(errorText(e));}finally{setTemplateBusy(false);}}}>{templateBusy?'Добавляем…':'Подключить шаблон'}</button></div>}
   <div className="work-schedule-toolbar">
    <div className="work-schedule-venues" aria-label="Площадки"><button type="button" aria-pressed={!venue} onClick={()=>setVenue('')}>Все площадки</button>{venues.map(v=><button type="button" key={v.id} aria-pressed={venue===v.id} onClick={()=>setVenue(v.id)}><MapPin size={14}/>{v.label}</button>)}</div>
@@ -110,6 +111,7 @@ export default function WorkScheduleView({organizationId,currentUserId,workspace
     </div>}
   </>}
   {editor&&<WorkScheduleEditor organizationId={organizationId} workspace={workspace} configuration={configuration} resources={resources} event={'event'in editor?editor.event:undefined} seed={'seed'in editor?editor.seed:undefined} canManage={canManage} onClose={()=>setEditor(null)} onSaved={saved}/>}
+  {reportOpen&&<WorkScheduleReport organizationId={organizationId} workspace={workspace} configuration={configuration} initialDay={day} initialVenue={venue} onClose={()=>setReportOpen(false)}/>}
   {customersOpen&&<WorkCustomerDialog organizationId={organizationId} canManage={canManage} onClose={()=>setCustomersOpen(false)}/>}
   {noticesOpen&&<WorkScheduleNoticeDialog organizationId={organizationId} onClose={()=>setNoticesOpen(false)} onOpen={open}/>}
   {shiftOpen&&canManage&&<WorkShiftDialog organizationId={organizationId} workspace={workspace} shifts={shifts} day={day} onClose={()=>setShiftOpen(false)} onSaved={refreshAll}/>}
