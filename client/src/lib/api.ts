@@ -547,6 +547,11 @@ export type WorkSheetAnnotation={cellKey:string;style:WorkSheetStyle;comments:Wo
 export type WorkScheduleCustomer={id:string;name:string;phone:string|null;email:string|null;notes:string|null;archivedAt:string|null;revision:number};
 export type WorkScheduleNotice={id:string;eventId:string;kind:string;title:string;createdAt:string;readAt:string|null};
 export type WorkScheduleTaskLink={id:string;task:{id:string;projectId:string;title:string;status:WorkTaskStatus;project:{name:string}}};
+export type WorkReportMetrics={scheduled:number;held:number;cancelled:number;moved:number;plannedParticipants:number;actualParticipants:number;plannedKnown:number;actualKnown:number};
+export type WorkReportGroup=WorkReportMetrics&{key:string;label:string};
+export type WorkReportDimension='day'|'venue'|'type'|'payment'|'guide';
+export type WorkReportFilters={from:string;to:string;venueItemId?:string;typeItemId?:string;paymentItemId?:string;guide?:string};
+export type WorkScheduleReport={from:string;to:string;filtersLabel:string;totals:WorkReportMetrics;groups:Record<WorkReportDimension,WorkReportGroup[]>};
 export type WorkScheduleStatus='SCHEDULED'|'HELD'|'MOVED'|'CANCELLED';
 export type WorkScheduleKind='excursion'|'service_note';
 export type WorkScheduleResource={id:string;organizationId:string;name:string;venueItemId:string|null;capacity:number|null;archivedAt:string|null;createdAt:string;updatedAt:string};
@@ -657,6 +662,8 @@ export const api = {
   listWorkShifts:(organizationId:string,from:string,to:string)=>request<WorkShifts>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts?${new URLSearchParams({from,to})}`,{cache:'no-store'}),
   saveWorkShiftPattern:(organizationId:string,value:WorkShiftPattern|{memberId:string;clear:true})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/pattern`,{method:'POST',body:JSON.stringify(value)}),
   saveWorkShiftException:(organizationId:string,value:Omit<WorkShiftException,'note'>|{memberId:string;day:string;clear:true})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/exception`,{method:'POST',body:JSON.stringify(value)}),
+  getWorkScheduleReport:(organizationId:string,filters:WorkReportFilters)=>request<WorkScheduleReport>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/report?${new URLSearchParams(Object.entries(filters).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&!!entry[1]))}`,{cache:'no-store'}),
+  getWorkScheduleReportExcelUrl:(organizationId:string,filters:WorkReportFilters)=>`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/report.xlsx?${new URLSearchParams(Object.entries(filters).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&!!entry[1]))}`,
   listWorkScheduleEvents:(organizationId:string,from:string,to:string,venueItemId?:string,includeDrafts=false)=>request<{events:WorkScheduleEvent[];hasMore:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events?${new URLSearchParams({from,to,...(venueItemId?{venueItemId}:{}),...(includeDrafts?{includeDrafts:'true'}:{})})}`,{cache:'no-store'}),
   getWorkScheduleEvent:(organizationId:string,eventId:string)=>request<{event:WorkScheduleEvent}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events/${encodeURIComponent(eventId)}`,{cache:'no-store'}),
   listWorkSheetAnnotations:(organizationId:string,month:string,venue:string)=>request<{annotations:WorkSheetAnnotation[]}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/sheet/annotations?${new URLSearchParams({month,venue:venue||'all'})}`,{cache:'no-store'}),

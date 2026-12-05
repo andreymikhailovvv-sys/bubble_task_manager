@@ -8,6 +8,8 @@ import {permissionFields,hasWorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {validShiftDay,shiftDay,shiftDistance,shiftConflict} from '../lib/work-shifts.js';
 import {assignSheetColumns,parseSheetStyle} from '../lib/work-sheet.js';
+import {summarizeWorkSchedule,reportSheetRows,REPORT_COLUMNS,REPORT_DIMENSIONS,type ReportDimension} from '../lib/work-schedule-report.js';
+import {buildExcelWorkbookBuffer,EXCEL_MIME} from '../services/excel-workbook.service.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {scheduleDate,scheduleZone,scheduleOccurrences,SCHEDULE_KINDS,SCHEDULE_STATUSES} from '../lib/work-schedule.js';
 
@@ -376,4 +378,39 @@ workScheduleRouter.get('/:organizationId/schedule/notices',asyncHandler(async(re
 }));
 workScheduleRouter.post('/:organizationId/schedule/notices/read',asyncHandler(async(req,res)=>{
  try{const actor=await access(prisma,req);await prisma.organizationScheduleNotice.updateMany({where:{organizationId:req.params.organizationId,recipientMemberId:actor.id,readAt:null,...(typeof req.body?.id==='string'?{id:req.body.id}:{})},data:{readAt:new Date()}});res.json({ok:true});}catch(e){respond(res,e);}
+}));
+
+async function scheduleReport(req:Request){
+ await access(prisma,req);
+ const organizationId=req.params.organizationId,from=req.query.from,to=req.query.to;
+ if(!validShiftDay(from)||!validShiftDay(to)||shiftDistance(from,to)<0||shiftDistance(from,to)>92)return bad('Период отчёта: от 1 до 93 дней');
+ // Current business calendar uses Moscow civil days. End is inclusive.
+ const start=new Date(from+'T00:00:00+03:00'),end=new Date(new Date(to+'T00:00:00+03:00').getTime()+86400000);
+ const filters:{venueItemId?:string;typeItemId?:string;paymentItemId?:string;guideMemberIds?:{has:string}}={};
+ for(const [key,code] of [['venueItemId','venues'],['typeItemId','excursion_types'],['paymentItemId','payment_types']] as const){
+  if(req.query[key]!==undefined&&req.query[key]!==''){const value=id(req.query[key]);if(!value||!await prisma.organizationDictionaryItem.findFirst({where:{id:value,dictionary:{organizationId,code}}}))return bad('Некорректный фильтр отчёта');filters[key]=value;}
+ }
+ if(req.query.guide!==undefined&&req.query.guide!==''){const guide=id(req.query.guide);if(!guide||!await prisma.organizationMember.findFirst({where:{organizationId,id:guide}}))return bad('Некорректный экскурсовод');filters.guideMemberIds={has:guide};}
+ const [events,dictionaries,members]=await Promise.all([
+  prisma.organizationScheduleEvent.findMany({where:{organizationId,isDraft:false,kind:'excursion',startsAt:{gte:start,lt:end},...filters},select:{id:true,startsAt:true,status:true,plannedParticipants:true,actualParticipants:true,venueItemId:true,typeItemId:true,paymentItemId:true,guideMemberIds:true},orderBy:{startsAt:'asc'},take:5001}),
+  prisma.organizationDictionary.findMany({where:{organizationId,code:{in:['venues','excursion_types','payment_types']}},select:{code:true,items:{select:{id:true,label:true}}}}),
+  prisma.organizationMember.findMany({where:{organizationId},select:{id:true,user:{select:{name:true,username:true}}}})
+ ]);
+ if(events.length>5000)return bad('Более 5000 экскурсий. Сократите период или уточните фильтры.');
+ const labelsFor=(code:string)=>Object.fromEntries(dictionaries.filter(d=>d.code===code).flatMap(d=>d.items.map(i=>[i.id,i.label])));
+ const result=summarizeWorkSchedule(events,{venue:labelsFor('venues'),type:labelsFor('excursion_types'),payment:labelsFor('payment_types'),guide:Object.fromEntries(members.map(m=>[m.id,m.user.name||m.user.username||'Сотрудник']))});
+ const selectedFilters=[filters.venueItemId?labelsFor('venues')[filters.venueItemId]:null,filters.typeItemId?labelsFor('excursion_types')[filters.typeItemId]:null,filters.paymentItemId?labelsFor('payment_types')[filters.paymentItemId]:null,filters.guideMemberIds?members.find(m=>m.id===filters.guideMemberIds?.has)?.user.name||'Выбранный экскурсовод':null].filter(Boolean).join(' · ');
+ return {from,to,filtersLabel:selectedFilters||'Все экскурсии',...result};
+}
+workScheduleRouter.get('/:organizationId/schedule/report',asyncHandler(async(req,res)=>{
+ try{res.json(await scheduleReport(req));}catch(e){respond(res,e);}
+}));
+workScheduleRouter.get('/:organizationId/schedule/report.xlsx',asyncHandler(async(req,res)=>{
+ try{
+  const report=await scheduleReport(req);
+  const sheets=[{name:'Итоги',columns:REPORT_COLUMNS,rows:reportSheetRows([{key:'total',label:report.from+' — '+report.to+' · '+report.filtersLabel,...report.totals}])},...(Object.keys(REPORT_DIMENSIONS) as ReportDimension[]).map(d=>({name:REPORT_DIMENSIONS[d],columns:REPORT_COLUMNS,rows:reportSheetRows(report.groups[d])}))];
+  if(sheets.some(s=>s.rows.length>1000)||sheets.reduce((n,s)=>n+(s.rows.length+1)*s.columns.length,0)>10000)return bad('Слишком много групп для Excel. Сократите период или уточните фильтры.');
+  let buffer:Buffer;try{buffer=buildExcelWorkbookBuffer({fileName:'work-schedule-report.xlsx',sheets}).buffer;}catch(e){if(e instanceof TypeError)return bad('Отчёт слишком велик для Excel. Сократите период.');throw e;}
+  res.setHeader('Content-Type',EXCEL_MIME);res.setHeader('Content-Disposition','attachment; filename="work-schedule-report-'+report.from+'-'+report.to+'.xlsx"');res.send(buffer);
+ }catch(e){respond(res,e);}
 }));
