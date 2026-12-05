@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Bot, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
 import { api, type CurrentUser, type WorkOrganization } from './lib/api';
 import './BusinessApp.css';
+import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
 import WorkCompanyView from './WorkCompanyView';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
@@ -13,7 +14,7 @@ const sections = [
   { id: 'projects', title: 'Проекты', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
   { id: 'team', title: 'Команда', icon: UsersRound, summary: 'Сотрудники, подразделения и роли.' },
   { id: 'ai', title: 'ИИ-диспетчер', icon: Bot, summary: 'Интеллектуальное сопровождение рабочих процессов.' },
-  { id: 'settings', title: 'Конфигурация', icon: Settings2, summary: 'Настройка корпоративных экранов и правил.' }
+  { id: 'settings', title: 'Настройки', icon: Settings2, summary: 'Настройка корпоративных экранов и правил.' }
 ] as const;
 async function checkAccess(): Promise<Access> {
   try {
@@ -46,7 +47,7 @@ function AccessPage({ access, onAccess, onLogout }: { access: Access; onAccess: 
     finally { setSending(false); }
   }
   return <div className="work-root work-auth">
-    <header className="work-auth-header"><Brand /></header>
+    <header className="work-auth-header"><Brand /><WorkThemeToggle/></header>
     <div className="work-auth-layout">
       <section className="work-auth-intro">
         <div className="work-kicker"><Sparkles size={15} /> Единое пространство для бизнеса</div>
@@ -168,7 +169,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
     </aside>
     <div className="work-body">
       <header className="work-topbar"><div>Планировыч.Work <ChevronRight size={14}/><strong>{active.title}</strong></div>
-        <div className="work-user"><span>{name.charAt(0).toUpperCase()}</span><strong>{name}</strong>
+        <div className="work-user"><WorkThemeToggle/><span>{name.charAt(0).toUpperCase()}</span><strong>{name}</strong>
           <button type="button" onClick={()=>{void logout();}} disabled={signingOut} title="Выйти" aria-label="Выйти"><LogOut size={17}/></button></div>
       </header>
       <main className="work-content">
@@ -209,5 +210,6 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
 /** Invite links are intentionally reachable before the ordinary Work admin gate. */
 export default function BusinessApp({initialUser}:{initialUser?:CurrentUser}) {
   const inviteMatch = window.location.pathname.match(/^\/join\/([a-f0-9]{64})\/?$/);
-  return inviteMatch ? <WorkInvitationJoin token={inviteMatch[1]}/> : <BusinessAppShell initialUser={initialUser}/>;
+  const content=inviteMatch ? <WorkInvitationJoin token={inviteMatch[1]}/> : <BusinessAppShell initialUser={initialUser}/>;
+  return initialUser?content:<WorkThemeProvider>{content}</WorkThemeProvider>;
 }

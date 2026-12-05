@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, BriefcaseBusiness, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { api, type WorkInvitePreview, type WorkRole } from './lib/api';
 import './BusinessApp.css';
+import {WorkThemeToggle} from './WorkTheme';
 
 const roleLabels: Record<WorkRole,string> = { OWNER:'Владелец', ADMIN:'Администратор', MANAGER:'Руководитель', MEMBER:'Сотрудник', VIEWER:'Наблюдатель' };
 export default function WorkInvitationJoin({ token }: { token:string }) {
@@ -14,7 +15,7 @@ export default function WorkInvitationJoin({ token }: { token:string }) {
   const [error,setError] = useState('');
   useEffect(() => {
     document.documentElement.classList.remove('work-workspace-preload');
-    document.title = 'Приглашение в Планировыч.Бизнес';
+    document.title = 'Приглашение в Планировыч.Work';
     let active = true;
     void Promise.allSettled([api.previewWorkInvitation(token), api.getWorkInviteSession()]).then(results => {
       if (!active) return;
@@ -39,7 +40,8 @@ export default function WorkInvitationJoin({ token }: { token:string }) {
   };
   return <div className="work-root work-auth work-join">
     <div className="work-join-card">
-      <div className="work-lock"><BriefcaseBusiness size={22}/></div><div className="work-kicker"><ShieldCheck size={15}/> ПЛАНИРОВЫЧ.БИЗНЕС</div>
+      <WorkThemeToggle/>
+      <div className="work-lock"><BriefcaseBusiness size={22}/></div><div className="work-kicker"><ShieldCheck size={15}/> ПЛАНИРОВЫЧ.WORK</div>
       <h1>Приглашение в компанию</h1>
       {loading?<p>Проверяем приглашение…</p>:invite?<><h2>{invite.name}</h2><p>Вас приглашают присоединиться к корпоративному пространству на роль «{roleLabels[invite.role]}». Приглашение действует до {new Date(invite.expiresAt).toLocaleDateString('ru-RU')}.</p>
         {authenticated ? <button type="button" className="work-primary" disabled={busy} onClick={()=>{setBusy(true);setError('');void accept().catch(cause=>{setBusy(false);setError(cause instanceof Error?cause.message:'Не удалось принять приглашение');});}}>{busy?'Присоединяем…':'Присоединиться'} <ArrowRight size={17}/></button>

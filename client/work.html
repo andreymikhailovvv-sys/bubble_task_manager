@@ -4,33 +4,33 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="robots" content="noindex,nofollow"/>
-  <meta name="theme-color" content="#0a1223"/>
+  <meta name="theme-color" content="#f5f3f8"/>
   <title>Планировыч.Work</title>
   <meta name="description" content="Планировыч.Work — корпоративное пространство для команд."/>
   <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png"/>
   <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico">
   <style>
-    html,body{min-height:100%;margin:0;background:#090f1d;color:#edf1ff;font-family:Inter,system-ui,sans-serif;}
+    html,body{min-height:100%;margin:0;background:var(--work-bg,#f5f3f8);color:var(--work-text,#282432);font-family:Inter,system-ui,sans-serif;}
     #work-entry-splash{display:none}
     html.work-workspace-preload #work-entry-splash{
       display:flex;position:fixed;inset:0;z-index:2147483000;align-items:center;justify-content:center;
-      background:radial-gradient(ellipse at 50% 38%,#2b3458 0%,#121d35 46%,#080f1f 100%);
-      color:#edf1ff;text-align:center;
+      background:var(--work-canvas,linear-gradient(135deg,#f5f3f8,#eae4f5));
+      color:var(--work-text,#282432);text-align:center;
     }
     .work-splash-core{position:relative;padding:35px 20px}
     .work-splash-orbit{position:absolute;inset:-50px -80px;border-radius:100%;
       background:radial-gradient(circle,rgba(137,118,210,.18),rgba(89,162,176,.07) 45%,transparent 69%);
       pointer-events:none;animation:work-glow 3s ease-in-out infinite alternate}
     .work-splash-brand{position:relative;font-size:clamp(2.6rem,7vw,5.5rem);font-weight:820;
-      letter-spacing:-.065em;margin:0;line-height:1.12;background:linear-gradient(105deg,#fff 5%,#c9c1f5 42%,#86cad2 70%,#fff 100%);
+      letter-spacing:-.065em;margin:0;line-height:1.12;background:linear-gradient(105deg,var(--work-text,#282432) 5%,var(--work-accent,#6650a4) 42%,var(--work-info,#3f658e) 70%,var(--work-text,#282432) 100%);
       color:transparent;-webkit-background-clip:text;background-clip:text;background-size:220% auto;animation:work-shimmer 4s linear infinite}
-    .work-splash-subtitle{position:relative;color:#c3cce0;font-size:clamp(.68rem,2vw,.86rem);text-transform:uppercase;
+    .work-splash-subtitle{position:relative;color:var(--work-muted,#625a6c);font-size:clamp(.68rem,2vw,.86rem);text-transform:uppercase;
       letter-spacing:.19em;margin:17px auto 0}
-    .work-splash-track{position:relative;background:rgba(176,169,220,.16);height:4px;border-radius:9px;overflow:hidden;
+    .work-splash-track{position:relative;background:var(--work-accent-soft,#eae4f5);height:4px;border-radius:9px;overflow:hidden;
       width:185px;margin:32px auto 0}
     .work-splash-track:after{content:"";display:block;width:45%;height:100%;border-radius:9px;
-      background:linear-gradient(90deg,#8c84d9,#7bc3d1);animation:work-slide 1.8s ease-in-out infinite alternate}
-    .work-splash-caption{color:#91a2bc;font-size:12px;margin-top:17px}
+      background:linear-gradient(90deg,var(--work-accent,#6650a4),var(--work-info,#3f658e));animation:work-slide 1.8s ease-in-out infinite alternate}
+    .work-splash-caption{color:var(--work-muted,#625a6c);font-size:12px;margin-top:17px}
     @keyframes work-slide{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
     @keyframes work-shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
     @keyframes work-glow{from{opacity:.5;transform:scale(.9)}to{opacity:1;transform:scale(1.08)}}

@@ -139,7 +139,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
             <input aria-label="Новое название отдела" autoFocus value={editingName} onChange={e=>setEditingName(e.target.value)} maxLength={80} required/>
             <button type="submit" disabled={busy || editingName.trim().length<2}>Сохранить</button><button type="button" onClick={()=>setEditingDepartment(null)}>Отмена</button>
           </form> : <><span><Building2 size={16}/><strong>{dept.name}</strong><small>{members.filter(m=>m.departmentId===dept.id).length} сотрудников</small></span>
-            {manager && <div className="work-department-actions"><button type="button" disabled={busy} onClick={()=>{setEditingDepartment(dept.id);setEditingName(dept.name);}}>Изменить</button><button type="button" disabled={busy} onClick={()=>{if(window.confirm('Удалить подразделение? Сотрудники останутся в компании без отдела.'))void act(()=>api.deleteWorkDepartment(id,dept.id));}}>Удалить</button></div>}</>}
+            {manager && <div className="work-department-actions"><button type="button" disabled={busy} onClick={()=>{setEditingDepartment(dept.id);setEditingName(dept.name);}}>Изменить</button><button className="work-delete-action" type="button" disabled={busy} onClick={()=>{if(window.confirm('Удалить подразделение? Сотрудники останутся в компании без отдела.'))void act(()=>api.deleteWorkDepartment(id,dept.id));}}>Удалить</button></div>}</>}
         </div>)}
           {!departments.length && <div className="work-muted">Подразделения ещё не созданы.</div>}
         </div>
@@ -154,7 +154,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
           </select><button type="submit" disabled={busy}><UserRoundPlus size={16}/> Создать ссылку</button></div>
         </form>
         {newInvite && <div className="work-invite-created"><p>Ссылка создана. Скопируйте её сейчас: для безопасности она больше не будет показана.</p><div><input aria-label="Ссылка приглашения" readOnly value={newInvite}/><button type="button" onClick={()=>{void navigator.clipboard.writeText(newInvite).then(()=>setCopied(true)).catch(()=>setError('Не удалось скопировать ссылку. Выделите и скопируйте текст вручную.'));}}><Copy size={16}/>{copied?'Скопировано':'Копировать'}</button></div></div>}
-        {invitations.length>0 && <><h3 className="work-subtitle">Активные приглашения</h3>{invitations.map((invitation:WorkInvitation)=><div className="work-invitation-row" key={invitation.id}><span>{labels[invitation.role]} · до {new Date(invitation.expiresAt).toLocaleDateString('ru-RU')}</span><button disabled={busy} type="button" onClick={()=>{if(window.confirm('Отозвать это приглашение?'))void act(()=>api.revokeWorkInvitation(id,invitation.id));}}>Отозвать</button></div>)}</>}
+        {invitations.length>0 && <><h3 className="work-subtitle">Активные приглашения</h3>{invitations.map((invitation:WorkInvitation)=><div className="work-invitation-row" key={invitation.id}><span>{labels[invitation.role]} · до {new Date(invitation.expiresAt).toLocaleDateString('ru-RU')}</span><button className="work-delete-action" disabled={busy} type="button" onClick={()=>{if(window.confirm('Отозвать это приглашение?'))void act(()=>api.revokeWorkInvitation(id,invitation.id));}}>Отозвать</button></div>)}</>}
       </div>}
     </>}
     {section === 'settings' && <div className="work-company-panel">

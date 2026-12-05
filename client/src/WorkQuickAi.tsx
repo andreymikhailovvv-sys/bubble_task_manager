@@ -15,7 +15,8 @@ import './styles.css';
 // markup, class names, scrollbar behavior, hover boundary and expanded chat.
 // Only the data source and role-aware actions are corporate.
 const QUICK='work-company-quick';
-const colors=['#8b5cf6','#06b6d4','#a78bfa','#4a95b2'] as const;
+import {SIMPLE_SECTOR_COLORS} from './lib/simplePlannerPalette';
+const colors=SIMPLE_SECTOR_COLORS;
 const labels:Record<AiChatModel,string>={'gpt-6-luna':'Luna','gpt-6.1-terra':'Terra','gpt-6.1-sol':'Sol'};
 const known=(v:string):v is AiChatModel=>v in labels;
 export default function WorkQuickAi({organizationId,dashboard}:{organizationId:string;dashboard:WorkDashboard}){
@@ -35,12 +36,6 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
   const allowed=dashboard.role!=='VIEWER';
   const admin=['OWNER','ADMIN'].includes(dashboard.role);
   const [selectedModel,setSelectedModel]=useState<AiChatModel>('gpt-6-luna');
-  useEffect(()=>{
-    // Personal theme tokens are shared and B2B is explicitly dark.
-    const old=document.body.dataset.theme;
-    document.body.dataset.theme='dark';
-    return()=>{if(old===undefined)delete document.body.dataset.theme;else document.body.dataset.theme=old;};
-  },[]);
   useEffect(()=>{
     let mounted=true;
     setExpanded(false);setSelectedChatId(QUICK);setSelectedProjectId('work-default');
@@ -71,7 +66,7 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
     if(node)node.scrollTop=node.scrollHeight;
   },[quickMessages.length,expanded]);
   const projects=useMemo<ExpandedAiChatProject[]>(()=>[
-    {id:'work-default',title:'Быстрые запросы',color:'#8b5cf6',icon:'✦',
+    {id:'work-default',title:'Быстрые запросы',color:colors[1],icon:'✦',
       chats:[{id:QUICK,title:'Быстрые запросы',messages:quickMessages}]},
     ...dashboard.projects.map((project,index)=>({
       id:project.id,title:project.name,color:colors[index%colors.length],icon:'🗂️',
