@@ -61,6 +61,7 @@ businessOrganizationsRouter.post('/', asyncHandler(async (req, res) => {
   const enabledModules=parseWorkKeys(req.body?.enabledModules??['projects'],WORK_MODULES);
   const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs??['ai'],WORK_OPTIONAL_TABS);
   if(!enabledModules||!hiddenTabs){res.status(400).json({error:'Некорректная конфигурация модулей'});return;}
+  if(!enabledModules.includes('ai')&&!hiddenTabs.includes('ai'))hiddenTabs.push('ai');
   // Atomic creation: no company can exist without its founding OWNER member.
   const organization = await prisma.$transaction(async tx=>{
     const created=await tx.organization.create({

@@ -538,6 +538,12 @@ export type StandaloneNote = {
 };
 
 export type WorkRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER' | 'VIEWER';
+export type WorkScheduleStatus='SCHEDULED'|'HELD'|'MOVED'|'CANCELLED';
+export type WorkScheduleKind='excursion'|'service_note';
+export type WorkScheduleResource={id:string;organizationId:string;name:string;venueItemId:string|null;capacity:number|null;archivedAt:string|null;createdAt:string;updatedAt:string};
+export type WorkScheduleValues={title:string;kind:WorkScheduleKind;startsAt:string;endsAt:string;timeZone:string;resourceId:string|null;venueItemId:string|null;typeItemId:string|null;paymentItemId:string|null;sourceItemId:string|null;customerName:string|null;customerPhone:string|null;plannedParticipants:number|null;actualParticipants:number|null;guideMemberIds:string[];notes:string|null;customValues:Record<string,string|number|null>};
+export type WorkScheduleEvent=WorkScheduleValues&{id:string;organizationId:string;status:WorkScheduleStatus;seriesId:string|null;occurrence:number|null;movedFromId:string|null;revision:number;createdByUserId:string;updatedByUserId:string;createdAt:string;updatedAt:string};
+export type WorkScheduleRecurrence={frequency:'daily'|'weekly';count:number;interval?:number};
 export type WorkModuleKey = 'projects'|'ai'|'schedule';
 export type WorkOptionalTab = 'projects'|'team'|'ai'|'schedule';
 export type WorkModulePolicy = {enabledModules:WorkModuleKey[];hiddenTabs:WorkOptionalTab[]};
@@ -639,6 +645,15 @@ export const api = {
   getWorkAudit: (id:string) => request<{events:WorkAuditEvent[]}>(`/api/business/organizations/${encodeURIComponent(id)}/audit`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
+  listWorkScheduleEvents:(organizationId:string,from:string,to:string,venueItemId?:string)=>request<{events:WorkScheduleEvent[];hasMore:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events?${new URLSearchParams({from,to,...(venueItemId?{venueItemId}:{})})}`,{cache:'no-store'}),
+  getWorkScheduleEvent:(organizationId:string,eventId:string)=>request<{event:WorkScheduleEvent}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events/${encodeURIComponent(eventId)}`,{cache:'no-store'}),
+  createWorkScheduleEvent:(organizationId:string,value:Partial<WorkScheduleValues>&Pick<WorkScheduleValues,'title'|'startsAt'|'endsAt'>&{recurrence?:WorkScheduleRecurrence})=>request<{events:WorkScheduleEvent[]}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events`,{method:'POST',body:JSON.stringify(value)}),
+  updateWorkScheduleEvent:(organizationId:string,eventId:string,value:Partial<WorkScheduleValues>&{revision:number;status?:Exclude<WorkScheduleStatus,'MOVED'>})=>request<{event:WorkScheduleEvent}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events/${encodeURIComponent(eventId)}`,{method:'PATCH',body:JSON.stringify(value)}),
+  moveWorkScheduleEvent:(organizationId:string,eventId:string,value:Partial<WorkScheduleValues>&Pick<WorkScheduleValues,'startsAt'|'endsAt'>&{revision:number})=>request<{event:WorkScheduleEvent}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events/${encodeURIComponent(eventId)}/move`,{method:'POST',body:JSON.stringify(value)}),
+  cancelWorkScheduleEvent:(organizationId:string,eventId:string,revision:number,scope:'single'|'future'|'series'='single')=>request<{count:number}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events/${encodeURIComponent(eventId)}/cancel`,{method:'POST',body:JSON.stringify({revision,scope})}),
+  listWorkScheduleResources:(organizationId:string)=>request<{resources:WorkScheduleResource[]}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/resources`,{cache:'no-store'}),
+  createWorkScheduleResource:(organizationId:string,value:{name:string;venueItemId?:string|null;capacity?:number|null})=>request<{resource:WorkScheduleResource}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/resources`,{method:'POST',body:JSON.stringify(value)}),
+  updateWorkScheduleResource:(organizationId:string,resourceId:string,value:{name?:string;venueItemId?:string|null;capacity?:number|null;archive?:boolean})=>request<{resource:WorkScheduleResource}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/resources/${encodeURIComponent(resourceId)}`,{method:'PATCH',body:JSON.stringify(value)}),
   getWorkConfiguration:(id:string)=>request<WorkConfiguration>(`/api/business/organizations/${encodeURIComponent(id)}/configuration`,{cache:'no-store'}),
   saveWorkConfiguration:(id:string,path:string,method:'POST'|'PATCH'|'DELETE',payload?:unknown)=>request<{ok?:boolean;role?:WorkCustomRole}>(`/api/business/organizations/${encodeURIComponent(id)}/${path}`,{method,...(method==='DELETE'?{}:{body:JSON.stringify(payload??{})})}),
   updateWorkTabs:(id:string,hiddenTabs:WorkOptionalTab[])=>request<{organization:WorkOrganization}>(`/api/business/organizations/${encodeURIComponent(id)}/tabs`,{method:'PATCH',body:JSON.stringify({hiddenTabs})}),

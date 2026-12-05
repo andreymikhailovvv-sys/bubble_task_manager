@@ -65,7 +65,6 @@ async function customValues(tx:Prisma.TransactionClient,organizationId:string,va
  const incoming=(value??{}) as Record<string,unknown>;
  const old=previous&&typeof previous==='object'&&!Array.isArray(previous)?previous as Record<string,Prisma.JsonValue>:{};
  const definitions=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',archivedAt:null}});
- const result:Prisma.InputJsonObject={};
  const entries:Record<string,Prisma.InputJsonValue>={};
  // Historical values for archived fields survive updates, but cannot be supplied by a client.
  for(const [key,v] of Object.entries(old))if(!definitions.some(f=>f.id===key)&&v!==null)entries[key]=v as Prisma.InputJsonValue;
@@ -85,7 +84,7 @@ async function customValues(tx:Prisma.TransactionClient,organizationId:string,va
    const val=await memberIds(tx,organizationId,[v]);entries[field.id]=val[0];
   }else return bad('Тип поля не поддерживается');
  }
- return {...result,...entries};
+ return entries;
 }
 type EventRow=Prisma.OrganizationScheduleEventGetPayload<{}>;
 async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:EventRow){
@@ -107,7 +106,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  const venueItemId=await lookup('venueItemId','venues')??resource?.venueItemId??null;
  if(resource?.venueItemId&&venueItemId!==resource.venueItemId)return bad('Ресурс относится к другой площадке');
  const plannedParticipants=count(get('plannedParticipants')),actualParticipants=count(get('actualParticipants'));
- if(resource?.capacity&&plannedParticipants!==null&&plannedParticipants>resource.capacity)return bad('Превышена вместимость ресурса');
+ if(resource?.capacity&&((plannedParticipants!==null&&plannedParticipants>resource.capacity)||(actualParticipants!==null&&actualParticipants>resource.capacity)))return bad('Превышена вместимость ресурса');
  const guideMemberIds=previous&&!Object.prototype.hasOwnProperty.call(b,'guideMemberIds')?previous.guideMemberIds:await memberIds(tx,organizationId,get('guideMemberIds',[]));
  return {title:text(get('title'),240,true)!,kind:kind as string,startsAt,endsAt,timeZone,resourceId:resource?.id??null,venueItemId,
  typeItemId:await lookup('typeItemId','excursion_types'),paymentItemId:await lookup('paymentItemId','payment_types'),sourceItemId:await lookup('sourceItemId','booking_sources'),
@@ -203,7 +202,7 @@ workScheduleRouter.post('/:organizationId/schedule/events/:eventId/cancel',write
  if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');
  const scope=req.body?.scope??'single';
  if(!['single','future','series'].includes(scope)||scope!=='single'&&!current.seriesId)return bad('Некорректная область отмены');
- const where:Prisma.OrganizationScheduleEventWhereInput={organizationId,status:'SCHEDULED',...(scope==='single'?{id:current.id}:{seriesId:current.seriesId,...(scope==='future'?{startsAt:{gte:current.startsAt}}:{})})};
+ const where:Prisma.OrganizationScheduleEventWhereInput={organizationId,status:'SCHEDULED',...(scope==='single'?{id:current.id}:{seriesId:current.seriesId,...(scope==='future'?{occurrence:{gte:current.occurrence??0}}:{})})};
  const changed=await tx.organizationScheduleEvent.updateMany({where,data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',current.id,{scope,count:changed.count});return {count:changed.count};
 }));
