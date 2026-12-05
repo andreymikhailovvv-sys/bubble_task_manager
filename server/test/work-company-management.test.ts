@@ -337,3 +337,29 @@ test('calendar connects the actual schedule API, permission gates and shared dia
  assert.match(editor,/field.required/);
  assert.match(css,/var\(--work-accent-soft\)/);
 });
+
+test('monthly sheet keeps original five columns and all ten source rows, including custom participant notation',async()=>{
+ const {calendarRange}=await import('../../client/src/lib/workScheduleCalendar.js');
+ const {defaultSheetSettings,normalizeSheetSettings,sheetSlots}=await import('../../client/src/lib/workScheduleSheet.js');
+ assert.equal(calendarRange('2026-02-13','table').days.length,28);
+ assert.equal(calendarRange('2024-02-13','table').days.length,29);
+ assert.equal(calendarRange('2026-12-05','list').days.length,7);
+ assert.equal(defaultSheetSettings.columns,5);
+ assert.equal(defaultSheetSettings.rows.length,10);
+ assert.equal(normalizeSheetSettings({columns:0,rows:[]}).columns,5);
+ assert.deepEqual(normalizeSheetSettings({rows:[]}).rows,['title']);
+ assert.ok(sheetSlots([],defaultSheetSettings).includes(690));
+});
+test('shift cycle and exceptions take priority and enforce assignment interval',async()=>{
+ const {shiftOnDay,shiftConflict,validShiftDay}=await import('../src/lib/work-shifts.js');
+ const p={memberId:'a',teamName:'1 смена',anchorDay:'2026-12-01',workDays:2,offDays:2,startMinute:660,endMinute:1260};
+ assert.equal(validShiftDay('2026-02-31'),false);
+ assert.equal(shiftOnDay(p,undefined,'2026-12-02').kind,'WORK');
+ assert.equal(shiftOnDay(p,undefined,'2026-12-03').kind,'OFF');
+ assert.equal(shiftOnDay(p,undefined,'2026-11-30').kind,'UNKNOWN');
+ const e={memberId:'a',day:'2026-12-03',kind:'WORK',startMinute:660,endMinute:1260,note:null};
+ const start=new Date('2026-12-03T08:00:00Z'),end=new Date('2026-12-03T09:00:00Z');
+ assert.equal(shiftConflict('a',start,end,[p],[]),'2026-12-03');
+ assert.equal(shiftConflict('a',start,end,[p],[e]),null);
+ assert.equal(shiftConflict('a',start,end,[],[]),null);
+});

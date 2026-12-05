@@ -232,6 +232,8 @@ model Organization {
   hiddenTabs String[] @default(["ai"])
   scheduleEvents OrganizationScheduleEvent[]
   scheduleResources OrganizationScheduleResource[]
+  shiftPatterns OrganizationShiftPattern[]
+  shiftExceptions OrganizationShiftException[]
   projects    OrganizationProject[]
   aiCreditsMilli Int                   @default(0)
   aiModel        String                @default("gpt-6.1-terra")
@@ -1941,6 +1943,10 @@ model OrganizationScheduleEvent {
   customerName String?
   customerPhone String?
   plannedParticipants Int?
+  participantDetails String?
+  paymentComment String?
+  transport String?
+  recordedByMemberId String?
   actualParticipants Int?
   guideMemberIds String[] @default([])
   notes String? @db.Text
@@ -1957,4 +1963,31 @@ model OrganizationScheduleEvent {
   @@index([organizationId,resourceId,startsAt])
   @@index([organizationId,seriesId])
   @@index([organizationId,status,startsAt])
+}
+
+model OrganizationShiftPattern {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ memberId String
+ teamName String
+ anchorDay String
+ workDays Int
+ offDays Int
+ startMinute Int
+ endMinute Int
+ @@unique([organizationId,memberId])
+}
+model OrganizationShiftException {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ memberId String
+ day String
+ kind String
+ startMinute Int?
+ endMinute Int?
+ note String?
+ @@unique([organizationId,memberId,day])
+ @@index([organizationId,day])
 }

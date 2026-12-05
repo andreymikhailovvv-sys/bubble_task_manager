@@ -162,7 +162,7 @@ workConfigurationRouter.delete('/:organizationId/fields/:fieldId',write('catalog
 const excursionTemplate=[
  {code:'venues',name:'Площадки',items:['Космос','Слово','Буран']},
  {code:'excursion_types',name:'Виды экскурсий',items:['Групповая','Сборная','Индивидуальная','VIP']},
- {code:'payment_types',name:'Способы оплаты',items:['Наличные','Безналичный расчёт','Бесплатно','Оплата на сайте']},
+ {code:'payment_types',name:'Способы оплаты',items:['бесплатно, ждем письмо','бесплатно, есть письмо','бесплатно, по гостевым','бесплатно, по гостевым (но есть письмо)','платно, безнал','платно, в кассе','платно, в кассе или на сайте','бесплатно, по регистрации на таймпад']},
  {code:'booking_sources',name:'Источники записи',items:['Телефон','Сайт','Электронная почта','На месте']}
 ];
 workConfigurationRouter.post('/:organizationId/catalog-template',write('catalog',async(tx,req)=>{

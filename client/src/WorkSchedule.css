@@ -86,3 +86,35 @@
 .work-root .work-schedule-overview-link{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .work-root .work-create-dialog:has(.work-schedule-form){width:min(660px,calc(100vw - 32px))}
 .work-root .work-schedule-event:focus-visible{outline:2px solid var(--work-accent);outline-offset:-2px;z-index:3}
+
+/* Monthly spreadsheet: frozen date headings and the original repeated field rows. */
+.work-root .work-sheet{min-width:0;display:grid;gap:10px}
+.work-root .work-sheet-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--work-muted)}
+.work-root .work-sheet-scroll{overflow:auto;max-height:73vh;border:1px solid var(--work-control-border);border-radius:8px;background:var(--work-surface)}
+.work-root .work-sheet-grid{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;font-size:11px;color:var(--work-text)}
+.work-root .work-sheet-grid :is(th,td){box-sizing:border-box;border-right:1px solid var(--work-border);border-bottom:1px solid var(--work-border);padding:4px;vertical-align:middle;overflow-wrap:anywhere}
+.work-root .work-sheet-grid thead th{position:sticky;z-index:5;top:0;background:var(--work-surface);text-align:center;height:28px}
+.work-root .work-sheet-grid thead tr:nth-child(2) th{top:28px;background:var(--work-accent-soft);color:var(--work-accent)}
+.work-root .work-sheet-grid thead tr:nth-child(3) th{top:56px;height:58px;background:var(--work-danger-soft);font-weight:500;overflow:hidden}
+.work-root .work-sheet-shifts small{display:block;color:var(--work-danger)}
+.work-root .work-sheet-grid .work-sheet-time,.work-root .work-sheet-grid .work-sheet-label{position:sticky;left:0;z-index:3;background:var(--work-surface-raised);color:var(--work-text)}
+.work-root .work-sheet-grid .work-sheet-time{width:68px;min-width:68px;text-align:center;vertical-align:top}
+.work-root .work-sheet-grid .work-sheet-label{left:68px;width:162px;min-width:162px;text-align:left;font-weight:600}
+.work-root .work-sheet-grid thead :is(.work-sheet-time,.work-sheet-label){z-index:7}
+.work-root .work-sheet-grid .work-sheet-block-start :is(th,td){border-top:2px solid var(--work-control-border)}
+.work-root .work-sheet-grid .work-sheet-day-start{border-left:2px solid var(--work-control-border)}
+.work-root .work-sheet-grid .work-sheet-public :is(th,td){background:var(--work-warning-soft);color:var(--work-text)}
+.work-root .work-sheet-grid td{height:25px;padding:0}
+.work-root .work-sheet-grid td button{display:block;min-height:25px;width:100%;text-align:left;padding:4px 6px;border:0;background:none;color:inherit;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.work-root .work-sheet-grid td button:hover,.work-root .work-sheet-grid td button:focus-visible{background:var(--work-accent-soft);outline:1px solid var(--work-accent);outline-offset:-1px}
+.work-root .work-sheet-grid .work-sheet-add{color:var(--work-muted);opacity:.45;text-align:center}
+.work-root .work-sheet-grid .work-sheet-add:hover{opacity:1}
+.work-root .work-sheet-shift-preview{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:12px}
+.work-root .work-sheet-shift-preview>div{display:grid;gap:4px;padding:6px;border:1px solid var(--work-border);border-radius:6px;text-align:center;font-size:10px;color:var(--work-muted)}
+
+.work-root .work-sheet-cell{display:flex;align-items:center;min-width:0}
+.work-root .work-sheet-grid td .work-sheet-open{flex:0 0 24px;width:24px;padding:4px;text-align:center;color:var(--work-accent)}
+.work-root .work-sheet-inline{display:grid;gap:2px;padding:2px;background:var(--work-accent-soft)}
+.work-root .work-sheet-inline :is(input,select){width:100%;min-width:0;min-height:26px;padding:3px;font-size:11px;border-color:var(--work-accent)}
+.work-root .work-sheet-inline>div{display:flex;justify-content:flex-end;gap:3px}
+.work-root .work-sheet-grid .work-sheet-inline button{width:26px;min-height:22px;text-align:center;padding:2px;color:var(--work-accent)}

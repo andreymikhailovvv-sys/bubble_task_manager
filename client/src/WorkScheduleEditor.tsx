@@ -10,14 +10,14 @@ export const dictionaryItems=(config:WorkConfiguration,code:string)=>config.dict
 export function scheduleLabel(items:readonly WorkDictionaryItem[],id:string|null){return id?items.find(item=>item.id===id)?.label??'Архивное значение':'—';}
 type Seed={day:string;minute:number;venue:string;kind:WorkScheduleKind};
 type Props={organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;resources:WorkScheduleResource[];event?:WorkScheduleEvent;seed?:Seed;canManage:boolean;onClose:()=>void;onSaved:(day:string)=>void};
-type Draft={title:string;kind:WorkScheduleKind;start:string;end:string;venue:string;resource:string;type:string;payment:string;source:string;customer:string;phone:string;planned:string;actual:string;guides:string[];notes:string;custom:Record<string,string>};
+type Draft={title:string;kind:WorkScheduleKind;start:string;end:string;venue:string;resource:string;type:string;payment:string;source:string;customer:string;phone:string;planned:string;actual:string;participantDetails:string;paymentComment:string;transport:string;recorder:string;guides:string[];notes:string;custom:Record<string,string>};
 function seedTime(day:string,minute:number){
  const adjusted=addCalendarDays(day,Math.floor(minute/1440)),m=minute%1440;
  return adjusted+'T'+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 }
 function initialDraft(event:WorkScheduleEvent|undefined,seed:Seed|undefined):Draft{
  const day=seed?.day??calendarDate(new Date()),minute=seed?.minute??660;
- return {title:event?.title??'',kind:event?.kind??seed?.kind??'excursion',start:event?calendarLocal(event.startsAt).slice(0,16):seedTime(day,minute),end:event?calendarLocal(event.endsAt).slice(0,16):seedTime(day,minute+60),venue:event?.venueItemId??seed?.venue??'',resource:event?.resourceId??'',type:event?.typeItemId??'',payment:event?.paymentItemId??'',source:event?.sourceItemId??'',customer:event?.customerName??'',phone:event?.customerPhone??'',planned:event?.plannedParticipants?.toString()??'',actual:event?.actualParticipants?.toString()??'',guides:event?.guideMemberIds??[],notes:event?.notes??'',custom:Object.fromEntries(Object.entries(event?.customValues??{}).map(([k,v])=>[k,v===null?'':String(v)]))};
+ return {title:event?.title??'',kind:event?.kind??seed?.kind??'excursion',start:event?calendarLocal(event.startsAt).slice(0,16):seedTime(day,minute),end:event?calendarLocal(event.endsAt).slice(0,16):seedTime(day,minute+60),venue:event?.venueItemId??seed?.venue??'',resource:event?.resourceId??'',type:event?.typeItemId??'',payment:event?.paymentItemId??'',source:event?.sourceItemId??'',customer:event?.customerName??'',phone:event?.customerPhone??'',planned:event?.plannedParticipants?.toString()??'',actual:event?.actualParticipants?.toString()??'',participantDetails:event?.participantDetails??'',paymentComment:event?.paymentComment??'',transport:event?.transport??'',recorder:event?.recordedByMemberId??'',guides:event?.guideMemberIds??[],notes:event?.notes??'',custom:Object.fromEntries(Object.entries(event?.customValues??{}).map(([k,v])=>[k,v===null?'':String(v)]))};
 }
 function Field({label,children}:{label:string;children:ReactNode}){return <label className="work-schedule-field"><span>{label}</span>{children}</label>;}
 function Options({items,value}:{items:readonly WorkDictionaryItem[];value:string}){
@@ -46,7 +46,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
   if(!startsAt||!endsAt||Date.parse(endsAt)<=Date.parse(startsAt)){setError('Окончание должно быть позже начала. Проверьте дату и время.');return;}
   if(event&&mode==='move'&&draft.start===initial.start&&draft.end===initial.end){setError('Укажите новое время записи.');return;}
   if(event&&mode==='edit'&&event.status==='SCHEDULED'&&(draft.start!==initial.start||draft.end!==initial.end)){setError('Для изменения времени запланированной записи используйте «Перенести».');return;}
-  const values:WorkScheduleValues={title:draft.title,kind:draft.kind,startsAt,endsAt,timeZone:event?.timeZone??WORK_CALENDAR_ZONE,venueItemId:draft.venue||null,resourceId:draft.resource||null,typeItemId:draft.type||null,paymentItemId:draft.payment||null,sourceItemId:draft.source||null,customerName:draft.customer||null,customerPhone:draft.phone||null,plannedParticipants:draft.planned===''?null:Number(draft.planned),actualParticipants:draft.actual===''?null:Number(draft.actual),guideMemberIds:draft.guides,notes:draft.notes||null,customValues:{}};
+  const values:WorkScheduleValues={title:draft.title,kind:draft.kind,startsAt,endsAt,timeZone:event?.timeZone??WORK_CALENDAR_ZONE,venueItemId:draft.venue||null,resourceId:draft.resource||null,typeItemId:draft.type||null,paymentItemId:draft.payment||null,sourceItemId:draft.source||null,customerName:draft.customer||null,customerPhone:draft.phone||null,plannedParticipants:draft.planned===''?null:Number(draft.planned),actualParticipants:draft.actual===''?null:Number(draft.actual),guideMemberIds:draft.guides,notes:draft.notes||null,participantDetails:draft.participantDetails||null,paymentComment:draft.paymentComment||null,transport:draft.transport||null,recordedByMemberId:draft.recorder||null,customValues:{}};
   for(const field of fields){
    if(draft.kind!=='excursion')continue;
    const val=draft.custom[field.id]??'';
@@ -68,7 +68,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
     else await api.updateWorkScheduleEvent(organizationId,event.id,{...delta,revision:event.revision,...(held?{status:'HELD' as const}:{})});
    }else{
     const recurrence:WorkScheduleRecurrence|undefined=frequency?{frequency,count:repeatCount,interval}:undefined;
-    await api.createWorkScheduleEvent(organizationId,{...values,recurrence});
+    await api.createWorkScheduleEvent(organizationId,{...values,recordedByMemberId:values.recordedByMemberId??undefined,recurrence});
    }
    onSaved(calendarDate(startsAt));onClose();
   }catch(e){setError(errorText(e));}finally{setBusy(false);}
@@ -106,6 +106,10 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
       <Field label="Участников (план)"><input type="number" min={0} max={100000} step={1} value={draft.planned} onChange={e=>set('planned',e.target.value)} placeholder="Неизвестно"/></Field>
       <Field label="Участников (факт)"><input type="number" min={0} max={100000} step={1} value={draft.actual} onChange={e=>set('actual',e.target.value)} placeholder="Неизвестно"/></Field>
      </div>
+     <Field label="Кол-во человек, класс, возраст (текст)"><input value={draft.participantDetails} maxLength={500} onChange={e=>set('participantDetails',e.target.value)}/></Field>
+     <Field label="Комментарий к оплате"><textarea rows={2} maxLength={4000} value={draft.paymentComment} onChange={e=>set('paymentComment',e.target.value)}/></Field>
+     <Field label="Транспорт"><input value={draft.transport} maxLength={2000} onChange={e=>set('transport',e.target.value)}/></Field>
+     <Field label="Кто записал группу"><select value={draft.recorder} onChange={e=>set('recorder',e.target.value)}><option value="">Не указан</option>{draft.recorder&&!workspace.members.some(m=>m.id===draft.recorder)&&<option value={draft.recorder}>Бывший сотрудник</option>}{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select></Field>
      <details className="work-schedule-details" open={event?true:undefined}><summary><UsersRound size={15}/> Экскурсоводы <span>{draft.guides.length||'Не назначены'}</span><ChevronDown size={15}/></summary><div className="work-schedule-guide-list">{workspace.members.map(m=><label key={m.id}><input type="checkbox" checked={draft.guides.includes(m.id)} onChange={e=>set('guides',e.target.checked?[...draft.guides,m.id]:draft.guides.filter(id=>id!==m.id))}/>{scheduleMemberName(m)}</label>)}{draft.guides.filter(id=>!workspace.members.some(m=>m.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>set('guides',draft.guides.filter(x=>x!==id))}/> Бывший сотрудник</label>)}</div></details>
      <details className="work-schedule-details" open={event?true:undefined}><summary>Заказчик и источник <ChevronDown size={15}/></summary><div className="work-schedule-fields-2"><Field label="Организация / ФИО"><input value={draft.customer} maxLength={240} onChange={e=>set('customer',e.target.value)}/></Field><Field label="Контактный телефон"><input type="tel" value={draft.phone} maxLength={80} onChange={e=>set('phone',e.target.value)}/></Field><Field label="Источник записи"><select value={draft.source} onChange={e=>set('source',e.target.value)}><Options items={sources} value={draft.source}/></select></Field></div></details>
      {fields.length>0&&<div className="work-schedule-custom"><h3>Дополнительные поля</h3><div className="work-schedule-fields-2">{fields.map(renderCustom)}</div></div>}

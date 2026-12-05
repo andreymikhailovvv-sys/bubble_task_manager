@@ -6,6 +6,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
+import {validShiftDay,shiftDay,shiftDistance,shiftConflict} from '../lib/work-shifts.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {scheduleDate,scheduleZone,scheduleOccurrences,SCHEDULE_KINDS,SCHEDULE_STATUSES} from '../lib/work-schedule.js';
 
@@ -111,10 +112,15 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  return {title:text(get('title'),240,true)!,kind:kind as string,startsAt,endsAt,timeZone,resourceId:resource?.id??null,venueItemId,
  typeItemId:await lookup('typeItemId','excursion_types'),paymentItemId:await lookup('paymentItemId','payment_types'),sourceItemId:await lookup('sourceItemId','booking_sources'),
  customerName:text(get('customerName'),240),customerPhone:text(get('customerPhone'),80),plannedParticipants,actualParticipants,guideMemberIds,notes:text(get('notes'),20000),
+ participantDetails:text(get('participantDetails'),500),paymentComment:text(get('paymentComment'),4000),transport:text(get('transport'),2000),recordedByMemberId:previous&&!Object.prototype.hasOwnProperty.call(b,'recordedByMemberId')?previous.recordedByMemberId:get('recordedByMemberId')?(await memberIds(tx,organizationId,[get('recordedByMemberId')]))[0]:null,
  customValues:kind==='excursion'?await customValues(tx,organizationId,b.customValues,true,previous?.customValues):await customValues(tx,organizationId,b.customValues,false,previous?.customValues)};
 }
 type EventData=Awaited<ReturnType<typeof eventData>>;
-async function ensureSlot(tx:Prisma.TransactionClient,organizationId:string,data:EventData,excludeId?:string){
+async function ensureSlot(tx:Prisma.TransactionClient,organizationId:string,data:EventData,excludeId?:string,checkShifts=true){
+ if(checkShifts&&data.kind==='excursion'&&data.guideMemberIds.length){
+  const [patterns,exceptions]=await Promise.all([tx.organizationShiftPattern.findMany({where:{organizationId,memberId:{in:data.guideMemberIds}}}),tx.organizationShiftException.findMany({where:{organizationId,memberId:{in:data.guideMemberIds},day:{gte:shiftDay(data.startsAt),lte:shiftDay(data.endsAt)}}})]);
+  for(const guide of data.guideMemberIds){const day=shiftConflict(guide,data.startsAt,data.endsAt,patterns,exceptions);if(day)conflict('Экскурсовод недоступен по графику: '+day+'. Измените назначение или оформите замену в сменах.');}
+ }
  const or:Prisma.OrganizationScheduleEventWhereInput[]=[];
  if(data.resourceId)or.push({resourceId:data.resourceId});
  if(data.guideMemberIds.length)or.push({guideMemberIds:{hasSome:data.guideMemberIds}});
@@ -165,6 +171,7 @@ workScheduleRouter.get('/:organizationId/schedule/events/:eventId',asyncHandler(
 }));
 workScheduleRouter.post('/:organizationId/schedule/events',write(async(tx,req)=>{
  const organizationId=req.params.organizationId,userId=req.user!.id,data=await eventData(tx,req);
+ if(!Object.prototype.hasOwnProperty.call(req.body??{},'recordedByMemberId')){const member=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId,userId}},select:{id:true}});data.recordedByMemberId=member?.id??null;}
  const occurrences=scheduleOccurrences(data.startsAt,data.endsAt,data.timeZone,req.body?.recurrence);
  if(!occurrences)return bad('Некорректное повторение: до 60 записей в пределах года');
  const seriesId=occurrences.length>1?randomUUID():null;
@@ -184,7 +191,7 @@ workScheduleRouter.patch('/:organizationId/schedule/events/:eventId',write(async
  if(!SCHEDULE_STATUSES.includes(status))return bad('Некорректный статус');
  if(status==='CANCELLED'){if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',event.id,{status});return {event};}
  const data=await eventData(tx,req,current);
- await ensureSlot(tx,organizationId,data,current.id);
+ await ensureSlot(tx,organizationId,data,current.id,current.startsAt.getTime()!==data.startsAt.getTime()||current.endsAt.getTime()!==data.endsAt.getTime()||current.kind!==data.kind||JSON.stringify(current.guideMemberIds)!==JSON.stringify(data.guideMemberIds));
  const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{...data,status,revision:{increment:1},updatedByUserId:req.user!.id}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_UPDATED',event.id,{status});return {event};
 }));
@@ -205,4 +212,45 @@ workScheduleRouter.post('/:organizationId/schedule/events/:eventId/cancel',write
  const where:Prisma.OrganizationScheduleEventWhereInput={organizationId,status:'SCHEDULED',...(scope==='single'?{id:current.id}:{seriesId:current.seriesId,...(scope==='future'?{occurrence:{gte:current.occurrence??0}}:{})})};
  const changed=await tx.organizationScheduleEvent.updateMany({where,data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',current.id,{scope,count:changed.count});return {count:changed.count};
+}));
+
+function shiftHours(start:unknown,end:unknown){
+ if(typeof start!=='number'||typeof end!=='number'||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>1440||start>=end)return bad('Укажите рабочие часы в пределах суток');
+ return {startMinute:start,endMinute:end};
+}
+async function shiftMember(tx:Prisma.TransactionClient,organizationId:string,value:unknown){
+ const memberId=id(value);
+ if(!memberId||!await tx.organizationMember.findFirst({where:{id:memberId,organizationId}}))return bad('Сотрудник не принадлежит организации');
+ return memberId;
+}
+workScheduleRouter.get('/:organizationId/schedule/shifts',asyncHandler(async(req,res)=>{
+ try{
+  await access(prisma,req);
+  const from=req.query.from,to=req.query.to;
+  if(!validShiftDay(from)||!validShiftDay(to)||shiftDistance(from,to)<0||shiftDistance(from,to)>92)return bad('Некорректный период смен');
+  const organizationId=req.params.organizationId;
+  const [patterns,exceptions,members]=await Promise.all([prisma.organizationShiftPattern.findMany({where:{organizationId}}),prisma.organizationShiftException.findMany({where:{organizationId,day:{gte:from,lte:to}}}),prisma.organizationMember.findMany({where:{organizationId},select:{id:true}})]);
+  const ids=new Set(members.map(m=>m.id));
+  res.json({patterns:patterns.filter(p=>ids.has(p.memberId)),exceptions:exceptions.filter(e=>ids.has(e.memberId)).map(e=>({...e,note:null}))});
+ }catch(e){respond(res,e);}
+}));
+workScheduleRouter.post('/:organizationId/schedule/shifts/pattern',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,b=req.body||{},memberId=await shiftMember(tx,organizationId,b.memberId);
+ if(b.clear===true){await tx.organizationShiftPattern.deleteMany({where:{organizationId,memberId}});await recordWorkAudit(tx,organizationId,req.user!.id,'SHIFT_UPDATED',memberId,{cleared:true});return {ok:true};}
+ if(!validShiftDay(b.anchorDay)||!Number.isInteger(b.workDays)||b.workDays<1||b.workDays>31||!Number.isInteger(b.offDays)||b.offDays<0||b.offDays>31)return bad('Некорректный цикл смен');
+ const data={teamName:text(b.teamName,80)??'',anchorDay:b.anchorDay,workDays:b.workDays as number,offDays:b.offDays as number,...shiftHours(b.startMinute,b.endMinute)};
+ await tx.organizationShiftPattern.upsert({where:{organizationId_memberId:{organizationId,memberId}},create:{organizationId,memberId,...data},update:data});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHIFT_UPDATED',memberId,{anchorDay:data.anchorDay});return {ok:true};
+}));
+workScheduleRouter.post('/:organizationId/schedule/shifts/exception',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,b=req.body||{},memberId=await shiftMember(tx,organizationId,b.memberId);
+ if(!validShiftDay(b.day))return bad('Некорректная дата');
+ const day=b.day;
+ if(b.clear===true){await tx.organizationShiftException.deleteMany({where:{organizationId,memberId,day}});}
+ else{
+  if(!['WORK','OFF','LEAVE','SICK'].includes(b.kind))return bad('Некорректный статус смены');
+  const data={kind:b.kind as string,...(b.kind==='WORK'?shiftHours(b.startMinute,b.endMinute):{startMinute:null,endMinute:null}),note:null};
+  await tx.organizationShiftException.upsert({where:{organizationId_memberId_day:{organizationId,memberId,day}},create:{organizationId,memberId,day,...data},update:data});
+ }
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHIFT_UPDATED',memberId,{day});return {ok:true};
 }));

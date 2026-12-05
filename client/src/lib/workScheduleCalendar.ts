@@ -2,6 +2,7 @@ import type {WorkScheduleEvent} from './api';
 
 export const WORK_CALENDAR_ZONE='Europe/Moscow';
 const DAY=86400000;
+const localFormatters=new Map<string,Intl.DateTimeFormat>();
 export const calendarDate=(date:Date|string,zone=WORK_CALENDAR_ZONE)=>{
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(date));
  const part=(type:string)=>parts.find(p=>p.type===type)?.value||'';
@@ -14,7 +15,7 @@ export function weekStart(day:string){
  const weekday=new Date(day+'T00:00:00Z').getUTCDay();return addCalendarDays(day,-(weekday+6)%7);
 }
 export function calendarLocal(date:Date|string,zone=WORK_CALENDAR_ZONE){
- const d=new Date(date);const parts=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d);
+ const d=new Date(date);let formatter=localFormatters.get(zone);if(!formatter){formatter=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});localFormatters.set(zone,formatter);}const parts=formatter.formatToParts(d);
  const part=(type:string)=>parts.find(p=>p.type===type)?.value||'';
  return part('year')+'-'+part('month')+'-'+part('day')+'T'+part('hour')+':'+part('minute')+':'+part('second');
 }
@@ -32,9 +33,10 @@ export function localToInstant(value:string,zone=WORK_CALENDAR_ZONE):string|null
  }catch{return null;}
  return null;
 }
-export function calendarRange(day:string,view:'day'|'week'|'table'){
- const start=view==='week'?weekStart(day):day;
- const days=Array.from({length:view==='day'?1:7},(_,i)=>addCalendarDays(start,i));
+export function calendarRange(day:string,view:'day'|'week'|'list'|'table'){
+ const start=view==='table'?day.slice(0,7)+'-01':view==='week'?weekStart(day):day;
+ const count=view==='table'?new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(5,7)),0)).getUTCDate():view==='day'?1:7;
+ const days=Array.from({length:count},(_,i)=>addCalendarDays(start,i));
  return {days,from:localToInstant(start+'T00:00')!,to:localToInstant(addCalendarDays(start,days.length)+'T00:00')!};
 }
 export function clock(date:string){return new Intl.DateTimeFormat('ru-RU',{timeZone:WORK_CALENDAR_ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(date));}
