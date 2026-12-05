@@ -4,7 +4,8 @@ import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { isGuestAccount } from '../lib/guest-account.js';
-import { invitationTokenHash, validInvitationToken } from '../lib/work-company-roles.js';
+import {recordWorkAudit} from '../lib/work-audit.js';
+import { canManageOrganization, invitationTokenHash, validInvitationToken } from '../lib/work-company-roles.js';
 
 export const workInvitationRouter = Router();
 workInvitationRouter.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next(); });
@@ -43,9 +44,11 @@ workInvitationRouter.post('/:token/accept', requireAuth, asyncHandler(async (req
     const result = await prisma.$transaction(async tx => {
       const invitation = await tx.organizationInvitation.findUnique({
         where: { tokenHash },
-        select: { id: true, role: true, organizationId: true, expiresAt: true, usedAt: true, revokedAt: true }
+        select: { id: true, role: true, organizationId: true, createdById:true, expiresAt: true, usedAt: true, revokedAt: true }
       });
       if (!invitation || invitation.usedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) return { status: 'invalid' as const };
+      const issuer=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:invitation.organizationId,userId:invitation.createdById}},select:{role:true}});
+      if(!issuer||!canManageOrganization(issuer.role)||(invitation.role==='ADMIN'&&issuer.role!=='OWNER')||invitation.role==='OWNER')return {status:'invalid' as const};
       const member = await tx.organizationMember.findUnique({
         where: { organizationId_userId: { organizationId: invitation.organizationId, userId: actor.id } }, select: { id: true }
       });
@@ -54,9 +57,10 @@ workInvitationRouter.post('/:token/accept', requireAuth, asyncHandler(async (req
         where: { id: invitation.id, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() }
       });
       if (updated.count !== 1) return { status: 'invalid' as const };
-      await tx.organizationMember.create({
+      const joined=await tx.organizationMember.create({
         data: { organizationId: invitation.organizationId, userId: actor.id, role: invitation.role }
       });
+      await recordWorkAudit(tx,invitation.organizationId,actor.id,'MEMBER_JOINED',joined.id,{role:invitation.role,invitationId:invitation.id});
       return { status: 'joined' as const, organizationId: invitation.organizationId };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (result.status === 'invalid') { res.status(404).json({ error: 'Приглашение уже использовано или истекло' }); return; }

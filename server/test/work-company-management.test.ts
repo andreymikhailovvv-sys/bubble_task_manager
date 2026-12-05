@@ -89,3 +89,27 @@ test('organization changes are additive and never rewrite personal data',async()
   assert.match(work,/onChange=\{event=>selectOrganization\(event\.target\.value\)\}/);
   assert.match(work,/onOpenCompanyCard=\{\(\)=>setCompanyCardOpen\(true\)\}/);
 });
+
+test('Work audit, revocation and account deletion keep tenant changes atomic',async()=>{
+ const [company,invites,api,schema,sql,join,audit]=await Promise.all([
+ read('../src/routes/business-company-management.ts'),read('../src/routes/business-invitations.ts'),
+ read('../src/routes/api.ts'),read('../prisma/schema.prisma'),read('../prisma/migrations/20261205130000_work_pilot_access_audit/migration.sql'),
+ read('../../client/src/WorkInvitationJoin.tsx'),read('../../client/src/WorkAuditLog.tsx')
+ ]);
+ assert.match(schema,/model OrganizationAuditEvent/);
+ assert.match(sql,/CREATE TABLE "OrganizationAuditEvent"/);
+ assert.doesNotMatch(sql,/ALTER TABLE "(User|Task|Sphere)"/);
+ assert.match(company,/get\('\/:organizationId\/audit'[\s\S]*?managerFor\(req,res\)[\s\S]*?where:\{organizationId:req\.params\.organizationId\}/);
+ assert.match(company,/recordWorkAudit\(tx,organizationId,currentActor\.userId,'MEMBER_UPDATED'/);
+ assert.match(company,/organizationInvitation\.updateMany\(\{where:\{organizationId,createdById:target\.userId/);
+ assert.match(invites,/!issuer\|\|!canManageOrganization\(issuer\.role\)/);
+ assert.match(invites,/recordWorkAudit\(tx,invitation\.organizationId,actor\.id,'MEMBER_JOINED'/);
+ const deletion=api.slice(api.indexOf("apiRouter.delete('/user/account'"),api.indexOf('const requireAdminPassword'));
+ assert.match(deletion,/owners<=1\)return false/);
+ assert.match(deletion,/tx\.user\.delete/);
+ assert.match(deletion,/TransactionIsolationLevel\.Serializable/);
+ assert.match(join,/api\.register\(/);
+ assert.match(join,/consentAccepted:consent/);
+ assert.match(join,/api\.previewWorkInvitation\(token\)/);
+ assert.match(audit,/api\.getWorkAudit\(organizationId\)/);
+});

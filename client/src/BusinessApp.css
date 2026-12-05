@@ -497,3 +497,17 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-company-error{background:var(--work-danger-soft);border-color:var(--work-danger-border)}
 .work-root .work-delete-action{padding:7px 10px}
 .work-root :is(.work-icon-danger,.work-delete-action):hover:not(:disabled){background:var(--work-danger-soft);filter:brightness(.95)}
+
+/* Work onboarding and tenant audit, using Work theme tokens. */
+.work-root .work-join-card .work-project-switch{margin:16px 0 0}
+.work-root .work-join-consent{display:flex;align-items:flex-start;gap:9px;line-height:1.55}
+.work-root .work-join-consent input[type=checkbox]{width:17px;height:17px;flex:none;margin-top:3px;accent-color:var(--work-accent)}
+.work-root .work-join-consent a{color:var(--work-accent);text-decoration:underline}
+.work-root .work-audit-refresh{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--work-border);background:var(--work-surface-raised);color:var(--work-text)}
+.work-root .work-audit-list{display:grid;gap:8px;margin-top:14px}
+.work-root .work-audit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--work-border);border-radius:11px;background:var(--work-surface)}
+.work-root .work-audit-row strong,.work-root .work-audit-row small{display:block;overflow-wrap:anywhere}
+.work-root .work-audit-row strong{font-size:13px;font-weight:650}
+.work-root .work-audit-row small,.work-root .work-audit-row time{font-size:12px;color:var(--work-muted)}
+.work-root .work-audit-row time{white-space:nowrap}
+@media(max-width:600px){.work-root .work-audit-row{align-items:flex-start;flex-direction:column;gap:5px}}

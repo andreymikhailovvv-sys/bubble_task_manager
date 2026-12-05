@@ -10,6 +10,8 @@ import {
   INVITATION_LIFETIME_MS
 } from '../lib/work-company-roles.js';
 
+import {recordWorkAudit} from '../lib/work-audit.js';
+
 export const workCompanyRouter = Router();
 workCompanyRouter.use(requireAuth, (_req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -17,6 +19,12 @@ workCompanyRouter.use(requireAuth, (_req, res, next) => {
 });
 
 type Actor = { userId: string; role: OrganizationRole };
+class WorkAccessChanged extends Error {}
+async function currentManager(tx:Prisma.TransactionClient,organizationId:string,userId:string){
+  const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId,userId}},select:{role:true}});
+  if(!actor||!canManageOrganization(actor.role))throw new WorkAccessChanged();
+  return actor;
+}
 async function actorFor(req: Request, res: Response): Promise<Actor | null> {
   const organizationId = req.params.organizationId;
   if (!organizationId || organizationId.length > 128) {
@@ -41,6 +49,7 @@ async function managerFor(req: Request, res: Response): Promise<Actor | null> {
 }
 const orgFields = { id: true, name: true, createdAt: true, updatedAt: true } as const;
 const dbFailure = (cause: unknown, res: Response): boolean => {
+  if(cause instanceof WorkAccessChanged){res.status(403).json({error:'Права доступа изменились'});return true;}
   if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === 'P2002') {
     res.status(409).json({ error: 'Такая запись уже существует' });
     return true;
@@ -92,13 +101,31 @@ workCompanyRouter.get('/:organizationId/workspace', asyncHandler(async (req, res
     departments, invitations });
 }));
 
+// The log is restricted to organization owners/admins, not platform-wide readers.
+workCompanyRouter.get('/:organizationId/audit', asyncHandler(async(req,res)=>{
+  const actor=await managerFor(req,res);
+  if(!actor)return;
+  const events=await prisma.organizationAuditEvent.findMany({
+    where:{organizationId:req.params.organizationId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100,
+    select:{id:true,actorUserId:true,action:true,targetId:true,details:true,createdAt:true}
+  });
+  res.json({events});
+}));
+
 workCompanyRouter.patch('/:organizationId', asyncHandler(async (req, res) => {
   const actor = await managerFor(req, res);
   if (!actor) return;
   const name = normalizeOrganizationName(req.body?.name);
   if (!name) { res.status(400).json({ error: 'Название компании должно содержать от 2 до 100 символов' }); return; }
-  const updated = await prisma.organization.update({ where: { id: req.params.organizationId }, data: { name }, select: orgFields });
-  res.json({ organization: { ...updated, role: actor.role } });
+  try {
+    const updated=await prisma.$transaction(async tx=>{
+      const current=await currentManager(tx,req.params.organizationId,actor.userId);
+      const organization=await tx.organization.update({where:{id:req.params.organizationId},data:{name},select:orgFields});
+      await recordWorkAudit(tx,organization.id,actor.userId,'ORGANIZATION_RENAMED',organization.id,{name});
+      return {...organization,role:current.role};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    res.json({organization:updated});
+  }catch(error){if(!dbFailure(error,res))throw error;}
 }));
 
 workCompanyRouter.post('/:organizationId/departments', asyncHandler(async (req, res) => {
@@ -106,10 +133,15 @@ workCompanyRouter.post('/:organizationId/departments', asyncHandler(async (req, 
   const name = normalizeDepartmentName(req.body?.name);
   if (!name) { res.status(400).json({ error: 'Название подразделения: 2–80 символов' }); return; }
   try {
-    const department = await prisma.organizationDepartment.create({
-      data: { organizationId: req.params.organizationId, name },
-      select: { id: true, name: true, createdAt: true }
-    });
+    const department = await prisma.$transaction(async tx=>{
+      const organizationId=req.params.organizationId;
+      await currentManager(tx,organizationId,req.user!.id);
+      const department=await tx.organizationDepartment.create({
+        data:{organizationId,name},select:{id:true,name:true,createdAt:true}
+      });
+      await recordWorkAudit(tx,organizationId,req.user!.id,'DEPARTMENT_CREATED',department.id,{name});
+      return department;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
     res.status(201).json({ department });
   } catch (error) { if (!dbFailure(error, res)) throw error; }
 }));
@@ -118,18 +150,30 @@ workCompanyRouter.patch('/:organizationId/departments/:departmentId', asyncHandl
   const name = normalizeDepartmentName(req.body?.name);
   if (!name) { res.status(400).json({ error: 'Название подразделения: 2–80 символов' }); return; }
   try {
-    const changed = await prisma.organizationDepartment.updateMany({
-      where: { id: req.params.departmentId, organizationId: req.params.organizationId }, data: { name }
-    });
+    const changed = await prisma.$transaction(async tx=>{
+      await currentManager(tx,req.params.organizationId,req.user!.id);
+      const changed=await tx.organizationDepartment.updateMany({
+        where: { id: req.params.departmentId, organizationId: req.params.organizationId }, data: { name }
+      });
+      if(changed.count)await recordWorkAudit(tx,req.params.organizationId,req.user!.id,'DEPARTMENT_RENAMED',req.params.departmentId,{name});
+      return changed;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
     if (!changed.count) { res.status(404).json({ error: 'Подразделение не найдено' }); return; }
     res.json({ department: { id: req.params.departmentId, name } });
   } catch (error) { if (!dbFailure(error, res)) throw error; }
 }));
 workCompanyRouter.delete('/:organizationId/departments/:departmentId', asyncHandler(async (req, res) => {
   if (!await managerFor(req, res)) return;
-  const changed = await prisma.organizationDepartment.deleteMany({ where: { id: req.params.departmentId, organizationId: req.params.organizationId } });
-  if (!changed.count) { res.status(404).json({ error: 'Подразделение не найдено' }); return; }
-  res.json({ ok: true });
+  try{
+    const changed=await prisma.$transaction(async tx=>{
+      await currentManager(tx,req.params.organizationId,req.user!.id);
+      const changed=await tx.organizationDepartment.deleteMany({ where: { id: req.params.departmentId, organizationId: req.params.organizationId } });
+      if(changed.count)await recordWorkAudit(tx,req.params.organizationId,req.user!.id,'DEPARTMENT_DELETED',req.params.departmentId);
+      return changed;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    if(!changed.count){res.status(404).json({error:'Подразделение не найдено'});return;}
+    res.json({ok:true});
+  }catch(error){if(!dbFailure(error,res))throw error;}
 }));
 
 workCompanyRouter.patch('/:organizationId/members/:memberId', asyncHandler(async (req, res) => {
@@ -167,6 +211,11 @@ workCompanyRouter.patch('/:organizationId/members/:memberId', asyncHandler(async
         data: { ...(changeRole ? { role: nextRole } : {}), ...(changeDepartment ? { departmentId: req.body.departmentId } : {}) },
         select: { id: true, role: true, departmentId: true }
       });
+      await recordWorkAudit(tx,organizationId,currentActor.userId,'MEMBER_UPDATED',current.id,{previousRole:current.role,role:updated.role,previousDepartmentId:current.departmentId,departmentId:updated.departmentId});
+      // Revoked administrators cannot leave usable elevated invitations behind.
+      if(current.role!==nextRole && (current.role==='OWNER'||current.role==='ADMIN')){
+        await tx.organizationInvitation.updateMany({where:{organizationId,createdById:current.userId,usedAt:null,revokedAt:null},data:{revokedAt:new Date()}});
+      }
       return { kind: 'ok' as const, member: updated };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (member.kind !== 'ok') {
@@ -194,6 +243,8 @@ workCompanyRouter.delete('/:organizationId/members/:memberId', asyncHandler(asyn
         const owners = await tx.organizationMember.count({ where: { organizationId, role: 'OWNER' } });
         if (owners <= 1) return 'last-owner';
       }
+      await tx.organizationInvitation.updateMany({where:{organizationId,createdById:target.userId,usedAt:null,revokedAt:null},data:{revokedAt:new Date()}});
+      await recordWorkAudit(tx,organizationId,currentActor.userId,'MEMBER_REMOVED',target.id,{role:target.role});
       await tx.organizationMember.delete({ where: { id: target.id } });
       return 'ok';
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -215,25 +266,36 @@ workCompanyRouter.post('/:organizationId/invitations', asyncHandler(async (req, 
     res.status(403).json({ error: 'Недостаточно прав для приглашения на выбранную роль' }); return;
   }
   const organizationId = req.params.organizationId;
-  const recent = await prisma.organizationInvitation.count({
-    where: { organizationId, createdAt: { gt: new Date(Date.now() - 60 * 60 * 1000) } }
-  });
-  if (recent >= 15) { res.status(429).json({ error: 'Лимит приглашений: 15 ссылок за час' }); return; }
-  const token = createInvitationToken();
-  const invitation = await prisma.organizationInvitation.create({
-    data: { organizationId, tokenHash: invitationTokenHash(token),
-      createdById: req.user!.id, role, expiresAt: new Date(Date.now() + INVITATION_LIFETIME_MS) },
-    select: { id: true, role: true, expiresAt: true, createdAt: true }
-  });
-  // The plaintext bearer token is returned only once; only a digest is saved.
-  res.status(201).json({ invitation: { ...invitation, url: `https://work.planirovych.ru/join/${token}` } });
+  const token=createInvitationToken();
+  try{
+    const invitation=await prisma.$transaction(async tx=>{
+      const current=await currentManager(tx,organizationId,actor.userId);
+      if(role==='ADMIN'&&current.role!=='OWNER')throw new WorkAccessChanged();
+      const recent=await tx.organizationInvitation.count({where:{organizationId,createdAt:{gt:new Date(Date.now()-60*60*1000)}}});
+      if(recent>=15)return null;
+      const invitation=await tx.organizationInvitation.create({
+        data:{organizationId,tokenHash:invitationTokenHash(token),createdById:actor.userId,role,expiresAt:new Date(Date.now()+INVITATION_LIFETIME_MS)},
+        select:{id:true,role:true,expiresAt:true,createdAt:true}
+      });
+      await recordWorkAudit(tx,organizationId,actor.userId,'INVITATION_CREATED',invitation.id,{role});
+      return invitation;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    if(!invitation){res.status(429).json({error:'Лимит приглашений: 15 ссылок за час'});return;}
+    res.status(201).json({invitation:{...invitation,url:`https://work.planirovych.ru/join/${token}`}});
+  }catch(error){if(!dbFailure(error,res))throw error;}
 }));
 workCompanyRouter.delete('/:organizationId/invitations/:invitationId', asyncHandler(async (req, res) => {
   if (!await managerFor(req, res)) return;
-  const change = await prisma.organizationInvitation.updateMany({
-    where: { id: req.params.invitationId, organizationId: req.params.organizationId, revokedAt: null, usedAt: null },
-    data: { revokedAt: new Date() }
-  });
-  if (!change.count) { res.status(404).json({ error: 'Активное приглашение не найдено' }); return; }
-  res.json({ ok: true });
+  try{
+    const change=await prisma.$transaction(async tx=>{
+      await currentManager(tx,req.params.organizationId,req.user!.id);
+      const change=await tx.organizationInvitation.updateMany({
+        where:{id:req.params.invitationId,organizationId:req.params.organizationId,revokedAt:null,usedAt:null},data:{revokedAt:new Date()}
+      });
+      if(change.count)await recordWorkAudit(tx,req.params.organizationId,req.user!.id,'INVITATION_REVOKED',req.params.invitationId);
+      return change;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    if(!change.count){res.status(404).json({error:'Активное приглашение не найдено'});return;}
+    res.json({ok:true});
+  }catch(error){if(!dbFailure(error,res))throw error;}
 }));

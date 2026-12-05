@@ -541,6 +541,7 @@ export type WorkOrganization = { id: string; name: string; role: WorkRole; creat
 export type WorkMember = { id: string; userId: string; name: string | null; username: string | null; email?: string | null; role: WorkRole; departmentId: string | null; createdAt: string };
 export type WorkDepartment = { id: string; name: string; createdAt: string };
 export type WorkInvitation = { id: string; role: WorkRole; expiresAt: string; createdAt: string; url?: string };
+export type WorkAuditEvent = {id:string;actorUserId:string;action:string;targetId:string|null;details:Record<string,unknown>|null;createdAt:string};
 export type WorkWorkspace = { organization: WorkOrganization; members: WorkMember[]; departments: WorkDepartment[]; invitations: WorkInvitation[] };
 export type WorkInvitePreview = { name: string; role: WorkRole; expiresAt: string };
 export type WorkProject = { id: string; name: string; description: string | null; isArchived: boolean; taskCount?: number; createdAt: string; updatedAt: string };
@@ -623,6 +624,7 @@ export const api = {
   mailEvents: (id:string) => request<{events:MailAnalysisEvent[]}>('/api/mail-assistant/accounts/'+encodeURIComponent(id)+'/events'),
   listWorkOrganizations: () => request<{ organizations: WorkOrganization[] }>('/api/business/organizations'),
   createWorkOrganization: (name: string) => request<{ organization: WorkOrganization }>('/api/business/organizations', { method: 'POST', body: JSON.stringify({ name }) }),
+  getWorkAudit: (id:string) => request<{events:WorkAuditEvent[]}>(`/api/business/organizations/${encodeURIComponent(id)}/audit`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
   adminListWorkOrganizations: (password: string) => request<{organizations:AdminWorkOrganization[]}>('/api/admin/organizations',{method:'POST',body:JSON.stringify({password})}),

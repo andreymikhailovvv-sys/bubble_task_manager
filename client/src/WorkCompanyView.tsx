@@ -4,6 +4,7 @@ import { api, type WorkDepartment, type WorkInvitation, type WorkOrganization, t
 import WorkProjectsView from './WorkProjectsView';
 import WorkAiPanel from './WorkAiPanel';
 import WorkOverviewDashboard from './WorkOverviewDashboard';
+import WorkAuditLog from './WorkAuditLog';
 
 export type WorkSection = 'overview' | 'projects' | 'team' | 'ai' | 'settings';
 const labels: Record<WorkRole,string> = {
@@ -146,7 +147,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
         {manager && <form className="work-company-form" onSubmit={makeDepartment}><label htmlFor="work-new-department">Новое подразделение</label><div><input id="work-new-department" value={departmentName} onChange={event=>setDepartmentName(event.target.value)} placeholder="Например, Отдел продаж" maxLength={80} required/><button type="submit" disabled={busy || departmentName.trim().length<2}><Plus size={16}/> Создать</button></div></form>}
       </div>
       {manager && <div className="work-company-panel">
-        <div className="work-company-panel-title"><div><h2>Приглашения</h2><p>Одноразовая ссылка действует 7 дней. Сотруднику нужен зарегистрированный аккаунт Планировыча.</p></div><Link2 size={20}/></div>
+        <div className="work-company-panel-title"><div><h2>Приглашения</h2><p>Одноразовая ссылка действует 7 дней. Сотрудник может войти или создать аккаунт прямо по приглашению.</p></div><Link2 size={20}/></div>
         <form className="work-company-form" onSubmit={makeInvite}>
           <label htmlFor="work-invite-role">Роль приглашённого</label>
           <div><select id="work-invite-role" value={inviteRole} onChange={e=>setInviteRole(e.target.value as WorkRole)}>
@@ -157,11 +158,11 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
         {invitations.length>0 && <><h3 className="work-subtitle">Активные приглашения</h3>{invitations.map((invitation:WorkInvitation)=><div className="work-invitation-row" key={invitation.id}><span>{labels[invitation.role]} · до {new Date(invitation.expiresAt).toLocaleDateString('ru-RU')}</span><button className="work-delete-action" disabled={busy} type="button" onClick={()=>{if(window.confirm('Отозвать это приглашение?'))void act(()=>api.revokeWorkInvitation(id,invitation.id));}}>Отозвать</button></div>)}</>}
       </div>}
     </>}
-    {section === 'settings' && <div className="work-company-panel">
+    {section === 'settings' && <><div className="work-company-panel">
       <h2>Настройки организации</h2><p>Название компании видят её участники. Менять его могут владелец и администратор.</p>
       <form className="work-company-form" onSubmit={rename}><label htmlFor="work-company-name">Название компании</label><div><input id="work-company-name" maxLength={100} value={companyName} onChange={e=>setCompanyName(e.target.value)} disabled={!manager || busy} required/><button type="submit" disabled={!manager || busy || companyName.trim().length<2 || companyName===organization.name}>Сохранить <ArrowRight size={15}/></button></div></form>
       <div className="work-company-details"><div>Идентификатор компании <code>{organization.id}</code></div><div>Дата создания <strong>{new Date(organization.createdAt).toLocaleDateString('ru-RU')}</strong></div><div>Твоя роль <strong>{labels[organization.role]}</strong></div></div>
-    </div>}
+    </div>{manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
     {section === 'projects' && <WorkProjectsView organizationId={id} workspace={data} currentUserId={currentUserId}/>}
     {section === 'ai' && (['OWNER','ADMIN','MANAGER'].includes(organization.role)?
       <WorkAiPanel organizationId={id} canManage canSetModel={manager}/>:
