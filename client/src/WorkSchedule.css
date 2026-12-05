@@ -168,3 +168,10 @@
 .work-root .work-sheet-windowed tbody .work-sheet-row-format{max-height:24px;line-height:20px}
 .work-root .work-sheet-windowed .work-sheet-expand{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 .work-root .work-sheet-swatches button:focus-visible{outline:2px solid var(--work-accent);outline-offset:2px}
+
+.work-root .work-sheet-grid td.is-filter-mismatch{opacity:.55}
+.work-root .work-sheet-grid td.is-filter-mismatch:hover,.work-root .work-sheet-grid td.is-filter-mismatch:focus-within{opacity:1}
+.work-root .work-sheet-suggestions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px;border:1px solid var(--work-border);border-radius:10px;background:var(--work-surface);font-size:12px}
+.work-root .work-sheet-suggestions .work-schedule-secondary{font-size:11px;min-height:28px;padding:4px 8px}
+.work-root .work-sheet-inline input.work-sheet-invalid{border-color:var(--work-danger)!important;background:var(--work-danger-soft)!important;color:var(--work-danger)}
+.work-root .work-sheet-invalid-label{color:var(--work-danger)}

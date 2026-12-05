@@ -44,3 +44,11 @@ export const SHEET_COLORS=[
  {name:'Розовый',background:'#ead1dc',foreground:'#743b55'},
 ] as const;
 export const SHEET_TEXT_COLORS=[{name:'По теме',color:null},{name:'Графит',color:'#282432'},{name:'Красный',color:'#a13d56'},{name:'Зелёный',color:'#247653'},{name:'Синий',color:'#3f658e'},{name:'Фиолетовый',color:'#6650a4'},{name:'Коричневый',color:'#955d23'},{name:'Белый',color:'#ffffff'}] as const;
+
+export function resolveChoices(value:string,options:readonly {id:string;label:string}[],multiple=false):string[]|null{
+ const norm=(s:string)=>s.trim().toLocaleLowerCase('ru-RU');
+ const terms=(multiple?value.split(';'):[value]).map(norm).filter(Boolean);
+ const result:string[]=[];
+ for(const term of terms){const matches=options.filter(o=>norm(o.label)===term);if(matches.length!==1)return null;if(!result.includes(matches[0].id))result.push(matches[0].id);}
+ return result;
+}

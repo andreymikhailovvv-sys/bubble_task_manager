@@ -206,7 +206,7 @@ workScheduleRouter.post('/:organizationId/schedule/sheet/records',write(async(tx
  const data=await eventData(tx,req,undefined,true);
  const start=new Date(Math.floor(data.startsAt.getTime()/60000)*60000);
  if(start.getTime()!==data.startsAt.getTime())return bad('Некорректное время ячейки');
- const rows=await tx.organizationScheduleEvent.findMany({where:{organizationId,startsAt:{gte:start,lt:new Date(start.getTime()+60000)}},select:{id:true,sheetColumn:true,startsAt:true}});
+ const rows=await tx.organizationScheduleEvent.findMany({where:{organizationId,...(data.venueItemId?{venueItemId:data.venueItemId}:{}),startsAt:{gte:start,lt:new Date(start.getTime()+60000)}},select:{id:true,sheetColumn:true,startsAt:true}});
  const occupied=assignSheetColumns(rows);
  if(occupied.has(column))return conflict('Ячейка уже занята. Обновите таблицу.');
  for(const [position,row] of occupied)if(row.sheetColumn!==position)await tx.organizationScheduleEvent.update({where:{id:row.id},data:{sheetColumn:position}});
