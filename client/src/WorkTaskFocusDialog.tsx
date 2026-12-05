@@ -1,11 +1,8 @@
 import {useEffect,useState} from 'react';
-import {Bot,Check,Eye,EyeOff,Plus,Settings,X} from 'lucide-react';
+import {Check,Eye,EyeOff,Plus,Settings,X} from 'lucide-react';
 import {FocusedTaskWindowFrame} from './components/FocusedTaskWindowFrame';
-import {TaskMonitoringBadge} from './components/TaskMonitoringBadge';
 import {api,type WorkCompanyTask,type WorkDashboardTask,type WorkTaskStatus,type WorkTaskPriority,type WorkWorkspace,type WorkSubtask} from './lib/api';
-import WorkAiPanel from './WorkAiPanel';
 import WorkCreateDialog from './WorkCreateDialog';
-import {isWorkModuleEnabled} from './WorkModuleSettings';
 import {FocusedSubtaskComposer} from './components/FocusedSubtaskComposer';
 import {InlineDateTimePickerIcon} from './components/InlineDateTimePickerIcon';
 import WorkSubtaskDetailDialog from './WorkSubtaskDetailDialog';
@@ -25,10 +22,8 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [title,setTitle]=useState(task.title);
   const [description,setDescription]=useState(task.description||'');
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [aiOpen,setAiOpen]=useState(false);
   const [editingDescription,setEditingDescription]=useState(false);
   const [showParticipants,setShowParticipants]=useState(false);
-  const [monitorEnabled,setMonitorEnabled]=useState(false);
   const [subtasks,setSubtasks]=useState<WorkSubtask[]>([]);
   const [subtaskLoading,setSubtaskLoading]=useState(true);
   const [subtaskBusy,setSubtaskBusy]=useState(false);
@@ -40,7 +35,6 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [subtaskDetail,setSubtaskDetail]=useState<WorkSubtask|null>(null);
   const [subtaskComments,setSubtaskComments]=useState<WorkSubtask|null>(null);
   const role=workspace.organization.projectRole??workspace.organization.role;
-  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai')&&(workspace.organization.permissions?.includes('ai.use')??role!=='VIEWER');
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const member=workspace.members.find(m=>m.userId===currentUserId);
   const joint=Boolean(member&&(current.assignedMemberId===member.id||current.createdByMemberId===member.id));
@@ -55,7 +49,6 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     const handler=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){
         if(addingSubtask||subtaskDetail||subtaskComments)return;
-        if(aiOpen){setAiOpen(false);return;}
         if(settingsOpen){setSettingsOpen(false);return;}
         if(!busy&&!editingDescription)onClose();
       }
@@ -63,13 +56,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     window.addEventListener('keydown',handler);
     const original=document.body.style.overflow;document.body.style.overflow='hidden';
     return()=>{window.removeEventListener('keydown',handler);document.body.style.overflow=original;};
-  },[onClose,settingsOpen,aiOpen,addingSubtask,subtaskDetail,subtaskComments,busy,editingDescription]);
-  useEffect(()=>{
-    if(!aiEnabled){setMonitorEnabled(false);return;}
-    let live=true;
-    void api.workMonitoringStatus(organizationId,current.id).then(state=>{if(live)setMonitorEnabled(state.enabled);}).catch(()=>{});
-    return()=>{live=false;};
-  },[organizationId,current.id,aiEnabled]);
+  },[onClose,settingsOpen,addingSubtask,subtaskDetail,subtaskComments,busy,editingDescription]);
   useEffect(()=>{
     let live=true;setSubtaskLoading(true);
     void api.workListSubtasks(organizationId,current.projectId,current.id).then(result=>{
@@ -108,12 +95,11 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     finally{setSubtaskBusy(false);}
   };
   const visibleSubtasks=hideCompleted?subtasks.filter(st=>!st.isDone):subtasks;
-  const canOpenAi=aiEnabled&&(['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)||joint);
   return <FocusedTaskWindowFrame>
-    <section className="work-simple-focus" role="dialog" aria-modal="true" aria-label="Фокус задачи">
+    <section className="work-simple-focus" role="dialog" aria-modal="true" aria-label="Поручение">
       <header className="work-simple-focus-header">
         <div className="work-simple-focus-title">
-          <span className="work-kicker">ФОКУС ЗАДАЧИ</span>
+          <span className="work-kicker">ПОРУЧЕНИЕ</span>
           <textarea aria-label="Название задачи" value={title} rows={title.length>45?2:1} maxLength={240} disabled={!manager||busy}
             onChange={e=>setTitle(e.target.value)} onBlur={saveTitle}
             onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.currentTarget.blur();}}}/>
@@ -121,7 +107,6 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
         </div>
         <div className="work-simple-focus-actions">
           {mayComplete&&<button type="button" className="work-simple-complete" disabled={busy||current.status==='DONE'} onClick={()=>void patch({status:'DONE'})}><Check size={16}/>{current.status==='DONE'?'Выполнено':'Выполнить'}</button>}
-          {canOpenAi&&<button type="button" className="work-simple-icon" title="Помощь ИИ" aria-label="Помощь ИИ" onClick={()=>setAiOpen(true)}><Bot size={19}/></button>}
           <button type="button" className="work-simple-icon" title="Настройки задачи" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)}><Settings size={19}/></button>
           <button type="button" className="work-simple-icon" title="Закрыть" aria-label="Закрыть окно" disabled={busy} onClick={()=>{if(!editingDescription||window.confirm('Закрыть без сохранения изменений описания?'))onClose();}}><X size={20}/></button>
         </div>
@@ -162,7 +147,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
       </div>}
       <div className="work-simple-focus-body">
         <div className="work-simple-focus-meta">
-          <span>{monitorEnabled?<><TaskMonitoringBadge/> На усмотрение ИИ</>:current.dueAt?new Date(current.dueAt).toLocaleString('ru-RU'):'Без срока'}</span>
+          <span>{current.dueAt?new Date(current.dueAt).toLocaleString('ru-RU'):'Без срока'}</span>
           <span>Приоритет: {priorities[current.priority]}</span>
         </div>
         <h3 className="work-simple-focus-label">Описание</h3>
@@ -193,7 +178,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
                  title={subtaskTitle} dueAt={subtaskDue}
                  onTitleChange={setSubtaskTitle} onDueChange={setSubtaskDue}
                  onAdd={()=>void createSubtask()} canAdd={subtaskTitle.trim().length>=2}
-                 disabled={subtaskBusy} monitoringEnabled={monitorEnabled} popupZIndex={1600} modalMode
+                 disabled={subtaskBusy} popupZIndex={1600} modalMode
                  onCancel={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}
                /></WorkCreateDialog>}
                {subtaskError&&<p className="mb-2 text-xs text-rose-400" role="alert">{subtaskError}</p>}
@@ -224,13 +209,6 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
             {error&&<p className="mt-2 text-xs text-rose-400" role="alert">{error}</p>}
       </div>
     </section>
-    {aiOpen&&canOpenAi&&<div className="work-simple-ai-overlay" role="dialog" aria-modal="true" aria-label="Помощь ИИ">
-      <section className="work-simple-ai-card">
-        <WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
-          canManage={['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)} canSetModel={['OWNER','ADMIN'].includes(workspace.organization.role)}
-          personalFocus onCloseFocus={()=>setAiOpen(false)} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[current.createdByMemberId,current.assignedMemberId]}/>
-      </section>
-    </div>}
     {subtaskDetail&&<WorkSubtaskDetailDialog
       key={subtaskDetail.id} organizationId={organizationId} projectId={current.projectId}
       taskId={current.id} subtask={subtaskDetail} workspace={workspace}

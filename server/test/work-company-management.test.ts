@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import {scheduleDate,scheduleZone,scheduleOccurrences,overlaps} from '../src/lib/work-schedule.js';
 import {parseWorkPermissions,effectiveWorkPermissions,hasWorkPermission,canGrantWorkRole,canManageCustomRoles,canChangeCustomMembership,projectAccessRole,aiAccessRole,type PermissionSubject} from '../src/lib/work-permissions.js';
-import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,canConfigureWorkTabs} from '../src/lib/work-modules.js';
+import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workChatEnabled,canConfigureWorkTabs} from '../src/lib/work-modules.js';
 import {
   canAssignRole, canManageOrganization, createInvitationToken, invitationTokenHash,
   isInvitableRole, isWorkRole, normalizeDepartmentName, validInvitationToken,
@@ -123,7 +124,10 @@ test('module policy rejects unknown keys and duplicates and enforces project dep
  assert.deepEqual(parseWorkKeys(['team','ai'],WORK_OPTIONAL_TABS),['team','ai']);
  assert.equal(parseWorkKeys(['settings'],WORK_OPTIONAL_TABS),null);
  assert.equal(parseWorkKeys(['overview'],WORK_OPTIONAL_TABS),null);
- assert.equal(workModuleEnabled(['ai'],'ai'),false);
+ assert.equal(workModuleEnabled(['ai'],'ai'),true);
+ assert.equal(workChatEnabled({enabledModules:['ai'],hiddenTabs:['ai']}),false);
+ assert.equal(workChatEnabled({enabledModules:['ai'],hiddenTabs:[]}),true);
+ assert.equal(workChatEnabled({enabledModules:['projects'],hiddenTabs:[]}),false);
  assert.equal(workModuleEnabled(['projects'],'ai'),false);
  assert.equal(workModuleEnabled(['projects','ai'],'ai'),true);
  assert.equal(workModuleEnabled([],'projects'),false);
@@ -148,10 +152,10 @@ test('module policy is tenant scoped and enforced before data access, including 
  assert.match(company,/data:\{hiddenTabs\}/);
  assert.match(projects,/workModuleEnabled\(member\.organization\.enabledModules,'projects'\)&&!allowDisabled/);
  assert.equal((projects.match(/memberFor\(req,res,true\)/g)||[]).length,1);
- assert.match(ai,/workModuleEnabled\(policy\.enabledModules,'ai'\)/);
- assert.match(assistant,/workModuleEnabled\(org\.enabledModules,'ai'\)/);
- assert.match(actions,/workModuleEnabled\(policy\.enabledModules,'ai'\)/);
- assert.match(worker,/workModuleEnabled\(policy\.enabledModules,'ai'\)/);
+ assert.match(ai,/workChatEnabled\(policy\)/);
+ assert.match(assistant,/workChatEnabled\(org\)/);
+ assert.match(actions,/workChatEnabled\(policy\)/);
+ assert.match(worker,/state:'PENDING',dueAt:\{lte:now\}\},data:\{state:'CANCELLED'\}/);
  assert.match(organizations,/workPolicyFields/);
 });
 test('creation opens a shared modal; optional tabs are filtered in both settings and navigation',async()=>{
@@ -188,6 +192,9 @@ test('custom roles are deny-by-default, tenant-scoped and never administrative o
  assert.deepEqual(parseWorkPermissions([]),[]);
  assert.equal(parseWorkPermissions(['projects.manage']),null);
  assert.equal(parseWorkPermissions(['ai.dispatch','ai.use','projects.read']),null);
+ assert.deepEqual(parseWorkPermissions(['ai.use']),['ai.use']);
+ assert.equal(parseWorkPermissions(['schedule.manage']),null);
+ assert.deepEqual(parseWorkPermissions(['schedule.read','schedule.manage']),['schedule.read','schedule.manage']);
  assert.equal(parseWorkPermissions(['projects.read','projects.read']),null);
  assert.equal(parseWorkPermissions(['OWNER']),null);
  const manager:PermissionSubject={organizationId:'one',role:'MANAGER'};
@@ -198,7 +205,7 @@ test('custom roles are deny-by-default, tenant-scoped and never administrative o
  assert.equal(canChangeCustomMembership(manager,owner),false);
  assert.equal(canChangeCustomMembership(owner,manager),true);
  assert.equal(canGrantWorkRole(owner,'OWNER'),true);
- const dispatcher={...base,customRole:{...base.customRole!,permissions:['projects.read','projects.manage','ai.use','ai.dispatch']}};
+ const dispatcher={...base,customRole:{...base.customRole!,permissions:['projects.read','projects.manage','ai.use']}};
  assert.equal(projectAccessRole(dispatcher),'MANAGER');
  assert.equal(aiAccessRole(dispatcher),'MANAGER');
  assert.equal(canManageCustomRoles(dispatcher),false);
@@ -231,4 +238,57 @@ test('custom-role acceptance, catalog mutation and field validation are scoped t
  assert.match(proposal,/hasWorkPermission\(membership,'ai\.use'\)/);
  assert.match(client,/WorkCreateDialog/);
  assert.match(client,/normalizePermissions/);
+});
+
+test('schedule validates offset timestamps and preserves wall time through DST',()=>{
+ const start=scheduleDate('2026-03-28T11:00:00+01:00')!,end=scheduleDate('2026-03-28T12:00:00+01:00')!;
+ assert.equal(scheduleDate('2026-03-28T11:00:00'),null);
+ assert.equal(scheduleZone('invalid-zone'),null);
+ assert.equal(scheduleZone('Europe/Warsaw'),'Europe/Warsaw');
+ assert.equal(scheduleOccurrences(start,end,'Europe/Warsaw',{frequency:'weekly',count:61}),null);
+ assert.equal(scheduleOccurrences(end,start,'Europe/Warsaw',null),null);
+ const slots=scheduleOccurrences(start,end,'Europe/Warsaw',{frequency:'daily',count:3})!;
+ assert.equal(slots.length,3);
+ assert.equal(slots[1].startsAt.toISOString(),'2026-03-29T09:00:00.000Z');
+ assert.equal(slots[1].endsAt.toISOString(),'2026-03-29T10:00:00.000Z');
+ assert.equal(overlaps(start,end,end,new Date(end.getTime()+3600000)),false);
+ assert.equal(overlaps(start,end,new Date(start.getTime()+1000),end),true);
+ assert.equal(scheduleOccurrences(scheduleDate('2026-03-28T02:30:00+01:00')!,scheduleDate('2026-03-28T03:30:00+01:00')!,'Europe/Warsaw',{frequency:'daily',count:2}),null);
+});
+test('schedule operations enforce membership, module permission, resource overlap and revisions',async()=>{
+ const [route,schema,sql,api,app,quick,focus,projects,company,assistant,actions,admin]=await Promise.all([
+ read('../src/routes/business-schedule.ts'),read('../prisma/schema.prisma'),read('../prisma/migrations/20261205160000_work_schedule_and_general_chat/migration.sql'),
+ read('../src/routes/business-ai.ts'),read('../../client/src/BusinessApp.tsx'),read('../../client/src/WorkQuickAi.tsx'),
+ read('../../client/src/WorkTaskFocusDialog.tsx'),read('../../client/src/WorkProjectsView.tsx'),read('../../client/src/WorkCompanyView.tsx'),
+ read('../src/services/work-ai-assistant.service.ts'),read('../src/services/work-ai-actions.service.ts'),read('../src/routes/api.ts')
+ ]);
+ assert.match(schema,/model OrganizationScheduleEvent/);
+ assert.match(schema,/model OrganizationScheduleResource/);
+ assert.match(sql,/CHECK \("endsAt">"startsAt"\)/);
+ assert.match(sql,/array_remove\("enabledModules",'ai'\)/);
+ assert.doesNotMatch(sql,/ALTER TABLE "(Task|User|Sphere)"/);
+ assert.match(route,/organizationId_userId:\{organizationId,userId:req\.user!\.id\}/);
+ assert.match(route,/workModuleEnabled\(actor\.organization\.enabledModules,'schedule'\)/);
+ assert.match(route,/hasWorkPermission\(actor,write\?'schedule\.manage':'schedule\.read'\)/);
+ assert.match(route,/TransactionIsolationLevel\.Serializable/);
+ assert.match(route,/startsAt:\{lt:data\.endsAt\},endsAt:\{gt:data\.startsAt\}/);
+ assert.match(route,/guideMemberIds:\{hasSome:data\.guideMemberIds\}/);
+ assert.match(route,/req\.body\.revision!==current\.revision/);
+ assert.match(route,/movedFromId:current\.id/);
+ assert.match(route,/dictionary:\{organizationId,archivedAt:null/);
+ assert.match(route,/customValues\(tx,organizationId,b\.customValues/);
+ assert.match(route,/scope==='future'/);
+ assert.match(api,/res\.status\(410\)/);
+ assert.match(assistant,/input\.feature!=='quick_chat'/);
+ assert.match(assistant,/canReadProjects\?prisma\.organizationProject\.findMany/);
+ assert.match(actions,/assistantMessage:\{taskId:null,memberId:actor\.id\}/);
+ assert.match(app,/isWorkChatEnabled\(chosen\)&&<WorkQuickAi/);
+ assert.doesNotMatch(app,/id: 'ai'/);
+ assert.match(quick,/singleChat/);
+ assert.doesNotMatch(quick,/api\.workAiHistory\(|api\.workAiAsk\(/);
+ assert.doesNotMatch(focus,/WorkAiPanel|workMonitoringStatus/);
+ assert.doesNotMatch(projects,/WorkAiPanel|activeAiTask/);
+ assert.match(projects,/work-compact-task-open/);
+ assert.match(company,/work-invite-new-role/);
+ assert.match(admin,/post\('\/admin\/organizations\/create'[\s\S]*?requireAdminPassword\(req,res\)/);
 });

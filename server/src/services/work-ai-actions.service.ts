@@ -1,6 +1,6 @@
 import { Prisma, type WorkTaskPriority, type WorkTaskStatus } from '@prisma/client';
 import {permissionFields,hasWorkPermission,projectAccessRole} from '../lib/work-permissions.js';
-import {workModuleEnabled} from '../lib/work-modules.js';
+import {workModuleEnabled,workChatEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { rescheduleWorkMonitoringAfterTaskChange } from './work-ai-monitoring.service.js';
 
@@ -231,12 +231,12 @@ export async function applyWorkChangeProposal(organizationId:string,actor:Actor,
   const changedTaskIds:string[]=[];
   try{
     const result=await prisma.$transaction(async tx=>{
-      const policy=await tx.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
-      if(!policy||!workModuleEnabled(policy.enabledModules,'ai'))throw new Error('Модуль ИИ отключён');
+      const policy=await tx.organization.findUnique({where:{id:organizationId},select:{enabledModules:true,hiddenTabs:true}});
+      if(!policy||!workChatEnabled(policy)||!workModuleEnabled(policy.enabledModules,'projects'))throw new Error('Модуль ИИ отключён');
       const membership=await tx.organizationMember.findFirst({where:{id:actor.id,organizationId},select:{id:true,...permissionFields}});
       if(!membership||!hasWorkPermission(membership,'ai.use'))throw new Error('Нет доступа к ИИ организации');
       const member={...membership,role:projectAccessRole(membership)};
-      const row=await tx.organizationAiChangeProposal.findFirst({where:{id:proposalId,organizationId,actorMemberId:actor.id}});
+      const row=await tx.organizationAiChangeProposal.findFirst({where:{id:proposalId,organizationId,actorMemberId:actor.id,assistantMessage:{taskId:null,memberId:actor.id}}});
       if(!row)fail('Предложение не найдено');
       if(row.status!=='PENDING')return row;
       const claim=await tx.organizationAiChangeProposal.updateMany({where:{id:row.id,status:'PENDING'},data:{status:'APPLYING'}});

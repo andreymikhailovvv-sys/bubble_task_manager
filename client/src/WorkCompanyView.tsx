@@ -2,14 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, Check, Copy, Link2, Plus, ShieldCheck, Trash2, UserRoundPlus, UsersRound } from 'lucide-react';
 import { api, type WorkDepartment, type WorkInvitation, type WorkOrganization, type WorkRole, type WorkWorkspace, type WorkConfiguration } from './lib/api';
 import WorkProjectsView from './WorkProjectsView';
-import WorkAiPanel from './WorkAiPanel';
 import WorkOverviewDashboard from './WorkOverviewDashboard';
 import WorkAuditLog from './WorkAuditLog';
 import WorkCreateDialog from './WorkCreateDialog';
 import WorkConfigurationPanel,{WorkRoleEditor,canManageRoles,hasPermission,roleValue,rolePayload} from './WorkConfigurationPanel';
 import WorkModuleSettings,{isWorkTabVisible} from './WorkModuleSettings';
 
-export type WorkSection = 'overview' | 'projects' | 'team' | 'ai' | 'settings';
+export type WorkSection = 'overview' | 'projects' | 'team' | 'settings';
 const labels: Record<WorkRole,string> = {
   OWNER:'Владелец', ADMIN:'Администратор', MANAGER:'Руководитель', MEMBER:'Сотрудник', VIEWER:'Наблюдатель'
 };
@@ -108,7 +107,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : section === 'ai' ? 'ИИ-диспетчер' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
@@ -171,7 +170,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
             {customRoles.map(role=><option key={role.id} value={'custom:'+role.id}>{role.name}</option>)}
           </select><button type="submit" disabled={busy}><UserRoundPlus size={16}/> Создать ссылку</button></div>
         </form>}
-        {!newInvite&&<button className="work-create-button" type="button" disabled={busy} onClick={()=>{setCreateDialog(null);setRoleEditorOpen(true);}}>Создать новую роль</button>}
+        {!newInvite&&<button className="work-invite-new-role" type="button" disabled={busy} onClick={()=>{setCreateDialog(null);setRoleEditorOpen(true);}}>Создать новую роль</button>}
         {newInvite && <div className="work-invite-created"><p>Ссылка создана. Скопируйте её сейчас: для безопасности она больше не будет показана.</p><div><input aria-label="Ссылка приглашения" readOnly value={newInvite}/><button type="button" onClick={()=>{void navigator.clipboard.writeText(newInvite).then(()=>setCopied(true)).catch(()=>setError('Не удалось скопировать ссылку. Выделите и скопируйте текст вручную.'));}}><Copy size={16}/>{copied?'Скопировано':'Копировать'}</button></div></div>}
         </WorkCreateDialog>}
         {invitations.length>0 && <><h3 className="work-subtitle">Активные приглашения</h3>{invitations.map((invitation:WorkInvitation)=><div className="work-invitation-row" key={invitation.id}><span>{invitation.roleName||labels[invitation.role]} · до {new Date(invitation.expiresAt).toLocaleDateString('ru-RU')}</span><button className="work-delete-action" disabled={busy} type="button" onClick={()=>{if(window.confirm('Отозвать это приглашение?'))void act(()=>api.revokeWorkInvitation(id,invitation.id));}}>Отозвать</button></div>)}</>}
@@ -192,9 +191,5 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}
-    {section === 'ai' && isWorkTabVisible(workspace.organization,'ai')&& (hasPermission(organization,'ai.dispatch')?
-      <WorkAiPanel organizationId={id} canManage canSetModel={manager}/>:
-      <div className="work-company-panel"><h2>ИИ-диспетчер</h2>
-        <p>Общий диспетчер доступен руководителям. Ваш чат «Быстрые запросы» расположен в «Обзоре», и видит только ваши проекты и задачи.</p></div>)} 
   </div>;
 }

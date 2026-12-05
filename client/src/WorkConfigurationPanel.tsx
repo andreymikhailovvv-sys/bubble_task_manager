@@ -7,8 +7,9 @@ const permissions:[WorkPermission,string][]=[
  ['projects.read','Просмотр доступных проектов и поручений'],
  ['projects.own.write','Выполнение своих поручений и работа с подзадачами'],
  ['projects.manage','Управление всеми проектами и поручениями'],
- ['ai.use','Использование ИИ в своих поручениях'],
- ['ai.dispatch','Корпоративный ИИ-диспетчер и автомониторинг'],
+ ['ai.use','Общий чат с ИИ'],
+ ['schedule.read','Просмотр расписания'],
+ ['schedule.manage','Создание и изменение записей расписания'],
  ['catalog.manage','Настройка справочников и полей'],
  ['tabs.manage','Настройка вкладок организации']
 ];
@@ -17,7 +18,7 @@ export function canManageRoles(subject:WorkAccess&{role:WorkRole}){return !subje
 export function hasPermission(subject:WorkAccess&{role:WorkRole},permission:WorkPermission){
  if(subject.permissions)return subject.permissions.includes(permission);
  if(subject.customRoleId)return false;
- return ['OWNER','ADMIN','MANAGER'].includes(subject.role)||permission==='projects.read'||subject.role==='MEMBER'&&['projects.own.write','ai.use'].includes(permission);
+ return ['OWNER','ADMIN','MANAGER'].includes(subject.role)||permission==='projects.read'||permission==='schedule.read'||subject.role==='MEMBER'&&['projects.own.write','ai.use'].includes(permission);
 }
 export function roleValue(subject:WorkAccess&{role:WorkRole}){return subject.customRoleId?'custom:'+subject.customRoleId:subject.role;}
 export function rolePayload(value:string):{role:WorkRole;customRoleId:string|null}{
@@ -28,12 +29,12 @@ function normalizePermissions(keys:WorkPermission[],key:WorkPermission,checked:b
  const next=new Set(keys);
  if(checked){
    next.add(key);
-   if(['projects.own.write','projects.manage','ai.use','ai.dispatch'].includes(key))next.add('projects.read');
-   if(key==='ai.dispatch'){next.add('ai.use');next.add('projects.manage');}
+   if(['projects.own.write','projects.manage'].includes(key))next.add('projects.read');
+   if(key==='schedule.manage')next.add('schedule.read');
  }else{
    next.delete(key);
-   if(key==='projects.read')for(const k of ['projects.own.write','projects.manage','ai.use','ai.dispatch'] as const)next.delete(k);
-   if(key==='ai.use'||key==='projects.manage')next.delete('ai.dispatch');
+   if(key==='projects.read')for(const k of ['projects.own.write','projects.manage'] as const)next.delete(k);
+   if(key==='schedule.read')next.delete('schedule.manage');
  }
  return permissions.map(([k])=>k).filter(k=>next.has(k));
 }

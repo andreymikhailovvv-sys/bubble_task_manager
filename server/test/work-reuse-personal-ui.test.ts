@@ -26,7 +26,7 @@ test('corporate expanded AI is personal ExpandedAiChat, with Work API adapter',a
   ]);
   assert.match(component,/<ExpandedAiChat/);
   assert.match(component,/workQuickAiAsk/);
-  assert.match(component,/workAiAsk/);
+  assert.doesNotMatch(component,/api\.workAiAsk\(/);
   assert.match(component,/readOnlyStructure/);
   assert.match(component,/attachmentsEnabled=\{false\}/);
   assert.match(shared,/ai-chat-expanded-backdrop/);
@@ -48,10 +48,10 @@ test('corporate Focus uses same extracted window frame, model chip and composer 
   assert.match(frame,/focused-task-modal-layout/);
   assert.match(work,/work-simple-focus/);
   assert.doesNotMatch(work,/focused-task-editor-shell focus-mode-shell/);
-  assert.match(work,/aiOpen&&canOpenAi/);
+  assert.doesNotMatch(work,/aiOpen|canOpenAi/);
   assert.match(work,/type="datetime-local"/);
-  assert.match(work,/TaskMonitoringBadge/);
-  assert.match(work,/personalFocus/);
+  assert.doesNotMatch(work,/TaskMonitoringBadge/);
+  assert.doesNotMatch(work,/personalFocus/);
   assert.match(ai,/AiModelChip/);
   assert.match(ai,/TaskAiEmptyState/);
   assert.match(ai,/AutoGrowingTextarea/);

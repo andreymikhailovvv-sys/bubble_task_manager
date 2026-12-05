@@ -1,10 +1,10 @@
 import type {OrganizationRole} from '@prisma/client';
-export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','ai.dispatch','catalog.manage','tabs.manage'] as const;
+export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','catalog.manage','tabs.manage','schedule.read','schedule.manage'] as const;
 export type WorkPermission=typeof WORK_PERMISSIONS[number];
 export const BUILTIN_PERMISSIONS:Record<OrganizationRole,readonly WorkPermission[]>={
  OWNER:WORK_PERMISSIONS,ADMIN:WORK_PERMISSIONS,MANAGER:WORK_PERMISSIONS,
- MEMBER:['projects.read','projects.own.write','ai.use'],
- VIEWER:['projects.read']
+ MEMBER:['projects.read','projects.own.write','ai.use','schedule.read'],
+ VIEWER:['projects.read','schedule.read']
 };
 export type CustomRoleRef={id:string;organizationId:string;name:string;permissions:string[];archivedAt:Date|null};
 export type PermissionSubject={role:OrganizationRole;organizationId:string;customRoleId?:string|null;customRole?:CustomRoleRef|null};
@@ -13,8 +13,8 @@ export const permissionFields={organizationId:true,role:true,customRoleId:true,c
 export function parseWorkPermissions(input:unknown):WorkPermission[]|null{
  if(!Array.isArray(input)||input.length>WORK_PERMISSIONS.length||input.some(k=>typeof k!=='string'||!WORK_PERMISSIONS.includes(k as WorkPermission))||new Set(input).size!==input.length)return null;
  const keys=WORK_PERMISSIONS.filter(k=>input.includes(k));
- if((keys.includes('projects.own.write')||keys.includes('projects.manage')||keys.includes('ai.use'))&&!keys.includes('projects.read'))return null;
- if(keys.includes('ai.dispatch')&&(!keys.includes('ai.use')||!keys.includes('projects.manage')))return null;
+ if((keys.includes('projects.own.write')||keys.includes('projects.manage'))&&!keys.includes('projects.read'))return null;
+ if(keys.includes('schedule.manage')&&!keys.includes('schedule.read'))return null;
  return keys;
 }
 export function effectiveWorkPermissions(subject:PermissionSubject):readonly WorkPermission[]{
@@ -44,7 +44,7 @@ export function projectAccessRole(subject:PermissionSubject):OrganizationRole{
 }
 export function aiAccessRole(subject:PermissionSubject):OrganizationRole{
  if(!subject.customRoleId)return subject.role;
- if(hasWorkPermission(subject,'ai.dispatch'))return 'MANAGER';
+ if(hasWorkPermission(subject,'ai.use')&&hasWorkPermission(subject,'projects.manage'))return 'MANAGER';
  return hasWorkPermission(subject,'ai.use')?'MEMBER':'VIEWER';
 }
 export function publicWorkAccess(subject:PermissionSubject){

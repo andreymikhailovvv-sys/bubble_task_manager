@@ -53,7 +53,9 @@ import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
 import { workCompanyRouter } from './business-company-management.js';
+import {workScheduleRouter} from './business-schedule.js';
 import {workConfigurationRouter} from './business-configuration.js';
+import {normalizeOrganizationName} from '../lib/organization-access.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPolicyFields} from '../lib/work-modules.js';
 import { workProjectsRouter } from './business-projects.js';
@@ -230,6 +232,7 @@ apiRouter.get('/mail-assistant/accounts/:id/events', requireAuth, async (req, re
 apiRouter.use('/business/invitations', workInvitationRouter);
 apiRouter.use('/business/organizations', workAiRouter);
 apiRouter.use('/business/organizations', workProjectsRouter);
+apiRouter.use('/business/organizations', workScheduleRouter);
 apiRouter.use('/business/organizations', workConfigurationRouter);
 apiRouter.use('/business/organizations', workCompanyRouter);
 apiRouter.use('/business/organizations', businessOrganizationsRouter);
@@ -1112,12 +1115,29 @@ apiRouter.post('/admin/organizations', asyncHandler(async(req,res)=>{
   res.set('Cache-Control','no-store');
   res.json({organizations:organizations.map(({_count,...item})=>({...item,membersCount:_count.members,projectsCount:_count.projects}))});
 }));
+apiRouter.post('/admin/organizations/create',asyncHandler(async(req,res)=>{
+  if(!requireAdminPassword(req,res))return;
+  const name=normalizeOrganizationName(req.body?.name),ownerUserId=req.body?.ownerUserId;
+  const enabledModules=parseWorkKeys(req.body?.enabledModules??['projects'],WORK_MODULES);
+  const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs??['ai'],WORK_OPTIONAL_TABS);
+  if(!name||typeof ownerUserId!=='string'||!ownerUserId||ownerUserId.length>128||!enabledModules||!hiddenTabs){res.status(400).json({error:'Укажите название, владельца и корректные модули'});return;}
+  if(!enabledModules.includes('ai')&&!hiddenTabs.includes('ai'))hiddenTabs.push('ai');
+  const organization=await prisma.$transaction(async tx=>{
+    const owner=await tx.user.findUnique({where:{id:ownerUserId},select:{id:true,deviceId:true,username:true,passwordHash:true,googleSub:true,email:true,telegramChatId:true}});
+    if(!owner||isGuestAccount(owner))return null;
+    const created=await tx.organization.create({data:{name,enabledModules,hiddenTabs,members:{create:{userId:owner.id,role:'OWNER'}}},select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,...workPolicyFields}});
+    await recordWorkAudit(tx,created.id,'platform-admin','ORGANIZATION_CREATED',created.id,{ownerUserId});
+    return created;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  if(!organization){res.status(400).json({error:'Владелец должен иметь зарегистрированный аккаунт'});return;}
+  res.set('Cache-Control','no-store');res.status(201).json({organization:{...organization,membersCount:1,projectsCount:0}});
+}));
 apiRouter.post('/admin/organizations/:id/modules',asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;
   const enabledModules=parseWorkKeys(req.body?.enabledModules,WORK_MODULES);
   const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs,WORK_OPTIONAL_TABS);
   if(!enabledModules||!hiddenTabs){res.status(400).json({error:'Некорректная конфигурация модулей'});return;}
-  if(enabledModules.includes('ai')&&!enabledModules.includes('projects')){res.status(400).json({error:'Для ИИ необходим модуль проектов'});return;}
+  if(!enabledModules.includes('ai')&&!hiddenTabs.includes('ai'))hiddenTabs.push('ai');
   try{
     const policy=await prisma.$transaction(async tx=>{
       const previous=await tx.organization.findUnique({where:{id:req.params.id},select:workPolicyFields});

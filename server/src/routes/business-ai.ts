@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { startAiIntroOverlay } from '../services/ai-quick-intro.service.js';
-import {workModuleEnabled} from '../lib/work-modules.js';
+import {workChatEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
@@ -36,6 +36,11 @@ async function respondCompanyAi(req:Request,res:Response,input:Parameters<typeof
 }
 export const workAiRouter=Router();
 workAiRouter.use(requireAuth,(_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
+// Retired dispatcher and task AI APIs are inaccessible, even to administrators.
+workAiRouter.use('/:organizationId/ai',(req,res,next)=>{
+ if(/^\/(quick\/(history|chat)|balance|model|proposals\/[^/]+(?:\/(approve|reject))?)\/?$/.test(req.path)){next();return;}
+ res.status(410).json({error:'Доступен только общий чат организации'});
+});
 const admin=(role:string)=>role==='OWNER'||role==='ADMIN';
 const manager=(role:string)=>admin(role)||role==='MANAGER';
 async function check(req:any,res:any){
@@ -43,8 +48,8 @@ async function check(req:any,res:any){
   const member=await authorizeWorkAi(req.user.id,id);
   if(!member){res.status(404).json({error:'Организация не найдена'});return null;}
   if(!member.canUseAi){res.status(403).json({error:'Нет доступа к ИИ организации'});return null;}
-  const policy=await prisma.organization.findUnique({where:{id},select:{enabledModules:true}});
-  if(!policy||!workModuleEnabled(policy.enabledModules,'ai')){res.status(403).json({error:'Модуль ИИ отключён'});return null;}
+  const policy=await prisma.organization.findUnique({where:{id},select:{enabledModules:true,hiddenTabs:true}});
+  if(!policy||!workChatEnabled(policy)){res.status(403).json({error:'Модуль ИИ отключён'});return null;}
   return member;
 }
 async function scopedTask(req:any,res:any,member:{id:string;role:string}){
@@ -205,7 +210,7 @@ async function ownProposal(req:any,res:any){
   const member=await check(req,res);
   if(!member)return null;
   const proposal=await prisma.organizationAiChangeProposal.findFirst({
-    where:{id:req.params.proposalId,organizationId:req.params.organizationId,actorMemberId:member.id},
+    where:{id:req.params.proposalId,organizationId:req.params.organizationId,actorMemberId:member.id,assistantMessage:{taskId:null,memberId:member.id}},
     select:{id:true}
   });
   if(!proposal){res.status(404).json({error:'Предложение не найдено'});return null;}

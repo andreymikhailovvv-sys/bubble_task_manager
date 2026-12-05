@@ -114,6 +114,9 @@ workCompanyRouter.patch('/:organizationId/tabs',asyncHandler(async(req,res)=>{
     const organization=await prisma.$transaction(async tx=>{
       const current=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId,userId:actor.userId}},select:permissionFields});
       if(!current||!hasWorkPermission(current,'tabs.manage'))throw new WorkAccessChanged();
+      const policy=await tx.organization.findUnique({where:{id:organizationId},select:workPolicyFields});
+      if(!policy)throw new WorkAccessChanged();
+      if(!policy.enabledModules.includes('ai')&&!hiddenTabs.includes('ai'))hiddenTabs.push('ai');
       const organization=await tx.organization.update({where:{id:organizationId},data:{hiddenTabs},select:orgFields});
       await recordWorkAudit(tx,organizationId,actor.userId,'TABS_UPDATED',organizationId,{hiddenTabs});
       return {...organization,role:current.role,...publicWorkAccess(current)};

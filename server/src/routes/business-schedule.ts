@@ -1,0 +1,208 @@
+import {Router,type Request,type Response} from 'express';
+import {Prisma} from '@prisma/client';
+import {randomUUID} from 'node:crypto';
+import {prisma} from '../db/prisma.js';
+import {requireAuth} from '../middleware/auth.js';
+import {asyncHandler} from '../middleware/async-handler.js';
+import {permissionFields,hasWorkPermission} from '../lib/work-permissions.js';
+import {workModuleEnabled} from '../lib/work-modules.js';
+import {recordWorkAudit} from '../lib/work-audit.js';
+import {scheduleDate,scheduleZone,scheduleOccurrences,SCHEDULE_KINDS,SCHEDULE_STATUSES} from '../lib/work-schedule.js';
+
+export const workScheduleRouter=Router();
+workScheduleRouter.use(requireAuth,(_req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
+class ScheduleError extends Error{constructor(public status:number,message:string){super(message);}}
+const bad=(message:string):never=>{throw new ScheduleError(400,message);};
+const missing=():never=>{throw new ScheduleError(404,'Запись не найдена');};
+const conflict=(message:string):never=>{throw new ScheduleError(409,message);};
+const id=(v:unknown)=>typeof v==='string'&&v.length>0&&v.length<=128?v:null;
+function text(v:unknown,max:number,required=false):string|null{
+ if(v===undefined||v===null||v===''){if(required)return bad('Заполните название');return null;}
+ if(typeof v!=='string'||v.length>max)return bad('Некорректное текстовое поле');
+ const result=v.trim();if(required&&result.length<2)return bad('Название: минимум 2 символа');return result||null;
+}
+function count(v:unknown,max=100000):number|null{
+ if(v===null||v===undefined)return null;
+ if(typeof v!=='number'||!Number.isInteger(v)||v<0||v>max)return bad('Некорректное количество участников');
+ return v;
+}
+async function access(tx:Prisma.TransactionClient,req:Request,write=false){
+ const organizationId=req.params.organizationId;
+ const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId,userId:req.user!.id}},select:{id:true,...permissionFields,organization:{select:{enabledModules:true}}}});
+ if(!actor)throw new ScheduleError(404,'Организация не найдена');
+ if(!workModuleEnabled(actor.organization.enabledModules,'schedule'))throw new ScheduleError(403,'Модуль расписания отключён');
+ if(!hasWorkPermission(actor,write?'schedule.manage':'schedule.read'))throw new ScheduleError(403,'Недостаточно прав на расписание');
+ return actor;
+}
+function respond(res:Response,error:unknown){
+ if(error instanceof ScheduleError){res.status(error.status).json({error:error.message});return;}
+ if(error instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(error.code)){res.status(409).json({error:'Данные изменились одновременно. Обновите расписание и повторите действие.'});return;}
+ throw error;
+}
+function write(handler:(tx:Prisma.TransactionClient,req:Request)=>Promise<unknown>){
+ return asyncHandler(async(req,res)=>{
+  if(!req.is('application/json')){res.status(415).json({error:'Нужен Content-Type: application/json'});return;}
+  try{res.json(await prisma.$transaction(async tx=>{await access(tx,req,true);return handler(tx,req);},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable}));}
+  catch(e){respond(res,e);}
+ });
+}
+async function dictionaryItem(tx:Prisma.TransactionClient,organizationId:string,value:unknown,code?:string,dictionaryId?:string){
+ if(value===null||value===undefined||value==='')return null;
+ const key=id(value);if(!key)return bad('Некорректное значение справочника');
+ const item=await tx.organizationDictionaryItem.findFirst({where:{id:key,archivedAt:null,dictionary:{organizationId,archivedAt:null,...(code?{code}:{}),...(dictionaryId?{id:dictionaryId}:{})}}});
+ if(!item)return bad('Значение не принадлежит действующему справочнику организации');
+ return item.id;
+}
+async function memberIds(tx:Prisma.TransactionClient,organizationId:string,value:unknown){
+ if(value===undefined||value===null)return [];
+ if(!Array.isArray(value)||value.length>50||value.some(v=>!id(v))||new Set(value).size!==value.length)return bad('Некорректный список экскурсоводов');
+ const ids=value as string[];
+ if(await tx.organizationMember.count({where:{organizationId,id:{in:ids}}})!==ids.length)return bad('Сотрудник не принадлежит организации');
+ return ids;
+}
+async function customValues(tx:Prisma.TransactionClient,organizationId:string,value:unknown,required:boolean,previous?:Prisma.JsonValue){
+ if(value!==undefined&&value!==null&&(typeof value!=='object'||Array.isArray(value)))return bad('Некорректные дополнительные поля');
+ const incoming=(value??{}) as Record<string,unknown>;
+ const old=previous&&typeof previous==='object'&&!Array.isArray(previous)?previous as Record<string,Prisma.JsonValue>:{};
+ const definitions=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',archivedAt:null}});
+ const entries:Record<string,Prisma.InputJsonValue>={};
+ // Historical values for archived fields survive updates, but cannot be supplied by a client.
+ for(const [key,v] of Object.entries(old))if(!definitions.some(f=>f.id===key)&&v!==null)entries[key]=v as Prisma.InputJsonValue;
+ for(const key of Object.keys(incoming))if(!definitions.some(f=>f.id===key&&f.visible))return bad('Неизвестное или скрытое поле');
+ for(const field of definitions){
+  const v=Object.prototype.hasOwnProperty.call(incoming,field.id)?incoming[field.id]:old[field.id];
+  if(v===undefined||v===null||v===''){if(required&&field.visible&&field.required)return bad('Заполните поле «'+field.name+'»');continue;}
+  if(!field.visible){if(old[field.id]!==undefined&&old[field.id]!==null)entries[field.id]=old[field.id] as Prisma.InputJsonValue;continue;}
+  if(field.kind==='text'){const val=text(v,4000);if(val!==null)entries[field.id]=val;else if(required&&field.required)return bad('Заполните поле «'+field.name+'»');}
+  else if(field.kind==='number'){if(typeof v!=='number'||!Number.isFinite(v))return bad('Поле «'+field.name+'» должно быть числом');entries[field.id]=v;}
+  else if(field.kind==='list'){
+   if(!field.dictionaryId)return bad('Поле не связано со справочником');
+   if(v===old[field.id]&&!Object.prototype.hasOwnProperty.call(incoming,field.id)){entries[field.id]=v as Prisma.InputJsonValue;continue;}
+   const val=await dictionaryItem(tx,organizationId,v,undefined,field.dictionaryId);if(val)entries[field.id]=val;
+  }else if(field.kind==='employee'){
+   if(v===old[field.id]&&!Object.prototype.hasOwnProperty.call(incoming,field.id)){entries[field.id]=v as Prisma.InputJsonValue;continue;}
+   const val=await memberIds(tx,organizationId,[v]);entries[field.id]=val[0];
+  }else return bad('Тип поля не поддерживается');
+ }
+ return entries;
+}
+type EventRow=Prisma.OrganizationScheduleEventGetPayload<{}>;
+async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:EventRow){
+ const organizationId=req.params.organizationId,b=req.body||{};
+ const get=(k:keyof EventRow,initial:unknown=null)=>Object.prototype.hasOwnProperty.call(b,k)?b[k]:previous?.[k]??initial;
+ const startsAt=Object.prototype.hasOwnProperty.call(b,'startsAt')?scheduleDate(b.startsAt):previous?.startsAt;
+ const endsAt=Object.prototype.hasOwnProperty.call(b,'endsAt')?scheduleDate(b.endsAt):previous?.endsAt;
+ const timeZone=scheduleZone(get('timeZone','Europe/Moscow'));
+ if(!startsAt||!endsAt||!timeZone||!scheduleOccurrences(startsAt,endsAt,timeZone,null))return bad('Укажите корректные дату, время и часовой пояс');
+ const kind=get('kind','excursion');
+ if(!SCHEDULE_KINDS.includes(kind as typeof SCHEDULE_KINDS[number]))return bad('Неизвестный вид записи');
+ const resourceId=get('resourceId');
+ const resource=resourceId?await tx.organizationScheduleResource.findFirst({where:{id:id(resourceId)??'',organizationId,...(previous?.resourceId===resourceId&&!Object.prototype.hasOwnProperty.call(b,'resourceId')?{}:{archivedAt:null})}}):null;
+ if(resourceId&&!resource)return bad('Ресурс не принадлежит организации');
+ const lookup=async(k:'venueItemId'|'typeItemId'|'paymentItemId'|'sourceItemId',code:string)=>{
+  if(previous&&!Object.prototype.hasOwnProperty.call(b,k))return previous[k];
+  return dictionaryItem(tx,organizationId,get(k),code);
+ };
+ const venueItemId=await lookup('venueItemId','venues')??resource?.venueItemId??null;
+ if(resource?.venueItemId&&venueItemId!==resource.venueItemId)return bad('Ресурс относится к другой площадке');
+ const plannedParticipants=count(get('plannedParticipants')),actualParticipants=count(get('actualParticipants'));
+ if(resource?.capacity&&((plannedParticipants!==null&&plannedParticipants>resource.capacity)||(actualParticipants!==null&&actualParticipants>resource.capacity)))return bad('Превышена вместимость ресурса');
+ const guideMemberIds=previous&&!Object.prototype.hasOwnProperty.call(b,'guideMemberIds')?previous.guideMemberIds:await memberIds(tx,organizationId,get('guideMemberIds',[]));
+ return {title:text(get('title'),240,true)!,kind:kind as string,startsAt,endsAt,timeZone,resourceId:resource?.id??null,venueItemId,
+ typeItemId:await lookup('typeItemId','excursion_types'),paymentItemId:await lookup('paymentItemId','payment_types'),sourceItemId:await lookup('sourceItemId','booking_sources'),
+ customerName:text(get('customerName'),240),customerPhone:text(get('customerPhone'),80),plannedParticipants,actualParticipants,guideMemberIds,notes:text(get('notes'),20000),
+ customValues:kind==='excursion'?await customValues(tx,organizationId,b.customValues,true,previous?.customValues):await customValues(tx,organizationId,b.customValues,false,previous?.customValues)};
+}
+type EventData=Awaited<ReturnType<typeof eventData>>;
+async function ensureSlot(tx:Prisma.TransactionClient,organizationId:string,data:EventData,excludeId?:string){
+ const or:Prisma.OrganizationScheduleEventWhereInput[]=[];
+ if(data.resourceId)or.push({resourceId:data.resourceId});
+ if(data.guideMemberIds.length)or.push({guideMemberIds:{hasSome:data.guideMemberIds}});
+ if(!or.length||data.kind==='service_note')return;
+ const collision=await tx.organizationScheduleEvent.findFirst({where:{organizationId,id:excludeId?{not:excludeId}:undefined,status:{in:['SCHEDULED','HELD']},kind:'excursion',startsAt:{lt:data.endsAt},endsAt:{gt:data.startsAt},OR:or},select:{id:true}});
+ if(collision)conflict('Ресурс или экскурсовод уже занят в этот интервал');
+}
+async function existingEvent(tx:Prisma.TransactionClient,req:Request){
+ const current=await tx.organizationScheduleEvent.findFirst({where:{id:req.params.eventId,organizationId:req.params.organizationId}});
+ if(!current)return missing();
+ if(!Number.isInteger(req.body?.revision)||req.body.revision!==current.revision)return conflict('Запись уже изменена. Обновите расписание.');
+ return current;
+}
+workScheduleRouter.get('/:organizationId/schedule/resources',asyncHandler(async(req,res)=>{
+ try{await access(prisma,req);res.json({resources:await prisma.organizationScheduleResource.findMany({where:{organizationId:req.params.organizationId,archivedAt:null},orderBy:{name:'asc'},take:500})});}catch(e){respond(res,e);}
+}));
+workScheduleRouter.post('/:organizationId/schedule/resources',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,name=text(req.body?.name,100,true)!,capacity=count(req.body?.capacity);
+ if(capacity===0)return bad('Вместимость должна быть больше нуля');
+ const resource=await tx.organizationScheduleResource.create({data:{organizationId,name,capacity,venueItemId:await dictionaryItem(tx,organizationId,req.body?.venueItemId,'venues')}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_RESOURCE_UPDATED',resource.id,{name});return {resource};
+}));
+workScheduleRouter.patch('/:organizationId/schedule/resources/:resourceId',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId;
+ const current=await tx.organizationScheduleResource.findFirst({where:{id:req.params.resourceId,organizationId,archivedAt:null}});
+ if(!current)return missing();
+ const name=text(req.body?.name??current.name,100,true)!,capacity=count(req.body?.capacity===undefined?current.capacity:req.body.capacity);
+ if(capacity===0)return bad('Вместимость должна быть больше нуля');
+ const venueItemId=req.body?.venueItemId===undefined?current.venueItemId:await dictionaryItem(tx,organizationId,req.body.venueItemId,'venues');
+ if(venueItemId!==current.venueItemId&&await tx.organizationScheduleEvent.count({where:{organizationId,resourceId:current.id}}))return conflict('Нельзя изменить площадку используемого ресурса');
+ const resource=await tx.organizationScheduleResource.update({where:{id:current.id},data:{name,capacity,venueItemId,...(req.body?.archive===true?{archivedAt:new Date()}:{})}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_RESOURCE_UPDATED',resource.id,{name,archived:req.body?.archive===true});return {resource};
+}));
+workScheduleRouter.get('/:organizationId/schedule/events',asyncHandler(async(req,res)=>{
+ try{
+  await access(prisma,req);
+  const from=scheduleDate(req.query.from),to=scheduleDate(req.query.to);
+  if(!from||!to||to<=from||to.getTime()-from.getTime()>93*86400000)return bad('Период расписания: не более 93 дней');
+  const organizationId=req.params.organizationId;
+  const venueItemId=req.query.venueItemId===undefined?undefined:id(req.query.venueItemId);
+  if(venueItemId===null)return bad('Некорректная площадка');
+  const rows=await prisma.organizationScheduleEvent.findMany({where:{organizationId,startsAt:{lt:to},endsAt:{gt:from},...(venueItemId?{venueItemId}:{})},orderBy:[{startsAt:'asc'},{id:'asc'}],take:2001});
+  res.json({events:rows.slice(0,2000),hasMore:rows.length>2000});
+ }catch(e){respond(res,e);}
+}));
+workScheduleRouter.get('/:organizationId/schedule/events/:eventId',asyncHandler(async(req,res)=>{
+ try{await access(prisma,req);const event=await prisma.organizationScheduleEvent.findFirst({where:{id:req.params.eventId,organizationId:req.params.organizationId}});if(!event)return missing();res.json({event});}catch(e){respond(res,e);}
+}));
+workScheduleRouter.post('/:organizationId/schedule/events',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,userId=req.user!.id,data=await eventData(tx,req);
+ const occurrences=scheduleOccurrences(data.startsAt,data.endsAt,data.timeZone,req.body?.recurrence);
+ if(!occurrences)return bad('Некорректное повторение: до 60 записей в пределах года');
+ const seriesId=occurrences.length>1?randomUUID():null;
+ const events=[];
+ for(const [i,slot] of occurrences.entries()){
+  const entry={...data,...slot};
+  await ensureSlot(tx,organizationId,entry);
+  const event=await tx.organizationScheduleEvent.create({data:{...entry,organizationId,seriesId,occurrence:seriesId?i+1:null,createdByUserId:userId,updatedByUserId:userId}});
+  events.push(event);
+ }
+ await recordWorkAudit(tx,organizationId,userId,'SCHEDULE_CREATED',events[0].id,{seriesId,count:events.length});return {events};
+}));
+workScheduleRouter.patch('/:organizationId/schedule/events/:eventId',write(async(tx,req)=>{
+ const current=await existingEvent(tx,req),organizationId=current.organizationId;
+ if(current.status==='CANCELLED'||current.status==='MOVED')return conflict('Запись отменена или перенесена');
+ const status=req.body?.status??current.status;
+ if(!SCHEDULE_STATUSES.includes(status))return bad('Некорректный статус');
+ if(status==='CANCELLED'){if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',event.id,{status});return {event};}
+ const data=await eventData(tx,req,current);
+ await ensureSlot(tx,organizationId,data,current.id);
+ const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{...data,status,revision:{increment:1},updatedByUserId:req.user!.id}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_UPDATED',event.id,{status});return {event};
+}));
+workScheduleRouter.post('/:organizationId/schedule/events/:eventId/move',write(async(tx,req)=>{
+ const current=await existingEvent(tx,req),organizationId=current.organizationId,userId=req.user!.id;
+ if(current.status!=='SCHEDULED')return conflict('Переносить можно только запланированные записи');
+ if(!req.body?.startsAt||!req.body?.endsAt)return bad('Укажите новое время');
+ const data=await eventData(tx,req,current);await ensureSlot(tx,organizationId,data,current.id);
+ await tx.organizationScheduleEvent.update({where:{id:current.id},data:{status:'MOVED',revision:{increment:1},updatedByUserId:userId}});
+ const event=await tx.organizationScheduleEvent.create({data:{...data,organizationId,seriesId:current.seriesId,occurrence:current.occurrence,movedFromId:current.id,createdByUserId:userId,updatedByUserId:userId}});
+ await recordWorkAudit(tx,organizationId,userId,'SCHEDULE_MOVED',current.id,{newEventId:event.id});return {event};
+}));
+workScheduleRouter.post('/:organizationId/schedule/events/:eventId/cancel',write(async(tx,req)=>{
+ const current=await existingEvent(tx,req),organizationId=current.organizationId;
+ if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');
+ const scope=req.body?.scope??'single';
+ if(!['single','future','series'].includes(scope)||scope!=='single'&&!current.seriesId)return bad('Некорректная область отмены');
+ const where:Prisma.OrganizationScheduleEventWhereInput={organizationId,status:'SCHEDULED',...(scope==='single'?{id:current.id}:{seriesId:current.seriesId,...(scope==='future'?{occurrence:{gte:current.occurrence??0}}:{})})};
+ const changed=await tx.organizationScheduleEvent.updateMany({where,data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',current.id,{scope,count:changed.count});return {count:changed.count};
+}));

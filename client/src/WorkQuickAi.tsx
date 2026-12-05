@@ -1,5 +1,5 @@
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Loader2,SendHorizontal} from 'lucide-react';
 import {AutoGrowingTextarea} from './components/AutoGrowingTextarea';
 import {AiProgress} from './components/AiProgress';
@@ -7,7 +7,7 @@ import {WorkAiMessageBody} from './components/WorkAiMessageBody';
 import {WorkAiProposalCard} from './components/WorkAiProposalCard';
 import {ExpandedAiChat,type ExpandedAiChatProject} from './components/ExpandedAiChat';
 import {QuickAiLauncherFrame} from './components/QuickAiLauncherFrame';
-import {api,type WorkDashboard,type WorkAiMessage,type WorkAiCredits} from './lib/api';
+import {api,type WorkRole,type WorkAiMessage,type WorkAiCredits} from './lib/api';
 import type {AiChatModel} from './lib/types';
 import './styles.css';
 
@@ -19,12 +19,9 @@ import {SIMPLE_SECTOR_COLORS} from './lib/simplePlannerPalette';
 const colors=SIMPLE_SECTOR_COLORS;
 const labels:Record<AiChatModel,string>={'gpt-6-luna':'Luna','gpt-6.1-terra':'Terra','gpt-6.1-sol':'Sol'};
 const known=(v:string):v is AiChatModel=>v in labels;
-export default function WorkQuickAi({organizationId,dashboard}:{organizationId:string;dashboard:WorkDashboard}){
+export default function WorkQuickAi({organizationId,role}:{organizationId:string;role:WorkRole}){
   const [expanded,setExpanded]=useState(false);
   const [quickMessages,setQuickMessages]=useState<WorkAiMessage[]>([]);
-  const [taskMessages,setTaskMessages]=useState<WorkAiMessage[]>([]);
-  const [selectedProjectId,setSelectedProjectId]=useState('work-default');
-  const [selectedChatId,setSelectedChatId]=useState(QUICK);
   const [credits,setCredits]=useState<WorkAiCredits|null>(null);
   const [draft,setDraft]=useState('');
   const [loading,setLoading]=useState(false);
@@ -33,13 +30,13 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
   const [error,setError]=useState('');
   const [aiProgress,setAiProgress]=useState<'searching_tasks'|'forming_answer'>('searching_tasks');
   const messagesRef=useRef<HTMLDivElement|null>(null);
-  const allowed=dashboard.role!=='VIEWER';
-  const admin=['OWNER','ADMIN'].includes(dashboard.role);
+  const allowed=true;
+  const admin=['OWNER','ADMIN'].includes(role);
   const [selectedModel,setSelectedModel]=useState<AiChatModel>('gpt-6-luna');
   useEffect(()=>{
     let mounted=true;
-    setExpanded(false);setSelectedChatId(QUICK);setSelectedProjectId('work-default');
-    setQuickMessages([]);setTaskMessages([]);setError('');setFetching(true);
+    setExpanded(false);
+    setQuickMessages([]);setError('');setFetching(true);
     if(!allowed){setFetching(false);return;}
     void Promise.all([api.workQuickAiHistory(organizationId),api.workAiBalance(organizationId)])
       .then(([history,balance])=>{
@@ -51,67 +48,35 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
     return()=>{mounted=false;};
   },[organizationId,allowed]);
   useEffect(()=>{
-    if(selectedChatId===QUICK){setTaskMessages([]);return;}
-    const task=dashboard.tasks.find(item=>item.id===selectedChatId);
-    if(!task){setSelectedChatId(QUICK);return;}
-    let live=true;setFetching(true);setError('');setTaskMessages([]);
-    void api.workAiHistory(organizationId,task.id).then(data=>{
-      if(live)setTaskMessages(data.messages);
-    }).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка загрузки задачи');})
-      .finally(()=>{if(live)setFetching(false);});
-    return()=>{live=false;};
-  },[organizationId,selectedChatId,dashboard.tasks]);
-  useEffect(()=>{
     const node=messagesRef.current;
     if(node)node.scrollTop=node.scrollHeight;
   },[quickMessages.length,expanded]);
-  const projects=useMemo<ExpandedAiChatProject[]>(()=>[
-    {id:'work-default',title:'Быстрые запросы',color:colors[1],icon:'✦',
-      chats:[{id:QUICK,title:'Быстрые запросы',messages:quickMessages}]},
-    ...dashboard.projects.map((project,index)=>({
-      id:project.id,title:project.name,color:colors[index%colors.length],icon:'🗂️',
-      chats:dashboard.tasks.filter(task=>task.projectId===project.id).map(task=>({
-        id:task.id,title:task.title,messages:selectedChatId===task.id?taskMessages:[]
-      }))
-    }))
-  ],[dashboard.projects,dashboard.tasks,quickMessages,taskMessages,selectedChatId]);
-  const activeProject=projects.find(p=>p.id===selectedProjectId)||projects[0];
-  const activeChat=activeProject.chats.find(t=>t.id===selectedChatId)||activeProject.chats[0];
-  const visible=selectedChatId===QUICK?quickMessages:taskMessages;
+  const projects:ExpandedAiChatProject[]=[{id:'work-default',title:'Общий чат',color:colors[1],icon:'✦',chats:[{id:QUICK,title:'Общий чат',messages:quickMessages}]}];
+  const activeProject=projects[0],activeChat=activeProject.chats[0],visible=quickMessages;
   const errorText=(e:unknown)=>e instanceof Error?e.message:'ИИ не ответил';
   useEffect(()=>{
     if(!loading){setAiProgress('searching_tasks');return;}
     const timeout=window.setTimeout(()=>setAiProgress('forming_answer'),1400);
     return()=>window.clearTimeout(timeout);
   },[loading]);
-  const send=async(question:string,quick:boolean)=>{
+  const send=async(question:string)=>{
     const q=question.trim();if(!q||loading||!allowed)return;
     setLoading(true);setError('');setStreamedText('');
     try{
       const stream={onTextDelta:(delta:string)=>setStreamedText(prev=>prev+delta),onTextReset:()=>setStreamedText('')};
-      const result=quick?await api.workQuickAiAsk(organizationId,q,stream):await api.workAiAsk(organizationId,q,selectedChatId,stream);
+      const result=await api.workQuickAiAsk(organizationId,q,stream);
       setCredits(result.credits);
-      const response=quick?await api.workQuickAiHistory(organizationId):await api.workAiHistory(organizationId,selectedChatId);
-      if(quick){setQuickMessages(response.messages);setDraft('');}
-      else setTaskMessages(response.messages);
+      const response=await api.workQuickAiHistory(organizationId);
+      setQuickMessages(response.messages);setDraft('');
     }catch(e){setError(errorText(e));}
     finally{setLoading(false);setStreamedText('');}
   };
-  const sendQuick=()=>void send(draft,true);
+  const sendQuick=()=>void send(draft);
   const changeModel=(model:AiChatModel)=>{
     if(!admin)return;
     setLoading(true);setError('');
     void api.workAiSetModel(organizationId,model).then(()=>setSelectedModel(model))
       .catch(e=>setError(errorText(e))).finally(()=>setLoading(false));
-  };
-  const selectProject=(project:ExpandedAiChatProject)=>{
-    setSelectedProjectId(project.id);
-    setSelectedChatId(project.chats[0]?.id||QUICK);
-  };
-  const selectChat=(id:string)=>{
-    setSelectedChatId(id);
-    const project=projects.find(p=>p.chats.some(chat=>chat.id===id));
-    if(project)setSelectedProjectId(project.id);
   };
   if(!allowed)return null;
   return <>
@@ -128,7 +93,7 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
                 </div>
                 {item.proposal&&<WorkAiProposalCard organizationId={organizationId} initial={item.proposal} onChanged={()=>void api.workQuickAiHistory(organizationId).then(r=>setQuickMessages(r.messages)).catch(e=>setError(errorText(e)))}/>}
               </div>)}
-              {!quickMessages.length&&<p className="text-subtle">Быстрый вопрос по проектам и задачам выбранной компании.</p>}
+              {!quickMessages.length&&<p className="text-subtle">Общий чат с ИИ вашей организации.</p>}
               {loading&&streamedText&&<div className="quick-ai-chat-message quick-ai-chat-message-assistant rounded-2xl p-3 whitespace-pre-wrap"><AiStreamingMessageBody content={streamedText} /></div>}
               {loading&&<AiProgress status={aiProgress}/>}
             </div>
@@ -151,7 +116,7 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
       <button type="button"
         className="ai-chat-launcher-button flex h-14 w-14 touch-none select-none items-center justify-center rounded-full text-2xl text-white shadow-2xl transition duration-200 hover:scale-105 hover:shadow-violet-500/40 active:scale-95"
         title="Чат с ИИ" aria-label="Развернуть чат с ИИ"
-        onClick={()=>{setSelectedChatId(QUICK);setSelectedProjectId('work-default');setExpanded(true);}}>
+        onClick={()=>{setExpanded(true);}}>
         ✦
       </button>
     </QuickAiLauncherFrame>
@@ -168,6 +133,7 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
       imageGenerating={false}
       messageCount={visible.length}
       readOnlyStructure
+      singleChat
       attachmentsEnabled={false}
       messages={visible.map(item=><div key={item.id} className={`ai-message-forward-group w-fit max-w-[92%] ${item.role==='assistant'?'mr-auto':'ml-auto'}`}>
         <div className={`chat-message w-full rounded-xl px-3 py-2 text-[13px] leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] ${item.role==='assistant'?'chat-message-assistant':'chat-message-user'}`}>
@@ -175,9 +141,7 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
             <p className="chat-message-label text-[11px] font-semibold uppercase tracking-wide">{item.role==='assistant'?'ИИ':item.role==='system'?'Мониторинг':'Вы'}</p>
           </div><div><WorkAiMessageBody content={item.content}/></div>
         </div>
-        {item.proposal&&<WorkAiProposalCard organizationId={organizationId} initial={item.proposal} onChanged={()=>void (selectedChatId===QUICK
-          ?api.workQuickAiHistory(organizationId).then(r=>setQuickMessages(r.messages))
-          :api.workAiHistory(organizationId,selectedChatId).then(r=>setTaskMessages(r.messages))).catch(e=>setError(errorText(e)))}/>}
+        {item.proposal&&<WorkAiProposalCard organizationId={organizationId} initial={item.proposal} onChanged={()=>void api.workQuickAiHistory(organizationId).then(r=>setQuickMessages(r.messages)).catch(e=>setError(errorText(e)))}/>}
       </div>)}
       status={<>{loading&&streamedText&&<div className="chat-message-assistant rounded-2xl p-3 whitespace-pre-wrap text-sm"><AiStreamingMessageBody content={streamedText} /></div>}{error?<p role="alert" className="text-sm text-rose-400">{error}</p>:
         loading?<AiProgress status={aiProgress}/>:
@@ -185,15 +149,15 @@ export default function WorkQuickAi({organizationId,dashboard}:{organizationId:s
       onClose={()=>setExpanded(false)}
       onCreateProject={()=>undefined}
       onCreateChat={()=>undefined}
-      onSelectProject={selectProject}
-      onSelectChat={selectChat}
+      onSelectProject={()=>undefined}
+      onSelectChat={()=>undefined}
       onDeleteProject={()=>undefined}
       onDeleteChat={()=>undefined}
       onContextMenu={()=>undefined}
       onModelChange={changeModel}
       onAddFiles={()=>undefined}
       onRemoveFile={()=>undefined}
-      onSend={question=>void send(question,selectedChatId===QUICK)}
+      onSend={question=>void send(question)}
     />}
   </>;
 }
