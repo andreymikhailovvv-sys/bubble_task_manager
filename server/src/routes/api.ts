@@ -53,6 +53,7 @@ import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
 import { workCompanyRouter } from './business-company-management.js';
+import {recordWorkAudit} from '../lib/work-audit.js';
 import { workProjectsRouter } from './business-projects.js';
 import { workAiRouter } from './business-ai.js';
 import { economicRouter } from './economic.js';
@@ -1041,12 +1042,33 @@ apiRouter.patch('/user/profile', requireAuth, async (req, res) => {
   }
 });
 
-apiRouter.delete('/user/account', requireAuth, async (req, res) => {
-  await prisma.user.delete({ where: { id: req.user!.id } });
+apiRouter.delete('/user/account', requireAuth, asyncHandler(async (req, res) => {
+  const userId=req.user!.id;
+  try {
+    const deleted=await prisma.$transaction(async tx=>{
+      const memberships=await tx.organizationMember.findMany({where:{userId},select:{id:true,organizationId:true,role:true}});
+      for(const membership of memberships){
+        if(membership.role!=='OWNER')continue;
+        const owners=await tx.organizationMember.count({where:{organizationId:membership.organizationId,role:'OWNER'}});
+        if(owners<=1)return false;
+      }
+      for(const membership of memberships){
+        await recordWorkAudit(tx,membership.organizationId,userId,'ACCOUNT_REMOVED',membership.id,{role:membership.role});
+      }
+      await tx.user.delete({where:{id:userId}});
+      return true;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    if(!deleted){res.status(409).json({error:'Вы последний владелец организации Work. Перед удалением аккаунта назначьте другого владельца.'});return;}
+  }catch(error){
+    if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2034'){
+      res.status(409).json({error:'Данные организации изменились. Повторите действие.'});return;
+    }
+    throw error;
+  }
   res.clearCookie(AUTH_COOKIE_NAME, { ...authService.cookieOptions(), maxAge: undefined });
   res.clearCookie(DEVICE_COOKIE_NAME, { ...authService.deviceCookieOptions(), maxAge: undefined });
   res.json({ ok: true });
-});
+}));
 
 const requireAdminPassword = (req: any, res: any): boolean => {
   const ip = rateLimitIpKey(req);

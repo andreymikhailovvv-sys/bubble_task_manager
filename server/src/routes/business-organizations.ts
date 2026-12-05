@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import {recordWorkAudit} from '../lib/work-audit.js';
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
@@ -56,9 +57,13 @@ businessOrganizationsRouter.post('/', asyncHandler(async (req, res) => {
   }
 
   // Atomic creation: no company can exist without its founding OWNER member.
-  const organization = await prisma.organization.create({
-    data: { name, members: { create: { userId: actorId, role: 'OWNER' } } },
-    select: { id: true, name: true, createdAt: true, updatedAt: true }
+  const organization = await prisma.$transaction(async tx=>{
+    const created=await tx.organization.create({
+      data: { name, members: { create: { userId: actorId, role: 'OWNER' } } },
+      select: { id: true, name: true, createdAt: true, updatedAt: true }
+    });
+    await recordWorkAudit(tx,created.id,actorId,'ORGANIZATION_CREATED',created.id);
+    return created;
   });
   res.status(201).json({ organization: { ...organization, role: 'OWNER' } });
 }));

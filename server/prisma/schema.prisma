@@ -224,6 +224,7 @@ model Organization {
   members     OrganizationMember[]
   departments OrganizationDepartment[]
   invitations OrganizationInvitation[]
+  auditEvents OrganizationAuditEvent[]
   projects    OrganizationProject[]
   aiCreditsMilli Int                   @default(0)
   aiModel        String                @default("gpt-6.1-terra")
@@ -1812,4 +1813,17 @@ model PlannerAchievementEvent {
   data Json?
   @@id([userId, kind, key])
   @@index([userId, kind, occurredAt])
+}
+
+model OrganizationAuditEvent {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorUserId String
+  action String
+  targetId String?
+  details Json?
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, createdAt, id])
 }
