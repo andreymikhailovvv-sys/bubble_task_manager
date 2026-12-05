@@ -578,3 +578,11 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-simple-priorities button{height:36px;width:36px;border-radius:10px;border:2px solid var(--priority-color);color:var(--work-text);background:var(--work-surface)}
 .work-root .work-simple-priorities button[aria-pressed=true]{background:var(--priority-color);color:#fff;font-weight:700}
 @media(max-width:600px){.work-root .work-simple-focus-header{flex-direction:column;padding:16px}.work-root .work-simple-focus-body{padding:14px 16px}.work-root .work-simple-focus-actions{justify-content:flex-start}.work-root .work-simple-focus-title{width:100%}.work-root .work-simple-focus-settings{margin:12px 16px 0}.work-root .work-simple-subtask-row .work-subtask-author{display:none}}
+
+.work-root .collaboration-comment-panel{border-radius:20px!important;background:var(--work-surface)!important;border-color:var(--work-border)!important;color:var(--work-text)!important}
+.work-root .collaboration-comment-card{border-color:var(--work-border)!important;background:var(--work-surface-raised)!important;box-shadow:none!important}
+.work-root .collaboration-comment-header,.work-root .collaboration-comment-composer{border-color:var(--work-border)!important}
+.work-root .collaboration-comment-input{background:var(--work-input)!important;border-color:var(--work-border)!important;color:var(--work-text)!important}
+.work-root .collaboration-comment-text{color:var(--work-text)!important}
+.work-root .work-simple-focus-title textarea:disabled{opacity:1}
+.work-root .work-simple-subtask-row .work-subtask-author{background:var(--work-accent-soft)!important;color:var(--work-accent)!important}

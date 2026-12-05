@@ -171,7 +171,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
                 <textarea className="form-field w-full min-h-24 resize-y rounded-xl border p-3 text-sm"
                   maxLength={20000} value={description} onChange={e=>setDescription(e.target.value)}/>
                 <div className="flex justify-end gap-2">
-                  <button type="button" onClick={()=>setEditingDescription(false)} className="surface-muted rounded-lg px-3 py-1 text-xs">Отмена</button>
+                  <button type="button" onClick={()=>{setDescription(current.description||'');setEditingDescription(false);}} className="surface-muted rounded-lg px-3 py-1 text-xs">Отмена</button>
                   <button type="button" disabled={busy} onClick={()=>void patch({description})}
                     className="primary-button rounded-lg px-3 py-1 text-xs">Сохранить</button>
                 </div>

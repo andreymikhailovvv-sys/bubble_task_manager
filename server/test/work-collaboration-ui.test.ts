@@ -75,8 +75,9 @@ test('Work mounts real personal TaskEditor and personal comment window, not cust
    read('../prisma/migrations/20261101001500_work_subtask_editor_fields/migration.sql')
  ]);
  assert.match(app,/<TaskEditor/);
- assert.match(detail,/<TaskEditor/);
- assert.match(detail,/externalSubtask externalReadOnly/);
+ assert.match(detail,/<WorkCreateDialog/);
+ assert.match(detail,/disabled=\{!canEdit\|\|busy\}/);
+ assert.match(detail,/api\.workDeleteSubtask/);
  assert.match(detail,/api\.workUpdateSubtask/);
  assert.doesNotMatch(detail,/api\.updateTask\(/);
  assert.match(editor,/if \(externalSubtask \|\| !task\?\.id/);
