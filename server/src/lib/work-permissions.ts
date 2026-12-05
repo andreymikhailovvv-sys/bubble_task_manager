@@ -1,5 +1,5 @@
 import type {OrganizationRole} from '@prisma/client';
-export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','catalog.manage','tabs.manage','schedule.read','schedule.manage'] as const;
+export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','catalog.manage','tabs.manage','schedule.read','schedule.manage','storage.read','storage.manage'] as const;
 export type WorkPermission=typeof WORK_PERMISSIONS[number];
 export const BUILTIN_PERMISSIONS:Record<OrganizationRole,readonly WorkPermission[]>={
  OWNER:WORK_PERMISSIONS,ADMIN:WORK_PERMISSIONS,MANAGER:WORK_PERMISSIONS,
@@ -15,6 +15,7 @@ export function parseWorkPermissions(input:unknown):WorkPermission[]|null{
  const keys=WORK_PERMISSIONS.filter(k=>input.includes(k));
  if((keys.includes('projects.own.write')||keys.includes('projects.manage'))&&!keys.includes('projects.read'))return null;
  if(keys.includes('schedule.manage')&&!keys.includes('schedule.read'))return null;
+ if(keys.includes('storage.manage')&&!keys.includes('storage.read'))return null;
  return keys;
 }
 export function effectiveWorkPermissions(subject:PermissionSubject):readonly WorkPermission[]{
