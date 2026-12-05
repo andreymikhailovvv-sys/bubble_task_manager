@@ -41,3 +41,5 @@
 .work-entry-submit{background:var(--work-primary);color:var(--work-on-primary);min-height:44px}
 .work-entry-submit:hover:not(:disabled){background:var(--work-primary-hover)}
 .work-entry-brand small,.work-entry-panel footer{color:var(--work-muted);font-size:11px}
+
+.work-entry-error{background:var(--work-danger-soft);border-color:var(--work-danger-border);color:var(--work-danger)}

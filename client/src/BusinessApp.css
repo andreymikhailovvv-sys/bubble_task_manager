@@ -492,3 +492,8 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-join-card>.work-theme-toggle{margin:0 0 16px auto;display:block}
 @media(min-width:761px){.work-root .work-sidebar{position:sticky;top:0;align-self:start;height:100dvh;overflow-y:auto}}
 @media(max-width:760px){.work-root .work-user .work-theme-toggle{font-size:11px;padding:0 7px}.work-root .work-topbar{padding:0 12px}.work-root .work-topbar>div:first-child{min-width:0;overflow:hidden}.work-root .work-nav{min-height:40px}}
+
+.work-root :is(.work-company-error,.work-org-error,.work-form-error){color:var(--work-danger)}
+.work-root .work-company-error{background:var(--work-danger-soft);border-color:var(--work-danger-border)}
+.work-root .work-delete-action{padding:7px 10px}
+.work-root :is(.work-icon-danger,.work-delete-action):hover:not(:disabled){background:var(--work-danger-soft);filter:brightness(.95)}
