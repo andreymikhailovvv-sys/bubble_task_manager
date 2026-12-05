@@ -1,7 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import AVFoundation
-import WebKit
 
 /// The microphone sends audio to the existing authenticated speech-to-text API.
 /// The recorded file is kept in temporary storage and deleted after use.
@@ -373,7 +372,7 @@ struct NativeChatView: View {
                 .accessibilityLabel("ИИ создаёт изображение")
             }
             if !session.chatStreamText.isEmpty {
-                NativeAIMessageBody(session: session, content: session.chatStreamText, streaming: true)
+                NativeMarkdownPreview(value: NativeTaskReferences.clean(session.chatStreamText))
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -725,154 +724,19 @@ struct NativeTaskReferenceButtons: View {
 struct NativeAIMessageBody: View {
     @ObservedObject var session: NativeWorkspaceSession
     let content: String
-    var streaming = false
-    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(nativeAIVisualSegments(content, streaming: streaming).enumerated()), id: \.offset) { _, segment in
-                if segment.pending {
-                    NativeAIVisualizationLoading()
-                } else if segment.visualization {
-                    NativeAIVisualization(markup: segment.content, dark: colorScheme == .dark)
-                        .frame(height: 400).clipShape(RoundedRectangle(cornerRadius: 12))
-                        .accessibilityLabel("Визуализация ИИ")
-                } else {
-                    ForEach(Array(segment.content.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
-                        let prose = NativeTaskReferences.clean(line)
-                        if !prose.isEmpty {
-                            NativeMarkdownLine(value: prose)
-                        } else if line.isEmpty {
-                            Color.clear.frame(height: 8)
-                        }
-                        if !NativeTaskReferences.parse(line).isEmpty {
-                            NativeTaskReferenceButtons(session: session, content: line)
-                        }
-                    }
+            ForEach(Array(content.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                let prose = NativeTaskReferences.clean(line)
+                if !prose.isEmpty {
+                    NativeMarkdownLine(value: prose)
+                } else if line.isEmpty {
+                    Color.clear.frame(height: 8)
+                }
+                if !NativeTaskReferences.parse(line).isEmpty {
+                    NativeTaskReferenceButtons(session: session, content: line)
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct NativeAIVisualSegment {
-    let content: String
-    let visualization: Bool
-    var pending = false
-}
-private func nativeAIVisualSegments(_ content: String, streaming: Bool) -> [NativeAIVisualSegment] {
-    let lines = content.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-    var segments: [NativeAIVisualSegment] = []
-    var prose: [String] = []
-    var markup: [String] = []
-    var visual = false
-    var code = false
-    func flush() {
-        if !prose.isEmpty { segments.append(.init(content: prose.joined(separator: "\n"), visualization: false)); prose = [] }
-    }
-    for (index, line) in lines.enumerated() {
-        let header = line.trimmingCharacters(in: .whitespaces)
-        if visual {
-            if header == "```" {
-                segments.append(.init(content: markup.joined(separator: "\n"), visualization: true))
-                markup = []; visual = false
-            } else { markup.append(line) }
-        } else if !code && header.lowercased() == "```html-viz" {
-            flush(); visual = true
-        } else if !code && streaming && index == lines.count - 1 && header.hasPrefix("```") && "html-viz".hasPrefix(String(header.dropFirst(3)).lowercased()) {
-            flush(); visual = true
-        } else {
-            if header.hasPrefix("```") { code.toggle() }
-            prose.append(line)
-        }
-    }
-    if visual {
-        segments.append(.init(content: streaming ? "" : "Визуализация не завершена.", visualization: false, pending: streaming))
-    } else { flush() }
-    return segments
-}
-private struct NativeAIVisualizationLoading: View {
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            ForEach(Array([0.38, 0.65, 0.52, 0.9, 0.72].enumerated()), id: \.offset) { _, value in
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color.accentColor.opacity(pulse ? 0.4 : 0.15))
-                    .frame(maxWidth: .infinity).frame(height: CGFloat(value) * 110)
-            }
-        }
-        .padding(20).frame(maxWidth: .infinity).frame(height: 176)
-        .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-        .accessibilityLabel("Создаётся визуализация")
-        .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) { pulse = true } } }
-    }
-}
-private func safeNativeAIVisualizationMarkup(_ markup: String) -> Bool {
-    guard !markup.isEmpty, markup.utf8.count <= 24000 else { return false }
-    let tags = Set("div span p h1 h2 h3 h4 strong b em i small ul ol li table thead tbody tr th td caption br hr section article figure figcaption pre code svg g path rect circle ellipse line polyline polygon text tspan title desc defs lineargradient radialgradient stop".split(separator: " ").map(String.init))
-    let attrs = Set("style class role aria-label width height viewbox preserveaspectratio x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity fill-opacity stroke-opacity transform text-anchor dominant-baseline font-size font-weight offset stop-color stop-opacity colspan rowspan id".split(separator: " ").map(String.init))
-    guard let tagPattern = try? NSRegularExpression(pattern: #"</?([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z][A-Za-z0-9-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*/?>"#),
-          let attrPattern = try? NSRegularExpression(pattern: #"([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"[^"<]*"|'[^'<]*')"#) else { return false }
-    let value = markup as NSString
-    let matches = tagPattern.matches(in: markup, range: NSRange(location: 0, length: value.length))
-    guard !matches.isEmpty, matches.count <= 1500 else { return false }
-    var cursor = 0
-    for match in matches {
-        guard !value.substring(with: NSRange(location: cursor, length: match.range.location - cursor)).contains("<"),
-              tags.contains(value.substring(with: match.range(at: 1)).lowercased()) else { return false }
-        let raw = value.substring(with: match.range)
-        let rawValue = raw as NSString
-        for attribute in attrPattern.matches(in: raw, range: NSRange(location: 0, length: rawValue.length)) {
-            guard attrs.contains(rawValue.substring(with: attribute.range(at: 1)).lowercased()), attribute.range.length <= 3000 else { return false }
-        }
-        cursor = NSMaxRange(match.range)
-    }
-    return !value.substring(from: cursor).contains("<")
-}
-private struct NativeAIVisualization: UIViewRepresentable {
-    let markup: String
-    let dark: Bool
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var current: String?
-        var initialLoad = false
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            let url = navigationAction.request.url?.absoluteString ?? "about:blank"
-            let allowed = initialLoad && navigationAction.navigationType == .other && url == "about:blank"
-            if allowed { initialLoad = false }
-            decisionHandler(allowed ? .allow : .cancel)
-        }
-    }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.defaultWebpagePreferences.allowsContentJavaScript = false
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = context.coordinator
-        web.isOpaque = false
-        web.backgroundColor = .clear
-        return web
-    }
-    func updateUIView(_ web: WKWebView, context: Context) {
-        let key = (dark ? "dark:" : "light:") + markup
-        guard context.coordinator.current != key else { return }
-        context.coordinator.current = key
-        let scheme = dark ? "dark" : "light"
-        let palette = dark ? "--viz-bg:#211f29;--viz-surface:#2e2c39;--viz-text:#f2effa;--viz-muted:#b8b4c8;--viz-border:#494557;--viz-accent:#c4b5fd;--viz-positive:#6ee7b7;--viz-negative:#fda4af;" : "--viz-bg:#ffffff;--viz-surface:#f5f4f8;--viz-text:#242331;--viz-muted:#646477;--viz-border:#dedde6;--viz-accent:#6650a4;--viz-positive:#087b54;--viz-negative:#b83a48;"
-        let coordinator = context.coordinator
-        let rule = #"[{"trigger":{"url-filter":"^(https?|ftp|wss?|file):"},"action":{"type":"block"}}]"#
-        // If WebKit cannot install the network-blocking rules, do not load model HTML.
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "planirovych-ai-visual-offline-v1", encodedContentRuleList: rule) { list, _ in
-            DispatchQueue.main.async {
-                guard coordinator.current == key, let list else { return }
-                web.configuration.userContentController.removeAllContentRuleLists()
-                web.configuration.userContentController.add(list)
-                coordinator.initialLoad = true
-                let fragment = safeNativeAIVisualizationMarkup(markup) ? markup : "<p>Визуализация недоступна.</p>"
-                web.loadHTMLString("""
-                <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>html{color-scheme:\(scheme);\(palette)}body{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif;color:var(--viz-text);background:var(--viz-bg);overflow-wrap:anywhere}*{box-sizing:border-box}svg{display:block;max-width:100%;height:auto}svg text:not([fill]):not([style*='fill']){fill:currentColor}table{border-collapse:collapse;max-width:100%}td,th{padding:8px;border:1px solid var(--viz-border)}h1,h2,h3{line-height:1.25;margin:0 0 12px}p{margin:0 0 10px}</style></head><body>\(fragment)</body></html>
-                """, baseURL: nil)
-            }
-        }
     }
 }

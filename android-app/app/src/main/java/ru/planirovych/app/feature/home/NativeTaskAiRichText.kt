@@ -3,7 +3,6 @@ package ru.planirovych.app.feature.home
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.text.ClickableText
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,15 +109,13 @@ private fun aiTaskRefs(text:String):List<AiTaskReference> =
 
 private sealed interface AiTextBlock {
     data class Prose(val content:String):AiTextBlock
-    data class Visualization(val markup:String):AiTextBlock
-    data object VisualizationPending:AiTextBlock
     data class Table(val headers:List<String>,val rows:List<List<String>>):AiTextBlock
 }
 
 /** Markdown pipe tables: require a real separator row, not simply a pipe in
  * a sentence. This is shared by both task AI and general AI chat messages.
  */
-private fun parseAiTextBlocks(content:String,streaming:Boolean):List<AiTextBlock>{
+private fun parseAiTextBlocks(content:String):List<AiTextBlock>{
     val lines=content.replace("\r\n","\n").lines()
     val blocks=mutableListOf<AiTextBlock>()
     val prose=mutableListOf<String>()
@@ -144,24 +141,6 @@ private fun parseAiTextBlocks(content:String,streaming:Boolean):List<AiTextBlock
     var inFence=false
     while(line<lines.size){
         val current=lines[line]
-        val header=current.trim()
-        if(!inFence && streaming && line==lines.lastIndex && header.startsWith("```") && "html-viz".startsWith(header.drop(3).lowercase())){
-            flush();blocks.add(AiTextBlock.VisualizationPending);break
-        }
-        if(!inFence && current.trim().equals("```html-viz",ignoreCase=true)){
-            var end=line+1
-            while(end<lines.size && lines[end].trim()!="```")end++
-            if(end<lines.size){
-                flush()
-                blocks.add(AiTextBlock.Visualization(lines.subList(line+1,end).joinToString("\n")))
-                line=end+1
-                continue
-            }
-            flush()
-            if(streaming)blocks.add(AiTextBlock.VisualizationPending)
-            else blocks.add(AiTextBlock.Prose("Визуализация не завершена."))
-            break
-        }
         if(current.trimStart().startsWith("```")){
             inFence=!inFence
             prose.add(current);line++;continue
@@ -196,13 +175,11 @@ internal fun NativeAiFormattedMessage(text:String,textColor:Color,linkColor:Colo
     fontSize:TextUnit=13.sp,
     taskTitles:Map<String,String> = emptyMap(),
     completedTaskIds:Set<String> = emptySet(),
-    onOpenTaskReference:((String)->Unit)?=null,streaming:Boolean=false){
-    val blocks=remember(text,streaming){parseAiTextBlocks(text,streaming)}
+    onOpenTaskReference:((String)->Unit)?=null){
+    val blocks=remember(text){parseAiTextBlocks(text)}
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         blocks.forEach{block->
             when(block){
-                is AiTextBlock.Visualization->NativeAiVisualization(block.markup,textColor.red>.5f)
-                AiTextBlock.VisualizationPending->NativeAiVisualizationLoading(linkColor)
                 is AiTextBlock.Prose->NativeAiProseWithTaskRefs(block.content,textColor,linkColor,
                     fontSize,taskTitles,completedTaskIds,onOpenTaskReference)
                 is AiTextBlock.Table->NativeAiTable(block,textColor,linkColor,
@@ -335,75 +312,6 @@ private fun NativeAiTable(table:AiTextBlock.Table,textColor:Color,linkColor:Colo
                 if(rowIndex<table.rows.lastIndex)
                     HorizontalDivider(color=border.copy(alpha=.65f),
                         thickness=.6.dp)
-            }
-        }
-    }
-}
-
-private val visualTags="div span p h1 h2 h3 h4 strong b em i small ul ol li table thead tbody tr th td caption br hr section article figure figcaption pre code svg g path rect circle ellipse line polyline polygon text tspan title desc defs lineargradient radialgradient stop".split(" ").toSet()
-private val visualAttrs="style class role aria-label width height viewbox preserveaspectratio x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity fill-opacity stroke-opacity transform text-anchor dominant-baseline font-size font-weight offset stop-color stop-opacity colspan rowspan id".split(" ").toSet()
-private val visualTagPattern=Regex("""</?([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z][A-Za-z0-9-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*/?>""")
-private val visualAttrPattern=Regex("""([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"[^"<]*"|'[^'<]*')""")
-internal fun safeAiVisualizationMarkup(markup:String):Boolean {
-    if(markup.isBlank()||markup.length>24000)return false
-    var cursor=0
-    var count=0
-    for(match in visualTagPattern.findAll(markup)){
-        if(markup.substring(cursor,match.range.first).contains('<')||++count>1500)return false
-        if(match.groupValues[1].lowercase() !in visualTags)return false
-        if(visualAttrPattern.findAll(match.value).any{it.groupValues[1].lowercase() !in visualAttrs||it.value.length>3000})return false
-        cursor=match.range.last+1
-    }
-    return count>0&&!markup.substring(cursor).contains('<')
-}
-
-/** Display-only HTML: no scripts, file access, network or navigation. */
-@Composable
-internal fun NativeAiVisualization(markup:String,dark:Boolean){
-    if(!safeAiVisualizationMarkup(markup)){Text("Визуализация недоступна");return}
-    val context=LocalContext.current
-    val view=remember(context){
-        android.webkit.WebView(context).apply{
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            settings.javaScriptEnabled=false
-            settings.domStorageEnabled=false
-            settings.allowFileAccess=false
-            settings.allowContentAccess=false
-            settings.blockNetworkLoads=true
-            settings.setSupportMultipleWindows(false)
-            webViewClient=object:android.webkit.WebViewClient(){
-                override fun shouldOverrideUrlLoading(view:android.webkit.WebView?,request:android.webkit.WebResourceRequest?)=true
-                override fun shouldInterceptRequest(view:android.webkit.WebView?,request:android.webkit.WebResourceRequest?):android.webkit.WebResourceResponse =
-                    android.webkit.WebResourceResponse("text/plain","UTF-8",java.io.ByteArrayInputStream(byteArrayOf()))
-            }
-        }
-    }
-    androidx.compose.runtime.DisposableEffect(view){onDispose{view.stopLoading();view.destroy()}}
-    androidx.compose.ui.viewinterop.AndroidView(factory={view},modifier=Modifier.fillMaxWidth().height(400.dp),update={web->
-        val visualKey=dark.toString()+":"+markup
-        if(web.tag!=visualKey){
-            web.tag=visualKey
-            val scheme=if(dark)"dark" else "light"
-            val palette=if(dark)"--viz-bg:#211f29;--viz-surface:#2e2c39;--viz-text:#f2effa;--viz-muted:#b8b4c8;--viz-border:#494557;--viz-accent:#c4b5fd;--viz-positive:#6ee7b7;--viz-negative:#fda4af;" else "--viz-bg:#ffffff;--viz-surface:#f5f4f8;--viz-text:#242331;--viz-muted:#646477;--viz-border:#dedde6;--viz-accent:#6650a4;--viz-positive:#087b54;--viz-negative:#b83a48;"
-            val doc="""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>html{color-scheme:$scheme;$palette}body{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif;color:var(--viz-text);background:var(--viz-bg);overflow-wrap:anywhere}*{box-sizing:border-box}svg{display:block;max-width:100%;height:auto}svg text:not([fill]):not([style*='fill']){fill:currentColor}table{border-collapse:collapse;max-width:100%}td,th{padding:8px;border:1px solid var(--viz-border)}h1,h2,h3{line-height:1.25;margin:0 0 12px}p{margin:0 0 10px}</style></head><body>"""+markup+"</body></html>"
-            web.loadDataWithBaseURL(null,doc,"text/html","UTF-8",null)
-        }
-    })
-}
-
-@Composable
-private fun NativeAiVisualizationLoading(accent:Color){
-    val transition=androidx.compose.animation.core.rememberInfiniteTransition(label="Visualization loading")
-    val pulse=transition.animateFloat(initialValue=.3f,targetValue=.8f,
-        animationSpec=androidx.compose.animation.core.infiniteRepeatable(
-            animation=androidx.compose.animation.core.tween(850),
-            repeatMode=androidx.compose.animation.core.RepeatMode.Reverse),label="Visualization pulse")
-    Box(Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp))
-        .background(accent.copy(alpha=.07f)).border(1.dp,accent.copy(alpha=.18f),RoundedCornerShape(14.dp))
-        .padding(20.dp),contentAlignment=Alignment.Center){
-        Row(Modifier.fillMaxWidth().height(110.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.Bottom){
-            listOf(.38f,.65f,.52f,.9f,.72f).forEach{h->
-                Box(Modifier.weight(1f).fillMaxHeight(h).clip(RoundedCornerShape(5.dp)).background(accent.copy(alpha=pulse.value*.45f)))
             }
         }
     }

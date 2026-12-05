@@ -49,7 +49,7 @@ struct PlanikShortcutSheet: View {
                 Text(progressLabel).font(.headline)
                 ProgressView().tint(accent)
                 if !session.chatStreamText.isEmpty {
-                    ScrollView { NativeAIMessageBody(session: session, content: session.chatStreamText, streaming: true).frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView { markdown(session.chatStreamText).frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(maxHeight: 120)
                 }
                 Spacer(minLength: 0)
@@ -58,7 +58,7 @@ struct PlanikShortcutSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if !question.isEmpty { Text(question).font(.footnote).foregroundStyle(.secondary) }
                         if let answer {
-                            NativeAIMessageBody(session: session, content: answer.content).frame(maxWidth: .infinity, alignment: .leading)
+                            markdown(answer.content).frame(maxWidth: .infinity, alignment: .leading)
                             if let proposal = answer.taskProposal {
                                 NativeAIProposalChip(session: session, proposal: proposal, economic: false)
                             }
