@@ -32,9 +32,10 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
   const [due,setDue]=useState('');
   const [assignee,setAssignee]=useState('');
   const [createDialog,setCreateDialog]=useState<'project'|'task'|null>(null);
-  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai');
+  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai')&&(workspace.organization.permissions?.includes('ai.use')??workspace.organization.role!=='VIEWER');
+  const projectRole=workspace.organization.projectRole??workspace.organization.role;
   const [filter,setFilter]=useState<'open'|'archived'>('open');
-  const canManage=managerRole(workspace.organization.role);
+  const canManage=managerRole(projectRole);
   const selfMember=workspace.members.find(m=>m.userId===currentUserId);
   useEffect(()=>{
     let live=true;setLoading(true);setError('');setSelected(null);
@@ -142,7 +143,7 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
         {tasks.map(task=><article className="work-task-item" key={task.id}>
           <div className="work-task-item-heading"><ClipboardList size={19}/><div><strong>{task.title}</strong><small>{task.description||'Без описания'}</small></div><span className={'work-task-priority '+task.priority.toLowerCase()}>{priorityNames[task.priority]}</span></div>
           <div className="work-task-fields">
-            <label>Статус<select value={task.status} disabled={busy||selectedProject.isArchived||(!canManage&&(workspace.organization.role!=='MEMBER'||(task.assignedMemberId!==selfMember?.id&&task.createdByMemberId!==selfMember?.id)))}
+            <label>Статус<select value={task.status} disabled={busy||selectedProject.isArchived||(!canManage&&(projectRole!=='MEMBER'||(task.assignedMemberId!==selfMember?.id&&task.createdByMemberId!==selfMember?.id)))}
               onChange={e=>patchTask(task,{status:e.target.value as WorkTaskStatus})}>{(['TODO','IN_PROGRESS','REVIEW','DONE'] as WorkTaskStatus[]).map(status=><option value={status} key={status}>{statusNames[status]}</option>)}</select></label>
             <label>Исполнитель<select value={task.assignedMemberId||''} disabled={busy||!canManage||selectedProject.isArchived} onChange={e=>patchTask(task,{assignedMemberId:e.target.value||null})}>
               <option value="">Не назначен</option>{workspace.members.map(m=><option value={m.id} key={m.id}>{m.name||m.username||'Сотрудник'}</option>)}
@@ -150,10 +151,10 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
             <label>Срок<input type="datetime-local" disabled={busy||!canManage||selectedProject.isArchived} value={dateInput(task.dueAt)} onChange={e=>patchTask(task,{dueAt:e.target.value?new Date(e.target.value).toISOString():null})}/></label>
           </div>
           <button type="button" className="work-task-ai-toggle" onClick={()=>setFocusTask(task)}><ClipboardList size={15}/> Фокус задачи</button>
-          {aiEnabled&&(canManage||(workspace.organization.role==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
+          {aiEnabled&&(canManage||(projectRole==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
             <button type="button" className="work-task-ai-toggle" onClick={()=>setActiveAiTask(activeAiTask===task.id?null:task.id)}><Bot size={15}/> {activeAiTask===task.id?'Скрыть помощь ИИ':'Помощь ИИ и мониторинг'}</button>}
-          {aiEnabled&&activeAiTask===task.id&&(canManage||(workspace.organization.role==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
-            <WorkAiPanel key={task.id} organizationId={organizationId} taskId={task.id} canManage={canManage} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[task.createdByMemberId,task.assignedMemberId]}/>}
+          {aiEnabled&&activeAiTask===task.id&&(canManage||(projectRole==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
+            <WorkAiPanel key={task.id} organizationId={organizationId} taskId={task.id} canManage={(workspace.organization.aiRole??workspace.organization.role)==='MANAGER'||['OWNER','ADMIN'].includes(workspace.organization.role)} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[task.createdByMemberId,task.assignedMemberId]}/>}
           <div className="work-task-footer"><span><CalendarDays size={14}/> {task.dueAt?new Date(task.dueAt).toLocaleString('ru-RU'):'Без срока'}</span><span><CheckCircle2 size={14}/> {showName(task.assignedMemberId)}</span>
             {canManage&&!selectedProject.isArchived&&<button type="button" disabled={busy} onClick={()=>{if(!window.confirm('Удалить задачу из проекта?'))return;void run(async()=>{await api.deleteWorkProjectTask(organizationId,selectedProject.id,task.id);setTasks(prev=>prev.filter(t=>t.id!==task.id));await refreshProjects();});}}><Trash2 size={15}/> Удалить</button>}
           </div>

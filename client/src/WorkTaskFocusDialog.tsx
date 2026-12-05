@@ -41,8 +41,8 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [editSubtaskTitle,setEditSubtaskTitle]=useState('');
   const [subtaskDetail,setSubtaskDetail]=useState<WorkSubtask|null>(null);
   const [subtaskComments,setSubtaskComments]=useState<WorkSubtask|null>(null);
-  const role=workspace.organization.role;
-  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai');
+  const role=workspace.organization.projectRole??workspace.organization.role;
+  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai')&&(workspace.organization.permissions?.includes('ai.use')??role!=='VIEWER');
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const member=workspace.members.find(m=>m.userId===currentUserId);
   const joint=Boolean(member&&(current.assignedMemberId===member.id||current.createdByMemberId===member.id));
@@ -121,8 +121,8 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   return <FocusedTaskWindowFrame>
     <aside data-tour="ai-task-help"
       className="ai-chat-lightweight app-side-panel focused-task-ai-panel focused-task-modal-panel-height relative order-2 hidden min-h-0 w-[450px] shrink-0 flex-col overflow-hidden rounded-[2rem] border p-4 lg:flex">
-      {aiEnabled&&role!=='VIEWER'?<WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
-        canManage={manager} canSetModel={role==='OWNER'||role==='ADMIN'} personalFocus onCloseFocus={onClose} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[current.createdByMemberId,current.assignedMemberId]}/>:
+      {aiEnabled?<WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
+        canManage={['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)} canSetModel={['OWNER','ADMIN'].includes(workspace.organization.role)} personalFocus onCloseFocus={onClose} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[current.createdByMemberId,current.assignedMemberId]}/>:
         <><p className="text-sm text-muted">{aiEnabled?'Наблюдатель не может отправлять запросы ИИ.':'Модуль ИИ отключён для организации.'}</p>
           <button className="focused-task-ai-icon-button absolute right-4 top-4" onClick={onClose} aria-label="Закрыть окно"><X size={16}/></button></>}
     </aside>

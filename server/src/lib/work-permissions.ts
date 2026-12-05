@@ -1,0 +1,52 @@
+import type {OrganizationRole} from '@prisma/client';
+export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','ai.dispatch','catalog.manage','tabs.manage'] as const;
+export type WorkPermission=typeof WORK_PERMISSIONS[number];
+export const BUILTIN_PERMISSIONS:Record<OrganizationRole,readonly WorkPermission[]>={
+ OWNER:WORK_PERMISSIONS,ADMIN:WORK_PERMISSIONS,MANAGER:WORK_PERMISSIONS,
+ MEMBER:['projects.read','projects.own.write','ai.use'],
+ VIEWER:['projects.read']
+};
+export type CustomRoleRef={id:string;organizationId:string;name:string;permissions:string[];archivedAt:Date|null};
+export type PermissionSubject={role:OrganizationRole;organizationId:string;customRoleId?:string|null;customRole?:CustomRoleRef|null};
+export const customRoleFields={id:true,organizationId:true,name:true,permissions:true,archivedAt:true} as const;
+export const permissionFields={organizationId:true,role:true,customRoleId:true,customRole:{select:customRoleFields}} as const;
+export function parseWorkPermissions(input:unknown):WorkPermission[]|null{
+ if(!Array.isArray(input)||input.length>WORK_PERMISSIONS.length||input.some(k=>typeof k!=='string'||!WORK_PERMISSIONS.includes(k as WorkPermission))||new Set(input).size!==input.length)return null;
+ const keys=WORK_PERMISSIONS.filter(k=>input.includes(k));
+ if((keys.includes('projects.own.write')||keys.includes('projects.manage')||keys.includes('ai.use'))&&!keys.includes('projects.read'))return null;
+ if(keys.includes('ai.dispatch')&&(!keys.includes('ai.use')||!keys.includes('projects.manage')))return null;
+ return keys;
+}
+export function effectiveWorkPermissions(subject:PermissionSubject):readonly WorkPermission[]{
+ if(!subject.customRoleId)return BUILTIN_PERMISSIONS[subject.role]??[];
+ const custom=subject.customRole;
+ if(subject.role!=='VIEWER'||!custom||custom.id!==subject.customRoleId||custom.organizationId!==subject.organizationId||custom.archivedAt)return [];
+ return parseWorkPermissions(custom.permissions)??[];
+}
+export function hasWorkPermission(subject:PermissionSubject,key:WorkPermission){return effectiveWorkPermissions(subject).includes(key);}
+export function canManageCustomRoles(subject:PermissionSubject){return !subject.customRoleId&&['OWNER','ADMIN','MANAGER'].includes(subject.role);}
+export function canGrantWorkRole(subject:PermissionSubject,role:OrganizationRole,customRoleId?:string|null){
+ if(!canManageCustomRoles(subject))return false;
+ if(customRoleId)return role==='VIEWER';
+ if(role==='OWNER'||role==='ADMIN')return subject.role==='OWNER';
+ if(role==='MANAGER')return subject.role==='OWNER'||subject.role==='ADMIN';
+ return role==='MEMBER'||role==='VIEWER';
+}
+export function canChangeCustomMembership(subject:PermissionSubject,target:PermissionSubject){
+ return canManageCustomRoles(subject)&&(subject.role==='OWNER'||(!['OWNER','ADMIN','MANAGER'].includes(target.role)||subject.role==='ADMIN'&&target.role==='MANAGER'));
+}
+/** Existing algorithms use bounded capability profiles. Never use projected roles for company administration or ownership. */
+export function projectAccessRole(subject:PermissionSubject):OrganizationRole{
+ if(!subject.customRoleId)return subject.role;
+ if(hasWorkPermission(subject,'projects.manage'))return 'MANAGER';
+ if(hasWorkPermission(subject,'projects.own.write'))return 'MEMBER';
+ return 'VIEWER';
+}
+export function aiAccessRole(subject:PermissionSubject):OrganizationRole{
+ if(!subject.customRoleId)return subject.role;
+ if(hasWorkPermission(subject,'ai.dispatch'))return 'MANAGER';
+ return hasWorkPermission(subject,'ai.use')?'MEMBER':'VIEWER';
+}
+export function publicWorkAccess(subject:PermissionSubject){
+ return {customRoleId:subject.customRoleId??null,roleName:subject.customRole?.name??null,permissions:[...effectiveWorkPermissions(subject)],projectRole:projectAccessRole(subject),aiRole:aiAccessRole(subject)};
+}

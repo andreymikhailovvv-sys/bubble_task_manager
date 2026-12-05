@@ -225,6 +225,9 @@ model Organization {
   departments OrganizationDepartment[]
   invitations OrganizationInvitation[]
   auditEvents OrganizationAuditEvent[]
+  customRoles OrganizationCustomRole[]
+  dictionaries OrganizationDictionary[]
+  fieldDefinitions OrganizationFieldDefinition[]
   enabledModules String[] @default(["projects", "ai"])
   hiddenTabs String[] @default([])
   projects    OrganizationProject[]
@@ -259,6 +262,8 @@ model OrganizationInvitation {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   tokenHash      String           @unique
   role           OrganizationRole @default(MEMBER)
+  customRoleId String?
+  customRole OrganizationCustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
   createdById    String
   createdBy      User             @relation(fields: [createdById], references: [id], onDelete: Cascade)
   createdAt      DateTime         @default(now())
@@ -267,6 +272,7 @@ model OrganizationInvitation {
   revokedAt      DateTime?
 
   @@index([organizationId, expiresAt])
+  @@index([customRoleId])
 }
 
 model OrganizationMember {
@@ -276,6 +282,8 @@ model OrganizationMember {
   userId         String
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   role           OrganizationRole @default(MEMBER)
+  customRoleId String?
+  customRole OrganizationCustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
   departmentId   String?
   department     OrganizationDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   assignedWorkTasks OrganizationWorkTask[] @relation("WorkTaskAssignee")
@@ -294,6 +302,7 @@ model OrganizationMember {
   @@unique([organizationId, userId])
   @@index([userId, organizationId])
   @@index([departmentId])
+  @@index([customRoleId])
 }
 
 enum TaskStatus {
@@ -1828,4 +1837,65 @@ model OrganizationAuditEvent {
   createdAt DateTime @default(now())
 
   @@index([organizationId, createdAt, id])
+}
+
+model OrganizationCustomRole {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name String
+  permissions String[] @default([])
+  archivedAt DateTime?
+  members OrganizationMember[]
+  invitations OrganizationInvitation[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId, name])
+  @@index([organizationId, archivedAt])
+}
+model OrganizationDictionary {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name String
+  code String
+  archivedAt DateTime?
+  items OrganizationDictionaryItem[]
+  fields OrganizationFieldDefinition[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId, code])
+  @@index([organizationId, archivedAt])
+}
+model OrganizationDictionaryItem {
+  id String @id @default(cuid())
+  dictionaryId String
+  dictionary OrganizationDictionary @relation(fields: [dictionaryId], references: [id], onDelete: Cascade)
+  label String
+  sortOrder Int @default(0)
+  color String?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([dictionaryId, label])
+  @@index([dictionaryId, archivedAt, sortOrder])
+}
+model OrganizationFieldDefinition {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scope String
+  name String
+  kind String
+  required Boolean @default(false)
+  visible Boolean @default(true)
+  sortOrder Int @default(0)
+  dictionaryId String?
+  dictionary OrganizationDictionary? @relation(fields: [dictionaryId], references: [id], onDelete: Restrict)
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId, scope, name])
+  @@index([organizationId, scope, archivedAt, sortOrder])
+  @@index([dictionaryId])
 }

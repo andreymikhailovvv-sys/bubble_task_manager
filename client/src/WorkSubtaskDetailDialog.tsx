@@ -11,8 +11,8 @@ export default function WorkSubtaskDetailDialog({organizationId,projectId,taskId
  workspace:WorkWorkspace;selfMemberId:string|null;onClose:()=>void;
  onUpdated:(next:WorkSubtask)=>void;onDeleted:(id:string)=>void;parentTaskTitle?:string;
 }){
- const manager=['OWNER','ADMIN','MANAGER'].includes(workspace.organization.role);
- const canEdit=manager||(workspace.organization.role==='MEMBER'&&!!selfMemberId&&subtask.createdByMemberId===selfMemberId);
+ const manager=['OWNER','ADMIN','MANAGER'].includes((workspace.organization.projectRole??workspace.organization.role));
+ const canEdit=manager||((workspace.organization.projectRole??workspace.organization.role)==='MEMBER'&&!!selfMemberId&&subtask.createdByMemberId===selfMemberId);
  const [error,setError]=useState('');
  const personalTask=useMemo<Task>(()=>({
    id:subtask.id,title:subtask.title,description:subtask.description||'',

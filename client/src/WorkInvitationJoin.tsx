@@ -63,7 +63,7 @@ export default function WorkInvitationJoin({ token }: { token:string }) {
       <WorkThemeToggle/>
       <div className="work-lock"><BriefcaseBusiness size={22}/></div><div className="work-kicker"><ShieldCheck size={15}/> ПЛАНИРОВЫЧ.WORK</div>
       <h1>Приглашение в компанию</h1>
-      {loading?<p>Проверяем приглашение…</p>:invite?<><h2>{invite.name}</h2><p>Вас приглашают присоединиться к корпоративному пространству на роль «{roleLabels[invite.role]}». Приглашение действует до {new Date(invite.expiresAt).toLocaleDateString('ru-RU')}.</p>
+      {loading?<p>Проверяем приглашение…</p>:invite?<><h2>{invite.name}</h2><p>Вас приглашают присоединиться к корпоративному пространству на роль «{(invite.roleName||roleLabels[invite.role])}». Приглашение действует до {new Date(invite.expiresAt).toLocaleDateString('ru-RU')}.</p>
         {notice&&<p role="status">{notice}</p>}
         {authenticated ? <button type="button" className="work-primary" disabled={busy} onClick={()=>{setBusy(true);setError('');void accept().catch(cause=>{setBusy(false);setError(cause instanceof Error?cause.message:'Не удалось принять приглашение');});}}>{busy?'Присоединяем…':'Присоединиться'} <ArrowRight size={17}/></button>
           : <><p className="work-join-notice">Войдите в существующий аккаунт или зарегистрируйте новый. Для каждого сотрудника нужен отдельный аккаунт.</p>
