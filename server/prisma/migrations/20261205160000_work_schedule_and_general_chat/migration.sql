@@ -1,3 +1,5 @@
+BEGIN;
+
 ALTER TABLE "Organization" ALTER COLUMN "enabledModules" SET DEFAULT ARRAY['projects']::TEXT[];
 ALTER TABLE "Organization" ALTER COLUMN "hiddenTabs" SET DEFAULT ARRAY['ai']::TEXT[];
 UPDATE "Organization" SET "enabledModules"=array_remove("enabledModules",'ai'), "hiddenTabs"=array_append(array_remove("hiddenTabs",'ai'),'ai');
@@ -23,10 +25,12 @@ CREATE TABLE "OrganizationScheduleEvent" (
  "revision" INTEGER NOT NULL DEFAULT 1,"createdByUserId" TEXT NOT NULL,"updatedByUserId" TEXT NOT NULL,
  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL,
  CONSTRAINT "WorkScheduleEvent_time_check" CHECK ("endsAt">"startsAt"),
- CONSTRAINT "WorkScheduleEvent_participants_check" CHECK (("plannedParticipants" IS NULL OR "plannedParticipants">=0) AND ("actualParticipants" IS NULL OR "actualParticipants">=0)
+ CONSTRAINT "WorkScheduleEvent_participants_check" CHECK (("plannedParticipants" IS NULL OR "plannedParticipants">=0) AND ("actualParticipants" IS NULL OR "actualParticipants">=0))
 );
 CREATE UNIQUE INDEX "OrganizationScheduleEvent_movedFromId_key" ON "OrganizationScheduleEvent"("movedFromId");
 CREATE INDEX "OrganizationScheduleEvent_organizationId_startsAt_endsAt_idx" ON "OrganizationScheduleEvent"("organizationId","startsAt","endsAt");
 CREATE INDEX "OrganizationScheduleEvent_organizationId_resourceId_startsAt_idx" ON "OrganizationScheduleEvent"("organizationId","resourceId","startsAt");
 CREATE INDEX "OrganizationScheduleEvent_organizationId_seriesId_idx" ON "OrganizationScheduleEvent"("organizationId","seriesId");
 CREATE INDEX "OrganizationScheduleEvent_organizationId_status_startsAt_idx" ON "OrganizationScheduleEvent"("organizationId","status","startsAt");
+
+COMMIT;
