@@ -53,6 +53,7 @@ import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
 import { workCompanyRouter } from './business-company-management.js';
+import {workStorageRouter} from './business-storage.js';
 import {workScheduleRouter} from './business-schedule.js';
 import {workConfigurationRouter} from './business-configuration.js';
 import {normalizeOrganizationName} from '../lib/organization-access.js';
@@ -232,6 +233,7 @@ apiRouter.get('/mail-assistant/accounts/:id/events', requireAuth, async (req, re
 apiRouter.use('/business/invitations', workInvitationRouter);
 apiRouter.use('/business/organizations', workAiRouter);
 apiRouter.use('/business/organizations', workProjectsRouter);
+apiRouter.use('/business/organizations', workStorageRouter);
 apiRouter.use('/business/organizations', workScheduleRouter);
 apiRouter.use('/business/organizations', workConfigurationRouter);
 apiRouter.use('/business/organizations', workCompanyRouter);
@@ -1109,7 +1111,7 @@ apiRouter.post('/admin/organizations', asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;
   const organizations=await prisma.organization.findMany({
     orderBy:{createdAt:'desc'},take:500,
-    select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,...workPolicyFields,
+    select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,storageQuotaMiB:true,...workPolicyFields,
       _count:{select:{members:true,projects:true}}}
   });
   res.set('Cache-Control','no-store');
@@ -1125,7 +1127,7 @@ apiRouter.post('/admin/organizations/create',asyncHandler(async(req,res)=>{
   const organization=await prisma.$transaction(async tx=>{
     const owner=await tx.user.findUnique({where:{id:ownerUserId},select:{id:true,deviceId:true,username:true,passwordHash:true,googleSub:true,email:true,telegramChatId:true}});
     if(!owner||isGuestAccount(owner))return null;
-    const created=await tx.organization.create({data:{name,enabledModules,hiddenTabs,members:{create:{userId:owner.id,role:'OWNER'}}},select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,...workPolicyFields}});
+    const created=await tx.organization.create({data:{name,enabledModules,hiddenTabs,members:{create:{userId:owner.id,role:'OWNER'}}},select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,storageQuotaMiB:true,...workPolicyFields}});
     await recordWorkAudit(tx,created.id,'platform-admin','ORGANIZATION_CREATED',created.id,{ownerUserId});
     return created;
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
@@ -1156,6 +1158,17 @@ apiRouter.post('/admin/organizations/:id/modules',asyncHandler(async(req,res)=>{
     if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2034'){res.status(409).json({error:'Настройки изменились одновременно. Обновите список организаций.'});return;}
     throw error;
   }
+}));
+apiRouter.post('/admin/organizations/:id/storage-quota',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;
+ const quotaMiB=req.body?.quotaMiB;
+ if(!Number.isInteger(quotaMiB)||quotaMiB<0||quotaMiB>1048576){res.status(400).json({error:'Квота от 0 до 1048576 МиБ'});return;}
+ const result=await prisma.$transaction(async tx=>{
+  const org=await tx.organization.findUnique({where:{id:req.params.id},select:{id:true}});if(!org)return null;
+  const updated=await tx.organization.update({where:{id:org.id},data:{storageQuotaMiB:quotaMiB},select:{storageQuotaMiB:true}});
+  await recordWorkAudit(tx,org.id,'platform-admin','STORAGE_UPDATED',org.id,{quotaMiB});return updated;
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(!result){res.status(404).json({error:'Организация не найдена'});return;}res.set('Cache-Control','no-store');res.json(result);
 }));
 apiRouter.post('/admin/organizations/:id/credits',asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;

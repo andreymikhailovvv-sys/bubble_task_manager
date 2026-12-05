@@ -382,7 +382,7 @@ test('sheet records, annotations, customer links and notifications remain tenant
  assert.match(route,/project:\{organizationId,isArchived:false\}/);
  assert.match(sheet,/api\.createWorkSheetRecord/);
  assert.match(sheet,/api\.updateWorkSheetAnnotation/);
- assert.match(view,/allEvents=\{events\}/);
+ assert.match(view,/allEvents=\{sheetEvents\}/);
  assert.match(schema,/model OrganizationScheduleCustomer/);
 });
 
@@ -425,4 +425,40 @@ test('report export uses tenant-scoped queries and preset sheet formatting',asyn
  assert.match(sheet,/rowWindow/);
  assert.match(sheet,/SHEET_COLORS\.map/);
  assert.doesNotMatch(sheet,/type="color"/);
+});
+
+test('storage rights and quota protect each tenant',async()=>{
+ const {workS3Config,fitsWorkStorage,signWorkS3,storageHash,WORK_STORAGE_MAX_FILE}=await import('../src/lib/work-s3.js');
+ assert.equal(workS3Config({}),null);
+ assert.equal(workS3Config({WORK_S3_ENDPOINT:'http://example.test',WORK_S3_BUCKET:'private-test',WORK_S3_REGION:'ru-1',WORK_S3_ACCESS_KEY:'abc',WORK_S3_SECRET_KEY:'def'}),null);
+ const config=workS3Config({WORK_S3_ENDPOINT:'https://s3.example.test',WORK_S3_BUCKET:'private-test',WORK_S3_REGION:'ru-1',WORK_S3_ACCESS_KEY:'abc',WORK_S3_SECRET_KEY:'def'})!;
+ const signed=signWorkS3(config,'PUT','work/v1/company/file',storageHash('hello'),new Date('2026-12-06T00:00:00Z'));
+ assert.equal(signed.url,'https://s3.example.test/private-test/work/v1/company/file');
+ assert.equal(signed.headers['x-amz-date'],'20261206T000000Z');
+ assert.match(signed.headers.Authorization,/Credential=abc\/20261206\/ru-1\/s3\/aws4_request/);
+ assert.equal(fitsWorkStorage(1024**3,1,1024),false);
+ assert.equal(fitsWorkStorage(1024**3-1,1,1024),true);
+ assert.equal(fitsWorkStorage(0,WORK_STORAGE_MAX_FILE+1,25600),false);
+ assert.equal(parseWorkPermissions(['storage.manage']),null);
+ assert.deepEqual(parseWorkPermissions(['storage.read','storage.manage']),['storage.read','storage.manage']);
+ const [route,view]=await Promise.all([read('../src/routes/business-storage.ts'),read('../../client/src/WorkStorageView.tsx')]);
+ assert.match(route,/workModuleEnabled\(member.organization.enabledModules,'storage'\)/);
+ assert.match(route,/findFirst\(\{where:\{id,organizationId\}\}\)/);
+ assert.match(route,/Serializable/);
+ assert.match(route,/readWorkS3File/);
+ assert.match(view,/uploadWorkStorageFile/);
+});
+test('sheet text suggestions require unambiguous exact dictionary labels',async()=>{
+ const {resolveChoices}=await import('../../client/src/lib/workScheduleSheet.js');
+ const options=[{id:'a',label:'Наличные'},{id:'b',label:'Безнал'}];
+ assert.deepEqual(resolveChoices(' наличные ',options),['a']);
+ assert.equal(resolveChoices('Налич',options),null);
+ assert.deepEqual(resolveChoices('Безнал; Наличные; ',options,true),['b','a']);
+ assert.equal(resolveChoices('Неизвестно',options),null);
+ assert.equal(resolveChoices('Наличные',[...options,{id:'c',label:'Наличные'}]),null);
+ const [route,sheet,view]=await Promise.all([read('../src/routes/business-schedule.ts'),read('../../client/src/WorkScheduleSheet.tsx'),read('../../client/src/WorkScheduleView.tsx')]);
+ assert.match(route,/data.venueItemId\?\{venueItemId:data.venueItemId\}/);
+ assert.doesNotMatch(sheet,/Скрыто фильтром/);
+ assert.match(sheet,/invalidChoice/);
+ assert.match(view,/const requestVenue=venue\|\|undefined/);
 });

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {type WorkModulePolicy,type WorkModuleKey,type WorkOptionalTab} from './lib/api';
 
-export const workTabs=[{key:'projects',name:'Проекты'},{key:'team',name:'Команда'},{key:'schedule',name:'Расписание'},{key:'ai',name:'Общий чат с ИИ'}] as const;
+export const workTabs=[{key:'projects',name:'Проекты'},{key:'team',name:'Команда'},{key:'schedule',name:'Расписание'},{key:'storage',name:'Файлы'},{key:'ai',name:'Общий чат с ИИ'}] as const;
 export const defaultWorkPolicy:WorkModulePolicy={enabledModules:['projects'],hiddenTabs:['ai']};
 export function getWorkPolicy(value:Partial<WorkModulePolicy>):WorkModulePolicy{
  return {enabledModules:value.enabledModules??defaultWorkPolicy.enabledModules,hiddenTabs:value.hiddenTabs??['ai']};
@@ -14,7 +14,8 @@ export function isWorkTabVisible(value:Partial<WorkModulePolicy>&{permissions?:r
  if(key==='overview'||key==='settings')return true;
  if(key==='projects'&&value.permissions&&!value.permissions.includes('projects.read'))return false;
  if(key==='schedule'&&value.permissions&&!value.permissions.includes('schedule.read'))return false;
- if(key!=='team'&&key!=='projects'&&key!=='schedule')return false;
+ if(key==='storage'&&value.permissions&&!value.permissions.includes('storage.read'))return false;
+ if(key!=='team'&&key!=='projects'&&key!=='schedule'&&key!=='storage')return false;
  return !getWorkPolicy(value).hiddenTabs.includes(key)&&(key==='team'||isWorkModuleEnabled(value,key));
 }
 export function isWorkChatEnabled(value:Partial<WorkModulePolicy>&{role?:string;permissions?:readonly string[]}){

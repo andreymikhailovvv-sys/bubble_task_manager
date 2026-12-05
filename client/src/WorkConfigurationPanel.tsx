@@ -10,6 +10,8 @@ const permissions:[WorkPermission,string][]=[
  ['ai.use','Общий чат с ИИ'],
  ['schedule.read','Просмотр расписания'],
  ['schedule.manage','Создание и изменение записей расписания'],
+ ['storage.read','Просмотр и скачивание файлов'],
+ ['storage.manage','Загрузка, изменение и удаление файлов и папок'],
  ['catalog.manage','Настройка справочников и полей'],
  ['tabs.manage','Настройка вкладок организации']
 ];
@@ -31,10 +33,12 @@ function normalizePermissions(keys:WorkPermission[],key:WorkPermission,checked:b
    next.add(key);
    if(['projects.own.write','projects.manage'].includes(key))next.add('projects.read');
    if(key==='schedule.manage')next.add('schedule.read');
+   if(key==='storage.manage')next.add('storage.read');
  }else{
    next.delete(key);
    if(key==='projects.read')for(const k of ['projects.own.write','projects.manage'] as const)next.delete(k);
    if(key==='schedule.read')next.delete('schedule.manage');
+   if(key==='storage.read')next.delete('storage.manage');
  }
  return permissions.map(([k])=>k).filter(k=>next.has(k));
 }

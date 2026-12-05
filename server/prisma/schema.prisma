@@ -238,6 +238,9 @@ model Organization {
   scheduleCustomers OrganizationScheduleCustomer[]
   scheduleAnnotations OrganizationScheduleAnnotation[]
   scheduleNotices OrganizationScheduleNotice[]
+  storageQuotaMiB Int @default(25600)
+  storageFolders OrganizationStorageFolder[]
+  storageFiles OrganizationStorageFile[]
   projects    OrganizationProject[]
   aiCreditsMilli Int                   @default(0)
   aiModel        String                @default("gpt-6.1-terra")
@@ -2047,4 +2050,29 @@ model OrganizationScheduleNotice {
  createdAt DateTime @default(now())
  readAt DateTime?
  @@index([organizationId,recipientMemberId,readAt,createdAt],map:"WorkScheduleNotice_recipient_idx")
+}
+
+model OrganizationStorageFolder {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ parentId String?
+ name String
+ createdAt DateTime @default(now())
+ @@index([organizationId,parentId])
+}
+model OrganizationStorageFile {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ folderId String?
+ name String
+ objectKey String @unique
+ sizeBytes Int
+ sha256 String
+ state String @default("PENDING")
+ createdByUserId String
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([organizationId,folderId,state])
 }
