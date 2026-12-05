@@ -22,20 +22,22 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const owner=role==='OWNER'||role==='ADMIN';
   useEffect(()=>{
-    let mounted=true;setDashboard(null);setError('');setLoading(true);setFocus(null);
+    let mounted=true;setDashboard(null);setError('');setLoading(projectsVisible);setFocus(null);
+    if(!projectsVisible)return;
     void api.workDashboard(organizationId).then(d=>{if(mounted)setDashboard(d);})
       .catch(e=>{if(mounted)setError(errorText(e));})
       .finally(()=>{if(mounted)setLoading(false);});
     return()=>{mounted=false;};
   },[organizationId,projectsVisible,aiEnabled]);
   useEffect(()=>{
+    if(!projectsVisible)return;
     const refresh=()=>{void api.workDashboard(organizationId).then(setDashboard).catch(e=>setError(errorText(e)));};
     window.addEventListener('work-ai-proposal-applied',refresh);
     return()=>window.removeEventListener('work-ai-proposal-applied',refresh);
-  },[organizationId]);
+  },[organizationId,projectsVisible]);
+  if(!projectsVisible)return <div className="work-overview"><div className="work-company-panel"><h1>{workspace.organization.name}</h1><p>Рабочее пространство организации. Доступные разделы находятся в меню.</p><button type="button" className="work-overview-company-link" onClick={onOpenCompanyCard}>Открыть карточку компании <ChevronRight size={16}/></button></div></div>;
   if(loading)return <div className="work-company-state" role="status">Загружаем рабочую панель…</div>;
   if(!dashboard)return <div className="work-company-state" role="alert">{error||'Нет данных организации'}</div>;
-  if(!projectsVisible)return <div className="work-overview"><div className="work-company-panel"><h1>{workspace.organization.name}</h1><p>Рабочее пространство организации. Доступные разделы находятся в меню.</p><button type="button" className="work-overview-company-link" onClick={onOpenCompanyCard}>Открыть карточку компании <ChevronRight size={16}/></button></div></div>;
   const tasks=dashboard.tasks;
   const overdue=tasks.filter(isLate);
   const active=tasks.filter(task=>task.status!=='DONE');

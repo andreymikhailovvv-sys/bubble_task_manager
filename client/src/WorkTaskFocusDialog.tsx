@@ -219,7 +219,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
                  title={subtaskTitle} dueAt={subtaskDue}
                  onTitleChange={setSubtaskTitle} onDueChange={setSubtaskDue}
                  onAdd={()=>void createSubtask()} canAdd={subtaskTitle.trim().length>=2}
-                 disabled={subtaskBusy} monitoringEnabled={monitorEnabled} popupZIndex={1600} detachedPopup={false}
+                 disabled={subtaskBusy} monitoringEnabled={monitorEnabled} popupZIndex={1600} modalMode
                  onCancel={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}
                /></WorkCreateDialog>}
                {subtaskError&&<p className="mb-2 text-xs text-rose-400" role="alert">{subtaskError}</p>}

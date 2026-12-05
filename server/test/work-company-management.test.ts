@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,canConfigureWorkTabs} from '../src/lib/work-modules.js';
 import {
   canAssignRole, canManageOrganization, createInvitationToken, invitationTokenHash,
   isInvitableRole, isWorkRole, normalizeDepartmentName, validInvitationToken,
@@ -112,4 +113,63 @@ test('Work audit, revocation and account deletion keep tenant changes atomic',as
  assert.match(join,/consentAccepted:consent/);
  assert.match(join,/api\.previewWorkInvitation\(token\)/);
  assert.match(audit,/api\.getWorkAudit\(organizationId\)/);
+});
+
+test('module policy rejects unknown keys and duplicates and enforces project dependency',()=>{
+ assert.deepEqual(parseWorkKeys(['ai','projects'],WORK_MODULES),['projects','ai']);
+ assert.deepEqual(parseWorkKeys([],WORK_MODULES),[]);
+ for(const invalid of [null,{},'ai',['__proto__'],['projects','projects'],['team'],[1]])assert.equal(parseWorkKeys(invalid,WORK_MODULES),null);
+ assert.deepEqual(parseWorkKeys(['team','ai'],WORK_OPTIONAL_TABS),['team','ai']);
+ assert.equal(parseWorkKeys(['settings'],WORK_OPTIONAL_TABS),null);
+ assert.equal(parseWorkKeys(['overview'],WORK_OPTIONAL_TABS),null);
+ assert.equal(workModuleEnabled(['ai'],'ai'),false);
+ assert.equal(workModuleEnabled(['projects'],'ai'),false);
+ assert.equal(workModuleEnabled(['projects','ai'],'ai'),true);
+ assert.equal(workModuleEnabled([],'projects'),false);
+ for(const role of ['OWNER','ADMIN','MANAGER'])assert.equal(canConfigureWorkTabs(role),true);
+ for(const role of ['MEMBER','VIEWER','platform-admin',''])assert.equal(canConfigureWorkTabs(role),false);
+});
+test('module policy is tenant scoped and enforced before data access, including AI jobs',async()=>{
+ const [schema,sql,api,company,projects,ai,assistant,actions,worker,organizations]=await Promise.all([
+ read('../prisma/schema.prisma'),read('../prisma/migrations/20261205140000_work_pilot_modules/migration.sql'),
+ read('../src/routes/api.ts'),read('../src/routes/business-company-management.ts'),read('../src/routes/business-projects.ts'),
+ read('../src/routes/business-ai.ts'),read('../src/services/work-ai-assistant.service.ts'),read('../src/services/work-ai-actions.service.ts'),
+ read('../src/services/work-ai-monitoring.service.ts'),read('../src/routes/business-organizations.ts')
+ ]);
+ assert.match(schema,/enabledModules\s+String\[\]/);
+ assert.match(schema,/hiddenTabs\s+String\[\]/);
+ assert.match(sql,/ALTER TABLE "Organization"/);
+ assert.doesNotMatch(sql,/ALTER TABLE "(User|Task|Sphere)"/);
+ assert.match(api,/post\('\/admin\/organizations\/:id\/modules'[\s\S]*?requireAdminPassword\(req,res\)/);
+ assert.match(api,/data:\{enabledModules,hiddenTabs\}/);
+ assert.match(api,/recordWorkAudit\(tx,req\.params\.id,'platform-admin','MODULES_UPDATED'/);
+ assert.match(company,/patch\('\/:organizationId\/tabs'[\s\S]*?actorFor\(req,res\)[\s\S]*?canConfigureWorkTabs\(current\.role\)/);
+ assert.match(company,/data:\{hiddenTabs\}/);
+ assert.match(projects,/workModuleEnabled\(member\.organization\.enabledModules,'projects'\)&&!allowDisabled/);
+ assert.equal((projects.match(/memberFor\(req,res,true\)/g)||[]).length,1);
+ assert.match(ai,/workModuleEnabled\(policy\.enabledModules,'ai'\)/);
+ assert.match(assistant,/workModuleEnabled\(org\.enabledModules,'ai'\)/);
+ assert.match(actions,/workModuleEnabled\(policy\.enabledModules,'ai'\)/);
+ assert.match(worker,/workModuleEnabled\(policy\.enabledModules,'ai'\)/);
+ assert.match(organizations,/workPolicyFields/);
+});
+test('creation opens a shared modal; optional tabs are filtered in both settings and navigation',async()=>{
+ const [shell,company,projects,focus,ai,dialog,settings,admin]=await Promise.all([
+ read('../../client/src/BusinessApp.tsx'),read('../../client/src/WorkCompanyView.tsx'),read('../../client/src/WorkProjectsView.tsx'),
+ read('../../client/src/WorkTaskFocusDialog.tsx'),read('../../client/src/WorkAiPanel.tsx'),read('../../client/src/WorkCreateDialog.tsx'),
+ read('../../client/src/WorkModuleSettings.tsx'),read('../../client/src/AdminPage.tsx')
+ ]);
+ assert.match(shell,/visibleSections\.map/);
+ assert.match(shell,/WorkCreateDialog title="Создать организацию"/);
+ assert.match(company,/<h2>Сотрудники<\/h2>[\s\S]*?Добавить сотрудника/);
+ assert.match(company,/WorkCreateDialog title="Добавить сотрудника"/);
+ assert.match(company,/WorkCreateDialog title="Создать подразделение"/);
+ assert.match(projects,/WorkCreateDialog title="Создать проект"/);
+ assert.match(projects,/WorkCreateDialog title="Новое поручение"/);
+ assert.match(focus,/WorkCreateDialog title="Создать подзадачу"/);
+ assert.match(ai,/WorkCreateDialog title="Создать триггер"/);
+ assert.match(dialog,/dialog\.showModal\(\)/);
+ assert.match(settings,/key==='overview'\|\|key==='settings'/);
+ assert.match(admin,/adminUpdateWorkModules/);
+ assert.match(company,/updateWorkTabs/);
 });

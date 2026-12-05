@@ -35,6 +35,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
   const reload = async () => {
     const result = await api.getWorkWorkspace(id);
     setData(result);
+    onRenamed(result.organization);
     return result;
   };
   useEffect(() => {
@@ -45,6 +46,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     void api.getWorkWorkspace(id).then(value => {
       if (!mounted) return;
       setData(value);
+      onRenamed(value.organization);
       setCompanyName(value.organization.name);
     }).catch(cause => { if (mounted) setError(readableError(cause)); })
       .finally(() => { if (mounted) setLoading(false); });
@@ -59,8 +61,9 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
   };
   if (loading) return <div className="work-company-state" role="status">Открываем компанию…</div>;
   if (!data) return <div className="work-company-state"><p role="alert">{error || 'Нет доступа к компании'}</p><button type="button" onClick={onBack}>Вернуться к организациям</button></div>;
-  const {organization,members,departments,invitations} = data;
-  const workspace={...data,organization:{...organization,...policy,role:organization.role}};
+  const {members,departments,invitations} = data;
+  const organization={...data.organization,...policy};
+  const workspace={...data,organization};
   const projectVisible=isWorkTabVisible(workspace.organization,'projects');
   const manager = manageable(organization.role);
   const owner = organization.role === 'OWNER';
