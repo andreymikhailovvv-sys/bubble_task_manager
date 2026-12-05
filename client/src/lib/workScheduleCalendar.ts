@@ -2,6 +2,7 @@ import type {WorkScheduleEvent} from './api';
 
 export const WORK_CALENDAR_ZONE='Europe/Moscow';
 const DAY=86400000;
+const localFormatters=new Map<string,Intl.DateTimeFormat>();
 export const calendarDate=(date:Date|string,zone=WORK_CALENDAR_ZONE)=>{
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(date));
  const part=(type:string)=>parts.find(p=>p.type===type)?.value||'';
@@ -14,7 +15,7 @@ export function weekStart(day:string){
  const weekday=new Date(day+'T00:00:00Z').getUTCDay();return addCalendarDays(day,-(weekday+6)%7);
 }
 export function calendarLocal(date:Date|string,zone=WORK_CALENDAR_ZONE){
- const d=new Date(date);const parts=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d);
+ const d=new Date(date);let formatter=localFormatters.get(zone);if(!formatter){formatter=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});localFormatters.set(zone,formatter);}const parts=formatter.formatToParts(d);
  const part=(type:string)=>parts.find(p=>p.type===type)?.value||'';
  return part('year')+'-'+part('month')+'-'+part('day')+'T'+part('hour')+':'+part('minute')+':'+part('second');
 }

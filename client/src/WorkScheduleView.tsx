@@ -61,12 +61,12 @@ export default function WorkScheduleView({organizationId,workspace,configuration
  const guideNames=(e:WorkScheduleEvent)=>e.guideMemberIds.map(id=>{const m=workspace.members.find(m=>m.id===id);return m?scheduleMemberName(m):'Бывший сотрудник';}).join(', ');
  const needle=query.trim().toLocaleLowerCase('ru-RU');
  const filtered=events.filter(e=>(status==='all'||(status==='active'?ACTIVE.some(s=>s===e.status):e.status===status))&&(!guide||e.guideMemberIds.includes(guide))&&(!needle||[e.title,e.customerName,e.customerPhone,e.notes,guideNames(e),scheduleLabel(venues,e.venueItemId),scheduleLabel(types,e.typeItemId)].some(x=>x?.toLocaleLowerCase('ru-RU').includes(needle))));
- const layouts=useMemo(()=>range.days.map(d=>layoutCalendarDay(filtered,d)),[range.days,filtered]);
+ const layouts=useMemo(()=>view==='table'||view==='list'?[]:range.days.map(d=>layoutCalendarDay(filtered,d)),[range.days,filtered,view]);
  const all=layouts.flat();
  const firstHour=fullDay?0:Math.max(0,Math.min(8,...all.map(e=>Math.floor(e.start/60))));
  const lastHour=fullDay?24:Math.min(24,Math.max(21,...all.map(e=>Math.ceil(e.end/60))));
  const hours=Array.from({length:lastHour-firstHour},(_,i)=>firstHour+i);
- const conflicts=useMemo(()=>events.filter(e=>e.status==='SCHEDULED'&&e.kind==='excursion'&&e.guideMemberIds.length&&range.days.some(d=>{const interval=layoutCalendarDay([e],d)[0];if(!interval)return false;return e.guideMemberIds.some(id=>{const a=shiftState(shifts,id,d);return a.kind!=='UNKNOWN'&&(a.kind!=='WORK'||interval.start<(a.startMinute??0)||interval.end>(a.endMinute??1440));});})).length,[events,range.days,shifts]);
+ const conflicts=useMemo(()=>{const ids=new Set<string>();for(const day of range.days){for(const {event,start,end} of layoutCalendarDay(events,day)){if(event.status==='SCHEDULED'&&event.kind==='excursion'&&event.guideMemberIds.some(id=>{const a=shiftState(shifts,id,day);return a.kind!=='UNKNOWN'&&(a.kind!=='WORK'||start<(a.startMinute??0)||end>(a.endMinute??1440));}))ids.add(event.id);}}return ids.size;},[events,range.days,shifts]);
  const refreshAll=()=>setRefresh(r=>r+1);
  const create=(d=day,minute=660,kind:WorkScheduleKind='excursion')=>setEditor({seed:{day:d,minute,venue,kind}});
  const saved=(targetDay:string)=>{setDay(targetDay);refreshAll();};

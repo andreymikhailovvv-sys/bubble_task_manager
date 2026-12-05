@@ -68,7 +68,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
     else await api.updateWorkScheduleEvent(organizationId,event.id,{...delta,revision:event.revision,...(held?{status:'HELD' as const}:{})});
    }else{
     const recurrence:WorkScheduleRecurrence|undefined=frequency?{frequency,count:repeatCount,interval}:undefined;
-    await api.createWorkScheduleEvent(organizationId,{...values,recurrence});
+    await api.createWorkScheduleEvent(organizationId,{...values,recordedByMemberId:values.recordedByMemberId??undefined,recurrence});
    }
    onSaved(calendarDate(startsAt));onClose();
   }catch(e){setError(errorText(e));}finally{setBusy(false);}
