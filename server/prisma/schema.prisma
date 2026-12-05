@@ -225,6 +225,8 @@ model Organization {
   departments OrganizationDepartment[]
   invitations OrganizationInvitation[]
   auditEvents OrganizationAuditEvent[]
+  enabledModules String[] @default(["projects", "ai"])
+  hiddenTabs String[] @default([])
   projects    OrganizationProject[]
   aiCreditsMilli Int                   @default(0)
   aiModel        String                @default("gpt-6.1-terra")

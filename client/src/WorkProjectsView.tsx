@@ -3,6 +3,8 @@ import { Archive, ArrowRight, CalendarDays, CheckCircle2, ClipboardList, FolderK
 import { api, type WorkCompanyTask, type WorkProject, type WorkTaskStatus, type WorkTaskPriority, type WorkWorkspace } from './lib/api';
 import WorkAiPanel from './WorkAiPanel';
 import WorkTaskFocusDialog from './WorkTaskFocusDialog';
+import WorkCreateDialog from './WorkCreateDialog';
+import {isWorkModuleEnabled} from './WorkModuleSettings';
 
 const statusNames: Record<WorkTaskStatus,string>={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Готово'};
 const priorityNames: Record<WorkTaskPriority,string>={LOW:'Низкий',NORMAL:'Обычный',HIGH:'Высокий',CRITICAL:'Критический'};
@@ -29,6 +31,8 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
   const [priority,setPriority]=useState<WorkTaskPriority>('NORMAL');
   const [due,setDue]=useState('');
   const [assignee,setAssignee]=useState('');
+  const [createDialog,setCreateDialog]=useState<'project'|'task'|null>(null);
+  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai');
   const [filter,setFilter]=useState<'open'|'archived'>('open');
   const canManage=managerRole(workspace.organization.role);
   const selfMember=workspace.members.find(m=>m.userId===currentUserId);
@@ -72,7 +76,7 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
     event.preventDefault();
     void run(async()=>{
       const response=await api.createWorkProject(organizationId,name,projectDescription);
-      await refreshProjects();setName('');setProjectDescription('');setSelected(response.project.id);
+      await refreshProjects();setName('');setProjectDescription('');setSelected(response.project.id);setCreateDialog(null);
     });
   };
   const createTask=(event:FormEvent<HTMLFormElement>)=>{
@@ -86,7 +90,7 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
       const response=await api.listWorkProjectTasks(organizationId,selected);
       setTasks(response.tasks);setTaskTruncated(response.hasMore);
       setTitle('');setDescription('');setDue('');setPriority('NORMAL');setAssignee('');
-      await refreshProjects();
+      await refreshProjects();setCreateDialog(null);
     });
   };
   const patchTask=(task:WorkCompanyTask,changes:Partial<Pick<WorkCompanyTask,'title'|'description'|'priority'|'dueAt'|'assignedMemberId'|'status'>>)=>{
@@ -101,14 +105,14 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
     : 'Не назначен';
   return <div className="work-projects">
     <div className="work-company-panel">
-      <div className="work-company-panel-title"><div><h2>Проекты компании</h2><p>Проекты принадлежат организации. Личные задачи сотрудников остаются отдельно.</p></div><span>{projects.filter(p=>!p.isArchived).length} активных</span></div>
+      <div className="work-company-panel-title"><div><h2>Проекты компании</h2><p>Проекты принадлежат организации. Личные задачи сотрудников остаются отдельно.</p></div><div className="work-panel-actions"><span>{projects.filter(p=>!p.isArchived).length} активных</span>{canManage&&<button className="work-create-button" type="button" onClick={()=>{setError('');setName('');setProjectDescription('');setCreateDialog('project');}}><Plus size={16}/> Создать проект</button>}</div></div>
       {error && <p className="work-project-error" role="alert">{error}</p>}
-      {canManage&&<form onSubmit={createProject} className="work-project-form">
+      {canManage&&createDialog==='project'&&<WorkCreateDialog title="Создать проект" busy={busy} error={error} onClose={()=>setCreateDialog(null)}><form onSubmit={createProject} className="work-project-form">
         <label htmlFor="work-project-title">Новый проект</label>
         <input id="work-project-title" required minLength={2} maxLength={120} placeholder="Название проекта" value={name} onChange={e=>setName(e.target.value)}/>
         <textarea aria-label="Описание проекта" maxLength={20000} value={projectDescription} onChange={e=>setProjectDescription(e.target.value)} rows={2} placeholder="Описание (необязательно)"/>
         <button type="submit" disabled={busy||name.trim().length<2}><Plus size={16}/> Создать проект</button>
-      </form>}
+      </form></WorkCreateDialog>}
       <div className="work-project-switch"><button type="button" className={filter==='open'?'selected':''} onClick={()=>setFilter('open')}>Активные</button><button type="button" className={filter==='archived'?'selected':''} onClick={()=>setFilter('archived')}>Архив</button></div>
       {loading?<p className="work-muted">Загружаем проекты…</p>:
         <div className="work-project-list">{projects.filter(p=>p.isArchived===(filter==='archived')).map(project=><button type="button" key={project.id} className={'work-project-item '+(selected===project.id?'selected':'')} onClick={()=>setSelected(project.id)}>
@@ -122,7 +126,8 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
       <div className="work-company-panel-title"><div><h2>{selectedProject.name}</h2><p>{selectedProject.description||'Командные задачи и поручения'}</p></div>
         {canManage&&<button type="button" className="work-project-archive" disabled={busy} onClick={()=>{void run(async()=>{await api.updateWorkProject(organizationId,selectedProject.id,{isArchived:!selectedProject.isArchived});await refreshProjects();});}}><Archive size={15}/>{selectedProject.isArchived?'Вернуть':'Архивировать'}</button>}
       </div>
-      {canManage&&!selectedProject.isArchived&&<form onSubmit={createTask} className="work-task-form">
+      {canManage&&!selectedProject.isArchived&&<button type="button" className="work-create-button" onClick={()=>{setError('');setTitle('');setDescription('');setDue('');setPriority('NORMAL');setAssignee('');setCreateDialog('task');}}><Plus size={16}/> Создать поручение</button>}
+      {canManage&&!selectedProject.isArchived&&createDialog==='task'&&<WorkCreateDialog title="Новое поручение" busy={busy} error={error} onClose={()=>setCreateDialog(null)}><form onSubmit={createTask} className="work-task-form">
         <h3>Новое поручение</h3>
         <input required minLength={2} maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Что необходимо сделать?"/>
         <textarea aria-label="Описание поручения" rows={2} maxLength={20000} placeholder="Детали задачи (необязательно)" value={description} onChange={e=>setDescription(e.target.value)}/>
@@ -132,7 +137,7 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
           <label>Срок<input type="datetime-local" value={due} onChange={e=>setDue(e.target.value)}/></label>
         </div>
         <button type="submit" disabled={busy||title.trim().length<2}><Plus size={16}/> Добавить задачу</button>
-      </form>}
+      </form></WorkCreateDialog>}
       {loadingTasks?<p className="work-muted">Загружаем задачи…</p>:<div className="work-task-list">
         {tasks.map(task=><article className="work-task-item" key={task.id}>
           <div className="work-task-item-heading"><ClipboardList size={19}/><div><strong>{task.title}</strong><small>{task.description||'Без описания'}</small></div><span className={'work-task-priority '+task.priority.toLowerCase()}>{priorityNames[task.priority]}</span></div>
@@ -145,9 +150,9 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
             <label>Срок<input type="datetime-local" disabled={busy||!canManage||selectedProject.isArchived} value={dateInput(task.dueAt)} onChange={e=>patchTask(task,{dueAt:e.target.value?new Date(e.target.value).toISOString():null})}/></label>
           </div>
           <button type="button" className="work-task-ai-toggle" onClick={()=>setFocusTask(task)}><ClipboardList size={15}/> Фокус задачи</button>
-          {(canManage||(workspace.organization.role==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
+          {aiEnabled&&(canManage||(workspace.organization.role==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
             <button type="button" className="work-task-ai-toggle" onClick={()=>setActiveAiTask(activeAiTask===task.id?null:task.id)}><Bot size={15}/> {activeAiTask===task.id?'Скрыть помощь ИИ':'Помощь ИИ и мониторинг'}</button>}
-          {activeAiTask===task.id&&(canManage||(workspace.organization.role==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
+          {aiEnabled&&activeAiTask===task.id&&(canManage||(workspace.organization.role==='MEMBER'&&(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id)))&&
             <WorkAiPanel key={task.id} organizationId={organizationId} taskId={task.id} canManage={canManage} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[task.createdByMemberId,task.assignedMemberId]}/>}
           <div className="work-task-footer"><span><CalendarDays size={14}/> {task.dueAt?new Date(task.dueAt).toLocaleString('ru-RU'):'Без срока'}</span><span><CheckCircle2 size={14}/> {showName(task.assignedMemberId)}</span>
             {canManage&&!selectedProject.isArchived&&<button type="button" disabled={busy} onClick={()=>{if(!window.confirm('Удалить задачу из проекта?'))return;void run(async()=>{await api.deleteWorkProjectTask(organizationId,selectedProject.id,task.id);setTasks(prev=>prev.filter(t=>t.id!==task.id));await refreshProjects();});}}><Trash2 size={15}/> Удалить</button>}

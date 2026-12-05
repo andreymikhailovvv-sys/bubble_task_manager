@@ -537,7 +537,10 @@ export type StandaloneNote = {
 };
 
 export type WorkRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER' | 'VIEWER';
-export type WorkOrganization = { id: string; name: string; role: WorkRole; createdAt: string; updatedAt: string };
+export type WorkModuleKey = 'projects'|'ai';
+export type WorkOptionalTab = 'projects'|'team'|'ai';
+export type WorkModulePolicy = {enabledModules:WorkModuleKey[];hiddenTabs:WorkOptionalTab[]};
+export type WorkOrganization = Partial<WorkModulePolicy> & { id: string; name: string; role: WorkRole; createdAt: string; updatedAt: string };
 export type WorkMember = { id: string; userId: string; name: string | null; username: string | null; email?: string | null; role: WorkRole; departmentId: string | null; createdAt: string };
 export type WorkDepartment = { id: string; name: string; createdAt: string };
 export type WorkInvitation = { id: string; role: WorkRole; expiresAt: string; createdAt: string; url?: string };
@@ -568,7 +571,7 @@ export type WorkNotification = {id:string;taskId:string;subtaskId:string;content
 export type WorkSubtaskComment = {id:string;subtaskId?:string;content:string;authorMemberId:string;parentCommentId:string|null;createdAt:string;
  author:{role:string;user:{name:string|null;username:string|null}}};
 export type WorkAiJob = { id:string; dueAt:string; instruction:string; state:string; createdAt:string };
-export type AdminWorkOrganization = { id:string;name:string;aiCreditsMilli:number;aiModel:string;membersCount:number;projectsCount:number;createdAt:string };
+export type AdminWorkOrganization = Partial<WorkModulePolicy> & { id:string;name:string;aiCreditsMilli:number;aiModel:string;membersCount:number;projectsCount:number;createdAt:string };
 export type AdminWorkCreditHistory = { id:string;kind:string;deltaMilli:number;createdAt:string };
 
 
@@ -627,6 +630,8 @@ export const api = {
   getWorkAudit: (id:string) => request<{events:WorkAuditEvent[]}>(`/api/business/organizations/${encodeURIComponent(id)}/audit`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
+  updateWorkTabs:(id:string,hiddenTabs:WorkOptionalTab[])=>request<{organization:WorkOrganization}>(`/api/business/organizations/${encodeURIComponent(id)}/tabs`,{method:'PATCH',body:JSON.stringify({hiddenTabs})}),
+  adminUpdateWorkModules:(password:string,id:string,policy:WorkModulePolicy)=>request<{policy:WorkModulePolicy}>(`/api/admin/organizations/${encodeURIComponent(id)}/modules`,{method:'POST',body:JSON.stringify({password,...policy})}),
   adminListWorkOrganizations: (password: string) => request<{organizations:AdminWorkOrganization[]}>('/api/admin/organizations',{method:'POST',body:JSON.stringify({password})}),
   adminGrantWorkCredits: (password: string, id:string, creditsToAdd:number) => request<{organizationId:string;aiCreditsMilli:number}>(`/api/admin/organizations/${encodeURIComponent(id)}/credits`,{method:'POST',body:JSON.stringify({password,creditsToAdd})}),
   adminWorkCreditHistory: (password:string,id:string)=>request<{history:AdminWorkCreditHistory[]}>(`/api/admin/organizations/${encodeURIComponent(id)}/credit-history`,{method:'POST',body:JSON.stringify({password})}),

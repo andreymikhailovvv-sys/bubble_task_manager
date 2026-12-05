@@ -3,6 +3,7 @@ import {ArrowUpRight,CalendarDays,CheckCircle2,Clock3,FolderKanban,LayoutDashboa
 import {api,type WorkDashboard,type WorkDashboardTask,type WorkCompanyTask,type WorkWorkspace} from './lib/api';
 import WorkTaskFocusDialog from './WorkTaskFocusDialog';
 import WorkQuickAi from './WorkQuickAi';
+import {isWorkModuleEnabled,isWorkTabVisible} from './WorkModuleSettings';
 
 const statusName:Record<string,string>={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Выполнена'};
 const day=(value:string|null)=>value?new Date(value).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):'Без срока';
@@ -16,6 +17,8 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
   const [error,setError]=useState('');
   const [focus,setFocus]=useState<WorkDashboardTask|null>(null);
   const role=workspace.organization.role;
+  const projectsVisible=isWorkTabVisible(workspace.organization,'projects');
+  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai');
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const owner=role==='OWNER'||role==='ADMIN';
   useEffect(()=>{
@@ -24,7 +27,7 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
       .catch(e=>{if(mounted)setError(errorText(e));})
       .finally(()=>{if(mounted)setLoading(false);});
     return()=>{mounted=false;};
-  },[organizationId]);
+  },[organizationId,projectsVisible,aiEnabled]);
   useEffect(()=>{
     const refresh=()=>{void api.workDashboard(organizationId).then(setDashboard).catch(e=>setError(errorText(e)));};
     window.addEventListener('work-ai-proposal-applied',refresh);
@@ -32,6 +35,7 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
   },[organizationId]);
   if(loading)return <div className="work-company-state" role="status">Загружаем рабочую панель…</div>;
   if(!dashboard)return <div className="work-company-state" role="alert">{error||'Нет данных организации'}</div>;
+  if(!projectsVisible)return <div className="work-overview"><div className="work-company-panel"><h1>{workspace.organization.name}</h1><p>Рабочее пространство организации. Доступные разделы находятся в меню.</p><button type="button" className="work-overview-company-link" onClick={onOpenCompanyCard}>Открыть карточку компании <ChevronRight size={16}/></button></div></div>;
   const tasks=dashboard.tasks;
   const overdue=tasks.filter(isLate);
   const active=tasks.filter(task=>task.status!=='DONE');
@@ -96,7 +100,7 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
     </section>
     {manager&&done.length>0&&<p className="work-overview-footnote">Завершено задач в показанной выборке: {done.length}.</p>}
     {dashboard.hasMoreTasks&&<p className="work-overview-footnote">Показаны первые 200 задач. Полный список доступен во вкладке «Проекты».</p>}
-    {role!=='VIEWER'&&<WorkQuickAi organizationId={organizationId} dashboard={dashboard}/>}
+    {aiEnabled&&role!=='VIEWER'&&<WorkQuickAi organizationId={organizationId} dashboard={dashboard}/>}
     {focus&&<WorkTaskFocusDialog key={focus.id} organizationId={organizationId} task={focus}
       workspace={workspace} currentUserId={userId} onClose={()=>setFocus(null)} onChange={focusChange}/>}
   </div>;

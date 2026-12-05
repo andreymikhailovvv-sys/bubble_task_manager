@@ -3,6 +3,7 @@ import { Prisma, type WorkTaskPriority, type WorkTaskStatus } from '@prisma/clie
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
+import {workModuleEnabled} from '../lib/work-modules.js';
 import { canManageOrganization } from '../lib/work-company-roles.js';
 import { rescheduleWorkMonitoringAfterTaskChange } from '../services/work-ai-monitoring.service.js';
 
@@ -31,9 +32,12 @@ async function memberFor(req: Request, res: Response): Promise<Member|null> {
   if (!organizationId || organizationId.length > 128) { res.status(404).json({error:'Организация не найдена'});return null; }
   const member = await prisma.organizationMember.findUnique({
     where: { organizationId_userId: { organizationId, userId: req.user!.id } },
-    select: { id: true, role: true }
+    select: { id: true, role: true,organization:{select:{enabledModules:true}} }
   });
-  if (!member) res.status(404).json({error:'Организация не найдена'});
+  if (!member){res.status(404).json({error:'Организация не найдена'});return null;}
+  if(!workModuleEnabled(member.organization.enabledModules,'projects')&&!req.path.endsWith('/dashboard')){
+    res.status(403).json({error:'Модуль проектов отключён'});return null;
+  }
   return member;
 }
 async function managerFor(req:Request,res:Response) {
@@ -86,6 +90,10 @@ workProjectsRouter.get('/:organizationId/dashboard',asyncHandler(async(req,res)=
   const member=await memberFor(req,res);
   if(!member)return;
   const organizationId=req.params.organizationId;
+  const policy=await prisma.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
+  if(!policy||!workModuleEnabled(policy.enabledModules,'projects')){
+    res.json({role:member.role,memberId:member.id,projects:[],tasks:[],stats:{projects:0,tasks:0,open:0,overdue:0},hasMoreTasks:false});return;
+  }
   const management=canManageOrganization(member.role)||member.role==='MANAGER';
   const accessFilter=management?{}:{OR:[{assignedMemberId:member.id},{createdByMemberId:member.id}]};
   const [projects,taskRows,taskCount,overdueCount,openCount]=await Promise.all([

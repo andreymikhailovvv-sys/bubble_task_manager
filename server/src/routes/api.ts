@@ -54,6 +54,7 @@ import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
 import { workCompanyRouter } from './business-company-management.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
+import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPolicyFields} from '../lib/work-modules.js';
 import { workProjectsRouter } from './business-projects.js';
 import { workAiRouter } from './business-ai.js';
 import { economicRouter } from './economic.js';
@@ -1103,11 +1104,36 @@ apiRouter.post('/admin/organizations', asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;
   const organizations=await prisma.organization.findMany({
     orderBy:{createdAt:'desc'},take:500,
-    select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,
+    select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,...workPolicyFields,
       _count:{select:{members:true,projects:true}}}
   });
   res.set('Cache-Control','no-store');
   res.json({organizations:organizations.map(({_count,...item})=>({...item,membersCount:_count.members,projectsCount:_count.projects}))});
+}));
+apiRouter.post('/admin/organizations/:id/modules',asyncHandler(async(req,res)=>{
+  if(!requireAdminPassword(req,res))return;
+  const enabledModules=parseWorkKeys(req.body?.enabledModules,WORK_MODULES);
+  const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs,WORK_OPTIONAL_TABS);
+  if(!enabledModules||!hiddenTabs){res.status(400).json({error:'Некорректная конфигурация модулей'});return;}
+  if(enabledModules.includes('ai')&&!enabledModules.includes('projects')){res.status(400).json({error:'Для ИИ необходим модуль проектов'});return;}
+  try{
+    const policy=await prisma.$transaction(async tx=>{
+      const previous=await tx.organization.findUnique({where:{id:req.params.id},select:workPolicyFields});
+      if(!previous)return null;
+      const policy=await tx.organization.update({where:{id:req.params.id},data:{enabledModules,hiddenTabs},select:workPolicyFields});
+      if(workModuleEnabled(previous.enabledModules,'ai')&&!workModuleEnabled(enabledModules,'ai')){
+        await tx.organizationAiMonitoringJob.updateMany({where:{organizationId:req.params.id,state:'PENDING'},data:{state:'CANCELLED'}});
+        await tx.organizationWorkTask.updateMany({where:{project:{organizationId:req.params.id},aiMonitoringEnabled:true},data:{aiMonitoringEnabled:false,aiMonitoringRevision:{increment:1}}});
+      }
+      await recordWorkAudit(tx,req.params.id,'platform-admin','MODULES_UPDATED',req.params.id,{enabledModules,hiddenTabs});
+      return policy;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    if(!policy){res.status(404).json({error:'Организация не найдена'});return;}
+    res.set('Cache-Control','no-store');res.json({policy});
+  }catch(error){
+    if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2034'){res.status(409).json({error:'Настройки изменились одновременно. Обновите список организаций.'});return;}
+    throw error;
+  }
 }));
 apiRouter.post('/admin/organizations/:id/credits',asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;

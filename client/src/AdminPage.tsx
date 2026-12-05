@@ -35,6 +35,8 @@ const readBroadcastImage = (file: File): Promise<{ payload: AdminBroadcastImage;
   reader.readAsDataURL(file);
 });
 
+import WorkModuleSettings from './WorkModuleSettings';
+
 export default function AdminPage() {
   const [password, setPassword] = useState('');
   const [workOrganizations,setWorkOrganizations]=useState<AdminWorkOrganization[]>([]);
@@ -464,6 +466,11 @@ export default function AdminPage() {
             {selectedWork?<><h2 className="text-lg font-semibold">{selectedWork.name}</h2>
               <p className="mt-2 text-sm text-slate-300">Корпоративный баланс: <strong>{(selectedWork.aiCreditsMilli/1000).toLocaleString('ru-RU',{maximumFractionDigits:3})}</strong> кредитов</p>
               <p className="mt-1 text-xs text-slate-500">ID: {selectedWork.id}</p>
+              <WorkModuleSettings key={selectedWork.id} policy={selectedWork} platform onSave={async policy=>{
+                const result=await api.adminUpdateWorkModules(password,selectedWork.id,policy);
+                setWorkOrganizations(prev=>prev.map(org=>org.id===selectedWork.id?{...org,...result.policy}:org));
+                return result.policy;
+              }}/>
               <form onSubmit={addWorkCredits} className="mt-6 flex flex-wrap items-end gap-3 border-t border-slate-700 pt-4">
                 <label className="text-sm">Добавить кредитов<input type="number" min={1} max={100000} step={1}
                   value={workCredits} onChange={e=>setWorkCredits(e.target.value)}

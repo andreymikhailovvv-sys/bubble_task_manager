@@ -5,6 +5,8 @@ import {DateTimePickerWithApply} from './components/DateTimePickerWithApply';
 import {TaskMonitoringBadge} from './components/TaskMonitoringBadge';
 import {api,type WorkCompanyTask,type WorkDashboardTask,type WorkTaskStatus,type WorkTaskPriority,type WorkWorkspace,type WorkSubtask} from './lib/api';
 import WorkAiPanel from './WorkAiPanel';
+import WorkCreateDialog from './WorkCreateDialog';
+import {isWorkModuleEnabled} from './WorkModuleSettings';
 import {FocusedSubtaskComposer} from './components/FocusedSubtaskComposer';
 import {InlineDateTimePickerIcon} from './components/InlineDateTimePickerIcon';
 import WorkSubtaskDetailDialog from './WorkSubtaskDetailDialog';
@@ -40,6 +42,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [subtaskDetail,setSubtaskDetail]=useState<WorkSubtask|null>(null);
   const [subtaskComments,setSubtaskComments]=useState<WorkSubtask|null>(null);
   const role=workspace.organization.role;
+  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai');
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const member=workspace.members.find(m=>m.userId===currentUserId);
   const joint=Boolean(member&&(current.assignedMemberId===member.id||current.createdByMemberId===member.id));
@@ -62,10 +65,11 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     return()=>{window.removeEventListener('keydown',handler);document.body.style.overflow=original;};
   },[onClose,settingsOpen]);
   useEffect(()=>{
+    if(!aiEnabled){setMonitorEnabled(false);return;}
     let live=true;
     void api.workMonitoringStatus(organizationId,current.id).then(state=>{if(live)setMonitorEnabled(state.enabled);}).catch(()=>{});
     return()=>{live=false;};
-  },[organizationId,current.id]);
+  },[organizationId,current.id,aiEnabled]);
   useEffect(()=>{
     let live=true;setSubtaskLoading(true);
     void api.workListSubtasks(organizationId,current.projectId,current.id).then(result=>{
@@ -117,9 +121,9 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   return <FocusedTaskWindowFrame>
     <aside data-tour="ai-task-help"
       className="ai-chat-lightweight app-side-panel focused-task-ai-panel focused-task-modal-panel-height relative order-2 hidden min-h-0 w-[450px] shrink-0 flex-col overflow-hidden rounded-[2rem] border p-4 lg:flex">
-      {role!=='VIEWER'?<WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
+      {aiEnabled&&role!=='VIEWER'?<WorkAiPanel key={current.id} organizationId={organizationId} taskId={current.id}
         canManage={manager} canSetModel={role==='OWNER'||role==='ADMIN'} personalFocus onCloseFocus={onClose} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[current.createdByMemberId,current.assignedMemberId]}/>:
-        <><p className="text-sm text-muted">Наблюдатель не может отправлять запросы ИИ.</p>
+        <><p className="text-sm text-muted">{aiEnabled?'Наблюдатель не может отправлять запросы ИИ.':'Модуль ИИ отключён для организации.'}</p>
           <button className="focused-task-ai-icon-button absolute right-4 top-4" onClick={onClose} aria-label="Закрыть окно"><X size={16}/></button></>}
     </aside>
     <aside className="focused-task-editor-shell focus-mode-shell focused-task-modal-panel-height order-1 relative min-h-0 w-full max-w-3xl overflow-hidden rounded-[2.3rem] border p-5">
@@ -211,13 +215,13 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
                 </div>
                 <span className="text-[11px] text-muted">{subtasks.filter(st=>st.isDone).length} из {subtasks.length}</span>
               </div>
-              {addingSubtask&&<FocusedSubtaskComposer
+              {addingSubtask&&<WorkCreateDialog title="Создать подзадачу" busy={subtaskBusy} error={subtaskError} onClose={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}><FocusedSubtaskComposer
                  title={subtaskTitle} dueAt={subtaskDue}
                  onTitleChange={setSubtaskTitle} onDueChange={setSubtaskDue}
                  onAdd={()=>void createSubtask()} canAdd={subtaskTitle.trim().length>=2}
                  disabled={subtaskBusy} monitoringEnabled={monitorEnabled} popupZIndex={1600}
                  onCancel={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}
-               />}
+               /></WorkCreateDialog>}
                {subtaskError&&<p className="mb-2 text-xs text-rose-400" role="alert">{subtaskError}</p>}
               <div className="work-focus-subtasks-list min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden pr-1">
                 {subtaskLoading?<p className="text-xs text-muted">Загружаем подзадачи…</p>:visibleSubtasks.map(st=>{
