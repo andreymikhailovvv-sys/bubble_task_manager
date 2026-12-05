@@ -2,8 +2,7 @@ import {useEffect,useState} from 'react';
 import {ArrowUpRight,CalendarDays,CheckCircle2,Clock3,FolderKanban,LayoutDashboard,ListTodo,UsersRound,AlertTriangle,ChevronRight} from 'lucide-react';
 import {api,type WorkDashboard,type WorkDashboardTask,type WorkCompanyTask,type WorkWorkspace} from './lib/api';
 import WorkTaskFocusDialog from './WorkTaskFocusDialog';
-import WorkQuickAi from './WorkQuickAi';
-import {isWorkModuleEnabled,isWorkTabVisible} from './WorkModuleSettings';
+import {isWorkTabVisible} from './WorkModuleSettings';
 
 const statusName:Record<string,string>={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Выполнена'};
 const day=(value:string|null)=>value?new Date(value).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):'Без срока';
@@ -18,7 +17,6 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
   const [focus,setFocus]=useState<WorkDashboardTask|null>(null);
   const role=workspace.organization.projectRole??workspace.organization.role;
   const projectsVisible=isWorkTabVisible(workspace.organization,'projects');
-  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai')&&(workspace.organization.permissions?.includes('ai.use')??role!=='VIEWER');
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const owner=role==='OWNER'||role==='ADMIN';
   useEffect(()=>{
@@ -28,7 +26,7 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
       .catch(e=>{if(mounted)setError(errorText(e));})
       .finally(()=>{if(mounted)setLoading(false);});
     return()=>{mounted=false;};
-  },[organizationId,projectsVisible,aiEnabled]);
+  },[organizationId,projectsVisible]);
   useEffect(()=>{
     if(!projectsVisible)return;
     const refresh=()=>{void api.workDashboard(organizationId).then(setDashboard).catch(e=>setError(errorText(e)));};
@@ -47,14 +45,13 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
     setDashboard(previous=>previous?{...previous,tasks:previous.tasks.map(t=>t.id===next.id?{...t,...next}:t)}:previous);
     setFocus(prev=>prev&&prev.id===next.id?{...prev,...next}:prev);
   };
-  const card=(task:WorkDashboardTask)=> <article className={'work-overview-task '+(isLate(task)?'late':'')} key={task.id}>
+  const card=(task:WorkDashboardTask)=> <button type="button" className={'work-overview-task work-overview-task-open '+(isLate(task)?'late':'')} key={task.id} onClick={()=>setFocus(task)}>
     <div className="work-overview-task-top"><span>{statusName[task.status]}</span>
       {isLate(task)&&<span className="late-indicator"><AlertTriangle size={13}/> Просрочена</span>}</div>
     <strong>{task.title}</strong>
     <div className="work-overview-task-info"><span><CalendarDays size={14}/>{day(task.dueAt)}</span><span>
       <UsersRound size={14}/>{task.assignee?.user.name||task.assignee?.user.username||'Не назначен'}</span></div>
-    <button type="button" onClick={()=>setFocus(task)}>Открыть фокус задачи <ArrowUpRight size={15}/></button>
-  </article>;
+  </button>;
   return <div className="work-overview">
     <div className="work-overview-head">
       <div><span className="work-kicker"><LayoutDashboard size={16}/> РАБОЧАЯ ПАНЕЛЬ</span>
@@ -102,7 +99,6 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
     </section>
     {manager&&done.length>0&&<p className="work-overview-footnote">Завершено задач в показанной выборке: {done.length}.</p>}
     {dashboard.hasMoreTasks&&<p className="work-overview-footnote">Показаны первые 200 задач. Полный список доступен во вкладке «Проекты».</p>}
-    {aiEnabled&&<WorkQuickAi organizationId={organizationId} dashboard={dashboard}/>}
     {focus&&<WorkTaskFocusDialog key={focus.id} organizationId={organizationId} task={focus}
       workspace={workspace} currentUserId={userId} onClose={()=>setFocus(null)} onChange={focusChange}/>}
   </div>;

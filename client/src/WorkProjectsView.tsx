@@ -1,22 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Archive, ArrowRight, CalendarDays, CheckCircle2, ClipboardList, FolderKanban, Plus, Trash2, Bot } from 'lucide-react';
+import { Archive, ArrowRight, FolderKanban, Plus, Trash2 } from 'lucide-react';
 import { api, type WorkCompanyTask, type WorkProject, type WorkTaskStatus, type WorkTaskPriority, type WorkWorkspace } from './lib/api';
-import WorkAiPanel from './WorkAiPanel';
 import WorkTaskFocusDialog from './WorkTaskFocusDialog';
 import WorkCreateDialog from './WorkCreateDialog';
-import {isWorkModuleEnabled} from './WorkModuleSettings';
 
 const statusNames: Record<WorkTaskStatus,string>={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Готово'};
 const priorityNames: Record<WorkTaskPriority,string>={LOW:'Низкий',NORMAL:'Обычный',HIGH:'Высокий',CRITICAL:'Критический'};
 const readable=(e:unknown)=>e instanceof Error?e.message:'Операция не выполнена';
-const dateInput=(date:string|null)=>{ if(!date)return '';const time=new Date(date);return new Date(time.getTime()-time.getTimezoneOffset()*60000).toISOString().slice(0,16); };
 const managerRole=(role:WorkWorkspace['organization']['role'])=>['OWNER','ADMIN','MANAGER'].includes(role);
 
 export default function WorkProjectsView({organizationId,workspace,currentUserId}:{organizationId:string;workspace:WorkWorkspace;currentUserId:string}) {
   const [projects,setProjects]=useState<WorkProject[]>([]);
   const [selected,setSelected]=useState<string|null>(null);
   const [tasks,setTasks]=useState<WorkCompanyTask[]>([]);
-  const [activeAiTask,setActiveAiTask]=useState<string|null>(null);
   const [focusTask,setFocusTask]=useState<WorkCompanyTask|null>(null);
   const [loading,setLoading]=useState(true);
   const [loadingTasks,setLoadingTasks]=useState(false);
@@ -32,11 +28,9 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
   const [due,setDue]=useState('');
   const [assignee,setAssignee]=useState('');
   const [createDialog,setCreateDialog]=useState<'project'|'task'|null>(null);
-  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai')&&(workspace.organization.permissions?.includes('ai.use')??workspace.organization.role!=='VIEWER');
   const projectRole=workspace.organization.projectRole??workspace.organization.role;
   const [filter,setFilter]=useState<'open'|'archived'>('open');
   const canManage=managerRole(projectRole);
-  const selfMember=workspace.members.find(m=>m.userId===currentUserId);
   useEffect(()=>{
     let live=true;setLoading(true);setError('');setSelected(null);
     void api.listWorkProjects(organizationId).then(value=>{
@@ -94,13 +88,6 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
       await refreshProjects();setCreateDialog(null);
     });
   };
-  const patchTask=(task:WorkCompanyTask,changes:Partial<Pick<WorkCompanyTask,'title'|'description'|'priority'|'dueAt'|'assignedMemberId'|'status'>>)=>{
-    if(!selected)return;
-    void run(async()=>{
-      const result=await api.updateWorkProjectTask(organizationId,selected,task.id,changes);
-      setTasks(prev=>prev.map(item=>item.id===task.id?result.task:item));
-    });
-  };
   const showName=(id:string|null)=>id
     ? (()=>{const member=workspace.members.find(m=>m.id===id);return member?.name||member?.username||'Сотрудник';})()
     : 'Не назначен';
@@ -140,24 +127,13 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
         <button type="submit" disabled={busy||title.trim().length<2}><Plus size={16}/> Добавить задачу</button>
       </form></WorkCreateDialog>}
       {loadingTasks?<p className="work-muted">Загружаем задачи…</p>:<div className="work-task-list">
-        {tasks.map(task=><article className="work-task-item" key={task.id}>
-          <div className="work-task-item-heading"><ClipboardList size={19}/><div><strong>{task.title}</strong><small>{task.description||'Без описания'}</small></div><span className={'work-task-priority '+task.priority.toLowerCase()}>{priorityNames[task.priority]}</span></div>
-          <div className="work-task-fields">
-            <label>Статус<select value={task.status} disabled={busy||selectedProject.isArchived||(!canManage&&(projectRole!=='MEMBER'||(task.assignedMemberId!==selfMember?.id&&task.createdByMemberId!==selfMember?.id)))}
-              onChange={e=>patchTask(task,{status:e.target.value as WorkTaskStatus})}>{(['TODO','IN_PROGRESS','REVIEW','DONE'] as WorkTaskStatus[]).map(status=><option value={status} key={status}>{statusNames[status]}</option>)}</select></label>
-            <label>Исполнитель<select value={task.assignedMemberId||''} disabled={busy||!canManage||selectedProject.isArchived} onChange={e=>patchTask(task,{assignedMemberId:e.target.value||null})}>
-              <option value="">Не назначен</option>{workspace.members.map(m=><option value={m.id} key={m.id}>{m.name||m.username||'Сотрудник'}</option>)}
-            </select></label>
-            <label>Срок<input type="datetime-local" disabled={busy||!canManage||selectedProject.isArchived} value={dateInput(task.dueAt)} onChange={e=>patchTask(task,{dueAt:e.target.value?new Date(e.target.value).toISOString():null})}/></label>
-          </div>
-          <button type="button" className="work-task-ai-toggle" onClick={()=>setFocusTask(task)}><ClipboardList size={15}/> Фокус задачи</button>
-          {aiEnabled&&(['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)||(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id))&&
-            <button type="button" className="work-task-ai-toggle" onClick={()=>setActiveAiTask(activeAiTask===task.id?null:task.id)}><Bot size={15}/> {activeAiTask===task.id?'Скрыть помощь ИИ':'Помощь ИИ и мониторинг'}</button>}
-          {aiEnabled&&activeAiTask===task.id&&(['OWNER','ADMIN','MANAGER'].includes(workspace.organization.aiRole??workspace.organization.role)||(task.assignedMemberId===selfMember?.id||task.createdByMemberId===selfMember?.id))&&
-            <WorkAiPanel key={task.id} organizationId={organizationId} taskId={task.id} canManage={(workspace.organization.aiRole??workspace.organization.role)==='MANAGER'||['OWNER','ADMIN'].includes(workspace.organization.role)} workspace={workspace} currentUserId={currentUserId} participantMemberIds={[task.createdByMemberId,task.assignedMemberId]}/>}
-          <div className="work-task-footer"><span><CalendarDays size={14}/> {task.dueAt?new Date(task.dueAt).toLocaleString('ru-RU'):'Без срока'}</span><span><CheckCircle2 size={14}/> {showName(task.assignedMemberId)}</span>
-            {canManage&&!selectedProject.isArchived&&<button type="button" disabled={busy} onClick={()=>{if(!window.confirm('Удалить задачу из проекта?'))return;void run(async()=>{await api.deleteWorkProjectTask(organizationId,selectedProject.id,task.id);setTasks(prev=>prev.filter(t=>t.id!==task.id));await refreshProjects();});}}><Trash2 size={15}/> Удалить</button>}
-          </div>
+        {tasks.map(task=><article className="work-compact-task" key={task.id}>
+          <button type="button" className="work-compact-task-open" onClick={()=>setFocusTask(task)}>
+            <span className={'work-compact-task-dot '+task.status.toLowerCase()}/>
+            <span className="work-compact-task-content"><strong>{task.title}</strong><small>{statusNames[task.status]} · {showName(task.assignedMemberId)}{task.dueAt?' · '+new Date(task.dueAt).toLocaleString('ru-RU'):''}</small></span>
+            <span className={'work-task-priority '+task.priority.toLowerCase()}>{priorityNames[task.priority]}</span>
+          </button>
+          {canManage&&!selectedProject.isArchived&&<button type="button" className="work-compact-task-delete" title="Удалить поручение" aria-label="Удалить поручение" disabled={busy} onClick={()=>{if(!window.confirm('Удалить поручение из проекта?'))return;void run(async()=>{await api.deleteWorkProjectTask(organizationId,selectedProject.id,task.id);setTasks(prev=>prev.filter(t=>t.id!==task.id));await refreshProjects();});}}><Trash2 size={16}/></button>}
         </article>)}
         {!tasks.length&&<p className="work-muted">Задач пока нет.</p>}
         {taskTruncated&&<p className="work-project-error">Показаны первые 500 задач. Для полного перечня понадобится постраничная навигация.</p>}

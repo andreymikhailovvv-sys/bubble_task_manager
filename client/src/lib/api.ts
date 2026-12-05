@@ -538,10 +538,10 @@ export type StandaloneNote = {
 };
 
 export type WorkRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER' | 'VIEWER';
-export type WorkModuleKey = 'projects'|'ai';
-export type WorkOptionalTab = 'projects'|'team'|'ai';
+export type WorkModuleKey = 'projects'|'ai'|'schedule';
+export type WorkOptionalTab = 'projects'|'team'|'ai'|'schedule';
 export type WorkModulePolicy = {enabledModules:WorkModuleKey[];hiddenTabs:WorkOptionalTab[]};
-export type WorkPermission='projects.read'|'projects.own.write'|'projects.manage'|'ai.use'|'ai.dispatch'|'catalog.manage'|'tabs.manage';
+export type WorkPermission='projects.read'|'projects.own.write'|'projects.manage'|'ai.use'|'catalog.manage'|'tabs.manage'|'schedule.read'|'schedule.manage';
 export type WorkAccess={customRoleId?:string|null;roleName?:string|null;permissions?:WorkPermission[];projectRole?:WorkRole;aiRole?:WorkRole};
 export type WorkCustomRole={id:string;name:string;permissions:WorkPermission[]};
 export type WorkDictionaryItem={id:string;label:string;sortOrder:number;color:string|null};
@@ -635,7 +635,7 @@ export const api = {
   mailCheck: (id:string) => request<{ok:boolean}>('/api/mail-assistant/accounts/'+encodeURIComponent(id)+'/check',{method:'POST',body:'{}'}),
   mailEvents: (id:string) => request<{events:MailAnalysisEvent[]}>('/api/mail-assistant/accounts/'+encodeURIComponent(id)+'/events'),
   listWorkOrganizations: () => request<{ organizations: WorkOrganization[] }>('/api/business/organizations'),
-  createWorkOrganization: (name: string) => request<{ organization: WorkOrganization }>('/api/business/organizations', { method: 'POST', body: JSON.stringify({ name }) }),
+  createWorkOrganization: (name: string,policy?:WorkModulePolicy) => request<{ organization: WorkOrganization }>('/api/business/organizations', { method: 'POST', body: JSON.stringify({ name,...policy }) }),
   getWorkAudit: (id:string) => request<{events:WorkAuditEvent[]}>(`/api/business/organizations/${encodeURIComponent(id)}/audit`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 

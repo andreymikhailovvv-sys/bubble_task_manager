@@ -586,3 +586,22 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .collaboration-comment-text{color:var(--work-text)!important}
 .work-root .work-simple-focus-title textarea:disabled{opacity:1}
 .work-root .work-simple-subtask-row .work-subtask-author{background:var(--work-accent-soft)!important;color:var(--work-accent)!important}
+
+.work-root .work-invite-new-role{display:flex;justify-content:center;align-items:center;width:100%;margin-top:14px;min-height:40px;padding:9px 14px;border:1px solid var(--work-border);border-radius:10px;background:var(--work-surface-raised);color:var(--work-text);font-size:13px;font-weight:650}
+.work-root .work-compact-task{display:flex;align-items:center;gap:8px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface);overflow:hidden}
+.work-root .work-compact-task-open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:13px;text-align:left;background:none;border:0;color:var(--work-text)}
+.work-root .work-compact-task:hover{background:var(--work-surface-raised);border-color:var(--work-accent-border)}
+.work-root .work-compact-task-content{min-width:0;flex:1;display:grid;gap:4px}
+.work-root .work-compact-task-content strong{font-size:14px;overflow-wrap:anywhere}
+.work-root .work-compact-task-content small{font-size:12px;color:var(--work-muted)}
+.work-root .work-compact-task-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--work-muted)}
+.work-root .work-compact-task-dot.in_progress{background:var(--work-accent)}
+.work-root .work-compact-task-dot.review{background:var(--work-warning)}
+.work-root .work-compact-task-dot.done{background:var(--work-success)}
+.work-root .work-compact-task-delete{display:grid;place-items:center;flex:none;width:34px;height:34px;margin-right:10px;border:0;border-radius:9px;background:transparent;color:var(--work-danger)}
+.work-root .work-compact-task-delete:hover{background:var(--work-danger-soft)}
+.work-root .work-overview-task-open{text-align:left;cursor:pointer;width:100%}
+.work-root .work-org-create .work-config-checks{display:grid;width:100%;gap:8px}
+.work-root .work-org-create .work-config-checks label{display:flex;align-items:center;gap:8px}
+.work-root .work-org-create .work-config-checks input{width:17px;height:17px;min-width:17px}
+@media(max-width:600px){.work-root .work-compact-task-open{flex-wrap:wrap}.work-root .work-compact-task-content{flex-basis:65%}}

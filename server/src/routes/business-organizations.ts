@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {permissionFields,publicWorkAccess} from '../lib/work-permissions.js';
-import {workPolicyFields} from '../lib/work-modules.js';
+import {workPolicyFields,parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS} from '../lib/work-modules.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -58,10 +58,13 @@ businessOrganizationsRouter.post('/', asyncHandler(async (req, res) => {
     return;
   }
 
+  const enabledModules=parseWorkKeys(req.body?.enabledModules??['projects'],WORK_MODULES);
+  const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs??['ai'],WORK_OPTIONAL_TABS);
+  if(!enabledModules||!hiddenTabs){res.status(400).json({error:'Некорректная конфигурация модулей'});return;}
   // Atomic creation: no company can exist without its founding OWNER member.
   const organization = await prisma.$transaction(async tx=>{
     const created=await tx.organization.create({
-      data: { name, members: { create: { userId: actorId, role: 'OWNER' } } },
+      data: { name, enabledModules,hiddenTabs,members: { create: { userId: actorId, role: 'OWNER' } } },
       select: { id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields }
     });
     await recordWorkAudit(tx,created.id,actorId,'ORGANIZATION_CREATED',created.id);

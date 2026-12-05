@@ -53,6 +53,7 @@ import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
 import { workCompanyRouter } from './business-company-management.js';
+import {workScheduleRouter} from './business-schedule.js';
 import {workConfigurationRouter} from './business-configuration.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPolicyFields} from '../lib/work-modules.js';
@@ -230,6 +231,7 @@ apiRouter.get('/mail-assistant/accounts/:id/events', requireAuth, async (req, re
 apiRouter.use('/business/invitations', workInvitationRouter);
 apiRouter.use('/business/organizations', workAiRouter);
 apiRouter.use('/business/organizations', workProjectsRouter);
+apiRouter.use('/business/organizations', workScheduleRouter);
 apiRouter.use('/business/organizations', workConfigurationRouter);
 apiRouter.use('/business/organizations', workCompanyRouter);
 apiRouter.use('/business/organizations', businessOrganizationsRouter);
@@ -1117,7 +1119,6 @@ apiRouter.post('/admin/organizations/:id/modules',asyncHandler(async(req,res)=>{
   const enabledModules=parseWorkKeys(req.body?.enabledModules,WORK_MODULES);
   const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs,WORK_OPTIONAL_TABS);
   if(!enabledModules||!hiddenTabs){res.status(400).json({error:'Некорректная конфигурация модулей'});return;}
-  if(enabledModules.includes('ai')&&!enabledModules.includes('projects')){res.status(400).json({error:'Для ИИ необходим модуль проектов'});return;}
   try{
     const policy=await prisma.$transaction(async tx=>{
       const previous=await tx.organization.findUnique({where:{id:req.params.id},select:workPolicyFields});

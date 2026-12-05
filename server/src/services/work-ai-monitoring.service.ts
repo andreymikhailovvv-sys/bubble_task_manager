@@ -1,13 +1,10 @@
 import crypto from 'node:crypto';
-import {workModuleEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
-import { askCompanyAi } from './work-ai-assistant.service.js';
-import { CompanyInsufficientCreditsError } from './work-ai-wallet.service.js';
 
-const MAX_BATCH=3;
 let processing=false;
 export const workDeadlineEventKey=(taskId:string,revision:number)=>'work:deadline:'+taskId+':'+revision;
 export async function configureWorkTaskMonitoring(organizationId:string,taskId:string,enabled:boolean){
+  if(enabled)throw new Error('Автомониторинг отключён');
   return prisma.$transaction(async tx=>{
     const task=await tx.organizationWorkTask.findFirst({where:{id:taskId,project:{organizationId}},
       select:{id:true,dueAt:true,status:true,aiMonitoringRevision:true}});
@@ -50,40 +47,8 @@ export async function createWorkFollowup(organizationId:string,taskId:string,due
 export async function pollCorporateMonitoring(now=new Date()){
   if(processing)return;
   processing=true;
-  try {
-    const due=await prisma.organizationAiMonitoringJob.findMany({
-      where:{state:'PENDING',dueAt:{lte:now}},orderBy:{dueAt:'asc'},take:MAX_BATCH
-    });
-    for(const job of due){
-      const lock=await prisma.organizationAiMonitoringJob.updateMany({
-        where:{id:job.id,state:'PENDING'},data:{state:'PROCESSING'}
-      });
-      if(!lock.count)continue;
-      const active=await prisma.organizationWorkTask.findFirst({where:{
-        id:job.taskId,project:{organizationId:job.organizationId},aiMonitoringEnabled:true,status:{not:'DONE'}
-      },select:{id:true,aiMonitoringRevision:true}});
-      const policy=await prisma.organization.findUnique({where:{id:job.organizationId},select:{enabledModules:true}});
-      if(!policy||!workModuleEnabled(policy.enabledModules,'ai')){
-        await prisma.organizationAiMonitoringJob.update({where:{id:job.id},data:{state:'CANCELLED'}});
-        continue;
-      }
-      const isDeadline=job.eventKey.startsWith('work:deadline:');
-      if(!active||(isDeadline&&job.eventKey!==workDeadlineEventKey(job.taskId,active.aiMonitoringRevision))){
-        await prisma.organizationAiMonitoringJob.update({where:{id:job.id},data:{state:'CANCELLED'}});
-        continue;
-      }
-      try {
-        await askCompanyAi({organizationId:job.organizationId,taskId:job.taskId,
-          feature:'task_monitoring',question:job.instruction});
-        await prisma.organizationAiMonitoringJob.update({where:{id:job.id},data:{state:'DONE'}});
-      }catch(error){
-        // No silent retry: the provider may have billed before a connection broke.
-        const noCredits=error instanceof CompanyInsufficientCreditsError;
-        await prisma.organizationAiMonitoringJob.update({where:{id:job.id},data:{state:noCredits?'NO_CREDITS':'FAILED'}});
-        console.error('[Work Monitoring] failed',{jobId:job.id,message:error instanceof Error?error.message:'unknown'});
-      }
-    }
-  }finally{processing=false;}
+  try{await prisma.organizationAiMonitoringJob.updateMany({where:{state:'PENDING',dueAt:{lte:now}},data:{state:'CANCELLED'}});}
+  finally{processing=false;}
 }
 export async function recoverCorporateMonitoring(){
   // Never automatically retry a processing job after restart: at-most-once

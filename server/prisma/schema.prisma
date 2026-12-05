@@ -228,8 +228,10 @@ model Organization {
   customRoles OrganizationCustomRole[]
   dictionaries OrganizationDictionary[]
   fieldDefinitions OrganizationFieldDefinition[]
-  enabledModules String[] @default(["projects", "ai"])
-  hiddenTabs String[] @default([])
+  enabledModules String[] @default(["projects"])
+  hiddenTabs String[] @default(["ai"])
+  scheduleEvents OrganizationScheduleEvent[]
+  scheduleResources OrganizationScheduleResource[]
   projects    OrganizationProject[]
   aiCreditsMilli Int                   @default(0)
   aiModel        String                @default("gpt-6.1-terra")
@@ -1898,4 +1900,61 @@ model OrganizationFieldDefinition {
   @@unique([organizationId, scope, name])
   @@index([organizationId, scope, archivedAt, sortOrder])
   @@index([dictionaryId])
+}
+
+enum WorkScheduleStatus {
+  SCHEDULED
+  HELD
+  MOVED
+  CANCELLED
+}
+model OrganizationScheduleResource {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  name String
+  venueItemId String?
+  capacity Int?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events OrganizationScheduleEvent[]
+  @@unique([organizationId,name])
+  @@index([organizationId,archivedAt])
+}
+model OrganizationScheduleEvent {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  title String
+  kind String @default("excursion")
+  startsAt DateTime
+  endsAt DateTime
+  timeZone String @default("Europe/Moscow")
+  status WorkScheduleStatus @default(SCHEDULED)
+  resourceId String?
+  resource OrganizationScheduleResource? @relation(fields:[resourceId],references:[id],onDelete:SetNull)
+  venueItemId String?
+  typeItemId String?
+  paymentItemId String?
+  sourceItemId String?
+  customerName String?
+  customerPhone String?
+  plannedParticipants Int?
+  actualParticipants Int?
+  guideMemberIds String[] @default([])
+  notes String? @db.Text
+  customValues Json @default("{}")
+  seriesId String?
+  occurrence Int?
+  movedFromId String? @unique
+  revision Int @default(1)
+  createdByUserId String
+  updatedByUserId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([organizationId,startsAt,endsAt])
+  @@index([organizationId,resourceId,startsAt])
+  @@index([organizationId,seriesId])
+  @@index([organizationId,status,startsAt])
 }

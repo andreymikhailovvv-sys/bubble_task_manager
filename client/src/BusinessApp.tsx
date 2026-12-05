@@ -1,21 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Bot, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
-import { api, type CurrentUser, type WorkOrganization } from './lib/api';
+import { ArrowRight, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
+import { api, type CurrentUser, type WorkOrganization, type WorkModulePolicy } from './lib/api';
 import './BusinessApp.css';
 import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
 import WorkCompanyView from './WorkCompanyView';
 import WorkCreateDialog from './WorkCreateDialog';
-import {isWorkTabVisible} from './WorkModuleSettings';
+import WorkQuickAi from './WorkQuickAi';
+import {isWorkTabVisible,isWorkChatEnabled} from './WorkModuleSettings';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
-type Section = 'overview' | 'projects' | 'team' | 'ai' | 'settings';
+type Section = 'overview' | 'projects' | 'team' | 'settings';
 type Phase = 'loading' | 'login' | 'ready' | 'forbidden' | 'setup' | 'error';
 type Access = { phase: Phase; user?: CurrentUser; message?: string };
 const sections = [
   { id: 'overview', title: 'Обзор', icon: LayoutDashboard, summary: 'Стартовая страница корпоративного пространства.' },
   { id: 'projects', title: 'Проекты', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
   { id: 'team', title: 'Команда', icon: UsersRound, summary: 'Сотрудники, подразделения и роли.' },
-  { id: 'ai', title: 'ИИ-диспетчер', icon: Bot, summary: 'Интеллектуальное сопровождение рабочих процессов.' },
   { id: 'settings', title: 'Настройки', icon: Settings2, summary: 'Настройка корпоративных экранов и правил.' }
 ] as const;
 async function checkAccess(): Promise<Access> {
@@ -90,6 +90,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
   const [organizations,setOrganizations]=useState<WorkOrganization[]>([]);
   const [organizationName,setOrganizationName]=useState('');
   const [createOpen,setCreateOpen]=useState(false);
+  const [createPolicy,setCreatePolicy]=useState<WorkModulePolicy>({enabledModules:['projects'],hiddenTabs:['ai']});
   const [organizationsLoading,setOrganizationsLoading]=useState(true);
   const [organizationSaving,setOrganizationSaving]=useState(false);
   const [organizationError,setOrganizationError]=useState('');
@@ -136,7 +137,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
     if(organizationSaving||organizationName.trim().length<2)return;
     setOrganizationSaving(true);setOrganizationError('');
     try{
-      const {organization}=await api.createWorkOrganization(organizationName);
+      const {organization}=await api.createWorkOrganization(organizationName,createPolicy);
       setOrganizations(previous=>[...previous,organization]);setOrganizationName('');setCreateOpen(false);setSection('overview');
       window.history.pushState({},'','/organizations/'+encodeURIComponent(organization.id));
       setActiveOrganizationId(organization.id);setCompanyCardOpen(false);
@@ -199,7 +200,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
               {organizations.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}
             </select>
           </label>
-          {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
+          {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreatePolicy({enabledModules:['projects'],hiddenTabs:['ai']});setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
         </div>}
         {organizationsLoading?<div className="work-company-state" role="status">Загружаем организации…</div>
           :activeOrganizationId&&chosen?
@@ -212,7 +213,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
           :<section className="work-company-panel">
             <h1>Организации</h1>
             <p>{organizations.length?'Не удалось выбрать компанию.':'Создайте первую организацию или получите приглашение от администратора.'}</p>
-            {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
+            {access.user.canCreateWorkOrganization&&<button type="button" className="work-create-button" onClick={()=>{setOrganizationError('');setOrganizationName('');setCreatePolicy({enabledModules:['projects'],hiddenTabs:['ai']});setCreateOpen(true);}}>Создать организацию <ArrowRight size={16}/></button>}
 
             {organizationError&&<p className="work-org-error" role="alert">{organizationError}</p>}
           </section>}
@@ -220,12 +221,20 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
               <label htmlFor="work-org-name">Название организации</label>
               <div><input id="work-org-name" maxLength={100} minLength={2} required
                 placeholder="Название компании" value={organizationName} onChange={e=>setOrganizationName(e.target.value)}/>
+              </div>
+              <div className="work-config-checks">
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('projects')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'projects']:p.enabledModules.filter(k=>k!=='projects')}))}/> Проекты</label>
+                <label><input type="checkbox" checked={!createPolicy.hiddenTabs.includes('team')} onChange={e=>setCreatePolicy(p=>({...p,hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}))}/> Команда в меню</label>
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Расписание (серверное ядро)</label>
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('ai')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'ai']:p.enabledModules.filter(k=>k!=='ai'),hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]}))}/> Общий чат с ИИ</label>
+              </div><div>
                 <button disabled={organizationSaving||organizationName.trim().length<2}>
                   {organizationSaving?'Создаём…':'Создать организацию'} <ArrowRight size={16}/></button></div>
             </form></WorkCreateDialog>}
         {organizationError&&chosen&&<p className="work-org-error" role="alert">{organizationError}</p>}
       </main>
     </div>
+    {chosen&&isWorkChatEnabled(chosen)&&<WorkQuickAi key={chosen.id} organizationId={chosen.id} role={chosen.role}/>}
   </div>;
 }
 
