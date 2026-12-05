@@ -128,3 +128,5 @@
 .work-root .work-sheet-comment small{color:var(--work-muted)}
 .work-root .work-sheet-comment p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .work-root .work-sheet-grid td button{font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit}
+
+.work-root .work-sheet-expand{background:none;border:0;color:inherit;text-align:left;font:inherit;cursor:pointer}

@@ -220,7 +220,7 @@ workScheduleRouter.patch('/:organizationId/schedule/events/:eventId',write(async
  if(current.status==='CANCELLED'||current.status==='MOVED')return conflict('Запись отменена или перенесена');
  const status=req.body?.status??current.status;
  if(!SCHEDULE_STATUSES.includes(status))return bad('Некорректный статус');
- if(status==='CANCELLED'){if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});if(!current.isDraft)await notifyGuides(tx,organizationId,event,'CANCELLED',req.user!.id);await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',event.id,{status});return {event};}
+ if(status==='CANCELLED'){if(current.isDraft)return conflict('Черновик можно удалить из таблицы');if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');const event=await tx.organizationScheduleEvent.update({where:{id:current.id},data:{status:'CANCELLED',revision:{increment:1},updatedByUserId:req.user!.id}});if(!current.isDraft)await notifyGuides(tx,organizationId,event,'CANCELLED',req.user!.id);await recordWorkAudit(tx,organizationId,req.user!.id,'SCHEDULE_CANCELLED',event.id,{status});return {event};}
  const data=await eventData(tx,req,current,current.isDraft);
  const ready=!current.isDraft||await draftReady(tx,organizationId,data);
  if(!ready&&status==='HELD')return bad('Сначала заполните обязательные поля записи');
@@ -242,7 +242,7 @@ workScheduleRouter.post('/:organizationId/schedule/events/:eventId/move',write(a
 }));
 workScheduleRouter.post('/:organizationId/schedule/events/:eventId/cancel',write(async(tx,req)=>{
  const current=await existingEvent(tx,req),organizationId=current.organizationId;
- if(current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');
+ if(current.isDraft||current.status!=='SCHEDULED')return conflict('Отменять можно только запланированные записи');
  const scope=req.body?.scope??'single';
  if(!['single','future','series'].includes(scope)||scope!=='single'&&!current.seriesId)return bad('Некорректная область отмены');
  const where:Prisma.OrganizationScheduleEventWhereInput={organizationId,status:'SCHEDULED',...(scope==='single'?{id:current.id}:{seriesId:current.seriesId,...(scope==='future'?{occurrence:{gte:current.occurrence??0}}:{})})};
@@ -302,7 +302,7 @@ workScheduleRouter.post('/:organizationId/schedule/sheet/records/:eventId/discar
 function sheetMonth(v:unknown){return typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v);}
 async function sheetScope(tx:Prisma.TransactionClient,organizationId:string,value:unknown){
  if(value==='all'||value===undefined)return 'all';
- return (await dictionaryItem(tx,organizationId,value,'venues'))??'all';
+ const venue=await dictionaryItem(tx,organizationId,value,'venues');if(!venue)return bad('Некорректная площадка');return venue;
 }
 function validSheetKey(key:unknown,month:string){
  if(typeof key!=='string'||key.length>220)return false;
@@ -330,7 +330,7 @@ workScheduleRouter.post('/:organizationId/schedule/sheet/annotations',write(asyn
  if(b.comment!==undefined){const message=text(b.comment,4000,true)!;if(comments.length>=100)return conflict('Лимит комментариев к ячейке');comments=[...comments,{id:randomUUID(),authorUserId:req.user!.id,text:message,createdAt:new Date().toISOString()}];}
  if(b.deleteCommentId!==undefined){const comment=comments.find(c=>c&&typeof c==='object'&&!Array.isArray(c)&&c.id===b.deleteCommentId);if(!comment||typeof comment!=='object'||Array.isArray(comment)||comment.authorUserId!==req.user!.id)return missing();comments=comments.filter(c=>c!==comment);}
  if(!current&&await tx.organizationScheduleAnnotation.count({where:{organizationId,month,venueScope}})>=20000)return conflict('Лимит оформленных ячеек');
- const data={style:b.clearStyle===true?{}:{...oldStyle,...style},comments:comments as Prisma.InputJsonArray};
+ const data={style:(b.clearStyle===true?{}:{...oldStyle,...style}) as Prisma.InputJsonObject,comments:comments as Prisma.InputJsonArray};
  const annotation=await tx.organizationScheduleAnnotation.upsert({where:{organizationId_month_venueScope_cellKey:key},create:{...key,...data},update:data,select:{cellKey:true,style:true,comments:true}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{month,cellKey});return {annotation};
 }));

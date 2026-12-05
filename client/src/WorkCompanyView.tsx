@@ -193,7 +193,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {roleManager&&!isWorkTabVisible(workspace.organization,'team')&&<div className="work-company-panel"><h2>Команда</h2><p>Вкладка скрыта из меню. Управление сотрудниками остаётся доступным администраторам.</p><button className="work-create-button" type="button" onClick={onOpenTeam}>Открыть команду</button></div>}
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
-    {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
+    {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} currentUserId={currentUserId} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}
   </div>;
 }
