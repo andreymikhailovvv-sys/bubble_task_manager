@@ -46,9 +46,10 @@ test('corporate Focus uses same extracted window frame, model chip and composer 
   assert.match(work,/<FocusedTaskWindowFrame/);
   assert.match(frame,/focused-task-modal-backdrop/);
   assert.match(frame,/focused-task-modal-layout/);
-  assert.match(work,/focused-task-editor-shell focus-mode-shell/);
-  assert.match(work,/focused-task-ai-panel focused-task-modal-panel-height/);
-  assert.match(work,/DateTimePickerWithApply/);
+  assert.match(work,/work-simple-focus/);
+  assert.doesNotMatch(work,/focused-task-editor-shell focus-mode-shell/);
+  assert.match(work,/aiOpen&&canOpenAi/);
+  assert.match(work,/type="datetime-local"/);
   assert.match(work,/TaskMonitoringBadge/);
   assert.match(work,/personalFocus/);
   assert.match(ai,/AiModelChip/);

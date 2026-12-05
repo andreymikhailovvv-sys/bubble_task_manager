@@ -531,3 +531,58 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-create-dialog .work-project-form label{display:grid;gap:6px}
 .work-root .work-create-dialog .work-project-form label input{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--work-border);border-radius:9px}
 .work-root .work-create-dialog .secondary-button{padding:9px 14px;border:1px solid var(--work-border);border-radius:10px;background:var(--work-surface-raised);color:var(--work-text)}
+
+/* Work configuration and simple-planner modal design. */
+.work-root .work-config-form{display:grid;gap:14px}
+.work-root .work-config-form>label{display:grid;gap:6px;color:var(--work-muted);font-size:13px;font-weight:600}
+.work-root .work-config-form :is(input:not([type=checkbox]):not([type=color]),textarea,select){width:100%;min-height:42px;border:1px solid var(--work-border);border-radius:11px;padding:10px 12px;background:var(--work-input);color:var(--work-text);font-size:14px}
+.work-root .work-config-form textarea{resize:vertical}
+.work-root .work-config-form input[type=color]{height:36px;width:48px}
+.work-root .work-config-help{font-size:12px;line-height:1.55;color:var(--work-muted)}
+.work-root .work-config-checks{display:grid;gap:7px}
+.work-root .work-config-checks label{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--work-border);border-radius:10px;background:var(--work-surface-raised);font-size:13px}
+.work-root .work-config-checks input{width:17px;height:17px;accent-color:var(--work-primary)}
+.work-root .work-config-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;margin:9px 0;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface-raised);font-size:13px}
+.work-root .work-config-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+.work-root .work-config-row p{font-size:12px;color:var(--work-muted);margin-top:5px}
+.work-root .work-config-icon,.work-root .work-simple-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;min-height:36px;padding:7px;border-radius:10px;border:1px solid var(--work-border);background:var(--work-surface);color:var(--work-text)}
+.work-root .work-config-icon:hover,.work-root .work-simple-icon:hover{background:var(--work-accent-soft)}
+.work-root .work-config-open{flex:1;display:grid;gap:3px;text-align:left;background:none;border:0;color:var(--work-text)}
+.work-root .work-config-open small{color:var(--work-muted)}
+.work-root .work-config-items{padding-left:16px;border-left:2px solid var(--work-border)}
+.work-root .work-config-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px}
+.work-root .work-simple-focus{position:relative;display:flex;flex-direction:column;width:min(750px,calc(100vw - 32px));max-height:90dvh;overflow:auto;border:1px solid var(--work-border);border-radius:22px;background:var(--work-surface);color:var(--work-text);box-shadow:0 24px 80px var(--work-shadow);padding:0}
+.work-root .work-simple-focus-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:23px 25px;border-bottom:1px solid var(--work-border);background:var(--work-surface)}
+.work-root .work-simple-focus-title{min-width:0;flex:1}
+.work-root .work-simple-focus-title textarea{width:100%;margin:7px 0;font:750 24px/1.3 inherit; font-size:24px;font-weight:750;line-height:1.3;resize:none;background:transparent;color:var(--work-text);border:0;box-shadow:none;padding:0}
+.work-root .work-simple-focus-title p{font-size:12px;color:var(--work-muted)}
+.work-root .work-simple-focus-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.work-root .work-simple-complete{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 13px;border-radius:10px;border:1px solid var(--work-success-border);background:var(--work-success-soft);color:var(--work-success);font-size:13px;font-weight:650}
+.work-root .work-simple-complete:disabled{opacity:.7}
+.work-root .work-simple-focus-body{padding:18px 25px 24px;min-height:0;display:grid;gap:12px}
+.work-root .work-simple-focus-meta{display:flex;flex-wrap:wrap;gap:8px;color:var(--work-muted);font-size:12px}
+.work-root .work-simple-focus-meta>span{display:flex;align-items:center;gap:5px;padding:6px 10px;background:var(--work-surface-raised);border-radius:8px}
+.work-root .work-simple-focus-label{font-size:13px;font-weight:650}
+.work-root .work-simple-description{min-height:95px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-input);padding:13px;color:var(--work-text)}
+.work-root .work-simple-description textarea{background:var(--work-surface);color:var(--work-text);border:1px solid var(--work-border)}
+.work-root .work-simple-focus-settings{display:grid;gap:8px;margin:12px 25px 0;padding:14px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface-raised);color:var(--work-text)}
+.work-root .work-simple-focus-settings select,.work-root .work-simple-focus-settings input{background:var(--work-input);color:var(--work-text);border:1px solid var(--work-border);border-radius:8px;padding:7px}
+.work-root .work-simple-setting{display:flex;gap:10px;align-items:center;font-size:12px}
+.work-root .work-simple-subtask-section{border-top:1px solid var(--work-border);padding-top:13px}
+.work-root .work-simple-subtasks{display:grid;gap:8px;max-height:40dvh;overflow:auto}
+.work-root .work-simple-subtask-row{display:flex;align-items:center;gap:8px;min-width:0;padding:10px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface-raised);color:var(--work-text)}
+.work-root .work-simple-subtask-row input{accent-color:var(--work-primary)}
+.work-root .work-simple-ai-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:var(--work-overlay);padding:16px}
+.work-root .work-simple-ai-card{width:min(750px,100%);height:min(800px,90dvh);min-height:0;padding:16px;border:1px solid var(--work-border);border-radius:20px;background:var(--work-surface);color:var(--work-text)}
+.work-root .work-simple-priorities{display:flex;gap:8px}
+.work-root .work-simple-priorities button{height:36px;width:36px;border-radius:10px;border:2px solid var(--priority-color);color:var(--work-text);background:var(--work-surface)}
+.work-root .work-simple-priorities button[aria-pressed=true]{background:var(--priority-color);color:#fff;font-weight:700}
+@media(max-width:600px){.work-root .work-simple-focus-header{flex-direction:column;padding:16px}.work-root .work-simple-focus-body{padding:14px 16px}.work-root .work-simple-focus-actions{justify-content:flex-start}.work-root .work-simple-focus-title{width:100%}.work-root .work-simple-focus-settings{margin:12px 16px 0}.work-root .work-simple-subtask-row .work-subtask-author{display:none}}
+
+.work-root .collaboration-comment-panel{border-radius:20px!important;background:var(--work-surface)!important;border-color:var(--work-border)!important;color:var(--work-text)!important}
+.work-root .collaboration-comment-card{border-color:var(--work-border)!important;background:var(--work-surface-raised)!important;box-shadow:none!important}
+.work-root .collaboration-comment-header,.work-root .collaboration-comment-composer{border-color:var(--work-border)!important}
+.work-root .collaboration-comment-input{background:var(--work-input)!important;border-color:var(--work-border)!important;color:var(--work-text)!important}
+.work-root .collaboration-comment-text{color:var(--work-text)!important}
+.work-root .work-simple-focus-title textarea:disabled{opacity:1}
+.work-root .work-simple-subtask-row .work-subtask-author{background:var(--work-accent-soft)!important;color:var(--work-accent)!important}

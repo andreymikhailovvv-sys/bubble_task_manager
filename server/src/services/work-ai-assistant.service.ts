@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { planWorkChanges, workChangesTool, proposalView, type WorkChangeAction } from './work-ai-actions.service.js';
 import { randomUUID } from 'node:crypto';
+import {permissionFields,hasWorkPermission,aiAccessRole,projectAccessRole} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
@@ -17,9 +18,9 @@ export const readWorkAiAnswer=(data:AiOutput)=>data.output?.flatMap(message=>mes
   .map(part=>part.text||'').join('\n').trim()||'';
 export async function authorizeWorkAi(userId:string,organizationId:string){
   const member=await prisma.organizationMember.findUnique({
-    where:{organizationId_userId:{organizationId,userId}},select:{id:true,role:true}
+    where:{organizationId_userId:{organizationId,userId}},select:{id:true,...permissionFields}
   });
-  return member;
+  return member?{...member,role:aiAccessRole(member),projectRole:projectAccessRole(member),canUseAi:hasWorkPermission(member,'ai.use')}:null;
 }
 export async function askCompanyAi(input:{
   organizationId:string; userId?:string; taskId?:string|null; question:string; feature:'company_chat'|'task_chat'|'task_monitoring'|'quick_chat'; onTextDelta?: (text:string)=>void;
@@ -32,7 +33,7 @@ export async function askCompanyAi(input:{
   if(!question)throw new Error('Введите вопрос для ИИ');
   if(input.userId){
     const member=await authorizeWorkAi(input.userId,organizationId);
-    if(!member)throw new Error('Нет доступа к организации');
+    if(!member||!member.canUseAi)throw new Error('Нет доступа к ИИ организации');
   }
   const org=await prisma.organization.findUnique({
     where:{id:organizationId},select:{id:true,name:true,aiModel:true,enabledModules:true}
@@ -73,7 +74,7 @@ export async function askCompanyAi(input:{
     select:{id:true,taskId:true,title:true,isDone:true,dueAt:true,updatedAt:true},
     take:80,orderBy:{createdAt:'desc'}
   });
-  const canOfferChanges=input.feature!=='task_monitoring'&&Boolean(currentMember)&&currentMember!.role!=='VIEWER';
+  const canOfferChanges=input.feature!=='task_monitoring'&&Boolean(currentMember)&&currentMember!.projectRole!=='VIEWER';
   // Put the lightweight project directory and members BEFORE task details.
   // Large task lists must not truncate the only valid IDs for a new assignment.
   const context=JSON.stringify({
@@ -144,7 +145,7 @@ export async function askCompanyAi(input:{
       }else{
         try{
           const args=JSON.parse(calls[0].arguments||'{}') as {actions:WorkChangeAction[]};
-          prepared=await planWorkChanges(organizationId,currentMember!,args);
+          prepared=await planWorkChanges(organizationId,{...currentMember!,role:currentMember!.projectRole},args);
           answer='Подготовил '+prepared.length+' изменений. Проверьте их в карточке и нажмите «Принять» или «Отклонить». Пока ничего не изменено.';
         }catch(error){
           answer='Не удалось подготовить изменения: '+(error instanceof Error?error.message:'ошибка проверки')+'. Уточните запрос.';

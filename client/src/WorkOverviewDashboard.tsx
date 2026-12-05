@@ -16,9 +16,9 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [focus,setFocus]=useState<WorkDashboardTask|null>(null);
-  const role=workspace.organization.role;
+  const role=workspace.organization.projectRole??workspace.organization.role;
   const projectsVisible=isWorkTabVisible(workspace.organization,'projects');
-  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai');
+  const aiEnabled=isWorkModuleEnabled(workspace.organization,'ai')&&(workspace.organization.permissions?.includes('ai.use')??role!=='VIEWER');
   const manager=['OWNER','ADMIN','MANAGER'].includes(role);
   const owner=role==='OWNER'||role==='ADMIN';
   useEffect(()=>{
@@ -102,7 +102,7 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
     </section>
     {manager&&done.length>0&&<p className="work-overview-footnote">Завершено задач в показанной выборке: {done.length}.</p>}
     {dashboard.hasMoreTasks&&<p className="work-overview-footnote">Показаны первые 200 задач. Полный список доступен во вкладке «Проекты».</p>}
-    {aiEnabled&&role!=='VIEWER'&&<WorkQuickAi organizationId={organizationId} dashboard={dashboard}/>}
+    {aiEnabled&&<WorkQuickAi organizationId={organizationId} dashboard={dashboard}/>}
     {focus&&<WorkTaskFocusDialog key={focus.id} organizationId={organizationId} task={focus}
       workspace={workspace} currentUserId={userId} onClose={()=>setFocus(null)} onChange={focusChange}/>}
   </div>;

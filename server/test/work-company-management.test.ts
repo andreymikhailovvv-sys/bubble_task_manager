@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import {parseWorkPermissions,effectiveWorkPermissions,hasWorkPermission,canGrantWorkRole,canManageCustomRoles,canChangeCustomMembership,projectAccessRole,aiAccessRole,type PermissionSubject} from '../src/lib/work-permissions.js';
 import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,canConfigureWorkTabs} from '../src/lib/work-modules.js';
 import {
   canAssignRole, canManageOrganization, createInvitationToken, invitationTokenHash,
@@ -54,12 +55,12 @@ test('company APIs enforce tenant membership, role gates and serializable last-o
   ]);
   assert.match(company,/organizationId_userId: \{ organizationId, userId: req\.user!\.id \}/);
   assert.match(company,/canManageOrganization\(actor\.role\)/);
-  assert.match(company,/canAssignRole\(currentActor\.role, current\.role, nextRole\)/);
+  assert.match(company,/canChangeCustomMembership\(currentActor,current\)/);
   assert.match(company,/owners <= 1/);
   assert.ok(company.split('TransactionIsolationLevel.Serializable').length>=3);
   assert.match(company,/where: \{ id: req\.params\.departmentId, organizationId: req\.params\.organizationId \}/);
   assert.match(company,/where: \{ id: req\.body\.departmentId, organizationId \}/);
-  assert.match(company,/role === 'ADMIN' && actor\.role !== 'OWNER'/);
+  assert.match(company,/!canGrantWorkRole\(actor,role,customRoleId\)/);
   assert.match(company,/15 ссылок за час/);
   assert.match(invitations,/tokenHash: invitationTokenHash\(req\.params\.token\)/);
   assert.match(invitations,/updated\.count !== 1/);
@@ -103,7 +104,7 @@ test('Work audit, revocation and account deletion keep tenant changes atomic',as
  assert.match(company,/get\('\/:organizationId\/audit'[\s\S]*?managerFor\(req,res\)[\s\S]*?where:\{organizationId:req\.params\.organizationId\}/);
  assert.match(company,/recordWorkAudit\(tx,organizationId,currentActor\.userId,'MEMBER_UPDATED'/);
  assert.match(company,/organizationInvitation\.updateMany\(\{where:\{organizationId,createdById:target\.userId/);
- assert.match(invites,/!issuer\|\|!canManageOrganization\(issuer\.role\)/);
+ assert.match(invites,/!issuer\|\|!canGrantWorkRole\(issuer,invitation\.role,invitation\.customRoleId\)/);
  assert.match(invites,/recordWorkAudit\(tx,invitation\.organizationId,actor\.id,'MEMBER_JOINED'/);
  const deletion=api.slice(api.indexOf("apiRouter.delete('/user/account'"),api.indexOf('const requireAdminPassword'));
  assert.match(deletion,/owners<=1\)return false/);
@@ -143,7 +144,7 @@ test('module policy is tenant scoped and enforced before data access, including 
  assert.match(api,/post\('\/admin\/organizations\/:id\/modules'[\s\S]*?requireAdminPassword\(req,res\)/);
  assert.match(api,/data:\{enabledModules,hiddenTabs\}/);
  assert.match(api,/recordWorkAudit\(tx,req\.params\.id,'platform-admin','MODULES_UPDATED'/);
- assert.match(company,/patch\('\/:organizationId\/tabs'[\s\S]*?actorFor\(req,res\)[\s\S]*?canConfigureWorkTabs\(current\.role\)/);
+ assert.match(company,/patch\('\/:organizationId\/tabs'[\s\S]*?actorFor\(req,res\)[\s\S]*?hasWorkPermission\(current,'tabs\.manage'\)/);
  assert.match(company,/data:\{hiddenTabs\}/);
  assert.match(projects,/workModuleEnabled\(member\.organization\.enabledModules,'projects'\)&&!allowDisabled/);
  assert.equal((projects.match(/memberFor\(req,res,true\)/g)||[]).length,1);
@@ -172,4 +173,62 @@ test('creation opens a shared modal; optional tabs are filtered in both settings
  assert.match(settings,/key==='overview'\|\|key==='settings'/);
  assert.match(admin,/adminUpdateWorkModules/);
  assert.match(company,/updateWorkTabs/);
+});
+
+test('custom roles are deny-by-default, tenant-scoped and never administrative owners',()=>{
+ const base:PermissionSubject={organizationId:'one',role:'VIEWER',customRoleId:'r',customRole:{id:'r',organizationId:'one',name:'Lead guide',permissions:['projects.read','projects.own.write'],archivedAt:null}};
+ assert.deepEqual(effectiveWorkPermissions(base),['projects.read','projects.own.write']);
+ assert.equal(projectAccessRole(base),'MEMBER');
+ assert.equal(aiAccessRole(base),'VIEWER');
+ assert.equal(hasWorkPermission(base,'catalog.manage'),false);
+ assert.equal(canManageCustomRoles(base),false);
+ assert.equal(canGrantWorkRole(base,'OWNER'),false);
+ assert.equal(canGrantWorkRole(base,'MEMBER'),false);
+ for(const invalid of [{...base,organizationId:'other'},{...base,customRole:null},{...base,role:'OWNER' as const},{...base,customRole:{...base.customRole!,archivedAt:new Date()}},{...base,customRole:{...base.customRole!,permissions:['unknown']}}])assert.deepEqual(effectiveWorkPermissions(invalid),[]);
+ assert.deepEqual(parseWorkPermissions([]),[]);
+ assert.equal(parseWorkPermissions(['projects.manage']),null);
+ assert.equal(parseWorkPermissions(['ai.dispatch','ai.use','projects.read']),null);
+ assert.equal(parseWorkPermissions(['projects.read','projects.read']),null);
+ assert.equal(parseWorkPermissions(['OWNER']),null);
+ const manager:PermissionSubject={organizationId:'one',role:'MANAGER'};
+ const owner:PermissionSubject={organizationId:'one',role:'OWNER'};
+ assert.equal(canGrantWorkRole(manager,'VIEWER','r'),true);
+ assert.equal(canGrantWorkRole(manager,'ADMIN'),false);
+ assert.equal(canGrantWorkRole(manager,'MANAGER'),false);
+ assert.equal(canChangeCustomMembership(manager,owner),false);
+ assert.equal(canChangeCustomMembership(owner,manager),true);
+ assert.equal(canGrantWorkRole(owner,'OWNER'),true);
+ const dispatcher={...base,customRole:{...base.customRole!,permissions:['projects.read','projects.manage','ai.use','ai.dispatch']}};
+ assert.equal(projectAccessRole(dispatcher),'MANAGER');
+ assert.equal(aiAccessRole(dispatcher),'MANAGER');
+ assert.equal(canManageCustomRoles(dispatcher),false);
+});
+test('custom-role acceptance, catalog mutation and field validation are scoped to a tenant',async()=>{
+ const [schema,sql,config,company,invites,projects,ai,proposal,client]=await Promise.all([
+ read('../prisma/schema.prisma'),read('../prisma/migrations/20261205150000_work_roles_and_catalogs/migration.sql'),
+ read('../src/routes/business-configuration.ts'),read('../src/routes/business-company-management.ts'),read('../src/routes/business-invitations.ts'),
+ read('../src/routes/business-projects.ts'),read('../src/services/work-ai-assistant.service.ts'),read('../src/services/work-ai-actions.service.ts'),
+ read('../../client/src/WorkConfigurationPanel.tsx')
+ ]);
+ assert.match(schema,/model OrganizationCustomRole/);
+ assert.match(schema,/model OrganizationDictionaryItem/);
+ assert.match(schema,/model OrganizationFieldDefinition/);
+ assert.match(sql,/CHECK \("customRoleId" IS NULL OR "role"='VIEWER'\)/);
+ assert.doesNotMatch(sql,/ALTER TABLE "(User|Task|Sphere)"/);
+ assert.match(config,/organizationId:req\.params\.organizationId,userId:req\.user!\.id/);
+ assert.match(config,/canManageCustomRoles\(actor\):hasWorkPermission\(actor,'catalog\.manage'\)/);
+ assert.match(config,/TransactionIsolationLevel\.Serializable/);
+ assert.match(config,/customRoleId:role\.id,usedAt:null,revokedAt:null/);
+ assert.match(config,/organizationMember\.count\(\{where:\{organizationId,customRoleId:role\.id\}/);
+ assert.match(config,/id:dictionaryId,organizationId,archivedAt:null/);
+ assert.match(config,/current\.kind!==data\.kind\|\|current\.dictionaryId!==data\.dictionaryId/);
+ assert.match(company,/id:nextCustom,organizationId,archivedAt:null/);
+ assert.match(invites,/customRole\.organizationId!==invitation\.organizationId/);
+ assert.match(invites,/customRoleId:invitation\.customRoleId/);
+ assert.match(projects,/hasWorkPermission\(member,'projects\.read'\)/);
+ assert.match(projects,/projectAccessRole\(member\)/);
+ assert.match(ai,/aiAccessRole\(member\)/);
+ assert.match(proposal,/hasWorkPermission\(membership,'ai\.use'\)/);
+ assert.match(client,/WorkCreateDialog/);
+ assert.match(client,/normalizePermissions/);
 });

@@ -42,6 +42,7 @@ async function check(req:any,res:any){
   const id=req.params.organizationId;
   const member=await authorizeWorkAi(req.user.id,id);
   if(!member){res.status(404).json({error:'Организация не найдена'});return null;}
+  if(!member.canUseAi){res.status(403).json({error:'Нет доступа к ИИ организации'});return null;}
   const policy=await prisma.organization.findUnique({where:{id},select:{enabledModules:true}});
   if(!policy||!workModuleEnabled(policy.enabledModules,'ai')){res.status(403).json({error:'Модуль ИИ отключён'});return null;}
   return member;

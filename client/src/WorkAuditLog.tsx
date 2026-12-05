@@ -6,7 +6,7 @@ const labels:Record<string,string>={
  ORGANIZATION_CREATED:'Создана организация',ORGANIZATION_RENAMED:'Изменено название организации',
  DEPARTMENT_CREATED:'Создано подразделение',DEPARTMENT_RENAMED:'Переименовано подразделение',DEPARTMENT_DELETED:'Удалено подразделение',
  MEMBER_UPDATED:'Изменены права или отдел сотрудника',MEMBER_REMOVED:'Сотрудник исключён или вышел',MEMBER_JOINED:'Сотрудник присоединился',
- INVITATION_CREATED:'Создано приглашение',INVITATION_REVOKED:'Отозвано приглашение',ACCOUNT_REMOVED:'Удалён аккаунт сотрудника',MODULES_UPDATED:'Изменены доступные модули',TABS_UPDATED:'Изменена видимость вкладок'
+ INVITATION_CREATED:'Создано приглашение',INVITATION_REVOKED:'Отозвано приглашение',ACCOUNT_REMOVED:'Удалён аккаунт сотрудника',MODULES_UPDATED:'Изменены доступные модули',TABS_UPDATED:'Изменена видимость вкладок',ROLE_CREATED:'Создана роль',ROLE_UPDATED:'Изменены права роли',ROLE_ARCHIVED:'Роль архивирована',DICTIONARY_UPDATED:'Изменён справочник',DICTIONARY_ITEM_UPDATED:'Изменено значение справочника',FIELD_UPDATED:'Изменено поле',CATALOG_TEMPLATE_APPLIED:'Добавлен экскурсионный шаблон'
 };
 const roles:Record<string,string>={OWNER:'Владелец',ADMIN:'Администратор',MANAGER:'Руководитель',MEMBER:'Сотрудник',VIEWER:'Наблюдатель'};
 export default function WorkAuditLog({organizationId,members}:{organizationId:string;members:WorkMember[]}){

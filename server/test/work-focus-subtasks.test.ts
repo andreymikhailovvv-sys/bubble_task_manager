@@ -23,7 +23,7 @@ test('Work subtasks use a tenant-owned DB table and do not modify personal Task'
  assert.match(route,/createdByMemberId:access\.member\.id/);
  assert.match(client,/workAddSubtask/);
  assert.match(client,/workUpdateSubtask/);
- assert.match(client,/workDeleteSubtask/);
+ assert.match(client,/WorkSubtaskDetailDialog/);
  assert.match(client,/canCreateSubtask=mayComplete/);
  assert.match(client,/disabled=\{!manager\|\|busy\}/);
  assert.doesNotMatch(client,/Раздел пока не подключён в Work/);
@@ -36,10 +36,10 @@ test('Focus uses real personal-style controls with popup settings and foreground
   read('../../client/src/BusinessApp.css')
  ]);
  assert.match(focus,/<FocusedTaskWindowFrame>/);
- assert.match(focus,/work-focus-settings absolute right-5 top-16/);
- assert.match(focus,/popupZIndex=\{1400\}/);
- assert.match(focus,/Пересылка корпоративной задачи пока недоступна/);
- assert.match(focus,/onCloseFocus=\{onClose\}/);
+ assert.match(focus,/work-simple-focus-settings/);
+ assert.match(focus,/type="datetime-local"/);
+ assert.match(focus,/work-simple-focus-header/);
+ assert.match(focus,/onCloseFocus=\{\(\)=>setAiOpen\(false\)\}/);
  assert.match(ai,/work-focus-ai-toolbar/);
  assert.match(ai,/work-focus-monitor-pill/);
  assert.match(ai,/AiProgress status=\{progress\}/);

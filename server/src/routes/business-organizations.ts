@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import {permissionFields,publicWorkAccess} from '../lib/work-permissions.js';
 import {workPolicyFields} from '../lib/work-modules.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import { prisma } from '../db/prisma.js';
@@ -24,12 +25,12 @@ businessOrganizationsRouter.get('/', asyncHandler(async (req, res) => {
   const rows = await prisma.organizationMember.findMany({
     where: { userId: req.user!.id },
     select: {
-      role: true,
+      ...permissionFields,
       organization: { select: { id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields } }
     },
     orderBy: { createdAt: 'asc' }
   });
-  res.json({ organizations: rows.map(row => ({ ...row.organization, role: row.role })) });
+  res.json({ organizations: rows.map(row => ({ ...row.organization, role: row.role,...publicWorkAccess(row) })) });
 }));
 
 businessOrganizationsRouter.post('/', asyncHandler(async (req, res) => {
@@ -79,7 +80,7 @@ businessOrganizationsRouter.get('/:organizationId', asyncHandler(async (req, res
     where: { id: req.params.organizationId, ...organizationMemberWhere(req.user!.id) },
     select: {
       id: true, name: true, createdAt: true, updatedAt: true, ...workPolicyFields,
-      members: { where: { userId: req.user!.id }, select: { role: true } }
+      members: { where: { userId: req.user!.id }, select: permissionFields }
     }
   });
   if (!organization) {
@@ -87,5 +88,5 @@ businessOrganizationsRouter.get('/:organizationId', asyncHandler(async (req, res
     return;
   }
   const { members, ...fields } = organization;
-  res.json({ organization: { ...fields, role: members[0]?.role } });
+  res.json({ organization: { ...fields, role: members[0]?.role,...(members[0]?publicWorkAccess(members[0]):{}) } });
 }));
