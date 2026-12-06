@@ -175,3 +175,9 @@
 .work-root .work-sheet-suggestions .work-schedule-secondary{font-size:11px;min-height:28px;padding:4px 8px}
 .work-root .work-sheet-inline input.work-sheet-invalid{border-color:var(--work-danger)!important;background:var(--work-danger-soft)!important;color:var(--work-danger)}
 .work-root .work-sheet-invalid-label{color:var(--work-danger)}
+
+.work-root .work-sheet-records .work-sheet-grid{width:100%;table-layout:fixed;font-size:12px}
+.work-root .work-sheet-records .work-sheet-grid td button{white-space:pre-wrap;overflow-wrap:anywhere;min-height:32px}
+.work-root .work-sheet-records .work-sheet-record-day th{background:var(--work-accent-soft);color:var(--work-accent);padding:10px;text-align:left}
+.work-root .work-sheet-layout-row{display:flex;align-items:center;gap:8px}.work-root .work-sheet-layout-row input{flex:1;min-width:0}
+.work-root .work-sheet-unmatched{color:var(--work-warning)!important}

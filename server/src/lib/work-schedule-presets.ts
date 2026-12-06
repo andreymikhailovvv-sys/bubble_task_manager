@@ -22,11 +22,12 @@ export async function applySchedulePreset(tx:Prisma.TransactionClient,organizati
  const layouts=jsonObject(org.scheduleLayouts);
  for(const entry of entries){
   let dictionary=await tx.organizationDictionary.findUnique({where:{organizationId_code:{organizationId,code:entry.code}}});
+  const wasMissing=!dictionary;
   if(!dictionary)dictionary=await tx.organizationDictionary.create({data:{organizationId,code:entry.code,name:entry.name}});
   if(dictionary.archivedAt)continue;
   for(const label of entry.items){
    let item=await tx.organizationDictionaryItem.findFirst({where:{dictionaryId:dictionary.id,label:{equals:label,mode:'insensitive'}}});
-   if(!item&& (entry.code==='venues'||await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id}})===0))item=await tx.organizationDictionaryItem.create({data:{dictionaryId:dictionary.id,label,sortOrder:await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id}})}});
+   if(!item&& (entry.code==='venues'||wasMissing))item=await tx.organizationDictionaryItem.create({data:{dictionaryId:dictionary.id,label,sortOrder:await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id}})}});
    if(item&&!item.archivedAt&&entry.code==='venues'&&!layouts[item.id])layouts[item.id]=preset==='cosmos'?cosmosLayout:territoryLayout;
   }
  }
