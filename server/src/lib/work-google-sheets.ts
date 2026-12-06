@@ -69,7 +69,7 @@ export async function readGoogleValues(organizationId:string,spreadsheet:string,
 }
 function date(s:string,month:string){
  const iso=/^(20\d\d)-(\d{2})-(\d{2})$/.exec(s);if(iso)return validShiftDay(s)?s:null;
- const m=/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|20\d\d))?\.?$/.exec(s);
+ const m=/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|20\d\d))?\.?(?:\s*\(?[а-яё]{2,12}\)?)?$/i.exec(s);
  if(m){const y=m[3]?(m[3].length===2?'20'+m[3]:m[3]):month.slice(0,4);const d=y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return validShiftDay(d)?d:null;}
  const names=['январ','феврал','март','апрел','мая','июн','июл','август','сентябр','октябр','ноябр','декабр'];
  const named=/^(\d{1,2})\s+([а-яё]+)(?:\s+(20\d\d))?(?:\s.*)?$/i.exec(s);
@@ -103,9 +103,9 @@ export function parseGoogleRows(values:string[][],c:GoogleConfig){
    add(day,cell(r,col(c.timeColumn)),fields,'Строка '+(r+1),c.idColumn?cell(r,col(c.idColumn)):'');
   }
  }else{
-  const dates:{column:number;day:string;lane:number}[]=[];let day:string|null=null,lane=0;
+  const dates:{column:number;day:string|null;lane:number}[]=[];let day:string|null=null,lane=0;
   const width=Math.max(0,...values.map(r=>r.length));
-  for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){day=date(d,c.month);lane=0;}if(day)dates.push({column:k,day,lane:lane++});}
+  for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){day=date(d,c.month);lane=0;}dates.push({column:k,day,lane:lane++});}
   const labels=new Map(Object.entries(c.fields).map(([k,v])=>[v.toLocaleLowerCase('ru-RU'),k as Field]));
   let block:{t:string;rows:Map<Field,number>;start:number}|null=null;
   const flush=()=>{if(!block)return;const b=block;for(const d of dates){const fields:GoogleRecord['fields']={};for(const k of Object.keys(c.fields) as Field[])fields[k]=b.rows.has(k)?cell(b.rows.get(k)!,d.column):'';add(d.day,b.t,fields,'Строка '+(b.start+1)+', столбец '+(d.column+1), '');}};

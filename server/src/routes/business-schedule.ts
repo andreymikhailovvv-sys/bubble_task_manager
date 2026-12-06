@@ -578,7 +578,7 @@ workScheduleRouter.post('/:organizationId/schedule/google/:sourceId/preview',asy
   requireGoogleAdmin(await access(prisma,req,true));const organizationId=req.params.organizationId,s=await googleSource(prisma,organizationId,req.params.sourceId);
   const config=parseGoogleConfig(s.config),parsed=parseGoogleRows(await readGoogleValues(organizationId,s.spreadsheetId,s.sheetName,config),config);
   // Successful preview is tied to the exact configuration revision.
-  if(!parsed.issueCount)await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,organizationId,updatedAt:s.updatedAt},data:{previewAt:new Date()}});
+  await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,organizationId,updatedAt:s.updatedAt},data:{previewAt:parsed.issueCount?null:new Date()}});
   res.json({count:parsed.records.length,issueCount:parsed.issueCount,issues:parsed.issues,samples:parsed.records.slice(0,5).map(r=>({label:r.label,title:r.fields.title,startsAt:r.startsAt,endsAt:r.endsAt}))});
  }catch(e){if(e instanceof ScheduleError)return respond(res,e);res.status(400).json({error:googleError(e)});}
 }));
@@ -591,6 +591,10 @@ workScheduleRouter.post('/:organizationId/schedule/google/:sourceId/control',wri
   if(action==='sync'&&!s.enabled)return bad('Сначала включите синхронизацию');
   if(!await dictionaryItem(tx,organizationId,s.venueItemId,'venues'))return bad('Площадка недоступна');
   await tx.organizationGoogleScheduleSource.update({where:{id:s.id},data:{enabled:true,actorUserId:req.user!.id,nextRunAt:new Date()}});
+ }else if(action==='acknowledge'){
+  if(s.leaseUntil&&s.leaseUntil>new Date())return conflict('Дождитесь завершения текущего запуска или поставьте его на паузу');
+  if(!s.missingKeys.length)return bad('Нет исчезнувших записей для сверки');
+  await tx.organizationGoogleScheduleSource.update({where:{id:s.id},data:{acknowledgedMissingKeys:s.missingKeys,nextRunAt:new Date()}});
  }else if(action==='delete'){
   if(s.enabled||s.leaseUntil&&s.leaseUntil>new Date()||await tx.organizationGoogleScheduleRecord.count({where:{sourceId:s.id}}))return conflict('Удалять можно только неиспользованные подключения. Использованное подключение можно приостановить.');
   await tx.organizationGoogleScheduleSource.delete({where:{id:s.id}});
@@ -619,8 +623,9 @@ async function googleEventBody(tx:Prisma.TransactionClient,s:GoogleSourceRow,r:G
  }
  body.sheetText=sheetText;return body;
 }
-async function importGoogleRecord(s:GoogleSourceRow,leaseToken:string,r:GoogleRecord,holdNew:boolean){
- return prisma.$transaction(async tx=>{
+type GoogleImportState='unchanged'|'conflict'|'held'|'invalid'|'created'|'updated';
+async function importGoogleRecord(s:GoogleSourceRow,leaseToken:string,r:GoogleRecord,holdNew:boolean):Promise<GoogleImportState>{
+ return prisma.$transaction<GoogleImportState>(async tx=>{
   // Lock/renew only our own active source; pause or another worker invalidates the lease.
   const leased=await tx.organizationGoogleScheduleSource.updateMany({where:{id:s.id,organizationId:s.organizationId,enabled:true,leaseToken,leaseUntil:{gt:new Date()},actorUserId:s.actorUserId},data:{leaseUntil:new Date(Date.now()+300000)}});
   if(!leased.count)throw new GoogleSheetError('Синхронизация остановлена');
@@ -632,7 +637,7 @@ async function importGoogleRecord(s:GoogleSourceRow,leaseToken:string,r:GoogleRe
   if(!link&&holdNew)return 'held';
   const req={params:{organizationId:s.organizationId},body:await googleEventBody(tx,s,r)};
   const data=await eventData(tx,req,previous??undefined,true);
-  const ready=await draftReady(tx,s.organizationId,data);if(!ready)return 'invalid';
+  const ready=await draftReady(tx,s.organizationId,data);if(!ready)throw new ScheduleError(400,'Не заполнены обязательные поля');
   if(!previous&&await tx.organizationScheduleEvent.findFirst({where:{organizationId:s.organizationId,venueItemId:s.venueItemId,startsAt:data.startsAt,title:{equals:data.title,mode:'insensitive'},status:{in:['SCHEDULED','HELD']}}}))return 'conflict';
   await ensureSlot(tx,s.organizationId,data,previous?.id);
   if(previous&&link){
@@ -650,24 +655,29 @@ export async function runWorkGoogleScheduleSync(){
  try{
   const now=new Date(),sources=await prisma.organizationGoogleScheduleSource.findMany({where:{enabled:true,nextRunAt:{lte:now},OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]},orderBy:{nextRunAt:'asc'},take:3});
   for(const s of sources){
-   const leaseToken=randomUUID(),claim=await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,enabled:true,nextRunAt:{lte:now},OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]},data:{leaseToken,leaseUntil:new Date(Date.now()+300000)}});
+   const leaseToken=randomUUID(),claim=await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,updatedAt:s.updatedAt,enabled:true,nextRunAt:{lte:now},OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]},data:{leaseToken,leaseUntil:new Date(Date.now()+300000)}});
    if(!claim.count)continue;
    const result={created:0,updated:0,unchanged:0,conflict:0,held:0,invalid:0,missing:0,issues:[] as string[],error:''};
+   let missingKeys=s.missingKeys,acknowledgedMissingKeys=s.acknowledgedMissingKeys;
    try{
     await assertGoogleActor(prisma,s);
     const config=parseGoogleConfig(s.config),parsed=parseGoogleRows(await readGoogleValues(s.organizationId,s.spreadsheetId,s.sheetName,config),config);
     if(parsed.issueCount){result.invalid=parsed.issueCount;result.issues=parsed.issues;throw new GoogleSheetError('Ошибки сопоставления: импорт остановлен без изменений');}
-    const known=await prisma.organizationGoogleScheduleRecord.findMany({where:{sourceId:s.id},select:{sourceKey:true}}),keys=new Set(parsed.records.map(r=>r.key));
-    result.missing=known.filter(k=>!keys.has(k.sourceKey)).length;
+    const known=await prisma.organizationGoogleScheduleRecord.findMany({where:{sourceId:s.id},select:{sourceKey:true,fingerprint:true}}),keys=new Set(parsed.records.map(r=>r.key)),fingerprints=new Map(known.map(k=>[k.sourceKey,k.fingerprint]));
+    missingKeys=known.filter(k=>!keys.has(k.sourceKey)).map(k=>k.sourceKey);
+    result.missing=missingKeys.length;
+    const missingSet=new Set(missingKeys);acknowledgedMissingKeys=acknowledgedMissingKeys.filter(k=>missingSet.has(k));const acknowledged=new Set(acknowledgedMissingKeys);
     // Without a stable external ID a moved/renamed row cannot safely be distinguished from deletion + creation.
-    const holdNew=!config.idColumn&&result.missing>0;
+    const holdNew=!config.idColumn&&missingKeys.some(k=>!acknowledged.has(k));
     for(const r of parsed.records){
+     // A healthy unchanged source is one API read and one link query, not thousands of writes.
+     if(fingerprints.get(r.key)===r.fingerprint){result.unchanged++;continue;}
      try{const state=await importGoogleRecord(s,leaseToken,r,holdNew);result[state]++;if(['conflict','held','invalid'].includes(state)&&result.issues.length<20)result.issues.push(r.label+': '+(state==='held'?'новая запись удержана до сверки исчезнувших строк':state==='invalid'?'не заполнены обязательные поля':'локальная запись уже существует или была изменена'));}
-     catch(e){if(e instanceof GoogleSheetError)throw e;result.conflict++;if(result.issues.length<20)result.issues.push(r.label+': конфликт или некорректные данные');}
+     catch(e){if(e instanceof GoogleSheetError)throw e;if(e instanceof ScheduleError&&e.status===400)result.invalid++;else result.conflict++;if(result.issues.length<20)result.issues.push(r.label+': конфликт или некорректные данные');}
     }
    }catch(e){result.error=e instanceof ScheduleError?e.message:googleError(e);}
    await prisma.$transaction(async tx=>{
-    const changed=await tx.organizationGoogleScheduleSource.updateMany({where:{id:s.id,leaseToken},data:{leaseToken:null,leaseUntil:null,lastRunAt:new Date(),lastResult:result,nextRunAt:new Date(Date.now()+(result.error?300000:60000))}});
+    const changed=await tx.organizationGoogleScheduleSource.updateMany({where:{id:s.id,leaseToken},data:{leaseToken:null,leaseUntil:null,lastRunAt:new Date(),lastResult:result,missingKeys,acknowledgedMissingKeys,nextRunAt:new Date(Date.now()+(result.error?300000:60000))}});
     if(changed.count&&(result.created||result.updated||result.error))await recordWorkAudit(tx,s.organizationId,s.actorUserId,'SHEET_UPDATED',s.id,{action:'google_sync',created:result.created,updated:result.updated,conflicts:result.conflict,missing:result.missing,failed:!!result.error});
    });
   }

@@ -2112,6 +2112,8 @@ model OrganizationGoogleScheduleSource {
  lastRunAt DateTime?
  lastResult Json?
  previewAt DateTime?
+ missingKeys String[] @default([])
+ acknowledgedMissingKeys String[] @default([])
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
  records OrganizationGoogleScheduleRecord[]
