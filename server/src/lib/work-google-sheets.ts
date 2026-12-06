@@ -107,10 +107,10 @@ export function parseGoogleRows(values:string[][],c:GoogleConfig){
   const width=Math.max(0,...values.map(r=>r.length));
   for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){day=date(d,c.month);lane=0;}dates.push({column:k,day,lane:lane++});}
   const labels=new Map(Object.entries(c.fields).map(([k,v])=>[v.toLocaleLowerCase('ru-RU'),k as Field]));
-  let block:{t:string;rows:Map<Field,number>;start:number}|null=null;
+  let block:{t:string;rows:Map<Field,number>;start:number}|null=null,currentTime='';
   const flush=()=>{if(!block)return;const b=block;for(const d of dates){const fields:GoogleRecord['fields']={};for(const k of Object.keys(c.fields) as Field[])fields[k]=b.rows.has(k)?cell(b.rows.get(k)!,d.column):'';add(d.day,b.t,fields,'Строка '+(b.start+1)+', столбец '+(d.column+1), '');}};
   for(let r=c.firstRow-1;r<values.length;r++){
-   const t=cell(r,col(c.timeColumn));if(t&&t!==block?.t){flush();block={t,rows:new Map(),start:r};}
+   const t=cell(r,col(c.timeColumn));if(t&&t!==currentTime){flush();block={t,rows:new Map(),start:r};currentTime=t;}
    const field=labels.get(cell(r,col(c.labelColumn)).toLocaleLowerCase('ru-RU'));
    if(field&&block){if(block.rows.has(field)){problem('Строка '+(r+1)+': повторная метка в одном временном блоке');}else block.rows.set(field,r);}
    else if(field&&!block)problem('Строка '+(r+1)+': нет времени блока');
