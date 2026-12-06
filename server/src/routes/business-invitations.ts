@@ -1,3 +1,6 @@
+import {AUTH_COOKIE_NAME,DEVICE_COOKIE_NAME,authService} from '../auth/auth.service.js';
+import {newWorkLogin,newWorkPassword} from '../lib/work-managed-account.js';
+import {PERSONAL_DATA_CONSENT_VERSION} from '../services/account-registration.service.js';
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
@@ -36,7 +39,7 @@ workInvitationRouter.post('/:token/accept', requireAuth, asyncHandler(async (req
   if (!req.is('application/json')) { res.status(415).json({ error: 'Нужен Content-Type: application/json' }); return; }
   if (!validInvitationToken(req.params.token)) { res.status(404).json({ error: 'Приглашение недействительно' }); return; }
   const actor = await prisma.user.findUnique({ where: { id: req.user!.id },
-    select: { id: true, deviceId: true, username: true, passwordHash: true, googleSub: true, email: true, telegramChatId: true } });
+    select: { id: true, deviceId: true, username: true, passwordHash: true, googleSub: true, email: true, telegramChatId: true,workManagedOrganizationId:true } });
   if (!actor || isGuestAccount(actor)) {
     res.status(403).json({ error: 'Для вступления нужен зарегистрированный аккаунт' }); return;
   }
@@ -47,7 +50,7 @@ workInvitationRouter.post('/:token/accept', requireAuth, asyncHandler(async (req
         where: { tokenHash },
         select: { id: true, role: true, customRoleId:true,customRole:{select:customRoleFields}, organizationId: true, createdById:true, expiresAt: true, usedAt: true, revokedAt: true }
       });
-      if (!invitation || invitation.usedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) return { status: 'invalid' as const };
+      if (!invitation || invitation.usedAt || invitation.revokedAt || invitation.expiresAt <= new Date()||actor.workManagedOrganizationId) return { status: 'invalid' as const };
       const issuer=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:invitation.organizationId,userId:invitation.createdById}},select:permissionFields});
       if(!issuer||!canGrantWorkRole(issuer,invitation.role,invitation.customRoleId)||invitation.role==='OWNER'||invitation.customRoleId&&(!invitation.customRole||invitation.customRole.archivedAt||invitation.customRole.organizationId!==invitation.organizationId))return {status:'invalid' as const};
       const member = await tx.organizationMember.findUnique({
@@ -74,4 +77,30 @@ workInvitationRouter.post('/:token/accept', requireAuth, asyncHandler(async (req
     }
     throw error;
   }
+}));
+
+workInvitationRouter.post('/:token/provision',asyncHandler(async(req,res)=>{
+ if(!req.is('application/json')){res.status(415).json({error:'Нужен JSON'});return;}
+ if(!validInvitationToken(req.params.token)){res.status(404).json({error:'Приглашение недействительно'});return;}
+ const name=typeof req.body?.name==='string'?req.body.name.trim():'';
+ if(name.length<2||name.length>100||req.body?.consentAccepted!==true){res.status(400).json({error:'Укажите имя и примите условия корпоративного аккаунта'});return;}
+ if(process.env.NODE_ENV==='production'&&req.hostname.toLowerCase()!=='work.planirovych.ru'){res.status(403).json({error:'Откройте приглашение на work.planirovych.ru'});return;}
+ try{
+ const result=await prisma.$transaction(async tx=>{
+  const invitation=await tx.organizationInvitation.findUnique({where:{tokenHash:invitationTokenHash(req.params.token)},include:{customRole:{select:customRoleFields}}});
+  if(!invitation||invitation.usedAt||invitation.revokedAt||invitation.expiresAt<=new Date()||invitation.role==='OWNER')return null;
+  const issuer=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:invitation.organizationId,userId:invitation.createdById}},select:permissionFields});
+  if(!issuer||!canGrantWorkRole(issuer,invitation.role,invitation.customRoleId)||invitation.customRoleId&&(!invitation.customRole||invitation.customRole.archivedAt||invitation.customRole.organizationId!==invitation.organizationId))return null;
+  const used=await tx.organizationInvitation.updateMany({where:{id:invitation.id,usedAt:null,revokedAt:null,expiresAt:{gt:new Date()}},data:{usedAt:new Date()}});if(used.count!==1)return null;
+  const login=newWorkLogin(),password=newWorkPassword();
+  const user=await tx.user.create({data:{name,username:login,passwordHash:authService.hashPassword(password),workManagedOrganizationId:invitation.organizationId}});
+  await tx.userConsent.create({data:{userId:user.id,type:'PERSONAL_DATA_PROCESSING',version:PERSONAL_DATA_CONSENT_VERSION,ipAddress:req.ip}});
+  const joined=await tx.organizationMember.create({data:{organizationId:invitation.organizationId,userId:user.id,role:invitation.role,customRoleId:invitation.customRoleId}});
+  await recordWorkAudit(tx,invitation.organizationId,user.id,'MEMBER_JOINED',joined.id,{role:invitation.role,invitationId:invitation.id,managed:true});
+  return {login,password,userId:user.id,organizationId:invitation.organizationId};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(!result){res.status(404).json({error:'Приглашение уже использовано или истекло'});return;}
+ res.cookie(AUTH_COOKIE_NAME,authService.sign({sub:result.userId,authVersion:0,username:result.login,name}),authService.cookieOptions());res.clearCookie(DEVICE_COOKIE_NAME,{...authService.deviceCookieOptions(),maxAge:undefined});
+ res.status(201).json({login:result.login,password:result.password,organizationId:result.organizationId});
+ }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code)){res.status(409).json({error:'Приглашение уже использовано или запрошено одновременно'});return;}throw e;}
 }));

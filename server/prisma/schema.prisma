@@ -411,6 +411,7 @@ model User {
   telegramEmailVerificationOutreach TelegramEmailVerificationOutreach?
   username     String?  @unique
   passwordHash String?
+  workManagedOrganizationId String?
   deviceId     String?  @unique
   name         String?
   googleSub    String?  @unique
