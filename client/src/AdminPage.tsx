@@ -36,6 +36,7 @@ const readBroadcastImage = (file: File): Promise<{ payload: AdminBroadcastImage;
 });
 
 import WorkSchedulePresetAdmin from './WorkSchedulePresetAdmin';
+import {WorkManagedMembersAdmin} from './WorkManagedCredentials';
 import WorkStorageQuota from './WorkStorageQuota';
 import WorkModuleSettings from './WorkModuleSettings';
 import WorkCreateDialog from './WorkCreateDialog';
@@ -496,6 +497,7 @@ export default function AdminPage() {
               <p className="mt-2 text-sm text-slate-300">Корпоративный баланс: <strong>{(selectedWork.aiCreditsMilli/1000).toLocaleString('ru-RU',{maximumFractionDigits:3})}</strong> кредитов</p>
               <p className="mt-1 text-xs text-slate-500">ID: {selectedWork.id}</p>
               {selectedWork.enabledModules?.includes('schedule')&&<WorkSchedulePresetAdmin key={selectedWork.id} organizationId={selectedWork.id} password={password}/>}
+              <WorkManagedMembersAdmin key={selectedWork.id} organizationId={selectedWork.id} password={password}/>
               <WorkStorageQuota key={selectedWork.id} organization={selectedWork} password={password} onSaved={storageQuotaMiB=>setWorkOrganizations(prev=>prev.map(org=>org.id===selectedWork.id?{...org,storageQuotaMiB}:org))}/>
               <WorkModuleSettings key={selectedWork.id} policy={selectedWork} platform onSave={async policy=>{
                 const result=await api.adminUpdateWorkModules(password,selectedWork.id,policy);

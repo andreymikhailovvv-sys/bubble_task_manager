@@ -631,3 +631,6 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-create-dialog::-webkit-scrollbar-track{background:transparent}
 .work-root .work-create-dialog::-webkit-scrollbar-thumb{background:var(--work-control-border);border-radius:10px}
 .work-root .work-audit-full{max-height:65vh;overflow:auto;scrollbar-width:thin}
+
+.work-root .work-join .work-create-dialog::backdrop,.work-join .work-create-dialog::backdrop{backdrop-filter:blur(7px)}
+.work-root .work-credential-values{display:grid;gap:12px;margin:12px 0}.work-root .work-credential-values label{display:grid;gap:6px}.work-root .work-credential-values input{width:100%;padding:10px;border:1px solid var(--work-border);border-radius:8px;color:var(--work-text);background:var(--work-surface-raised);font-family:monospace}

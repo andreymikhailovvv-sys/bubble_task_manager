@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState,type FormEvent,type CSSProperties} from 'react';
-import {CalendarDays,ChevronLeft,ChevronRight,Clock,Plus,RefreshCw,Search,Settings2,MapPin,Table2} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,Clock,Plus,RefreshCw,Search,Settings2,Table2} from 'lucide-react';
 import {api,type WorkConfiguration,type WorkScheduleEvent,type WorkScheduleKind,type WorkScheduleResource,type WorkScheduleStatus,type WorkWorkspace,type WorkShifts} from './lib/api';
 import {WorkCustomerDialog,WorkScheduleNoticeDialog} from './WorkScheduleCollaboration';
 import WorkScheduleReport from './WorkScheduleReport';
@@ -86,7 +86,7 @@ export default function WorkScheduleView({organizationId,currentUserId,workspace
  const venueDictionary=configuration.dictionaries.find(d=>d.code==='venues');
  const chooseVenue=(id:string)=>{setVenue(id);if(!id&&view==='table')setView('month');};
  const selectView=(mode:View)=>{if(mode!=='table'||venue)setView(mode);};
- const saveVenueColor=async(color:string)=>{if(!venueDictionary||!colorVenue||colorBusy)return;setColorBusy(true);try{await api.saveWorkConfiguration(organizationId,'dictionaries/'+venueDictionary.id+'/items/'+colorVenue,'PATCH',{color});await onConfigurationReload();setColorVenue(null);}catch(e){setError(errorText(e));}finally{setColorBusy(false);}};
+ const saveVenueColor=async(color:string)=>{const item=venues.find(v=>v.id===colorVenue);if(!venueDictionary||!colorVenue||!item||colorBusy)return;setColorBusy(true);try{await api.saveWorkConfiguration(organizationId,'dictionaries/'+venueDictionary.id+'/items/'+colorVenue,'PATCH',{label:item.label,sortOrder:item.sortOrder,color});await onConfigurationReload();setColorVenue(null);}catch(e){setError(errorText(e));}finally{setColorBusy(false);}};
  const open=(event:WorkScheduleEvent)=>setEditor({event});
  return <section className="work-schedule" aria-label="Расписание организации">
   <header className="work-schedule-top"><div><h2><CalendarDays size={22}/> Расписание</h2><p>Московское время · UTC+3</p></div><div className="work-schedule-top-actions"><div className="work-schedule-segment" aria-label="Вид календаря">{([{id:'day',label:'День'},{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'table',label:'Таблица'}] as const).map(v=><button key={v.id} type="button" aria-pressed={view===v.id} disabled={v.id==='table'&&!venue} title={v.id==='table'&&!venue?'Выберите конкретную площадку':''} onClick={()=>selectView(v.id)}>{v.id==='table'&&<Table2 size={14}/>} {v.label}</button>)}</div>{canManage&&<button type="button" className="work-create-button" onClick={()=>create()}><Plus size={17}/> Запись</button>}<button type="button" className="work-schedule-icon" aria-label="Поиск и фильтры" title="Поиск и фильтры" aria-pressed={filtersOpen} onClick={()=>setFiltersOpen(x=>!x)}><Search size={18}/></button><button type="button" className="work-schedule-icon" aria-label="Дополнительные действия" title="Дополнительные действия" aria-pressed={actionsOpen} onClick={()=>setActionsOpen(x=>!x)}><Settings2 size={18}/></button></div></header>
