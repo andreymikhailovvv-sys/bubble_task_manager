@@ -69,6 +69,8 @@ import { workInvitationRouter } from './business-invitations.js';
 import { validateTelegramWebAppInitData } from '../lib/telegram-webapp-auth.js';
 import { FixedWindowRateLimiter, type RateLimitDecision } from '../lib/security-rate-limiter.js';
 import { validateAndroidPushRegistration } from '../lib/android-push-payload.js';
+import { isInstallationId, validateIosPushRegistration } from '../lib/ios-push-payload.js';
+import { iosPushConfigured } from '../services/ios-apns.service.js';
 import { CREDIT_PACKS, type CreditPackKey } from '../config/credit-packs.js';
 import { creditPacksResponse, yookassaPaymentsRouter } from './yookassa-payments.js';
 import { subscriptionPaymentsRouter } from './subscription-payments.js';
@@ -2339,6 +2341,36 @@ apiRouter.delete('/system-notifications/android-devices', requireAuth, asyncHand
   await prisma.androidPushDevice.deleteMany({
     where: { userId: req.user!.id, installationId }
   });
+  res.json({ ok: true });
+}));
+
+// iOS has an independent outbox; enabling it cannot consume Android deliveries.
+apiRouter.post('/system-notifications/ios-devices', requireAuth, mailOrigin, asyncHandler(async (req, res) => {
+  if (!validateIosPushRegistration(req.body) || req.body.accountId !== req.user!.id) {
+    res.status(400).json({ error: 'Некорректные параметры устройства' }); return;
+  }
+  const { installationId, environment } = req.body;
+  const token = req.body.token.toLowerCase();
+  const userId = req.user!.id;
+  if (!iosPushConfigured()) { res.json({ enabled: false }); return; }
+  await prisma.$transaction(async tx => {
+    const current = await tx.iosPushDevice.findUnique({ where: { installationId } });
+    if (current?.userId === userId && current.token === token && current.environment === environment) {
+      await tx.iosPushDevice.update({ where: { id: current.id }, data: { lastSeenAt: new Date() } });
+      return;
+    }
+    await tx.iosPushDevice.deleteMany({ where: { OR: [{ installationId }, { token }] } });
+    await tx.iosPushDevice.create({ data: { userId, installationId, token, environment } });
+  });
+  res.json({ enabled: true });
+}));
+
+apiRouter.delete('/system-notifications/ios-devices', requireAuth, mailOrigin, asyncHandler(async (req, res) => {
+  const installationId = req.body?.installationId;
+  if (!isInstallationId(installationId)) {
+    res.status(400).json({ error: 'Некорректный идентификатор установки' }); return;
+  }
+  await prisma.iosPushDevice.deleteMany({ where: { userId: req.user!.id, installationId } });
   res.json({ ok: true });
 }));
 

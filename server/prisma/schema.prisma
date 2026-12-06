@@ -478,6 +478,7 @@ model User {
   habits       Habit[]
   systemNotifications SystemNotification[]
   androidPushDevices AndroidPushDevice[]
+  iosPushDevices IosPushDevice[]
   habitCompletions HabitCompletion[]
   consents     UserConsent[]
   aiUsageEvents AiUsageEvent[]
@@ -1008,6 +1009,10 @@ model SystemNotification {
   pushClaimedAt DateTime?
   pushAttempts Int @default(0)
   pushNextAttemptAt DateTime @default(now())
+  iosPushDispatchedAt DateTime?
+  iosPushClaimedAt DateTime?
+  iosPushAttempts Int @default(0)
+  iosPushNextAttemptAt DateTime @default(now())
   subscriptionTelegramSentAt DateTime?
   subscriptionEmailSentAt DateTime?
   subscriptionDeliveryClaimedAt DateTime?
@@ -1018,8 +1023,23 @@ model SystemNotification {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([pushDispatchedAt, pushNextAttemptAt])
+  @@index([iosPushDispatchedAt, iosPushNextAttemptAt])
   @@index([subscriptionDeliveryNextAt])
 }
+model IosPushDevice {
+  id             String @id @default(cuid())
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installationId String @unique
+  token          String @unique
+  environment    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  lastSeenAt     DateTime @default(now())
+
+  @@index([userId, lastSeenAt])
+}
+
 model AndroidPushDevice {
   id             String @id @default(cuid())
   userId         String
