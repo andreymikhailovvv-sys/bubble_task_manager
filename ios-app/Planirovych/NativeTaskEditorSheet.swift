@@ -8,8 +8,10 @@ struct NativeTaskEditorSheet: View {
     @ObservedObject var session: NativeWorkspaceSession
     let task: RemoteTask
 
-    @State private var title = ""
-    @State private var description = ""
+    @State private var title: String
+    @State private var description: String
+    @State private var initialTitle: String
+    @State private var initialDescription: String
     @State private var subtaskTitle = ""
     @State private var selectedSubtask: RemoteTask?
     @State private var showingSettings = false
@@ -20,6 +22,16 @@ struct NativeTaskEditorSheet: View {
     @State private var savingSubtask = false
     @State private var initialized = false
     @FocusState private var subtaskInputFocused: Bool
+
+    init(session: NativeWorkspaceSession, task: RemoteTask) {
+        self.session = session
+        self.task = task
+        let current = session.tasks.first { $0.id == task.id } ?? task
+        _title = State(initialValue: current.title)
+        _description = State(initialValue: current.description ?? "")
+        _initialTitle = State(initialValue: current.title)
+        _initialDescription = State(initialValue: current.description ?? "")
+    }
 
     private var currentTask: RemoteTask { session.tasks.first { $0.id == task.id } ?? task }
     private var shared: Bool {
@@ -35,17 +47,20 @@ struct NativeTaskEditorSheet: View {
             }
     }
     private var hasChanges: Bool {
-        title.trimmingCharacters(in: .whitespacesAndNewlines) != task.title ||
-        description != (task.description ?? "")
+        title.trimmingCharacters(in: .whitespacesAndNewlines) != initialTitle ||
+        description != initialDescription
     }
 
     var body: some View {
-        NavigationStack {
+        let current = currentTask
+        let shared = self.shared
+        let children = self.children
+        return NavigationStack {
             Form {
                 Section("Задача") {
                     TextField("Название", text: $title, axis: .vertical)
                         .lineLimit(1...3)
-                    if let current = session.tasks.first(where: { $0.id == task.id }) {
+                    if session.tasks.contains(where: { $0.id == task.id }) {
                         HStack {
                             Label(NativeTaskDates.label(current.dueDate), systemImage: "calendar")
                             Spacer()
@@ -89,6 +104,8 @@ struct NativeTaskEditorSheet: View {
                                         id: task.id, title: title, description: description
                                     ) else { return }
                                 }
+                                initialTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                                initialDescription = description
                                 showingTaskAI = true
                             }
                         } label: {
@@ -259,8 +276,13 @@ struct NativeTaskEditorSheet: View {
             .onAppear {
                 guard !initialized else { return }
                 initialized = true
-                title = currentTask.title
-                description = currentTask.description ?? ""
+                let latest = currentTask
+                if !hasChanges {
+                    title = latest.title
+                    description = latest.description ?? ""
+                    initialTitle = title
+                    initialDescription = description
+                }
             }
         }
     }
@@ -303,7 +325,7 @@ struct NativeMarkdownPreview: View {
     var body: some View {
         Group {
             if NativeRichNote.isHTML(value) {
-                NativeRichNotePreview(value: value)
+                NativeRichNotePreview(value: value).equatable()
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(value.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
@@ -318,20 +340,29 @@ struct NativeMarkdownPreview: View {
 
 struct NativeMarkdownEditor: View {
     @Binding var value: String
-    @State private var editing = false
+    private struct Draft: Identifiable {
+        let id = UUID()
+        let value: String
+    }
+    @State private var draft: Draft?
+    private func openEditor() { draft = Draft(value: value) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { editing = true } label: {
+            Button { openEditor() } label: {
                 Label("Редактировать", systemImage: "pencil")
             }.buttonStyle(.borderless)
-            NativeMarkdownPreview(value: value)
+            NativeRichNotePreview(value: value).equatable()
                 .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading)
                 .contentShape(Rectangle())
-                .onTapGesture { editing = true }
+                .onTapGesture { openEditor() }
         }
-        .sheet(isPresented: $editing) {
-            NativeRichEditorSheet(value: $value)
-                .presentationDetents([.large])
+        .sheet(item: $draft) { snapshot in
+            NativeRichEditorSheet(value: snapshot.value) { updated in
+                value = updated
+            }
+            .id(snapshot.id)
+            .presentationDetents([.large])
         }
     }
 }

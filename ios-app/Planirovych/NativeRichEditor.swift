@@ -3,15 +3,37 @@ import UIKit
 
 @MainActor
 final class NativeRichEditorController: ObservableObject {
-    private(set) var original = ""
-    weak var textView: UITextView?
+    private(set) var original: String
+    private(set) var revision = UUID()
+    private var textView: UITextView?
     private var changed = false
+
+    init(value: String = "") {
+        original = value
+    }
 
     func reset(_ value: String) {
         original = value
         changed = false
         textView = nil
+        revision = UUID()
     }
+
+    /// The controller owns the active draft, even if SwiftUI rebuilds its
+    /// representable during a sheet transition or keyboard layout change.
+    func attach(_ view: UITextView, dark: Bool) {
+        if textView === view { return }
+        let previous = textView
+        let draft = previous?.attributedText ?? NativeRichNote.attributed(original, dark: dark)
+        let selection = previous?.selectedRange ?? NSRange(location: 0, length: 0)
+        view.attributedText = draft
+        view.typingAttributes = previous?.typingAttributes ?? [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.label]
+        let count = view.textStorage.length
+        let location = min(selection.location, count)
+        view.selectedRange = NSRange(location: location, length: min(selection.length, count - location))
+        textView = view
+    }
+
     func markChanged() { changed = true }
 
     func toggle(_ trait: UIFontDescriptor.SymbolicTraits) {
@@ -28,6 +50,7 @@ final class NativeRichEditorController: ObservableObject {
         }
         if selected.length == 0 {
             view.typingAttributes[.font] = font(current)
+            return
         } else {
             var runs: [(NSRange, UIFont)] = []
             view.textStorage.enumerateAttribute(.font, in: selected) { value, range, _ in
@@ -47,7 +70,7 @@ final class NativeRichEditorController: ObservableObject {
         if range.length > 0 {
             view.textStorage.addAttribute(key, value: value, range: range)
             view.selectedRange = range
-        } else { view.typingAttributes[key] = value }
+        } else { view.typingAttributes[key] = value; return }
         markChanged()
     }
 
@@ -61,7 +84,7 @@ final class NativeRichEditorController: ObservableObject {
             view.selectedRange = NSRange(location: min(NSMaxRange(range), view.textStorage.length), length: 0)
         }
         view.typingAttributes[.font] = font
-        markChanged()
+        if range.length > 0 { markChanged() }
     }
 
     func listPrefix(_ prefix: String) {
@@ -89,7 +112,7 @@ final class NativeRichEditorController: ObservableObject {
             let paragraph = text.paragraphRange(for: NSRange(location: cursor, length: 0))
             guard paragraph.length > 0 else { break }
             let raw = text.substring(with: paragraph)
-            let line = raw.trimmingCharacters(in: .newlines)
+            let line = String(raw.dropLast(raw.reversed().prefix(while: { $0.isNewline }).count))
             let length = (line as NSString).length
             let content = NSRange(location: paragraph.location, length: min(length, paragraph.length))
             let firstFont = storage.attribute(.font, at: cursor, effectiveRange: nil) as? UIFont
@@ -99,6 +122,7 @@ final class NativeRichEditorController: ObservableObject {
             storage.enumerateAttributes(in: content) { attributes, range, _ in
                 var part = NativeRichNote.escape(text.substring(with: range))
                 let traits = (attributes[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
+                if traits.contains(.traitMonoSpace) && tag == "p" { part = "<code>\(part)</code>" }
                 if traits.contains(.traitBold) && tag == "p" { part = "<strong>\(part)</strong>" }
                 if traits.contains(.traitItalic) { part = "<em>\(part)</em>" }
                 if (attributes[.underlineStyle] as? Int ?? 0) != 0 { part = "<u>\(part)</u>" }
@@ -144,8 +168,10 @@ struct NativeRichEditorSurface: View {
             .background(Color(uiColor: .secondarySystemGroupedBackground))
             Divider()
             NativeRichTextView(controller: controller)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
+                .layoutPriority(1)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -159,15 +185,26 @@ private struct NativeRichTextView: UIViewRepresentable {
         view.isScrollEnabled = true
         view.keyboardDismissMode = .interactive
         view.textContainerInset = UIEdgeInsets(top: 18, left: 16, bottom: 24, right: 16)
-        view.attributedText = NativeRichNote.attributed(controller.original, dark: colorScheme == .dark)
-        view.typingAttributes = [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.label]
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        controller.attach(view, dark: colorScheme == .dark)
+        context.coordinator.revision = controller.revision
         view.delegate = context.coordinator
-        controller.textView = view
         return view
     }
-    func updateUIView(_ uiView: UITextView, context: Context) {}
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        // Rehydrate only for a new document/controller. Do not overwrite
+        // live edits, caret position or marked text during ordinary updates.
+        if context.coordinator.controller !== controller || context.coordinator.revision != controller.revision {
+            context.coordinator.controller = controller
+            controller.attach(uiView, dark: colorScheme == .dark)
+            context.coordinator.revision = controller.revision
+        }
+    }
+    @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
-        let controller: NativeRichEditorController
+        var controller: NativeRichEditorController
+        var revision: UUID?
         init(_ controller: NativeRichEditorController) { self.controller = controller }
         func textViewDidChange(_ textView: UITextView) { controller.markChanged() }
     }
@@ -175,8 +212,8 @@ private struct NativeRichTextView: UIViewRepresentable {
 
 struct NativeRichEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Binding var value: String
-    @StateObject private var controller = NativeRichEditorController()
+    let onSave: (String) -> Void
+    @StateObject private var controller: NativeRichEditorController
     var body: some View {
         NavigationStack {
             NativeRichEditorSurface(controller: controller)
@@ -185,17 +222,15 @@ struct NativeRichEditorSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { value = controller.serialized(); dismiss() } label: {
+                        Button { onSave(controller.serialized()); dismiss() } label: {
                             Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
                         }.accessibilityLabel("Готово")
                     }
                 }
         }
     }
-    init(value: Binding<String>) {
-        _value = value
-        let controller = NativeRichEditorController()
-        controller.reset(value.wrappedValue)
-        _controller = StateObject(wrappedValue: controller)
+    init(value: String, onSave: @escaping (String) -> Void) {
+        self.onSave = onSave
+        _controller = StateObject(wrappedValue: NativeRichEditorController(value: value))
     }
 }
