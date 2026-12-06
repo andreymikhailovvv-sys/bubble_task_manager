@@ -21,10 +21,10 @@ final class NativeRichEditorController: ObservableObject {
 
     /// The controller owns the active draft, even if SwiftUI rebuilds its
     /// representable during a sheet transition or keyboard layout change.
-    func attach(_ view: UITextView, dark: Bool) {
+    func attach(_ view: UITextView, document: NativeRichTextParser.Document) {
         if textView === view { return }
         let previous = textView
-        let draft = previous?.attributedText ?? NativeRichNote.attributed(original, dark: dark)
+        let draft = previous?.attributedText ?? NativeRichNote.attributed(document)
         let selection = previous?.selectedRange ?? NSRange(location: 0, length: 0)
         view.attributedText = draft
         view.typingAttributes = previous?.typingAttributes ?? [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.label]
@@ -56,7 +56,9 @@ final class NativeRichEditorController: ObservableObject {
             view.textStorage.enumerateAttribute(.font, in: selected) { value, range, _ in
                 runs.append((range, font(value as? UIFont ?? current)))
             }
+            view.textStorage.beginEditing()
             for (range, value) in runs { view.textStorage.addAttribute(.font, value: value, range: range) }
+            view.textStorage.endEditing()
             view.selectedRange = selected
         }
         markChanged()
@@ -107,7 +109,7 @@ final class NativeRichEditorController: ObservableObject {
         let storage = view.attributedText ?? NSAttributedString(string: "")
         guard storage.length > 0 else { return "" }
         let text = storage.string as NSString
-        var output = "", cursor = 0
+        var output: [String] = [], cursor = 0
         while cursor < text.length {
             let paragraph = text.paragraphRange(for: NSRange(location: cursor, length: 0))
             guard paragraph.length > 0 else { break }
@@ -118,7 +120,7 @@ final class NativeRichEditorController: ObservableObject {
             let firstFont = storage.attribute(.font, at: cursor, effectiveRange: nil) as? UIFont
             let size = firstFont?.pointSize ?? 15
             let tag = size >= 28 ? "h1" : size >= 22 ? "h2" : size >= 18 ? "h3" : "p"
-            var html = ""
+            var html: [String] = []
             storage.enumerateAttributes(in: content) { attributes, range, _ in
                 var part = NativeRichNote.escape(text.substring(with: range))
                 let traits = (attributes[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
@@ -127,17 +129,22 @@ final class NativeRichEditorController: ObservableObject {
                 if traits.contains(.traitItalic) { part = "<em>\(part)</em>" }
                 if (attributes[.underlineStyle] as? Int ?? 0) != 0 { part = "<u>\(part)</u>" }
                 if (attributes[.strikethroughStyle] as? Int ?? 0) != 0 { part = "<s>\(part)</s>" }
-                html += part
+                html.append(part)
             }
-            output += "<\(tag)>\(html.isEmpty ? "<br>" : html)</\(tag)>"
+            output.append("<\(tag)>\(html.isEmpty ? "<br>" : html.joined())</\(tag)>")
             cursor = NSMaxRange(paragraph)
         }
-        return output
+        return output.joined()
     }
 }
 
 struct NativeRichEditorSurface: View {
     @ObservedObject var controller: NativeRichEditorController
+    @State private var prepared: NativeRichTextParser.Document?
+    @State private var preparedRevision: UUID?
+
+    private var ready: Bool { prepared != nil && preparedRevision == controller.revision }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 19) {
@@ -166,28 +173,54 @@ struct NativeRichEditorSurface: View {
             .buttonStyle(.borderless)
             .padding(14)
             .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .disabled(!ready)
             Divider()
-            NativeRichTextView(controller: controller)
-                .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
-                .layoutPriority(1)
+            Group {
+                if ready, let prepared {
+                    NativeRichTextView(controller: controller, document: prepared)
+                        .id(controller.revision)
+                } else {
+                    ProgressView("Подготовка текста…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
+            .layoutPriority(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: controller.revision) {
+            let revision = controller.revision
+            let source = controller.original
+            let worker = Task.detached(priority: .userInitiated) {
+                NativeRichTextParser.document(source)
+            }
+            // Let the presentation animation start before UIKit creates and
+            // lays out the text system. Parsing overlaps that transition.
+            do { try await Task.sleep(for: .milliseconds(300)) }
+            catch { worker.cancel(); return }
+            let document = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
+            guard !Task.isCancelled, revision == controller.revision else { return }
+            prepared = document
+            preparedRevision = revision
+        }
     }
 }
 
 private struct NativeRichTextView: UIViewRepresentable {
     @ObservedObject var controller: NativeRichEditorController
-    @Environment(\.colorScheme) private var colorScheme
+    let document: NativeRichTextParser.Document
     func makeCoordinator() -> Coordinator { Coordinator(controller) }
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        // TextKit 2 lays out the visible viewport rather than the entire
+        // document during scrolling and editing.
+        let view = UITextView(usingTextLayoutManager: true)
         view.backgroundColor = .clear
         view.isScrollEnabled = true
         view.keyboardDismissMode = .interactive
         view.textContainerInset = UIEdgeInsets(top: 18, left: 16, bottom: 24, right: 16)
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        controller.attach(view, dark: colorScheme == .dark)
+        controller.attach(view, document: document)
         context.coordinator.revision = controller.revision
         view.delegate = context.coordinator
         return view
@@ -197,9 +230,15 @@ private struct NativeRichTextView: UIViewRepresentable {
         // live edits, caret position or marked text during ordinary updates.
         if context.coordinator.controller !== controller || context.coordinator.revision != controller.revision {
             context.coordinator.controller = controller
-            controller.attach(uiView, dark: colorScheme == .dark)
+            controller.attach(uiView, document: document)
             context.coordinator.revision = controller.revision
         }
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        // Never ask UIKit to measure the document at infinite height.
+        guard let width = proposal.width, let height = proposal.height,
+              width.isFinite, height.isFinite else { return nil }
+        return CGSize(width: width, height: height)
     }
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {

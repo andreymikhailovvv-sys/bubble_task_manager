@@ -137,6 +137,29 @@ enum NativeRichTextParser {
         return result
     }
 
+    struct Preview {
+        let runs: [Run]
+        let truncated: Bool
+    }
+
+    static func preview(_ value: String, characterLimit: Int, runLimit: Int) -> Preview {
+        let document = document(value)
+        var remaining = max(0, characterLimit)
+        var runs: [Run] = []
+        var truncated = false
+        for run in document.runs {
+            guard !Task.isCancelled, remaining > 0, runs.count < runLimit else {
+                truncated = true
+                break
+            }
+            let prefix = String(run.text.prefix(remaining))
+            runs.append(Run(text: prefix, style: run.style))
+            remaining -= prefix.count
+            if prefix != run.text { truncated = true; break }
+        }
+        return Preview(runs: runs, truncated: truncated)
+    }
+
     private static func parseHTML(_ html: String) -> [Run] {
         let clean = blocked.stringByReplacingMatches(in: html, range: NSRange(html.startIndex..., in: html), withTemplate: "")
         let source = clean as NSString

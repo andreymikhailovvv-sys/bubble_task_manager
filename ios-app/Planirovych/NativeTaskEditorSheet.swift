@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Combine
-import os
 
 /// Tapping the task body opens this sheet. Only the separate completion circle
 /// in the lists changes task status.
@@ -139,11 +138,6 @@ struct NativeTaskEditorSheet: View {
 
                 Section("Описание") {
                     NativeMarkdownEditor(value: $description)
-                    if description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("Добавь описание или заметки.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
 
                 if task.parentTaskId == nil {
@@ -271,7 +265,7 @@ struct NativeTaskEditorSheet: View {
                 NativeTaskSettingsSheet(session: session, task: task)
                     .presentationDetents([.large])
             }
-            .onReceive(session.$tasks) { tasks in
+            .onReceive(session.$tasks.removeDuplicates()) { tasks in
                 let next = NativeTaskWindowSnapshot(task: task, tasks: tasks)
                 guard next != snapshot else { return }
                 // Do not overwrite an in-progress local draft.
