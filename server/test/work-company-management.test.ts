@@ -112,7 +112,14 @@ test('Work audit, revocation and account deletion keep tenant changes atomic',as
  assert.match(deletion,/tx\.user\.delete/);
  assert.match(deletion,/TransactionIsolationLevel\.Serializable/);
  assert.match(join,/api\.provisionWorkInvitation\(/);
- assert.match(join,/consentAccepted:consent/);
+ // The new provisioning UI passes consent as a typed argument rather than a registration object.
+ assert.match(join,/api\.provisionWorkInvitation\(token,name,consent\)/);
+ assert.match(join,/if\(busy\|\|!consent\)return/);
+ const invitationClient=await read('../../client/src/lib/api.ts');
+ assert.match(invitationClient,/provisionWorkInvitation:[\s\S]*?JSON\.stringify\(\{name,consentAccepted\}\)/);
+ const provision=invites.slice(invites.indexOf("workInvitationRouter.post('/:token/provision'"));
+ assert.match(provision,/req\.body\?\.consentAccepted!==true/);
+ assert.match(provision,/tx\.userConsent\.create\(/);
  assert.match(join,/api\.previewWorkInvitation\(token\)/);
  assert.match(audit,/api\.getWorkAudit\(organizationId\)/);
 });
