@@ -525,10 +525,35 @@ test('global guide writes remain tenant scoped and shift membership stays venue 
  assert.match(route,/where:\{id:guideId\.slice\(6\),organizationId\}/);
  assert.match(route,/guideMemberIds=result\.assigned/);
  assert.match(route,/organizationScheduleGuide\.findMany\(\{where:\{organizationId\}\}\)/);
- assert.match(route,/deleteMany\(\{where:\{organizationId,venueItemId,teamName:data\.teamName/);
+ assert.match(route,/updateMany\(\{where:\{organizationId,venueItemId,teamName:data\.teamName/);
  assert.match(editor,/parseGuideInput\(guideText,choices\)/);
  assert.match(sheet,/parseGuideInput\(value,allGuideChoices\)/);
  assert.match(shift,/guideChoices\(data\.guides\?\?\[\],workspace\.members,false\)/);
  assert.match(shift,/className="work-shift-person"/);
  assert.match(view,/data-active=\{venue===v\.id\}/);
+});
+
+test('drag ranges use logical rows across both sheet orientations and support row handles',async()=>{
+ const {sheetRangeKeys}=await import('../../client/src/lib/workSheetSelection.js');
+ const rows=['row/all/660/all/title','row/all/660/all/notes','row/all/720/all/title'];
+ const cols=['2026-12-01/0','2026-12-01/1','2026-12-02/0'];
+ assert.deepEqual(sheetRangeKeys(rows[2],rows[0],rows,cols,'grid'),rows);
+ assert.equal(sheetRangeKeys('cell/2026-12-01/660/0/title','cell/2026-12-02/720/0/title',rows,cols,'grid')?.length,9);
+ const records=['cell/2026-12-01/660/0/__row','cell/2026-12-02/720/0/__row'];
+ assert.deepEqual(sheetRangeKeys(records[1],records[0],records,['title','notes'],'records'),records);
+ assert.equal(sheetRangeKeys('cell/2026-12-01/660/0/title','cell/2026-12-02/720/0/notes',records,['title','notes'],'records')?.length,4);
+});
+test('auto shift inference distinguishes cohorts, abstains on sparse evidence and preserves manual exclusions',async()=>{
+ const {inferShiftRoster}=await import('../src/lib/work-shift-inference.js');
+ const e=(memberId:string,day:string,venueItemId='v')=>({venueItemId,guideMemberIds:[memberId],startsAt:new Date(day+'T11:00:00+03:00'),endsAt:new Date(day+'T12:00:00+03:00')});
+ const a=['2026-12-01','2026-12-02','2026-12-05'].map(d=>e('a',d));
+ const b=['2026-12-03','2026-12-04','2026-12-07'].map(d=>e('b',d));
+ const events=[...a,...b,e('c','2026-12-01')],allowed=new Set(['a','b','c']);
+ const result=inferShiftRoster(events,[],allowed);
+ assert.equal(result.patterns.length,2);
+ assert.notEqual(result.patterns[0].teamName,result.patterns[1].teamName);
+ assert.equal(result.observed.length,7);
+ assert.equal(inferShiftRoster([...events,e('a','2026-12-06','other')],[],allowed).patterns.some(p=>p.memberId==='a'),false);
+ const disabled={...result.patterns[0],autoDisabled:true};
+ assert.equal(inferShiftRoster(events,[disabled],allowed).patterns.some(p=>p.memberId===disabled.memberId),false);
 });

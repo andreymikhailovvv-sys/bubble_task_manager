@@ -237,3 +237,9 @@
 .work-root .work-schedule-top-actions .work-create-button:not(:disabled):hover,.work-root .work-schedule-editor-actions .work-create-button:not(:disabled):hover{filter:brightness(.92)}
 .work-root .work-sheet-grid td button:not(:disabled):hover{background:color-mix(in srgb,var(--work-accent) 10%,transparent)}
 .work-root .work-sheet-swatches button:not(:disabled):hover{box-shadow:0 0 0 2px var(--work-accent-border);cursor:pointer}
+
+.work-root .work-sheet-grid [data-sheet-key]{user-select:none;-webkit-user-select:none}
+.work-root .work-sheet-grid [data-sheet-key] textarea{user-select:text;-webkit-user-select:text}
+.work-root .work-sheet-grid th.is-multiselected{outline:2px solid var(--work-accent);outline-offset:-2px}
+.work-root .work-sheet-grid .work-sheet-record-handle{width:28px;max-width:28px;text-align:center;cursor:ns-resize;background:var(--work-surface-raised);color:var(--work-muted)}
+.work-root .work-sheet-grid th[data-sheet-key]{cursor:ns-resize}
