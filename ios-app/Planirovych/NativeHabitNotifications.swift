@@ -1,88 +1,95 @@
 import Foundation
 import UserNotifications
+import UIKit
 
-/// Schedules real local iOS alerts for the saved habit reminder times.
-/// Daily/weekday rules repeat indefinitely. Interval rules use a rolling
-/// 40-day window, rescheduled whenever the workspace is refreshed.
+/// Local notifications work with personal Xcode signing as well as paid teams.
+/// Only future, enabled deadlines are scheduled. Habit reminders use a bounded
+/// rolling calendar so completed dates and ended habits do not trigger alerts.
 @MainActor
 enum NativeHabitNotifications {
-    private static let prefix = "planirovych.habit."
+    private static let prefix = "planirovych."
+    private static var generation = 0
 
-    static func requestAndSync(_ habits: [RemoteHabit]) async -> Bool {
+    static func requestAndSync(_ habits: [RemoteHabit], tasks: [RemoteTask] = []) async -> Bool {
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        if granted { await sync(habits) }
+        if granted { await sync(habits, tasks: tasks) }
         return granted
     }
 
-    static func syncIfAuthorized(_ habits: [RemoteHabit]) async {
-        let center = UNUserNotificationCenter.current()
-        let settings: UNNotificationSettings = await withCheckedContinuation { (continuation: CheckedContinuation<UNNotificationSettings, Never>) in
-            center.getNotificationSettings { continuation.resume(returning: $0) }
-        }
-        if settings.authorizationStatus == .authorized ||
-            settings.authorizationStatus == .provisional ||
-            settings.authorizationStatus == .ephemeral {
-            await sync(habits)
+    static func syncIfAuthorized(_ habits: [RemoteHabit], tasks: [RemoteTask] = []) async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            await sync(habits, tasks: tasks)
+        case .notDetermined:
+            _ = await requestAndSync(habits, tasks: tasks)
+        default: break
         }
     }
 
-    private static func sync(_ habits: [RemoteHabit]) async {
+    static func clear() async {
+        generation += 1
         let center = UNUserNotificationCenter.current()
-        let existing: [UNNotificationRequest] = await withCheckedContinuation { (continuation: CheckedContinuation<[UNNotificationRequest], Never>) in
-            center.getPendingNotificationRequests { continuation.resume(returning: $0) }
-        }
-        center.removePendingNotificationRequests(
-            withIdentifiers: existing.filter { $0.identifier.hasPrefix(prefix) }.map(\.identifier)
-        )
+        let pending = await center.pendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix(prefix) }.map(\.identifier))
+        let delivered = await center.deliveredNotifications()
+        center.removeDeliveredNotifications(withIdentifiers: delivered.filter { $0.request.identifier.hasPrefix(prefix) }.map { $0.request.identifier })
+    }
 
+    private static func sync(_ habits: [RemoteHabit], tasks: [RemoteTask]) async {
+        generation += 1
+        let ticket = generation
+        let center = UNUserNotificationCenter.current()
+        let existing = await center.pendingNotificationRequests()
+        guard ticket == generation, !Task.isCancelled else { return }
+        let now = Date()
+        let calendar = Calendar.current
+        var requests: [(Date, UNNotificationRequest)] = []
+        func add(id: String, title: String, body: String, date: Date) {
+            guard date > now else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(
+                dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date),
+                repeats: false)
+            requests.append((date, UNNotificationRequest(identifier: prefix + id, content: content, trigger: trigger)))
+        }
+        for task in tasks {
+            guard !task.isComplete, task.aiMonitoringEnabled != true,
+                  let offset = task.notifyBeforeMinutes,
+                  let due = NativeTaskDates.parse(task.dueDate) else { continue }
+            add(id: "task." + task.id, title: "Планировыч", body: task.title,
+                date: due.addingTimeInterval(-Double(offset) * 60))
+        }
         for habit in habits where habit.isArchived != true && habit.isAutoCompleted != true {
             let times = habit.reminderTimes?.isEmpty == false
                 ? habit.reminderTimes ?? [] : (habit.reminderTime.map { [$0] } ?? [])
             for (index, time) in times.enumerated() {
                 let parts = time.split(separator: ":")
-                guard parts.count == 2,
-                      let hour = Int(parts[0]), let minute = Int(parts[1]),
+                guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
                       (0...23).contains(hour), (0...59).contains(minute) else { continue }
-                let body = UNMutableNotificationContent()
-                body.title = "Планировыч · \(habit.name)"
-                body.body = "Пора отметить привычку \(habit.icon)"
-                body.sound = .default
-                let tag = prefix + habit.id + "." + String(index) + "."
-
-                switch habit.recurrenceType {
-                case "WEEKDAYS":
-                    for weekday in habit.weekdays where (0...6).contains(weekday) {
-                        let match = DateComponents(hour: hour, minute: minute, weekday: weekday + 1)
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: match, repeats: true)
-                        let request = UNNotificationRequest(identifier: tag + String(weekday),
-                                                            content: body, trigger: trigger)
-                        try? await center.add(request)
-                    }
-                case "INTERVAL":
-                    var planned = 0
-                    let start = Calendar.current.startOfDay(for: Date())
-                    for offset in 0..<40 {
-                        if planned >= 12 { break }
-                        guard let date = Calendar.current.date(byAdding: .day, value: offset, to: start),
-                              HabitCalendar.scheduled(habit, on: date) else { continue }
-                        var components = Calendar.current.dateComponents([.year, .month, .day], from: date)
-                        components.hour = hour
-                        components.minute = minute
-                        guard let fireAt = Calendar.current.date(from: components),
-                              fireAt > Date() else { continue }
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-                        try? await center.add(UNNotificationRequest(
-                            identifier: tag + HabitCalendar.dateKey(date), content: body, trigger: trigger))
-                        planned += 1
-                    }
-                default:
-                    let match = DateComponents(hour: hour, minute: minute)
-                    let trigger = UNCalendarNotificationTrigger(dateMatching: match, repeats: true)
-                    try? await center.add(UNNotificationRequest(
-                        identifier: tag + "daily", content: body, trigger: trigger))
+                for offset in 0..<40 {
+                    guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)),
+                          HabitCalendar.scheduled(habit, on: day),
+                          habit.amount(on: HabitCalendar.dateKey(day)) < habit.targetCount,
+                          let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) else { continue }
+                    add(id: "habit." + habit.id + "." + String(index) + "." + HabitCalendar.dateKey(day),
+                        title: "Планировыч · " + habit.name, body: "Пора отметить привычку " + habit.icon, date: date)
                 }
             }
+        }
+        let old = existing.filter { $0.identifier.hasPrefix(prefix) }
+        let capacity = max(0, 64 - (existing.count - old.count))
+        let selected = requests.sorted { $0.0 < $1.0 }.prefix(capacity)
+        let keep = Set(selected.map { $0.1.identifier })
+        center.removePendingNotificationRequests(withIdentifiers: old.filter { !keep.contains($0.identifier) }.map(\.identifier))
+        for (_, request) in selected {
+            guard ticket == generation, !Task.isCancelled else { return }
+            // Adding the same identifier replaces the previous pending alert.
+            try? await center.add(request)
         }
     }
 }

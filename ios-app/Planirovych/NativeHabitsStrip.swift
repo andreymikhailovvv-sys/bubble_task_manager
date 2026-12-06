@@ -391,7 +391,7 @@ struct NativeHabitEditor: View {
                             )
                             if ok {
                                 if reminderEnabled {
-                                    let granted = await NativeHabitNotifications.requestAndSync(session.habits)
+                                    let granted = await NativeHabitNotifications.requestAndSync(session.habits, tasks: session.tasks)
                                     if !granted { showNotificationWarning = true }
                                     else { dismiss() }
                                 } else {

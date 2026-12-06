@@ -27,7 +27,7 @@ struct NativeNotesSheet: View {
                 ForEach(notes.filter { query.isEmpty || ($0.title + " " + NativeRichNote.compactText($0.content)).localizedCaseInsensitiveContains(query) }) { note in
                     Button { open(note) } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(note.title.isEmpty ? "Без названия" : note.title).font(.headline)
+                            Text(note.title.isEmpty ? "Без названия" : NativeRichNote.compactText(note.title)).font(.headline)
                             Text(NativeRichNote.compactText(note.content)).font(.caption).lineLimit(2).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)

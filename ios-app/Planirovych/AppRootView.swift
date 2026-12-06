@@ -302,6 +302,8 @@ final class NativeWorkspaceSession: ObservableObject {
                                               reminderTimes: reminderTimes)
             }
             habits = try await api.loadHabits()
+            await NativeHabitNotifications.syncIfAuthorized(habits, tasks: tasks)
+            await refreshAchievements()
             errorMessage = nil
             return true
         } catch {
@@ -323,6 +325,8 @@ final class NativeWorkspaceSession: ObservableObject {
             let updated = try await api.changeHabitAmount(habit, dateKey: dateKey,
                                                           increment: increment, amount: amount)
             if let index = habits.firstIndex(where: { $0.id == habit.id }) { habits[index] = updated }
+            await NativeHabitNotifications.syncIfAuthorized(habits, tasks: tasks)
+            await refreshAchievements()
             errorMessage = nil
         } catch { handle(error) }
     }
