@@ -114,7 +114,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  if(resource?.capacity&&((plannedParticipants!==null&&plannedParticipants>resource.capacity)||(actualParticipants!==null&&actualParticipants>resource.capacity)))return bad('Превышена вместимость ресурса');
  const guideMemberIds=previous&&!Object.prototype.hasOwnProperty.call(b,'guideMemberIds')?previous.guideMemberIds:await memberIds(tx,organizationId,get('guideMemberIds',[]));
  const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,archivedAt:null},select:{id:true}});
- const sheetText=mergeSheetText(previous?.sheetText,b.sheetText,['title','customerName','customerPhone','paymentComment','transport','notes','paymentItemId','typeItemId','sourceItemId','guideMemberIds','recordedByMemberId','time',...fields.map(f=>'custom:'+f.id)]);
+ const sheetText=mergeSheetText(previous?.sheetText,b.sheetText,['title','customerName','customerPhone','participantDetails','paymentComment','transport','notes','paymentItemId','typeItemId','sourceItemId','guideMemberIds','recordedByMemberId','time',...fields.map(f=>'custom:'+f.id)]);
  if(!sheetText)return bad('Некорректный свободный текст');
  const customerId=get('customerId');
  const customer=customerId?await tx.organizationScheduleCustomer.findFirst({where:{id:id(customerId)??'',organizationId,...(previous?.customerId===customerId?{}:{archivedAt:null})}}):null;
