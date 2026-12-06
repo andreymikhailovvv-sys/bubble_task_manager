@@ -638,7 +638,14 @@ async function importGoogleRecord(s:GoogleSourceRow,leaseToken:string,r:GoogleRe
   const req={params:{organizationId:s.organizationId},body:await googleEventBody(tx,s,r)};
   const data=await eventData(tx,req,previous??undefined,true);
   const ready=await draftReady(tx,s.organizationId,data);if(!ready)throw new ScheduleError(400,'Не заполнены обязательные поля');
-  if(!previous&&await tx.organizationScheduleEvent.findFirst({where:{organizationId:s.organizationId,venueItemId:s.venueItemId,startsAt:data.startsAt,title:{equals:data.title,mode:'insensitive'},status:{in:['SCHEDULED','HELD']}}}))return 'conflict';
+  const matching=await tx.organizationScheduleEvent.findMany({where:{organizationId:s.organizationId,venueItemId:s.venueItemId,startsAt:data.startsAt,title:{equals:data.title,mode:'insensitive'},status:{in:['SCHEDULED','HELD']},...(previous?{id:{not:previous.id}}:{})},select:{id:true},take:101});
+  if(matching.length){
+   if(matching.length>100)return 'conflict';
+   const own=await tx.organizationGoogleScheduleRecord.findMany({where:{sourceId:s.id,eventId:{in:matching.map(e=>e.id)}},select:{eventId:true}});
+   // Parallel excursions from the same source may have identical titles and start times.
+   // Never adopt or duplicate an unlinked event or a record imported from a different source.
+   if(own.length!==matching.length)return 'conflict';
+  }
   await ensureSlot(tx,s.organizationId,data,previous?.id);
   if(previous&&link){
    const event=await tx.organizationScheduleEvent.update({where:{id:previous.id},data:{...data,sheetColumn:previous.startsAt.getTime()===data.startsAt.getTime()?previous.sheetColumn:null,revision:{increment:1},updatedByUserId:s.actorUserId}});

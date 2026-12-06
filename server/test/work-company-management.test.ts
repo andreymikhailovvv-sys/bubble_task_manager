@@ -569,6 +569,8 @@ test('Google import parses grouped dates, stable IDs and horizontal blocks witho
  const grid=parseGoogleConfig({mode:'grid',range:'A1:H30',month:'2026-12',firstRow:2,dateRow:1,firstColumn:'C',timeColumn:'A',labelColumn:'B',fields:{title:'Название',guideMemberIds:'Гид'}});
  const b=parseGoogleRows([['','','1.12','','2.12'],['11:00','Название','Альфа','Бета','Гамма'],['','Гид','Анна','Иван','Мария']],grid);
  assert.equal(b.issueCount,0);assert.equal(b.records.length,3);assert.equal(b.records[2].fields.guideMemberIds,'Мария');assert.equal(b.records[2].startsAt,'2026-12-02T08:00:00.000Z');
+ const parallel=parseGoogleRows([['','','1.12','1.12'],['11:00','Название','Одинаковая','Одинаковая'],['','Гид','Анна','Иван']],grid);
+ assert.equal(parallel.issueCount,0);assert.equal(parallel.records.length,2);assert.notEqual(parallel.records[0].key,parallel.records[1].key);
  assert.equal(parseGoogleRows([['','','ошибка даты'],['11:00','Название','Альфа']],grid).issueCount,1);
  assert.equal(spreadsheetId('https://example.com/spreadsheets/d/abcdefghijklmnopqrst'),null);
  assert.throws(()=>parseGoogleConfig({...row,range:'A1:ZZ2000'}));

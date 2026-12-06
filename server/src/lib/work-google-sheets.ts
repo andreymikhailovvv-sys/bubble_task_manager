@@ -88,11 +88,11 @@ export function parseGoogleRows(values:string[][],c:GoogleConfig){
  const records:GoogleRecord[]=[],issues:string[]=[],seen=new Set<string>();let issueCount=0;
  const problem=(s:string)=>{issueCount++;if(issues.length<20)issues.push(s);};
  const cell=(r:number,k:number)=>values[r]?.[k]?.trim()??'';
- const add=(day:string|null,t:string,fields:GoogleRecord['fields'],label:string,stable:string)=>{
+ const add=(day:string|null,t:string,fields:GoogleRecord['fields'],label:string,stable:string,lane='')=>{
   const title=fields.title??'';if(!title)return;
   const times=day?time(day,t):null;if(!times||title.length<2||title.length>240){problem(label+': проверьте дату, время и название');return;}
   if(c.idColumn&&!stable){problem(label+': отсутствует ID записи');return;}
-  const key=hash(stable||[times.startsAt,title.toLocaleLowerCase('ru-RU')]);if(seen.has(key)){problem(label+': повторяющийся ID или запись с одинаковыми временем и названием');return;}seen.add(key);
+  const key=hash(stable||[times.startsAt,title.toLocaleLowerCase('ru-RU'),lane]);if(seen.has(key)){problem(label+': повторяющийся ID или запись с одинаковыми временем и названием');return;}seen.add(key);
   records.push({key,fingerprint:hash([times,fields]),label,...times,fields});
  };
  if(c.mode==='records'){
@@ -105,10 +105,10 @@ export function parseGoogleRows(values:string[][],c:GoogleConfig){
  }else{
   const dates:{column:number;day:string|null;lane:number}[]=[];let day:string|null=null,lane=0;
   const width=Math.max(0,...values.map(r=>r.length));
-  for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){day=date(d,c.month);lane=0;}dates.push({column:k,day,lane:lane++});}
+  for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){const next=date(d,c.month);if(next!==day)lane=0;day=next;}dates.push({column:k,day,lane:lane++});}
   const labels=new Map(Object.entries(c.fields).map(([k,v])=>[v.toLocaleLowerCase('ru-RU'),k as Field]));
   let block:{t:string;rows:Map<Field,number>;start:number}|null=null,currentTime='';
-  const flush=()=>{if(!block)return;const b=block;for(const d of dates){const fields:GoogleRecord['fields']={};for(const k of Object.keys(c.fields) as Field[])fields[k]=b.rows.has(k)?cell(b.rows.get(k)!,d.column):'';add(d.day,b.t,fields,'Строка '+(b.start+1)+', столбец '+(d.column+1), '');}};
+  const flush=()=>{if(!block)return;const b=block;for(const d of dates){const fields:GoogleRecord['fields']={};for(const k of Object.keys(c.fields) as Field[])fields[k]=b.rows.has(k)?cell(b.rows.get(k)!,d.column):'';add(d.day,b.t,fields,'Строка '+(b.start+1)+', столбец '+(d.column+1), '',String(d.lane));}};
   for(let r=c.firstRow-1;r<values.length;r++){
    const t=cell(r,col(c.timeColumn));if(t&&t!==currentTime){flush();block={t,rows:new Map(),start:r};currentTime=t;}
    const field=labels.get(cell(r,col(c.labelColumn)).toLocaleLowerCase('ru-RU'));
