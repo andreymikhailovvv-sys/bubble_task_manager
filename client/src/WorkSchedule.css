@@ -210,3 +210,30 @@
 .work-sheet-anchored-suggestions button{border:0;background:var(--work-surface-raised,#f5f3f8);color:var(--work-text,#282432);text-align:left;padding:7px;border-radius:5px;cursor:pointer}
 .work-sheet-anchored-suggestions button:hover{background:var(--work-accent-soft,#e9e2f5)}
 .work-root .work-sheet-scroll{max-height:calc(73vh - 45px)}
+
+/* Two real buttons inside one visual venue control, rather than nested buttons. */
+.work-root .work-schedule-venues .work-venue-choice{display:inline-flex;align-items:stretch;gap:0;border:1px solid var(--work-border);border-radius:9px;overflow:hidden;background:var(--work-surface);transition:background .15s,border-color .15s,box-shadow .15s}
+.work-root .work-schedule-venues .work-venue-choice[data-active=true]{border-color:var(--work-accent-border);background:var(--work-accent-soft)}
+.work-root .work-schedule-venues .work-venue-choice>button{border:0;border-radius:0;background:transparent;color:inherit;cursor:pointer;min-height:34px}
+.work-root .work-schedule-venues .work-venue-choice>button[aria-pressed=true]{color:var(--work-accent)}
+.work-root .work-schedule-venues .work-venue-choice>.work-venue-color{border-left:1px solid var(--work-border);padding:0 8px;opacity:.8}
+.work-root .work-schedule-venues .work-venue-choice:hover{border-color:var(--work-accent-border);background:var(--work-accent-soft)}
+.work-root .work-schedule-venues .work-venue-choice>.work-venue-color:hover{background:color-mix(in srgb,var(--work-accent) 15%,transparent);color:var(--work-accent);opacity:1}
+.work-root .work-schedule-venues>button:not(:disabled),.work-root .work-schedule-segment button:not(:disabled){cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.work-root .work-schedule-venues>button:not(:disabled):hover,.work-root .work-schedule-segment button:not(:disabled):hover{background:var(--work-accent-soft);color:var(--work-accent);border-color:var(--work-accent-border)}
+.work-root .work-schedule :is(button):not(:disabled):focus-visible,.work-root .work-schedule-form button:not(:disabled):focus-visible{outline:2px solid var(--work-accent);outline-offset:2px}
+.work-root .work-sheet-months button:not(:disabled):hover,.work-root .work-period-grid button:not(:disabled):hover,.work-root .work-schedule-text-button:not(:disabled):hover{background:var(--work-accent-soft);color:var(--work-accent)}
+.work-root .work-shift-roster{display:grid;gap:5px}
+.work-root .work-schedule-form .work-shift-person{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--work-border);border-radius:9px;cursor:pointer;background:var(--work-surface)}
+.work-root .work-shift-person:hover{background:var(--work-accent-soft);border-color:var(--work-accent-border)}
+.work-root .work-shift-person>span{display:grid;gap:3px;min-width:0;text-align:left}
+.work-root .work-shift-person small{color:var(--work-muted);font-size:11px}
+.work-root .work-schedule-form .work-shift-person input[type=checkbox]{width:17px;height:17px;min-width:17px;min-height:0;margin:0;padding:0;accent-color:var(--work-accent);flex:none}
+.work-root .work-guide-suggestions{display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto}
+
+.work-root .work-schedule-venues .work-venue-choice[data-active=true]:hover,.work-root .work-schedule-venues>button[aria-pressed=true]:hover,.work-root .work-schedule-segment button[aria-pressed=true]:not(:disabled):hover{background:color-mix(in srgb,var(--work-accent) 24%,var(--work-surface));border-color:var(--work-accent)}
+.work-root .work-schedule-venues .work-venue-choice>button:first-child:hover{color:var(--work-accent)}
+.work-root .work-schedule-top-actions button:not(:disabled),.work-root .work-schedule-editor-actions button:not(:disabled){transition:background .15s,filter .15s,border-color .15s;cursor:pointer}
+.work-root .work-schedule-top-actions .work-create-button:not(:disabled):hover,.work-root .work-schedule-editor-actions .work-create-button:not(:disabled):hover{filter:brightness(.92)}
+.work-root .work-sheet-grid td button:not(:disabled):hover{background:color-mix(in srgb,var(--work-accent) 10%,transparent)}
+.work-root .work-sheet-swatches button:not(:disabled):hover{box-shadow:0 0 0 2px var(--work-accent-border);cursor:pointer}

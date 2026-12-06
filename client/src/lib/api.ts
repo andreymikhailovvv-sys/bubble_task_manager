@@ -538,7 +538,7 @@ export type StandaloneNote = {
 };
 
 export type WorkRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER' | 'VIEWER';
-export type WorkScheduleGuide={id:string;venueItemId:string;name:string;memberId:string|null};
+export type WorkScheduleGuide={id:string;venueItemId:string|null;name:string;memberId:string|null};
 export type WorkShiftPattern={venueItemId?:string|null;memberId:string;teamName:string;anchorDay:string;workDays:number;offDays:number;startMinute:number;endMinute:number};
 export type WorkShiftException={memberId:string;day:string;kind:'WORK'|'OFF'|'LEAVE'|'SICK';startMinute:number|null;endMinute:number|null;note:string|null};
 export type WorkShifts={guides?:WorkScheduleGuide[];patterns:WorkShiftPattern[];exceptions:WorkShiftException[]};
@@ -664,8 +664,8 @@ export const api = {
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
   listWorkShifts:(organizationId:string,from:string,to:string)=>request<WorkShifts>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts?${new URLSearchParams({from,to})}`,{cache:'no-store'}),
-  addWorkScheduleGuide:(organizationId:string,value:{venueItemId:string;name:string;memberId?:string})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/guides`,{method:'POST',body:JSON.stringify(value)}),
-  saveWorkShiftTeam:(organizationId:string,value:Omit<WorkShiftPattern,'memberId'>&{venueItemId:string;memberIds:string[]})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/team`,{method:'POST',body:JSON.stringify(value)}),
+  addWorkScheduleGuide:(organizationId:string,value:{name:string;memberId?:string})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/guides`,{method:'POST',body:JSON.stringify(value)}),
+  saveWorkShiftTeam:(organizationId:string,value:Omit<WorkShiftPattern,'memberId'>&{venueItemId:string;memberIds:string[];allowTransfer?:boolean})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/team`,{method:'POST',body:JSON.stringify(value)}),
   saveWorkShiftPattern:(organizationId:string,value:WorkShiftPattern|{memberId:string;clear:true})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/pattern`,{method:'POST',body:JSON.stringify(value)}),
   saveWorkShiftException:(organizationId:string,value:Omit<WorkShiftException,'note'>|{memberId:string;day:string;clear:true})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/exception`,{method:'POST',body:JSON.stringify(value)}),
   getWorkScheduleReport:(organizationId:string,filters:WorkReportFilters)=>request<WorkScheduleReport>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/report?${new URLSearchParams(Object.entries(filters).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&!!entry[1]))}`,{cache:'no-store'}),

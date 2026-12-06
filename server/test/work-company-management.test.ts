@@ -505,3 +505,30 @@ test('managed employees use one-time passwords and tenant-specific reset',async(
  assert.match(auth,/identity.workManagedOrganizationId/);
  assert.match(company,/actor\?\.role!=='OWNER'/);
 });
+
+test('global guide choices include people without an account from any venue',async()=>{
+ const {guideChoices,parseGuideInput,formatGuideInput,pickGuide}=await import('../../client/src/lib/workGuideDirectory.js');
+ const roster=[{id:'a',venueItemId:'cosmos',name:'Иван Петров',memberId:null},{id:'b',venueItemId:'territory',name:'Анна Соколова',memberId:null},{id:'c',venueItemId:null,name:'Мария',memberId:'member1'}];
+ const choices=guideChoices(roster,[],false);
+ assert.equal(choices.length,3);
+ assert.deepEqual(parseGuideInput(' иван  Петров; Анна Соколова; Новый гид; Новый гид',choices),{ids:['guide:a','guide:b'],freeText:'Новый гид'});
+ assert.equal(formatGuideInput(['guide:a','member1'],'Новый гид',choices),'Иван Петров; Мария; Новый гид');
+ assert.deepEqual(parseGuideInput(pickGuide('Иван Петров; Ан', 'Анна Соколова'),choices),{ids:['guide:a','guide:b'],freeText:null});
+ const duplicates=guideChoices([...roster,{id:'d',venueItemId:'slovo',name:'Иван Петров',memberId:null}],[],false);
+ assert.equal(duplicates.filter(c=>c.label.startsWith('Иван Петров')).length,2);
+ assert.deepEqual(parseGuideInput('Иван Петров',duplicates),{ids:[],freeText:'Иван Петров'});
+});
+test('global guide writes remain tenant scoped and shift membership stays venue scoped',async()=>{
+ const [route,sql,editor,sheet,shift,view]=await Promise.all([read('../src/routes/business-schedule.ts'),read('../prisma/migrations/20261206130000_work_global_guide_directory/migration.sql'),read('../../client/src/WorkScheduleEditor.tsx'),read('../../client/src/WorkScheduleSheet.tsx'),read('../../client/src/WorkShiftDialog.tsx'),read('../../client/src/WorkScheduleView.tsx')]);
+ assert.match(sql,/CREATE UNIQUE INDEX "WorkScheduleGuide_org_name_key".*\("organizationId","normalizedName"\)/);
+ assert.match(route,/organizationId_normalizedName:\{organizationId,normalizedName\}/);
+ assert.match(route,/where:\{id:guideId\.slice\(6\),organizationId\}/);
+ assert.match(route,/guideMemberIds=result\.assigned/);
+ assert.match(route,/organizationScheduleGuide\.findMany\(\{where:\{organizationId\}\}\)/);
+ assert.match(route,/deleteMany\(\{where:\{organizationId,venueItemId,teamName:data\.teamName/);
+ assert.match(editor,/parseGuideInput\(guideText,choices\)/);
+ assert.match(sheet,/parseGuideInput\(value,allGuideChoices\)/);
+ assert.match(shift,/guideChoices\(data\.guides\?\?\[\],workspace\.members,false\)/);
+ assert.match(shift,/className="work-shift-person"/);
+ assert.match(view,/data-active=\{venue===v\.id\}/);
+});

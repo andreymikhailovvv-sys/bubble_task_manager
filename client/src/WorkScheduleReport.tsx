@@ -1,8 +1,9 @@
 import {useEffect,useState} from 'react';
 import {BarChart3,Download,Printer,RefreshCw} from 'lucide-react';
-import {api,type WorkConfiguration,type WorkWorkspace,type WorkReportFilters,type WorkScheduleReport as ReportData,type WorkReportDimension,type WorkReportMetrics} from './lib/api';
+import {api,type WorkConfiguration,type WorkWorkspace,type WorkScheduleGuide,type WorkReportFilters,type WorkScheduleReport as ReportData,type WorkReportDimension,type WorkReportMetrics} from './lib/api';
 import WorkCreateDialog from './WorkCreateDialog';
-import {dictionaryItems,scheduleMemberName} from './WorkScheduleEditor';
+import {guideChoices} from './lib/workGuideDirectory';
+import {dictionaryItems} from './WorkScheduleEditor';
 import {calendarDate} from './lib/workScheduleCalendar';
 
 const dimensions:Record<WorkReportDimension,string>={day:'По дням',venue:'Площадки',type:'Виды экскурсий',payment:'Оплата',guide:'Экскурсоводы'};
@@ -22,7 +23,7 @@ function printReport(report:ReportData){
  const table=(title:string,rows:Array<{label:string;metrics:WorkReportMetrics}>)=>{add('h2',title);const t=doc.createElement('table'),h=t.createTHead().insertRow();for(const c of columns){const th=doc.createElement('th');th.textContent=c;h.append(th);}const body=t.createTBody();for(const row of rows){const tr=body.insertRow();for(const val of [row.label,...values(row.metrics).map(number)])tr.insertCell().textContent=val;}doc.body.append(t);};
  table('Итоги',[{label:'Всего',metrics:report.totals}]);for(const d of Object.keys(dimensions) as WorkReportDimension[])table(dimensions[d],report.groups[d].map(r=>({label:r.label,metrics:r})));
 }
-export default function WorkScheduleReport({organizationId,workspace,configuration,initialDay,initialVenue,onClose}:{organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;initialDay:string;initialVenue:string;onClose:()=>void}){
+export default function WorkScheduleReport({organizationId,workspace,configuration,guides=[],initialDay,initialVenue,onClose}:{organizationId:string;guides?:WorkScheduleGuide[];workspace:WorkWorkspace;configuration:WorkConfiguration;initialDay:string;initialVenue:string;onClose:()=>void}){
  const [filters,setFilters]=useState<WorkReportFilters>(()=>({from:initialDay.slice(0,7)+'-01',to:initialDay,venueItemId:initialVenue}));
  const [applied,setApplied]=useState<WorkReportFilters|null>(null),[report,setReport]=useState<ReportData|null>(null),[dimension,setDimension]=useState<WorkReportDimension>('day');
  const [busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
@@ -33,7 +34,7 @@ export default function WorkScheduleReport({organizationId,workspace,configurati
  <div className="work-schedule-form work-report"><form className="work-schedule-form" onSubmit={e=>{e.preventDefault();setApplied({...filters});setRevision(v=>v+1);}}>
  <div className="work-schedule-fields-2"><label className="work-schedule-field"><span>С даты</span><input type="date" required value={filters.from} max={filters.to} onChange={e=>setFilters({...filters,from:e.target.value})}/></label><label className="work-schedule-field"><span>По дату включительно</span><input type="date" required min={filters.from} value={filters.to} onChange={e=>setFilters({...filters,to:e.target.value})}/></label>
  {([['venueItemId','Площадка','venues'],['typeItemId','Вид экскурсии','excursion_types'],['paymentItemId','Способ оплаты','payment_types']] as const).map(([key,label,code])=><label className="work-schedule-field" key={key}><span>{label}</span><select value={filters[key]??''} onChange={e=>setFilters({...filters,[key]:e.target.value})}><option value="">Все</option>{dictionaryItems(configuration,code).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</select></label>)}
- <label className="work-schedule-field"><span>Экскурсовод</span><select value={filters.guide??''} onChange={e=>setFilters({...filters,guide:e.target.value})}><option value="">Все</option>{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select></label></div>
+ <label className="work-schedule-field"><span>Экскурсовод</span><select value={filters.guide??''} onChange={e=>setFilters({...filters,guide:e.target.value})}><option value="">Все</option>{guideChoices(guides,workspace.members).map(g=><option key={g.id} value={g.id}>{g.label}</option>)}</select></label></div>
  <div className="work-schedule-editor-actions"><button type="button" className="work-schedule-secondary" onClick={()=>{const today=calendarDate(new Date());setFilters({from:today.slice(0,7)+'-01',to:today});}}>Текущий месяц</button><button type="submit" className="work-create-button" disabled={busy}><RefreshCw size={15}/> Сформировать</button></div></form>
  {busy?<p role="status">Формируем отчёт…</p>:report?<><p className="work-report-subtitle">{report.from} — {report.to} · {report.filtersLabel}{dirty?' · фильтры изменены, сформируйте заново':''}</p>
  <div className="work-report-metrics">{([['Запланировано',report.totals.scheduled],['Проведено',report.totals.held],['Отменено',report.totals.cancelled],['Перенесено',report.totals.moved],['Участники (план)',report.totals.plannedKnown?report.totals.plannedParticipants:null],['Участники (факт)',report.totals.actualKnown?report.totals.actualParticipants:null]] as const).map(([label,n])=><div key={label}><span>{label}</span><strong>{n===null?'—':number(n)}</strong></div>)}</div>
