@@ -238,7 +238,8 @@ model Organization {
   scheduleCustomers OrganizationScheduleCustomer[]
   scheduleAnnotations OrganizationScheduleAnnotation[]
   scheduleNotices OrganizationScheduleNotice[]
-  storageQuotaMiB Int @default(25600)
+  storageQuotaMiB Int @default(0)
+  scheduleLayouts Json @default("{}")
   storageFolders OrganizationStorageFolder[]
   storageFiles OrganizationStorageFile[]
   projects    OrganizationProject[]
@@ -1963,6 +1964,7 @@ model OrganizationScheduleEvent {
   guideMemberIds String[] @default([])
   notes String? @db.Text
   customValues Json @default("{}")
+  sheetText Json @default("{}")
   seriesId String?
   occurrence Int?
   movedFromId String? @unique

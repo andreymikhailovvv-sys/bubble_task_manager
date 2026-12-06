@@ -54,7 +54,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
   for(const field of fields){
    if(draft.kind!=='excursion')continue;
    const val=draft.custom[field.id]??'';
-   if(field.required&&!val.trim()){setError('Заполните поле «'+field.name+'».');return;}
+   if(field.required&&!val.trim()&&!event?.sheetText?.['custom:'+field.id]){setError('Заполните поле «'+field.name+'».');return;}
    if(field.kind==='number'&&val!==''&&!Number.isFinite(Number(val))){setError('Проверьте число в поле «'+field.name+'».');return;}
    if(!event||val!==(initial.custom[field.id]??''))values.customValues[field.id]=val===''?null:field.kind==='number'?Number(val):val;
   }
@@ -68,6 +68,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
      if(JSON.stringify(values[key])!==JSON.stringify(event[key]))Object.assign(delta,{[key]:values[key]});
     }
     if(Object.keys(values.customValues).length)delta.customValues=values.customValues;
+    if(event.sheetText){const cleared:Record<string,null>={};for(const key of Object.keys(event.sheetText)){if(key==='time'&&(delta.startsAt||delta.endsAt||mode==='move'))cleared[key]=null;else if(key.startsWith('custom:')&&Object.prototype.hasOwnProperty.call(values.customValues,key.slice(7)))cleared[key]=null;else if(Object.prototype.hasOwnProperty.call(delta,key))cleared[key]=null;}if(Object.keys(cleared).length)delta.sheetText=cleared;}
     if(mode==='move')await api.moveWorkScheduleEvent(organizationId,event.id,{...delta,startsAt,endsAt,revision:event.revision});
     else await api.updateWorkScheduleEvent(organizationId,event.id,{...delta,revision:event.revision,...(held?{status:'HELD' as const}:{})});
    }else{
@@ -86,13 +87,14 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
   const value=draft.custom[field.id]??'',change=(v:string)=>setDraft(old=>({...old,custom:{...old.custom,[field.id]:v}}));
   const options=field.kind==='list'?configuration.dictionaries.find(d=>d.id===field.dictionaryId)?.items??[]:[];
   return <Field key={field.id} label={field.name+(field.required?' *':'')}>
-   {field.kind==='list'?<select value={value} required={field.required} onChange={e=>change(e.target.value)}><Options items={options} value={value}/></select>:
-    field.kind==='employee'?<select value={value} required={field.required} onChange={e=>change(e.target.value)}><option value="">Не выбран</option>{value&&!workspace.members.some(m=>m.id===value)&&<option value={value}>Бывший сотрудник</option>}{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select>:
-    <input type={field.kind==='number'?'number':'text'} step={field.kind==='number'?'any':undefined} maxLength={4000} value={value} required={field.required} onChange={e=>change(e.target.value)}/>}
+   {field.kind==='list'?<select value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}><Options items={options} value={value}/></select>:
+    field.kind==='employee'?<select value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}><option value="">Не выбран</option>{value&&!workspace.members.some(m=>m.id===value)&&<option value={value}>Бывший сотрудник</option>}{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select>:
+    <input type={field.kind==='number'?'number':'text'} step={field.kind==='number'?'any':undefined} maxLength={4000} value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}/>}
   </Field>;
  };
  return <WorkCreateDialog title={event?(mode==='move'?'Перенести запись':draft.kind==='service_note'?'Служебная запись':'Экскурсия'):'Новая запись'} busy={busy} error={error} onClose={onClose}>
   {event&&<div className="work-schedule-detail-meta"><span className={'work-schedule-status '+event.status.toLowerCase()}>{scheduleStatuses[event.status]}</span><span>{dayLabel(calendarDate(event.startsAt))} · {eventTime(event)}</span>{event.seriesId&&<span>Серия · №{event.occurrence}</span>}</div>}
+  {event?.sheetText&&Object.entries(event.sheetText).some(([,v])=>v)&&<section className="work-schedule-details"><h3>Свободный текст из таблицы</h3><p>Значения сохранены без привязки к справочникам. Выберите значение в карточке или исправьте ячейку, чтобы связать его с учётными данными.</p>{Object.entries(event.sheetText).filter(([,v])=>v).map(([k,v])=><p key={k} style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}><strong>{({guideMemberIds:'Экскурсоводы',paymentItemId:'Оплата',typeItemId:'Вид',sourceItemId:'Источник',recordedByMemberId:'Кто записал',time:'Время',title:'Название',customerPhone:'Контакт',customerName:'Заказчик',participantDetails:'Количество',paymentComment:'Служебная отметка',transport:'Транспорт',notes:'Примечания'} as Record<string,string>)[k]??configuration.fields.find(f=>'custom:'+f.id===k)?.name??'Дополнительное поле'}: </strong>{v}</p>)}</section>}
   <form className="work-schedule-form" onSubmit={event=>void save(event)}>
    <fieldset disabled={busy||readonly}>
     {!event&&<div className="work-schedule-segment" aria-label="Вид записи"><button type="button" aria-pressed={draft.kind==='excursion'} onClick={()=>set('kind','excursion')}>Экскурсия</button><button type="button" aria-pressed={draft.kind==='service_note'} onClick={()=>set('kind','service_note')}>Служебная запись</button></div>}

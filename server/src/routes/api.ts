@@ -57,6 +57,7 @@ import {workStorageRouter} from './business-storage.js';
 import {workScheduleRouter} from './business-schedule.js';
 import {workConfigurationRouter} from './business-configuration.js';
 import {normalizeOrganizationName} from '../lib/organization-access.js';
+import {applySchedulePreset} from '../lib/work-schedule-presets.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPolicyFields} from '../lib/work-modules.js';
 import { workProjectsRouter } from './business-projects.js';
@@ -1158,6 +1159,16 @@ apiRouter.post('/admin/organizations/:id/modules',asyncHandler(async(req,res)=>{
     if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2034'){res.status(409).json({error:'Настройки изменились одновременно. Обновите список организаций.'});return;}
     throw error;
   }
+}));
+apiRouter.post('/admin/organizations/:id/schedule-preset',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;
+ const preset=req.body?.preset;if(preset!=='cosmos'&&preset!=='territory'){res.status(400).json({error:'Неизвестный шаблон'});return;}
+ const result=await prisma.$transaction(async tx=>{
+  const org=await tx.organization.findUnique({where:{id:req.params.id},select:{id:true,enabledModules:true}});if(!org)return 'missing';
+  if(!workModuleEnabled(org.enabledModules,'schedule'))return 'disabled';
+  await applySchedulePreset(tx,org.id,preset);await recordWorkAudit(tx,org.id,'platform-admin','CATALOG_TEMPLATE_APPLIED',org.id,{template:preset});return 'ok';
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(result!=='ok'){res.status(result==='missing'?404:409).json({error:result==='missing'?'Организация не найдена':'Сначала включите расписание'});return;}res.json({ok:true});
 }));
 apiRouter.post('/admin/organizations/:id/storage-quota',asyncHandler(async(req,res)=>{
  if(!requireAdminPassword(req,res))return;

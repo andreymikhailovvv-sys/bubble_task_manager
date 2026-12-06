@@ -1,0 +1,6 @@
+import {useState} from 'react';
+import {api} from './lib/api';
+export default function WorkSchedulePresetAdmin({organizationId,password}:{organizationId:string;password:string}){
+ const [preset,setPreset]=useState<'cosmos'|'territory'>('cosmos'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ return <form className="mt-4 grid gap-2 rounded-lg border border-slate-700 p-3" onSubmit={async e=>{e.preventDefault();setBusy(true);setMessage('');try{await api.adminApplySchedulePreset(password,organizationId,preset);setMessage('Шаблон добавлен. Существующие форматы сохранены.');}catch(e){setMessage(e instanceof Error?e.message:'Ошибка');}finally{setBusy(false);}}}><strong>Шаблон расписания</strong><select className="rounded border border-slate-600 bg-slate-950 p-2" value={preset} onChange={e=>setPreset(e.target.value as typeof preset)}><option value="cosmos">Космос / Слово / Буран</option><option value="territory">Территория</option></select><p className="text-xs text-slate-400">Добавляет площадки и форматы без перезаписи имеющихся настроек и записей.</p><button type="submit" className="rounded-lg bg-cyan-700 px-3 py-2 text-sm text-white" disabled={busy}>Применить шаблон</button>{message&&<p role="status">{message}</p>}</form>;
+}

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Folder,FolderPlus,File,Upload,Download,RefreshCw,Pencil,Trash2,HardDrive,ChevronRight} from 'lucide-react';
 import {api,type WorkStorageListing,type WorkStorageFile,type WorkStorageFolder} from './lib/api';
 import WorkCreateDialog from './WorkCreateDialog';
-const size=(n:number)=>n>=1024**3?(n/1024**3).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ГиБ':n>=1024**2?(n/1024**2).toLocaleString('ru-RU',{maximumFractionDigits:2})+' МиБ':n>=1024?(n/1024).toLocaleString('ru-RU',{maximumFractionDigits:1})+' КиБ':n+' Б';
+const size=(n:number)=>n>=1e9?(n/1e9).toLocaleString('ru-RU',{maximumFractionDigits:2})+' GB':n>=1e6?(n/1e6).toLocaleString('ru-RU',{maximumFractionDigits:2})+' MB':n>=1000?(n/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' KB':n+' Б';
 const message=(e:unknown)=>e instanceof Error?e.message:'Операция не выполнена';
 type Edit={kind:'new'|'folder'|'file';id?:string;name:string};
 export default function WorkStorageView({organizationId,canManage}:{organizationId:string;canManage:boolean}){

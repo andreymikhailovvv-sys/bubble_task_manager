@@ -175,3 +175,24 @@
 .work-root .work-sheet-suggestions .work-schedule-secondary{font-size:11px;min-height:28px;padding:4px 8px}
 .work-root .work-sheet-inline input.work-sheet-invalid{border-color:var(--work-danger)!important;background:var(--work-danger-soft)!important;color:var(--work-danger)}
 .work-root .work-sheet-invalid-label{color:var(--work-danger)}
+
+.work-root .work-sheet-records .work-sheet-grid{width:100%;table-layout:fixed;font-size:12px}
+.work-root .work-sheet-records .work-sheet-grid td button{white-space:pre-wrap;overflow-wrap:anywhere;min-height:32px}
+.work-root .work-sheet-records .work-sheet-record-day th{background:var(--work-accent-soft);color:var(--work-accent);padding:10px;text-align:left}
+.work-root .work-sheet-layout-row{display:flex;align-items:center;gap:8px}.work-root .work-sheet-layout-row input{flex:1;min-width:0}
+.work-root .work-sheet-unmatched{color:var(--work-warning)!important}
+
+.work-root .work-period-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.work-root .work-period-grid button{border:0;background:var(--work-surface-raised);color:var(--work-text);height:34px;border-radius:7px}
+.work-root .work-period-grid button.outside{opacity:.45}
+.work-root .work-period-grid button.selected{background:var(--work-accent-soft);color:var(--work-accent);font-weight:700}
+.work-root .work-schedule-extra-actions{padding:10px;border:1px solid var(--work-border);border-radius:12px}
+.work-root .work-month-calendar{display:grid;grid-template-columns:repeat(7,minmax(100px,1fr));overflow:auto;gap:4px}
+.work-root .work-month-weekday{padding:8px;color:var(--work-muted);font-size:12px;text-align:center}
+.work-root .work-month-day{display:grid;align-content:start;gap:4px;min-height:110px;padding:6px;border:1px solid var(--work-border);border-radius:8px;background:var(--work-surface)}
+.work-root .work-month-day button{border:0;background:none;color:var(--work-text);text-align:left;padding:4px;font-size:12px}
+.work-root .work-month-day .work-month-event{background:var(--work-accent-soft);color:var(--work-accent);border-radius:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.work-root .work-sheet-inline textarea{width:100%;min-width:0;min-height:26px;resize:vertical;font:inherit;padding:3px}
+.work-root .work-sheet-windowed .work-sheet-inline textarea{flex:1;min-width:0;height:27px;min-height:0;resize:none;padding:2px 3px}
+.work-root .work-sheet-inline textarea.work-sheet-invalid{border-color:var(--work-warning)!important;background:var(--work-warning-soft)!important;color:var(--work-text)}

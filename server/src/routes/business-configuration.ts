@@ -3,6 +3,7 @@ import {Prisma} from '@prisma/client';
 import {prisma} from '../db/prisma.js';
 import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
+import {applySchedulePreset} from '../lib/work-schedule-presets.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {permissionFields,customRoleFields,canManageCustomRoles,hasWorkPermission,parseWorkPermissions} from '../lib/work-permissions.js';
 import {normalizeDepartmentName} from '../lib/work-company-roles.js';
@@ -159,18 +160,9 @@ workConfigurationRouter.delete('/:organizationId/fields/:fieldId',write('catalog
  if(!changed.count)return missing();
  await recordWorkAudit(tx,organizationId,req.user!.id,'FIELD_UPDATED',req.params.fieldId,{archived:true});return {ok:true};
 }));
-const excursionTemplate=[
- {code:'venues',name:'Площадки',items:['Космос','Слово','Буран']},
- {code:'excursion_types',name:'Виды экскурсий',items:['Групповая','Сборная','Индивидуальная','VIP']},
- {code:'payment_types',name:'Способы оплаты',items:['бесплатно, ждем письмо','бесплатно, есть письмо','бесплатно, по гостевым','бесплатно, по гостевым (но есть письмо)','платно, безнал','платно, в кассе','платно, в кассе или на сайте','бесплатно, по регистрации на таймпад']},
- {code:'booking_sources',name:'Источники записи',items:['Телефон','Сайт','Электронная почта','На месте']}
-];
 workConfigurationRouter.post('/:organizationId/catalog-template',write('catalog',async(tx,req)=>{
- const organizationId=req.params.organizationId;
- for(const entry of excursionTemplate){
-  const dictionary=await tx.organizationDictionary.findUnique({where:{organizationId_code:{organizationId,code:entry.code}}});
-  if(dictionary)continue; // do not overwrite or resurrect tenant edits
-  await tx.organizationDictionary.create({data:{organizationId,code:entry.code,name:entry.name,items:{create:entry.items.map((label,sortOrder)=>({label,sortOrder}))}}});
- }
- await recordWorkAudit(tx,organizationId,req.user!.id,'CATALOG_TEMPLATE_APPLIED',organizationId,{template:'excursions'});return {ok:true};
+ const organizationId=req.params.organizationId,preset=req.body?.preset??'cosmos';
+ if(preset!=='cosmos'&&preset!=='territory')return bad('Неизвестный шаблон');
+ await applySchedulePreset(tx,organizationId,preset);
+ await recordWorkAudit(tx,organizationId,req.user!.id,'CATALOG_TEMPLATE_APPLIED',organizationId,{template:preset});return {ok:true};
 }));

@@ -10,6 +10,7 @@ import {validShiftDay,shiftDay,shiftDistance,shiftConflict} from '../lib/work-sh
 import {assignSheetColumns,parseSheetStyle} from '../lib/work-sheet.js';
 import {summarizeWorkSchedule,reportSheetRows,REPORT_COLUMNS,REPORT_DIMENSIONS,type ReportDimension} from '../lib/work-schedule-report.js';
 import {buildExcelWorkbookBuffer,EXCEL_MIME} from '../services/excel-workbook.service.js';
+import {jsonObject,parseScheduleLayout,mergeSheetText} from '../lib/work-schedule-presets.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {scheduleDate,scheduleZone,scheduleOccurrences,SCHEDULE_KINDS,SCHEDULE_STATUSES} from '../lib/work-schedule.js';
 
@@ -64,7 +65,7 @@ async function memberIds(tx:Prisma.TransactionClient,organizationId:string,value
  if(await tx.organizationMember.count({where:{organizationId,id:{in:ids}}})!==ids.length)return bad('Сотрудник не принадлежит организации');
  return ids;
 }
-async function customValues(tx:Prisma.TransactionClient,organizationId:string,value:unknown,required:boolean,previous?:Prisma.JsonValue){
+async function customValues(tx:Prisma.TransactionClient,organizationId:string,value:unknown,required:boolean,previous?:Prisma.JsonValue,freeText:Record<string,string>={}){
  if(value!==undefined&&value!==null&&(typeof value!=='object'||Array.isArray(value)))return bad('Некорректные дополнительные поля');
  const incoming=(value??{}) as Record<string,unknown>;
  const old=previous&&typeof previous==='object'&&!Array.isArray(previous)?previous as Record<string,Prisma.JsonValue>:{};
@@ -75,7 +76,7 @@ async function customValues(tx:Prisma.TransactionClient,organizationId:string,va
  for(const key of Object.keys(incoming))if(!definitions.some(f=>f.id===key&&f.visible))return bad('Неизвестное или скрытое поле');
  for(const field of definitions){
   const v=Object.prototype.hasOwnProperty.call(incoming,field.id)?incoming[field.id]:old[field.id];
-  if(v===undefined||v===null||v===''){if(required&&field.visible&&field.required)return bad('Заполните поле «'+field.name+'»');continue;}
+  if(v===undefined||v===null||v===''){if(required&&field.visible&&field.required&&!freeText['custom:'+field.id])return bad('Заполните поле «'+field.name+'»');continue;}
   if(!field.visible){if(old[field.id]!==undefined&&old[field.id]!==null)entries[field.id]=old[field.id] as Prisma.InputJsonValue;continue;}
   if(field.kind==='text'){const val=text(v,4000);if(val!==null)entries[field.id]=val;else if(required&&field.required)return bad('Заполните поле «'+field.name+'»');}
   else if(field.kind==='number'){if(typeof v!=='number'||!Number.isFinite(v))return bad('Поле «'+field.name+'» должно быть числом');entries[field.id]=v;}
@@ -112,6 +113,9 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  const plannedParticipants=count(get('plannedParticipants')),actualParticipants=count(get('actualParticipants'));
  if(resource?.capacity&&((plannedParticipants!==null&&plannedParticipants>resource.capacity)||(actualParticipants!==null&&actualParticipants>resource.capacity)))return bad('Превышена вместимость ресурса');
  const guideMemberIds=previous&&!Object.prototype.hasOwnProperty.call(b,'guideMemberIds')?previous.guideMemberIds:await memberIds(tx,organizationId,get('guideMemberIds',[]));
+ const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,archivedAt:null},select:{id:true}});
+ const sheetText=mergeSheetText(previous?.sheetText,b.sheetText,['title','customerName','customerPhone','participantDetails','paymentComment','transport','notes','paymentItemId','typeItemId','sourceItemId','guideMemberIds','recordedByMemberId','time',...fields.map(f=>'custom:'+f.id)]);
+ if(!sheetText)return bad('Некорректный свободный текст');
  const customerId=get('customerId');
  const customer=customerId?await tx.organizationScheduleCustomer.findFirst({where:{id:id(customerId)??'',organizationId,...(previous?.customerId===customerId?{}:{archivedAt:null})}}):null;
  if(customerId&&!customer)return bad('Заказчик не принадлежит организации');
@@ -119,7 +123,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  typeItemId:await lookup('typeItemId','excursion_types'),paymentItemId:await lookup('paymentItemId','payment_types'),sourceItemId:await lookup('sourceItemId','booking_sources'),
  customerName:text(get('customerName'),240),customerPhone:text(get('customerPhone'),80),plannedParticipants,actualParticipants,guideMemberIds,notes:text(get('notes'),20000),
  participantDetails:text(get('participantDetails'),500),paymentComment:text(get('paymentComment'),4000),transport:text(get('transport'),2000),recordedByMemberId:previous&&!Object.prototype.hasOwnProperty.call(b,'recordedByMemberId')?previous.recordedByMemberId:get('recordedByMemberId')?(await memberIds(tx,organizationId,[get('recordedByMemberId')]))[0]:null,
- customValues:kind==='excursion'?await customValues(tx,organizationId,b.customValues,!allowDraft,previous?.customValues):await customValues(tx,organizationId,b.customValues,false,previous?.customValues)};
+ sheetText,customValues:kind==='excursion'?await customValues(tx,organizationId,b.customValues,!allowDraft,previous?.customValues,sheetText):await customValues(tx,organizationId,b.customValues,false,previous?.customValues,sheetText)};
 }
 type EventData=Awaited<ReturnType<typeof eventData>>;
 async function ensureSlot(tx:Prisma.TransactionClient,organizationId:string,data:EventData,excludeId?:string,checkShifts=true){
@@ -191,10 +195,10 @@ workScheduleRouter.post('/:organizationId/schedule/events',write(async(tx,req)=>
  await recordWorkAudit(tx,organizationId,userId,'SCHEDULE_CREATED',events[0].id,{seriesId,count:events.length});return {events};
 }));
 async function draftReady(tx:Prisma.TransactionClient,organizationId:string,data:EventData){
- if(data.title.trim().length<2)return false;
+ if(data.title.trim().length<2||data.sheetText.time)return false;
  if(data.kind!=='excursion')return true;
  const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,required:true,archivedAt:null},select:{id:true}});
- return fields.every(f=>data.customValues[f.id]!==undefined&&data.customValues[f.id]!==null&&data.customValues[f.id]!=='');
+ return fields.every(f=>!!data.sheetText['custom:'+f.id]||(data.customValues[f.id]!==undefined&&data.customValues[f.id]!==null&&data.customValues[f.id]!==''));
 }
 async function notifyGuides(tx:Prisma.TransactionClient,organizationId:string,event:{id:string;title:string;guideMemberIds:string[]},kind:string,actorUserId:string,extra:string[]=[]){
  const recipients=await tx.organizationMember.findMany({where:{organizationId,id:{in:[...new Set([...event.guideMemberIds,...extra])]},userId:{not:actorUserId}},select:{id:true}});
@@ -413,4 +417,21 @@ workScheduleRouter.get('/:organizationId/schedule/report.xlsx',asyncHandler(asyn
   let buffer:Buffer;try{buffer=buildExcelWorkbookBuffer({fileName:'work-schedule-report.xlsx',sheets}).buffer;}catch(e){if(e instanceof TypeError)return bad('Отчёт слишком велик для Excel. Сократите период.');throw e;}
   res.setHeader('Content-Type',EXCEL_MIME);res.setHeader('Content-Disposition','attachment; filename="work-schedule-report-'+report.from+'-'+report.to+'.xlsx"');res.send(buffer);
  }catch(e){respond(res,e);}
+}));
+
+workScheduleRouter.get('/:organizationId/schedule/layout',asyncHandler(async(req,res)=>{
+ try{await access(prisma,req);const organizationId=req.params.organizationId,scope=await sheetScope(prisma,organizationId,req.query.venue);
+ const org=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{scheduleLayouts:true}});
+ const layouts=jsonObject(org.scheduleLayouts);res.json({layout:layouts[scope]??(jsonObject(layouts.all).preset==='cosmos'?layouts.all:null)});}catch(e){respond(res,e);}
+}));
+workScheduleRouter.post('/:organizationId/schedule/layout',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,actor=await access(tx,req,true);
+ if(!hasWorkPermission(actor,'catalog.manage'))throw new ScheduleError(403,'Нет прав на настройку формата таблицы');
+ const scope=await sheetScope(tx,organizationId,req.body?.venue),layout=parseScheduleLayout(req.body?.layout);
+ if(!layout)return bad('Некорректный формат таблицы');
+ const org=await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{scheduleLayouts:true}});
+ const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,archivedAt:null},select:{id:true}});
+ if(layout.rows.some(k=>k.startsWith('custom:')&&!fields.some(f=>'custom:'+f.id===k)))return bad('Неизвестное поле');
+ await tx.organization.update({where:{id:organizationId},data:{scheduleLayouts:{...jsonObject(org.scheduleLayouts),[scope]:layout} as Prisma.InputJsonObject}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{scope,action:'layout'});return {layout};
 }));

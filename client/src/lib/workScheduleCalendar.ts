@@ -33,9 +33,9 @@ export function localToInstant(value:string,zone=WORK_CALENDAR_ZONE):string|null
  }catch{return null;}
  return null;
 }
-export function calendarRange(day:string,view:'day'|'week'|'list'|'table'){
- const start=view==='table'?day.slice(0,7)+'-01':view==='week'?weekStart(day):day;
- const count=view==='table'?new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(5,7)),0)).getUTCDate():view==='day'?1:7;
+export function calendarRange(day:string,view:'day'|'week'|'list'|'month'|'table'){
+ const start=(view==='table'||view==='month')?day.slice(0,7)+'-01':view==='week'?weekStart(day):day;
+ const count=(view==='table'||view==='month')?new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(5,7)),0)).getUTCDate():view==='day'?1:7;
  const days=Array.from({length:count},(_,i)=>addCalendarDays(start,i));
  return {days,from:localToInstant(start+'T00:00')!,to:localToInstant(addCalendarDays(start,days.length)+'T00:00')!};
 }
