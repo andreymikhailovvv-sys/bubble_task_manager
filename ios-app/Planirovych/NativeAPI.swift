@@ -1279,6 +1279,17 @@ final class NativeAPI {
         _ = try await requestData("tasks/\(id)/collaboration", method: "DELETE")
     }
 
+    func registerIosPush(installationId: String, token: String, environment: String, accountId: String) async throws -> Bool {
+        struct Response: Decodable { let enabled: Bool }
+        let response: Response = try await request("system-notifications/ios-devices", method: "POST", json: [
+            "installationId": installationId, "token": token, "environment": environment, "accountId": accountId
+        ])
+        return response.enabled
+    }
+    func unregisterIosPush(installationId: String) async throws {
+        _ = try await requestData("system-notifications/ios-devices", method: "DELETE", json: ["installationId": installationId])
+    }
+
     func requestEmailVerification() async throws -> String {
         struct Response: Decodable { let status: String }
         let response: Response = try await request("auth/email/request-verification", method: "POST")

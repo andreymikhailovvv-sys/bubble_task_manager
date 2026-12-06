@@ -104,6 +104,7 @@ final class NativeWorkspaceSession: ObservableObject {
 
     func requestNotifications() async {
         let granted = await NativeHabitNotifications.requestAndSync(habits, tasks: tasks)
+        if granted, let owner = account?.id { await NativePushRegistration.shared.activate(accountId: owner) }
         if !granted { errorMessage = "Уведомления выключены. Разрешите их в Настройках iPhone → Уведомления → Планировыч." }
     }
 
@@ -510,6 +511,7 @@ final class NativeWorkspaceSession: ObservableObject {
     func logout() async {
         guard !isWorking else { return }
         isWorking = true
+        await NativePushRegistration.shared.deactivate()
         await NativeHabitNotifications.clear()
         await api.logOut()
         account = nil
@@ -544,6 +546,7 @@ final class NativeWorkspaceSession: ObservableObject {
         spheres = loadedSpheres
         if let progress = await fetchedAchievements, account?.id == owner { achievements = progress }
         await NativeHabitNotifications.syncIfAuthorized(habits, tasks: tasks)
+        if account?.id == owner { await NativePushRegistration.shared.activate(accountId: owner) }
     }
 
     private func handle(_ error: Error) {
@@ -554,7 +557,10 @@ final class NativeWorkspaceSession: ObservableObject {
             api.clearLocalSession()
             account = nil
             achievements = nil
-            Task { await NativeHabitNotifications.clear() }
+            Task {
+                await NativePushRegistration.shared.deactivate()
+                await NativeHabitNotifications.clear()
+            }
             tasks = []
             spheres = []
             habits = []

@@ -28,16 +28,23 @@ enum NativeHabitNotifications {
         }
     }
 
-    static func clear() async {
+    static func clearPending() async {
         generation += 1
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix(prefix) }.map(\.identifier))
+    }
+    static func clear() async {
+        await clearPending()
+        let center = UNUserNotificationCenter.current()
         let delivered = await center.deliveredNotifications()
-        center.removeDeliveredNotifications(withIdentifiers: delivered.filter { $0.request.identifier.hasPrefix(prefix) }.map { $0.request.identifier })
+        center.removeDeliveredNotifications(withIdentifiers: delivered.filter {
+            $0.request.identifier.hasPrefix(prefix) || $0.request.content.userInfo["notificationId"] != nil
+        }.map { $0.request.identifier })
     }
 
     private static func sync(_ habits: [RemoteHabit], tasks: [RemoteTask]) async {
+        if NativePushRegistration.shared.remoteActive { await clearPending(); return }
         generation += 1
         let ticket = generation
         let center = UNUserNotificationCenter.current()
