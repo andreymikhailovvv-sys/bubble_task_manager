@@ -31,6 +31,12 @@ jobs:
       - name: Print Xcode version
         run: xcodebuild -version
 
+      - name: Verify native rich text parsing
+        shell: bash
+        run: |
+          swiftc ios-app/Planirovych/NativeRichTextParser.swift ios-app/tests/RichTextParserChecks.swift -o "$RUNNER_TEMP/rich-text-checks"
+          "$RUNNER_TEMP/rich-text-checks"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

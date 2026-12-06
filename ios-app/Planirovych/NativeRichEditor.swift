@@ -50,6 +50,7 @@ final class NativeRichEditorController: ObservableObject {
         }
         if selected.length == 0 {
             view.typingAttributes[.font] = font(current)
+            return
         } else {
             var runs: [(NSRange, UIFont)] = []
             view.textStorage.enumerateAttribute(.font, in: selected) { value, range, _ in
@@ -69,7 +70,7 @@ final class NativeRichEditorController: ObservableObject {
         if range.length > 0 {
             view.textStorage.addAttribute(key, value: value, range: range)
             view.selectedRange = range
-        } else { view.typingAttributes[key] = value }
+        } else { view.typingAttributes[key] = value; return }
         markChanged()
     }
 
@@ -83,7 +84,7 @@ final class NativeRichEditorController: ObservableObject {
             view.selectedRange = NSRange(location: min(NSMaxRange(range), view.textStorage.length), length: 0)
         }
         view.typingAttributes[.font] = font
-        markChanged()
+        if range.length > 0 { markChanged() }
     }
 
     func listPrefix(_ prefix: String) {
@@ -111,7 +112,7 @@ final class NativeRichEditorController: ObservableObject {
             let paragraph = text.paragraphRange(for: NSRange(location: cursor, length: 0))
             guard paragraph.length > 0 else { break }
             let raw = text.substring(with: paragraph)
-            let line = raw.trimmingCharacters(in: .newlines)
+            let line = String(raw.dropLast(raw.reversed().prefix(while: { $0.isNewline }).count))
             let length = (line as NSString).length
             let content = NSRange(location: paragraph.location, length: min(length, paragraph.length))
             let firstFont = storage.attribute(.font, at: cursor, effectiveRange: nil) as? UIFont
@@ -121,6 +122,7 @@ final class NativeRichEditorController: ObservableObject {
             storage.enumerateAttributes(in: content) { attributes, range, _ in
                 var part = NativeRichNote.escape(text.substring(with: range))
                 let traits = (attributes[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
+                if traits.contains(.traitMonoSpace) && tag == "p" { part = "<code>\(part)</code>" }
                 if traits.contains(.traitBold) && tag == "p" { part = "<strong>\(part)</strong>" }
                 if traits.contains(.traitItalic) { part = "<em>\(part)</em>" }
                 if (attributes[.underlineStyle] as? Int ?? 0) != 0 { part = "<u>\(part)</u>" }

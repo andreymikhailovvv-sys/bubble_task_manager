@@ -122,11 +122,14 @@ enum NativeRichTextParser {
         let key = value as NSString
         if let cached = cache.object(forKey: key) { return cached }
         let result: Document
-        if !isHTML(value) && !value.contains(where: { "*_~#\u{0060}[>&".contains($0) }) {
+        let html = isHTML(value)
+        let markdown = value.contains(where: { "*_~#`[>&".contains($0) }) ||
+            value.hasPrefix("- ") || value.hasPrefix("+ ") || value.contains("\n- ") || value.contains("\n+ ")
+        if !html && !markdown {
             // Ordinary text does not need tokenization at all.
             result = Document(value.isEmpty ? [] : [Run(text: value, style: Style())])
         } else {
-            result = Document(parseHTML(isHTML(value) ? value : markdownHTML(value)))
+            result = Document(parseHTML(html ? value : markdownHTML(value)))
         }
         // Large documents are rendered once, not retained indefinitely.
         let cost = value.utf8.count + result.plain.utf8.count + result.runs.count * 96
