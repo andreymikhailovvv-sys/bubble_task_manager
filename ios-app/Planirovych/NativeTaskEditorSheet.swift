@@ -307,82 +307,19 @@ struct NativeMarkdownPreview: View {
 struct NativeMarkdownEditor: View {
     @Binding var value: String
     @State private var editing = false
-    @State private var selection = NSRange(location: 0, length: 0)
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button {
-                    if !editing { selection = NSRange(location: (value as NSString).length, length: 0) }
-                    editing.toggle()
-                } label: {
-                    Label(editing ? "Просмотр" : "Редактировать", systemImage: editing ? "eye" : "pencil")
-                }.buttonStyle(.borderless)
-                Spacer()
-            }
-            if editing {
-                HStack(spacing: 18) {
-                    Button { format("**", "**") } label: { Image(systemName: "bold") }
-                    Button { format("*", "*") } label: { Image(systemName: "italic") }
-                    Button { format("~~", "~~") } label: { Image(systemName: "strikethrough") }
-                    Button { format("# ", "", line: true) } label: { Image(systemName: "textformat.size") }
-                    Button { format("- ", "", line: true) } label: { Image(systemName: "list.bullet") }
-                }.buttonStyle(.borderless).font(.subheadline)
-                NativeMarkdownTextView(value: $value, selection: $selection).frame(minHeight: 150)
-            } else {
-                NativeMarkdownPreview(value: value)
-                    .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading)
-                    .onTapGesture { selection = NSRange(location: (value as NSString).length, length: 0); editing = true }
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            Button { editing = true } label: {
+                Label("Редактировать", systemImage: "pencil")
+            }.buttonStyle(.borderless)
+            NativeMarkdownPreview(value: value)
+                .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onTapGesture { editing = true }
         }
-    }
-    private func format(_ prefix: String, _ suffix: String, line: Bool = false) {
-        let text = value as NSString
-        guard selection.location <= text.length, NSMaxRange(selection) <= text.length else { return }
-        let range = line ? text.lineRange(for: selection) : selection
-        let selected = text.substring(with: range)
-        if line {
-            value = text.replacingCharacters(in: range, with: prefix + selected)
-            selection = NSRange(location: range.location + (prefix as NSString).length, length: range.length)
-        } else {
-            value = text.replacingCharacters(in: range, with: prefix + selected + suffix)
-            selection = NSRange(location: range.location + (prefix as NSString).length, length: range.length)
-        }
-    }
-}
-private struct NativeMarkdownTextView: UIViewRepresentable {
-    @Binding var value: String
-    @Binding var selection: NSRange
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.font = .preferredFont(forTextStyle: .body)
-        view.backgroundColor = .clear
-        view.delegate = context.coordinator
-        view.text = value
-        view.selectedRange = selection
-        return view
-    }
-    func updateUIView(_ view: UITextView, context: Context) {
-        context.coordinator.parent = self
-        if view.text != value {
-            context.coordinator.updating = true
-            view.text = value
-            view.selectedRange = selection
-            context.coordinator.updating = false
-        }
-    }
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-    final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: NativeMarkdownTextView
-        var updating = false
-        init(_ parent: NativeMarkdownTextView) { self.parent = parent }
-        func textViewDidChange(_ textView: UITextView) {
-            guard !updating else { return }
-            parent.value = textView.text
-            parent.selection = textView.selectedRange
-        }
-        func textViewDidChangeSelection(_ textView: UITextView) {
-            guard !updating else { return }
-            parent.selection = textView.selectedRange
+        .sheet(isPresented: $editing) {
+            NativeRichEditorSheet(value: $value)
+                .presentationDetents([.large])
         }
     }
 }
