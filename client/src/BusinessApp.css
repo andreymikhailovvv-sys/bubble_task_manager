@@ -624,3 +624,13 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-storage-open strong{font-size:14px;color:var(--work-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .work-root .work-storage-open small{font-size:12px;color:var(--work-muted)}
 .work-root .work-storage-item .work-storage-actions{flex-wrap:nowrap}
+
+.work-root .work-create-dialog{scrollbar-width:thin;scrollbar-color:var(--work-control-border) transparent;scrollbar-gutter:stable}
+.work-root .work-create-dialog::-webkit-scrollbar{width:5px;height:5px}
+.work-root .work-create-dialog::-webkit-scrollbar-button{display:none;width:0;height:0}
+.work-root .work-create-dialog::-webkit-scrollbar-track{background:transparent}
+.work-root .work-create-dialog::-webkit-scrollbar-thumb{background:var(--work-control-border);border-radius:10px}
+.work-root .work-audit-full{max-height:65vh;overflow:auto;scrollbar-width:thin}
+
+.work-root .work-join .work-create-dialog::backdrop,.work-join .work-create-dialog::backdrop{backdrop-filter:blur(7px)}
+.work-root .work-credential-values{display:grid;gap:12px;margin:12px 0}.work-root .work-credential-values label{display:grid;gap:6px}.work-root .work-credential-values input{width:100%;padding:10px;border:1px solid var(--work-border);border-radius:8px;color:var(--work-text);background:var(--work-surface-raised);font-family:monospace}

@@ -102,7 +102,7 @@ test('Work audit, revocation and account deletion keep tenant changes atomic',as
  assert.match(schema,/model OrganizationAuditEvent/);
  assert.match(sql,/CREATE TABLE "OrganizationAuditEvent"/);
  assert.doesNotMatch(sql,/ALTER TABLE "(User|Task|Sphere)"/);
- assert.match(company,/get\('\/:organizationId\/audit'[\s\S]*?managerFor\(req,res\)[\s\S]*?where:\{organizationId:req\.params\.organizationId\}/);
+ assert.match(company,/get\('\/:organizationId\/audit'[\s\S]*?managerFor\(req,res\)[\s\S]*?where:\{organizationId\}/);
  assert.match(company,/recordWorkAudit\(tx,organizationId,currentActor\.userId,'MEMBER_UPDATED'/);
  assert.match(company,/organizationInvitation\.updateMany\(\{where:\{organizationId,createdById:target\.userId/);
  assert.match(invites,/!issuer\|\|!canGrantWorkRole\(issuer,invitation\.role,invitation\.customRoleId\)/);
@@ -111,8 +111,15 @@ test('Work audit, revocation and account deletion keep tenant changes atomic',as
  assert.match(deletion,/owners<=1\)return false/);
  assert.match(deletion,/tx\.user\.delete/);
  assert.match(deletion,/TransactionIsolationLevel\.Serializable/);
- assert.match(join,/api\.register\(/);
- assert.match(join,/consentAccepted:consent/);
+ assert.match(join,/api\.provisionWorkInvitation\(/);
+ // The new provisioning UI passes consent as a typed argument rather than a registration object.
+ assert.match(join,/api\.provisionWorkInvitation\(token,name,consent\)/);
+ assert.match(join,/if\(busy\|\|!consent\)return/);
+ const invitationClient=await read('../../client/src/lib/api.ts');
+ assert.match(invitationClient,/provisionWorkInvitation:[\s\S]*?JSON\.stringify\(\{name,consentAccepted\}\)/);
+ const provision=invites.slice(invites.indexOf("workInvitationRouter.post('/:token/provision'"));
+ assert.match(provision,/req\.body\?\.consentAccepted!==true/);
+ assert.match(provision,/tx\.userConsent\.create\(/);
  assert.match(join,/api\.previewWorkInvitation\(token\)/);
  assert.match(audit,/api\.getWorkAudit\(organizationId\)/);
 });
@@ -485,4 +492,16 @@ test('sheet free text is advisory and does not become a fake employee or payment
  assert.match(sheet,/if\(invalidChoice\)delta.sheetText/);
  assert.doesNotMatch(sheet,/disabled=\{busy\|\|invalidChoice\}/);
  assert.match(modules,/if\(!platform&&!available\)return null/);
+});
+
+test('managed employees use one-time passwords and tenant-specific reset',async()=>{
+ const {newWorkLogin,newWorkPassword}=await import('../src/lib/work-managed-account.js');
+ assert.match(newWorkLogin(),/^work_[a-f0-9]{16}$/);
+ assert.ok(newWorkPassword().length>=24);
+ assert.notEqual(newWorkPassword(),newWorkPassword());
+ const [invites,auth,credentials,company]=await Promise.all([read('../src/routes/business-invitations.ts'),read('../src/middleware/auth.ts'),read('../src/lib/work-managed-account.ts'),read('../src/routes/business-company-management.ts')]);
+ assert.match(invites,/passwordHash:authService.hashPassword\(password\)/);
+ assert.match(credentials,/authVersion:\{increment:1\}/);
+ assert.match(auth,/identity.workManagedOrganizationId/);
+ assert.match(company,/actor\?\.role!=='OWNER'/);
 });

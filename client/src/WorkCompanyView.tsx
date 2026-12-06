@@ -6,6 +6,7 @@ import WorkScheduleView from './WorkScheduleView';
 import WorkProjectsView from './WorkProjectsView';
 import WorkOverviewDashboard from './WorkOverviewDashboard';
 import WorkAuditLog from './WorkAuditLog';
+import {WorkCredentialDialog} from './WorkManagedCredentials';
 import WorkCreateDialog from './WorkCreateDialog';
 import WorkConfigurationPanel,{WorkRoleEditor,canManageRoles,hasPermission,roleValue,rolePayload} from './WorkConfigurationPanel';
 import WorkModuleSettings,{isWorkTabVisible} from './WorkModuleSettings';
@@ -35,6 +36,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
   const [roleEditorOpen,setRoleEditorOpen]=useState(false);
   const [newInvite,setNewInvite] = useState('');
   const [copied,setCopied] = useState(false);
+  const [credentialMember,setCredentialMember]=useState<WorkWorkspace['members'][number]|null>(null);
   const [createDialog,setCreateDialog]=useState<'invite'|'department'|null>(null);
   const reload = async () => {
     const [result,config] = await Promise.all([api.getWorkWorkspace(id),api.getWorkConfiguration(id)]);
@@ -138,7 +140,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
         <div className="work-members">
           {members.map(member => <div key={member.id} className="work-member">
             <div className="work-member-avatar">{displayName(member).charAt(0).toUpperCase()}</div>
-            <div className="work-member-name"><strong>{displayName(member)} {member.userId === currentUserId && <small>(вы)</small>}</strong><span>{member.username ? '@'+member.username : member.email || 'Аккаунт Планировыча'}</span></div>
+            <div className="work-member-name"><strong>{displayName(member)} {member.userId === currentUserId && <small>(вы)</small>}</strong><span>{member.username ? '@'+member.username : member.email || 'Аккаунт Планировыча'}</span>{organization.role==='OWNER'&&member.managed&&member.role!=='OWNER'&&<button type="button" className="work-schedule-text-button" onClick={()=>setCredentialMember(member)}>Логин и пароль</button>}</div>
             <label className="work-field"><span>Роль</span><select value={roleValue(member)} disabled={busy || !canEditRole(member)}
               onChange={event=>selectRole(member,event.target.value)}>
                 {roles.map(role=><option key={role} value={role} disabled={!roleChoices.includes(role)}>{labels[role]}</option>)}
@@ -162,6 +164,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
         </div>)}
           {!departments.length && <div className="work-muted">Подразделения ещё не созданы.</div>}
         </div>
+        {credentialMember&&<WorkCredentialDialog member={{id:credentialMember.id,name:credentialMember.name,login:credentialMember.username}} onClose={()=>{setCredentialMember(null);void reload();}} onSave={v=>api.changeWorkCredentials(id,credentialMember.id,v)}/>}
         {manager && createDialog==='department'&&<WorkCreateDialog title="Создать подразделение" busy={busy} error={error} onClose={()=>setCreateDialog(null)}><form className="work-company-form" onSubmit={makeDepartment}><label htmlFor="work-new-department">Новое подразделение</label><div><input id="work-new-department" value={departmentName} onChange={event=>setDepartmentName(event.target.value)} placeholder="Например, Отдел продаж" maxLength={80} required/><button type="submit" disabled={busy || departmentName.trim().length<2}><Plus size={16}/> Создать</button></div></form></WorkCreateDialog>}
       </div>
       {roleManager && <div className="work-company-panel">
@@ -185,7 +188,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {section === 'settings' && <><div className="work-company-panel">
       <h2>Настройки организации</h2><p>Название компании видят её участники. Менять его могут владелец и администратор.</p>
       <form className="work-company-form" onSubmit={rename}><label htmlFor="work-company-name">Название компании</label><div><input id="work-company-name" maxLength={100} value={companyName} onChange={e=>setCompanyName(e.target.value)} disabled={!manager || busy} required/><button type="submit" disabled={!manager || busy || companyName.trim().length<2 || companyName===organization.name}>Сохранить <ArrowRight size={15}/></button></div></form>
-      <div className="work-company-details"><div>Идентификатор компании <code>{organization.id}</code></div><div>Дата создания <strong>{new Date(organization.createdAt).toLocaleDateString('ru-RU')}</strong></div><div>Твоя роль <strong>{labels[organization.role]}</strong></div></div>
+      <div className="work-company-details"><div>Дата создания <strong>{new Date(organization.createdAt).toLocaleDateString('ru-RU')}</strong></div><div>Твоя роль <strong>{labels[organization.role]}</strong></div></div>
     </div>{hasPermission(organization,'tabs.manage')&&<WorkModuleSettings policy={workspace.organization} onSave={async next=>{
       const result=await api.updateWorkTabs(id,next.hiddenTabs);
       onRenamed(result.organization);setData(previous=>previous?{...previous,organization:result.organization}:previous);

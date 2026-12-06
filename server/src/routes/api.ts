@@ -58,6 +58,7 @@ import {workScheduleRouter} from './business-schedule.js';
 import {workConfigurationRouter} from './business-configuration.js';
 import {normalizeOrganizationName} from '../lib/organization-access.js';
 import {applySchedulePreset} from '../lib/work-schedule-presets.js';
+import {changeManagedCredentials} from '../lib/work-managed-account.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPolicyFields} from '../lib/work-modules.js';
 import { workProjectsRouter } from './business-projects.js';
@@ -866,6 +867,7 @@ apiRouter.post('/auth/login', async (req, res) => {
     return;
   }
 
+  if(user.workManagedOrganizationId&&process.env.NODE_ENV==='production'&&req.hostname.toLowerCase()!=='work.planirovych.ru'){res.status(403).json({error:'Корпоративный аккаунт доступен только на work.planirovych.ru'});return;}
   accountLoginLimiter.reset(accountRateLimitKey(login));
   setAuthCookies(res, user);
   console.info(`[Auth] login success userId=${user.id} login=${login} ${authRequestContext(req)}`);
@@ -1169,6 +1171,16 @@ apiRouter.post('/admin/organizations/:id/schedule-preset',asyncHandler(async(req
   await applySchedulePreset(tx,org.id,preset);await recordWorkAudit(tx,org.id,'platform-admin','CATALOG_TEMPLATE_APPLIED',org.id,{template:preset});return 'ok';
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
  if(result!=='ok'){res.status(result==='missing'?404:409).json({error:result==='missing'?'Организация не найдена':'Сначала включите расписание'});return;}res.json({ok:true});
+}));
+apiRouter.post('/admin/organizations/:id/managed-members',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;res.set('Cache-Control','private, no-store');
+ const members=await prisma.organizationMember.findMany({where:{organizationId:req.params.id,user:{workManagedOrganizationId:req.params.id},role:{not:'OWNER'}},select:{id:true,user:{select:{name:true,username:true}}}});res.json({members:members.map(m=>({id:m.id,name:m.user.name,login:m.user.username}))});
+}));
+apiRouter.post('/admin/organizations/:id/members/:memberId/credentials',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;res.set('Cache-Control','private, no-store');
+ const result=await prisma.$transaction(tx=>changeManagedCredentials(tx,req.params.id,req.params.memberId,'platform-admin',req.body?.login,req.body?.resetPassword===true),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(result.status!=='ok'){res.status(result.status==='missing'?404:409).json({error:'Недоступный корпоративный аккаунт или логин (формат work_...)'});return;}
+ res.json({login:result.login,password:result.password});
 }));
 apiRouter.post('/admin/organizations/:id/storage-quota',asyncHandler(async(req,res)=>{
  if(!requireAdminPassword(req,res))return;

@@ -92,6 +92,21 @@ async function customValues(tx:Prisma.TransactionClient,organizationId:string,va
  return entries;
 }
 type EventRow=Prisma.OrganizationScheduleEventGetPayload<{}>;
+function guideName(value:string){return value.trim().replace(/\s+/g,' ');}
+async function rememberGuide(tx:Prisma.TransactionClient,organizationId:string,venueItemId:string,name:string,memberId:string|null=null){
+ const label=guideName(name);if(!label||label.length>160)return;
+ const normalizedName=label.toLocaleLowerCase('ru-RU');
+ const where={organizationId_venueItemId_normalizedName:{organizationId,venueItemId,normalizedName}};
+ const old=await tx.organizationScheduleGuide.findUnique({where});
+ if(old){if(memberId&&!old.memberId)await tx.organizationScheduleGuide.update({where:{id:old.id},data:{memberId}});return;}
+ if(await tx.organizationScheduleGuide.count({where:{organizationId,venueItemId}})>=1000)return;
+ await tx.organizationScheduleGuide.create({data:{organizationId,venueItemId,name:label,normalizedName,memberId}});
+}
+async function rememberEventGuides(tx:Prisma.TransactionClient,organizationId:string,venueItemId:string|null,guideMemberIds:string[],freeText:string|undefined){
+ if(!venueItemId)return;
+ for(const name of (freeText??'').split(/[;\n]+/).slice(0,50)){const label=guideName(name);if(label&&label.length<=160&&/[\p{L}]/u.test(label))await rememberGuide(tx,organizationId,venueItemId,label);}
+ if(guideMemberIds.length){const members=await tx.organizationMember.findMany({where:{organizationId,id:{in:guideMemberIds}},select:{id:true,user:{select:{name:true,username:true}}}});for(const m of members)await rememberGuide(tx,organizationId,venueItemId,m.user.name||m.user.username||m.id,m.id);}
+}
 async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:EventRow,allowDraft=false){
  const organizationId=req.params.organizationId,b=req.body||{};
  const get=(k:keyof EventRow,initial:unknown=null)=>Object.prototype.hasOwnProperty.call(b,k)?b[k]:previous?.[k]??initial;
@@ -119,6 +134,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  const customerId=get('customerId');
  const customer=customerId?await tx.organizationScheduleCustomer.findFirst({where:{id:id(customerId)??'',organizationId,...(previous?.customerId===customerId?{}:{archivedAt:null})}}):null;
  if(customerId&&!customer)return bad('Заказчик не принадлежит организации');
+ await rememberEventGuides(tx,organizationId,venueItemId,guideMemberIds,sheetText.guideMemberIds);
  return {title:allowDraft?(text(get('title'),240)??''):text(get('title'),240,true)!,customerId:customer?.id??null,kind:kind as string,startsAt,endsAt,timeZone,resourceId:resource?.id??null,venueItemId,
  typeItemId:await lookup('typeItemId','excursion_types'),paymentItemId:await lookup('paymentItemId','payment_types'),sourceItemId:await lookup('sourceItemId','booking_sources'),
  customerName:text(get('customerName'),240),customerPhone:text(get('customerPhone'),80),plannedParticipants,actualParticipants,guideMemberIds,notes:text(get('notes'),20000),
@@ -264,7 +280,7 @@ function shiftHours(start:unknown,end:unknown){
 }
 async function shiftMember(tx:Prisma.TransactionClient,organizationId:string,value:unknown){
  const memberId=id(value);
- if(!memberId||!await tx.organizationMember.findFirst({where:{id:memberId,organizationId}}))return bad('Сотрудник не принадлежит организации');
+ if(!memberId||(!await tx.organizationMember.findFirst({where:{id:memberId,organizationId}})&&!(memberId.startsWith('guide:')&&await tx.organizationScheduleGuide.findFirst({where:{id:memberId.slice(6),organizationId,memberId:null}}))))return bad('Сотрудник не принадлежит организации');
  return memberId;
 }
 workScheduleRouter.get('/:organizationId/schedule/shifts',asyncHandler(async(req,res)=>{
@@ -273,9 +289,9 @@ workScheduleRouter.get('/:organizationId/schedule/shifts',asyncHandler(async(req
   const from=req.query.from,to=req.query.to;
   if(!validShiftDay(from)||!validShiftDay(to)||shiftDistance(from,to)<0||shiftDistance(from,to)>92)return bad('Некорректный период смен');
   const organizationId=req.params.organizationId;
-  const [patterns,exceptions,members]=await Promise.all([prisma.organizationShiftPattern.findMany({where:{organizationId}}),prisma.organizationShiftException.findMany({where:{organizationId,day:{gte:from,lte:to}}}),prisma.organizationMember.findMany({where:{organizationId},select:{id:true}})]);
-  const ids=new Set(members.map(m=>m.id));
-  res.json({patterns:patterns.filter(p=>ids.has(p.memberId)),exceptions:exceptions.filter(e=>ids.has(e.memberId)).map(e=>({...e,note:null}))});
+  const [patterns,exceptions,members,guides]=await Promise.all([prisma.organizationShiftPattern.findMany({where:{organizationId}}),prisma.organizationShiftException.findMany({where:{organizationId,day:{gte:from,lte:to}}}),prisma.organizationMember.findMany({where:{organizationId},select:{id:true}}),prisma.organizationScheduleGuide.findMany({where:{organizationId},orderBy:{name:'asc'},take:5000})]);
+  const ids=new Set([...members.map(m=>m.id),...guides.filter(g=>!g.memberId).map(g=>'guide:'+g.id)]);
+  res.json({guides,patterns:patterns.filter(p=>ids.has(p.memberId)),exceptions:exceptions.filter(e=>ids.has(e.memberId)).map(e=>({...e,note:null}))});
  }catch(e){respond(res,e);}
 }));
 workScheduleRouter.post('/:organizationId/schedule/shifts/pattern',write(async(tx,req)=>{
@@ -434,4 +450,36 @@ workScheduleRouter.post('/:organizationId/schedule/layout',write(async(tx,req)=>
  if(layout.rows.some(k=>k.startsWith('custom:')&&!fields.some(f=>'custom:'+f.id===k)))return bad('Неизвестное поле');
  await tx.organization.update({where:{id:organizationId},data:{scheduleLayouts:{...jsonObject(org.scheduleLayouts),[scope]:layout} as Prisma.InputJsonObject}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{scope,action:'layout'});return {layout};
+}));
+
+workScheduleRouter.post('/:organizationId/schedule/sheet/selection',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,b=req.body||{};
+ if(!sheetMonth(b.month)||!Array.isArray(b.cellKeys)||!b.cellKeys.length||b.cellKeys.length>500||b.cellKeys.some((k:unknown)=>!validSheetKey(k,b.month)))return bad('Некорректное выделение');
+ const venueScope=await sheetScope(tx,organizationId,b.venue),month=b.month as string;
+ if(venueScope==='all')return bad('Выберите площадку');
+ const style=b.style===undefined?undefined:parseSheetStyle(b.style);if(style===null||(!style&&b.clearStyle!==true))return bad('Некорректное оформление');
+ const keys=[...new Set<string>(b.cellKeys)],existing=await tx.organizationScheduleAnnotation.findMany({where:{organizationId,month,venueScope,cellKey:{in:keys}}}),byKey=new Map(existing.map(a=>[a.cellKey,a]));
+ if(await tx.organizationScheduleAnnotation.count({where:{organizationId,month,venueScope}})+keys.length-existing.length>20000)return conflict('Лимит оформленных ячеек');
+ const annotations=[];for(const cellKey of keys){const key={organizationId,month,venueScope,cellKey},current=byKey.get(cellKey),data={style:(b.clearStyle===true?{}:{...jsonObject(current?.style),...style}) as Prisma.InputJsonObject};annotations.push(await tx.organizationScheduleAnnotation.upsert({where:{organizationId_month_venueScope_cellKey:key},create:{...key,...data,comments:[]},update:data,select:{cellKey:true,style:true,comments:true}}));}
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{month,count:keys.length});return {annotations};
+}));
+
+workScheduleRouter.post('/:organizationId/schedule/guides',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,b=req.body||{},venueItemId=await dictionaryItem(tx,organizationId,b.venueItemId,'venues');
+ if(!venueItemId)return bad('Выберите площадку');const name=text(b.name,160,true)!;
+ const memberId=b.memberId?await shiftMember(tx,organizationId,b.memberId):null;
+ if(memberId?.startsWith('guide:'))return bad('Выберите учётную запись сотрудника');
+ await rememberGuide(tx,organizationId,venueItemId,name,memberId);
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHIFT_UPDATED',undefined,{venueItemId,action:'guide_added'});return {ok:true};
+}));
+workScheduleRouter.post('/:organizationId/schedule/shifts/team',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,b=req.body||{},venueItemId=await dictionaryItem(tx,organizationId,b.venueItemId,'venues');
+ if(!venueItemId)return bad('Выберите площадку');if(!['1 смена','2 смена'].includes(b.teamName)||!validShiftDay(b.anchorDay)||![[2,2],[5,2]].some(([w,o])=>b.workDays===w&&b.offDays===o)||!Array.isArray(b.memberIds)||b.memberIds.length>200)return bad('Некорректная смена');
+ const ids=[...new Set<string>(b.memberIds)];const guides=await tx.organizationScheduleGuide.findMany({where:{organizationId,venueItemId}});
+ const allowed=new Set(guides.map(g=>g.memberId??'guide:'+g.id));if(ids.some(id=>!allowed.has(id)))return bad('Экскурсовод не относится к площадке');
+ for(const memberId of ids){await shiftMember(tx,organizationId,memberId);const old=await tx.organizationShiftPattern.findUnique({where:{organizationId_memberId:{organizationId,memberId}}});if(old?.venueItemId&&old.venueItemId!==venueItemId)return conflict('Сотрудник уже назначен на смену другой площадки');}
+ const data={venueItemId,teamName:b.teamName as string,anchorDay:b.anchorDay as string,workDays:b.workDays as number,offDays:b.offDays as number,...shiftHours(b.startMinute,b.endMinute)};
+ await tx.organizationShiftPattern.deleteMany({where:{organizationId,venueItemId,teamName:data.teamName,memberId:{notIn:ids}}});
+ for(const memberId of ids)await tx.organizationShiftPattern.upsert({where:{organizationId_memberId:{organizationId,memberId}},create:{organizationId,memberId,...data},update:data});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHIFT_UPDATED',undefined,{venueItemId,teamName:data.teamName,count:ids.length});return {ok:true};
 }));

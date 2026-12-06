@@ -12,6 +12,7 @@ import {
 
 import {parseWorkKeys,WORK_OPTIONAL_TABS,workPolicyFields} from '../lib/work-modules.js';
 import {permissionFields,customRoleFields,publicWorkAccess,canManageCustomRoles,canGrantWorkRole,canChangeCustomMembership,hasWorkPermission,type PermissionSubject} from '../lib/work-permissions.js';
+import {changeManagedCredentials} from '../lib/work-managed-account.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 
 export const workCompanyRouter = Router();
@@ -80,7 +81,7 @@ workCompanyRouter.get('/:organizationId/workspace', asyncHandler(async (req, res
     prisma.organizationMember.findMany({
       where: { organizationId },
       select: { id: true, userId: true, ...permissionFields, departmentId: true, createdAt: true,
-        user: { select: { name: true, username: true, email: true } } },
+        user: { select: { name: true, username: true, email: true,workManagedOrganizationId:true } } },
       orderBy: { createdAt: 'asc' }
     }),
     prisma.organizationDepartment.findMany({ where: { organizationId }, select: { id: true, name: true, createdAt: true }, orderBy: { createdAt: 'asc' } }),
@@ -97,7 +98,7 @@ workCompanyRouter.get('/:organizationId/workspace', asyncHandler(async (req, res
     members: members.map(member => ({
       id: member.id, userId: member.userId, role: member.role,...publicWorkAccess(member),
       departmentId: member.departmentId, createdAt: member.createdAt,
-      name: member.user.name, username: member.user.username,
+      name: member.user.name, username: member.user.username,managed:member.user.workManagedOrganizationId===organizationId,
       ...(canManageOrganization(actor.role) ? { email: member.user.email } : {})
     })),
     departments, invitations:invitations.map(({customRole,...invite})=>({...invite,roleName:customRole?.name??null})) });
@@ -129,11 +130,13 @@ workCompanyRouter.patch('/:organizationId/tabs',asyncHandler(async(req,res)=>{
 workCompanyRouter.get('/:organizationId/audit', asyncHandler(async(req,res)=>{
   const actor=await managerFor(req,res);
   if(!actor)return;
+  const organizationId=req.params.organizationId,cursor=typeof req.query.cursor==='string'?req.query.cursor:null;
+  if(cursor&&!await prisma.organizationAuditEvent.findFirst({where:{id:cursor,organizationId},select:{id:true}})){res.status(400).json({error:'Некорректная страница журнала'});return;}
   const events=await prisma.organizationAuditEvent.findMany({
-    where:{organizationId:req.params.organizationId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100,
+    where:{organizationId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:101,...(cursor?{cursor:{id:cursor},skip:1}:{}),
     select:{id:true,actorUserId:true,action:true,targetId:true,details:true,createdAt:true}
   });
-  res.json({events});
+  res.json({events:events.slice(0,100),nextCursor:events.length>100?events[99].id:null});
 }));
 
 workCompanyRouter.patch('/:organizationId', asyncHandler(async (req, res) => {
@@ -333,4 +336,15 @@ workCompanyRouter.delete('/:organizationId/invitations/:invitationId', asyncHand
     if(!change.count){res.status(404).json({error:'Активное приглашение не найдено'});return;}
     res.json({ok:true});
   }catch(error){if(!dbFailure(error,res))throw error;}
+}));
+
+workCompanyRouter.post('/:organizationId/members/:memberId/credentials',asyncHandler(async(req,res)=>{
+ try{const result=await prisma.$transaction(async tx=>{
+ const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{role:true}});
+ if(actor?.role!=='OWNER')return {status:'forbidden' as const};
+ return changeManagedCredentials(tx,req.params.organizationId,req.params.memberId,req.user!.id,req.body?.login,req.body?.resetPassword===true);
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(result.status!=='ok'){res.status(result.status==='forbidden'?403:result.status==='missing'?404:409).json({error:'Недоступный корпоративный аккаунт или логин (формат work_...)'});return;}
+ res.json({login:result.login,password:result.password});
+ }catch(e){if(!dbFailure(e,res))throw e;}
 }));

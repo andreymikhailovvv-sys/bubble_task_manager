@@ -233,6 +233,7 @@ model Organization {
   hiddenTabs String[] @default(["ai"])
   scheduleEvents OrganizationScheduleEvent[]
   scheduleResources OrganizationScheduleResource[]
+  scheduleGuides OrganizationScheduleGuide[]
   shiftPatterns OrganizationShiftPattern[]
   shiftExceptions OrganizationShiftException[]
   scheduleCustomers OrganizationScheduleCustomer[]
@@ -410,6 +411,7 @@ model User {
   telegramEmailVerificationOutreach TelegramEmailVerificationOutreach?
   username     String?  @unique
   passwordHash String?
+  workManagedOrganizationId String?
   deviceId     String?  @unique
   name         String?
   googleSub    String?  @unique
@@ -1981,6 +1983,7 @@ model OrganizationScheduleEvent {
 
 model OrganizationShiftPattern {
  id String @id @default(cuid())
+ venueItemId String?
  organizationId String
  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
  memberId String
@@ -2077,4 +2080,16 @@ model OrganizationStorageFile {
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
  @@index([organizationId,folderId,state])
+}
+
+model OrganizationScheduleGuide {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ venueItemId String
+ name String
+ normalizedName String
+ memberId String?
+ @@unique([organizationId,venueItemId,normalizedName],map:"OrganizationScheduleGuide_org_venue_name_key")
+ @@index([organizationId,venueItemId])
 }

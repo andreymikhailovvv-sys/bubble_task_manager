@@ -538,9 +538,10 @@ export type StandaloneNote = {
 };
 
 export type WorkRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER' | 'VIEWER';
-export type WorkShiftPattern={memberId:string;teamName:string;anchorDay:string;workDays:number;offDays:number;startMinute:number;endMinute:number};
+export type WorkScheduleGuide={id:string;venueItemId:string;name:string;memberId:string|null};
+export type WorkShiftPattern={venueItemId?:string|null;memberId:string;teamName:string;anchorDay:string;workDays:number;offDays:number;startMinute:number;endMinute:number};
 export type WorkShiftException={memberId:string;day:string;kind:'WORK'|'OFF'|'LEAVE'|'SICK';startMinute:number|null;endMinute:number|null;note:string|null};
-export type WorkShifts={patterns:WorkShiftPattern[];exceptions:WorkShiftException[]};
+export type WorkShifts={guides?:WorkScheduleGuide[];patterns:WorkShiftPattern[];exceptions:WorkShiftException[]};
 export type WorkSheetStyle={background?:string|null;foreground?:string|null;bold?:boolean;italic?:boolean;underline?:boolean;border?:boolean};
 export type WorkSheetComment={id:string;authorUserId:string;text:string;createdAt:string};
 export type WorkSheetAnnotation={cellKey:string;style:WorkSheetStyle;comments:WorkSheetComment[]};
@@ -573,7 +574,7 @@ export type WorkFieldKind='text'|'number'|'list'|'employee';
 export type WorkFieldDefinition={id:string;scope:'excursion';name:string;kind:WorkFieldKind;required:boolean;visible:boolean;sortOrder:number;dictionaryId:string|null};
 export type WorkConfiguration={roles:WorkCustomRole[];dictionaries:WorkDictionary[];fields:WorkFieldDefinition[]};
 export type WorkOrganization = Partial<WorkModulePolicy> & WorkAccess & { id: string; name: string; role: WorkRole; createdAt: string; updatedAt: string };
-export type WorkMember = WorkAccess & { id: string; userId: string; name: string | null; username: string | null; email?: string | null; role: WorkRole; departmentId: string | null; createdAt: string };
+export type WorkMember = WorkAccess & { managed?:boolean; id: string; userId: string; name: string | null; username: string | null; email?: string | null; role: WorkRole; departmentId: string | null; createdAt: string };
 export type WorkDepartment = { id: string; name: string; createdAt: string };
 export type WorkInvitation = {customRoleId?:string|null;roleName?:string|null; id: string; role: WorkRole; expiresAt: string; createdAt: string; url?: string };
 export type WorkAuditEvent = {id:string;actorUserId:string;action:string;targetId:string|null;details:Record<string,unknown>|null;createdAt:string};
@@ -659,10 +660,12 @@ export const api = {
   mailEvents: (id:string) => request<{events:MailAnalysisEvent[]}>('/api/mail-assistant/accounts/'+encodeURIComponent(id)+'/events'),
   listWorkOrganizations: () => request<{ organizations: WorkOrganization[] }>('/api/business/organizations'),
   createWorkOrganization: (name: string,policy?:WorkModulePolicy) => request<{ organization: WorkOrganization }>('/api/business/organizations', { method: 'POST', body: JSON.stringify({ name,...policy }) }),
-  getWorkAudit: (id:string) => request<{events:WorkAuditEvent[]}>(`/api/business/organizations/${encodeURIComponent(id)}/audit`,{cache:'no-store'}),
+  getWorkAudit: (id:string,cursor?:string) => request<{events:WorkAuditEvent[];nextCursor?:string|null}>(`/api/business/organizations/${encodeURIComponent(id)}/audit${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
   listWorkShifts:(organizationId:string,from:string,to:string)=>request<WorkShifts>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts?${new URLSearchParams({from,to})}`,{cache:'no-store'}),
+  addWorkScheduleGuide:(organizationId:string,value:{venueItemId:string;name:string;memberId?:string})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/guides`,{method:'POST',body:JSON.stringify(value)}),
+  saveWorkShiftTeam:(organizationId:string,value:Omit<WorkShiftPattern,'memberId'>&{venueItemId:string;memberIds:string[]})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/team`,{method:'POST',body:JSON.stringify(value)}),
   saveWorkShiftPattern:(organizationId:string,value:WorkShiftPattern|{memberId:string;clear:true})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/pattern`,{method:'POST',body:JSON.stringify(value)}),
   saveWorkShiftException:(organizationId:string,value:Omit<WorkShiftException,'note'>|{memberId:string;day:string;clear:true})=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts/exception`,{method:'POST',body:JSON.stringify(value)}),
   getWorkScheduleReport:(organizationId:string,filters:WorkReportFilters)=>request<WorkScheduleReport>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/report?${new URLSearchParams(Object.entries(filters).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&!!entry[1]))}`,{cache:'no-store'}),
@@ -670,6 +673,7 @@ export const api = {
   listWorkScheduleEvents:(organizationId:string,from:string,to:string,venueItemId?:string,includeDrafts=false)=>request<{events:WorkScheduleEvent[];hasMore:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events?${new URLSearchParams({from,to,...(venueItemId?{venueItemId}:{}),...(includeDrafts?{includeDrafts:'true'}:{})})}`,{cache:'no-store'}),
   getWorkScheduleEvent:(organizationId:string,eventId:string)=>request<{event:WorkScheduleEvent}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/events/${encodeURIComponent(eventId)}`,{cache:'no-store'}),
   listWorkSheetAnnotations:(organizationId:string,month:string,venue:string)=>request<{annotations:WorkSheetAnnotation[]}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/sheet/annotations?${new URLSearchParams({month,venue:venue||'all'})}`,{cache:'no-store'}),
+  updateWorkSheetSelection:(organizationId:string,value:{month:string;venue:string;cellKeys:string[];style?:WorkSheetStyle;clearStyle?:boolean})=>request<{annotations:WorkSheetAnnotation[]}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/sheet/selection`,{method:'POST',body:JSON.stringify(value)}),
   updateWorkSheetAnnotation:(organizationId:string,value:{month:string;venue:string;cellKey:string;style?:WorkSheetStyle;clearStyle?:boolean;comment?:string;deleteCommentId?:string})=>request<{annotation:WorkSheetAnnotation}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/sheet/annotations`,{method:'POST',body:JSON.stringify(value)}),
   discardWorkSheetRecord:(organizationId:string,eventId:string,revision:number)=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/sheet/records/${encodeURIComponent(eventId)}/discard`,{method:'POST',body:JSON.stringify({revision})}),
   listWorkScheduleCustomers:(organizationId:string,q='')=>request<{customers:WorkScheduleCustomer[];hasMore:boolean}>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/customers?${new URLSearchParams({q})}`,{cache:'no-store'}),
@@ -751,6 +755,10 @@ export const api = {
   revokeWorkInvitation: (id: string, inviteId: string) => request<{ ok: boolean }>(`/api/business/organizations/${encodeURIComponent(id)}/invitations/${encodeURIComponent(inviteId)}`, { method: 'DELETE' }),
   getWorkInviteSession: () => request<{ registered: boolean }>('/api/business/invitations/session'),
   previewWorkInvitation: (token: string) => request<{ invitation: WorkInvitePreview }>(`/api/business/invitations/${encodeURIComponent(token)}`),
+  provisionWorkInvitation:(token:string,name:string,consentAccepted:boolean)=>request<{login:string;password:string;organizationId:string}>(`/api/business/invitations/${encodeURIComponent(token)}/provision`,{method:'POST',body:JSON.stringify({name,consentAccepted})}),
+  changeWorkCredentials:(id:string,memberId:string,value:{login?:string;resetPassword:boolean})=>request<{login:string;password:string|null}>(`/api/business/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}/credentials`,{method:'POST',body:JSON.stringify(value)}),
+  adminWorkManagedMembers:(password:string,id:string)=>request<{members:{id:string;name:string|null;login:string|null}[]}>(`/api/admin/organizations/${encodeURIComponent(id)}/managed-members`,{method:'POST',body:JSON.stringify({password})}),
+  adminChangeWorkCredentials:(password:string,id:string,memberId:string,value:{login?:string;resetPassword:boolean})=>request<{login:string;password:string|null}>(`/api/admin/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}/credentials`,{method:'POST',body:JSON.stringify({password,...value})}),
   acceptWorkInvitation: (token: string) => request<{ organizationId: string }>(`/api/business/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body: JSON.stringify({}) }),
   getMe: () => request<{ user: CurrentUser }>('/api/auth/me', { cache: 'no-store' }),
   getAiChatProjects: <T>() => request<{ projects: T[] | null }>('/api/ai-chat/projects'),
