@@ -33,8 +33,9 @@ struct NativeHabitDetailSheet: View {
     }
     private var amounts: [String: Int] {
         var values: [String: Int] = [:]
-        for stat in habit?.stats ?? [] { values[stat.dateKey] = stat.amount }
         for stat in history { values[stat.dateKey] = stat.amount }
+        // The current workspace feed may be newer than the sheet's last request.
+        for stat in habit?.stats ?? [] { values[stat.dateKey] = stat.amount }
         return values
     }
 

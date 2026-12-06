@@ -83,7 +83,11 @@ enum NativeRichNote {
 
     private static func markdownHTML(_ value: String) -> String {
         value.components(separatedBy: "\n").map { line in
-            var body = escape(line)
+            // Legacy notes may be unwrapped HTML entities. Preserve these
+            // entities for one decoding pass; never turn them into active tags.
+            var body = escape(line).replacingOccurrences(
+                of: #"&amp;((?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|amp|lt|gt|quot|apos|nbsp);)"#,
+                with: "&$1", options: .regularExpression)
             let patterns: [(String, String)] = [
                 (#"\[([^\]]+)\]\([^)]+\)"#, "$1"),
                 (#"\*\*([^*]+)\*\*"#, "<strong>$1</strong>"),

@@ -314,7 +314,14 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     func habitHistory(id: String) async throws -> [HabitCompletionStat] {
-        try await api.loadHabitHistory(id: id)
+        let owner = account?.id
+        let stats = try await api.loadHabitHistory(id: id)
+        try Task.checkCancellation()
+        if account?.id == owner, owner != nil, let index = habits.firstIndex(where: { $0.id == id }) {
+            // The ring and detail use the same authoritative completion history.
+            habits[index].stats = stats
+        }
+        return stats
     }
 
     func changeHabitAmount(_ habit: RemoteHabit, dateKey: String,

@@ -94,7 +94,7 @@ struct NativeAIProposalChip: View {
                         Text(NativeRichNote.compactText(NativeTaskReferences.clean(operation.title ?? humanTaskAction(operation.type))))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.primary)
-                        let preview = operation.editable?.description ?? ""
+                        let preview = operation.editable?.description ?? operation.after ?? ""
                         if !preview.isEmpty {
                             markdownPreview(preview)
                         }
@@ -107,7 +107,7 @@ struct NativeAIProposalChip: View {
                     .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
                 }
             } else if let rawTitle = proposal.title, !rawTitle.isEmpty {
-                Text(rawTitle).font(.subheadline).foregroundStyle(.primary)
+                Text(economic ? rawTitle : NativeRichNote.compactText(NativeTaskReferences.clean(rawTitle))).font(.subheadline).foregroundStyle(.primary)
             }
 
             if economic {

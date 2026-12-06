@@ -150,9 +150,17 @@ struct NativeAIChipEditorSheet: View {
         }
     }
 
+    @ViewBuilder
     private func taskField(index: Int, key: String) -> some View {
-        fieldControl(title: taskLabels[key] ?? key, value: taskBinding(index, key),
-                     choices: taskChoices(key))
+        if key == "description" {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Описание").font(.subheadline).foregroundStyle(.secondary)
+                NativeMarkdownEditor(value: taskBinding(index, key))
+            }
+        } else {
+            fieldControl(title: taskLabels[key] ?? key, value: taskBinding(index, key),
+                         choices: taskChoices(key))
+        }
     }
 
     @ViewBuilder

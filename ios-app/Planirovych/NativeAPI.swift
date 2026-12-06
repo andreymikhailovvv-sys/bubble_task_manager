@@ -162,7 +162,7 @@ struct RemoteHabit: Decodable, Identifiable {
     let endDate: String?
     let isArchived: Bool?
     let isAutoCompleted: Bool?
-    let stats: [HabitCompletionStat]
+    var stats: [HabitCompletionStat]
 
     func amount(on dateKey: String) -> Int {
         stats.first(where: { $0.dateKey == dateKey })?.amount ?? 0
