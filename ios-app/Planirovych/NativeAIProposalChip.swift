@@ -59,7 +59,7 @@ struct NativeAIProposalChip: View {
 
     private func markdownPreview(_ value: String) -> some View {
         ScrollView {
-            Text((try? AttributedString(markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(value))
+            Text(NativeRichNote.compactText(NativeTaskReferences.clean(value)))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,15 +91,15 @@ struct NativeAIProposalChip: View {
             if !economic, let operations = proposal.operations, !operations.isEmpty {
                 ForEach(Array(operations.enumerated()), id: \.offset) { _, operation in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(operation.title ?? humanTaskAction(operation.type))
+                        Text(NativeRichNote.compactText(NativeTaskReferences.clean(operation.title ?? humanTaskAction(operation.type))))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.primary)
-                        let preview = operation.editable?.description ?? ([operation.after].compactMap { $0 } + (operation.details ?? [])).joined(separator: "\n")
+                        let preview = operation.editable?.description ?? ""
                         if !preview.isEmpty {
                             markdownPreview(preview)
                         }
                         if let due = operation.dueDate, !due.isEmpty {
-                            Text("Срок: \(due.prefix(16))").font(.caption).foregroundStyle(.secondary)
+                            Text(NativeTaskDates.label(due)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .padding(10)
