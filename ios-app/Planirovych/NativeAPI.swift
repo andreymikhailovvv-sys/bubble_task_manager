@@ -24,6 +24,8 @@ struct ServerAccount: Decodable, Equatable {
     let name: String?
     let username: String?
     let email: String?
+    let emailVerified: Bool?
+    let pendingEmail: String?
     let isGuest: Bool?
     let aiCredits: Int?
     let subscriptionLimit: SubscriptionLimit?
@@ -117,6 +119,7 @@ struct RemoteTask: Decodable, Identifiable {
     let parentTaskId: String?
     let taskType: String?
     let dueDate: String?
+    let notifyBeforeMinutes: Int?
     let status: String
     let isCollaborative: Bool?
     let collaborationOwner: Bool?
@@ -1274,6 +1277,26 @@ final class NativeAPI {
     }
     func disableCollaboration(id: String) async throws {
         _ = try await requestData("tasks/\(id)/collaboration", method: "DELETE")
+    }
+
+    func requestEmailVerification() async throws -> String {
+        struct Response: Decodable { let status: String }
+        let response: Response = try await request("auth/email/request-verification", method: "POST")
+        return response.status
+    }
+    func verifyEmailCode(_ code: String) async throws {
+        _ = try await requestData("auth/email/verify-code", method: "POST", json: ["code": code])
+    }
+    func loadAchievements() async throws -> NativeAchievementProgress {
+        try await request("planner/achievements")
+    }
+    func createCollaborationInvite(id: String) async throws -> URL {
+        struct Response: Decodable { let token: String }
+        let response: Response = try await request("tasks/\(id)/share", method: "POST")
+        var components = URLComponents(string: "https://planirovych.ru/test-page")!
+        components.queryItems = [URLQueryItem(name: "joinTask", value: response.token)]
+        guard let url = components.url else { throw NativeAPIError.invalidResponse }
+        return url
     }
 
     func loadNotes() async throws -> [NativeStandaloneNote] { try await request("notes") }

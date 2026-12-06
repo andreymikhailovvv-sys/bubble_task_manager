@@ -5,6 +5,7 @@ private enum ConnectedTab: String, CaseIterable, Identifiable {
     case timeline = "Таймлайн"
     case chat = "ИИ-чат"
     case economic = "Экономыч"
+    case notes = "Заметки"
 
     var id: String { rawValue }
 
@@ -14,6 +15,7 @@ private enum ConnectedTab: String, CaseIterable, Identifiable {
         case .timeline: return "calendar"
         case .chat: return "bubble.left.and.bubble.right.fill"
         case .economic: return "rublesign.circle.fill"
+        case .notes: return "note.text"
         }
     }
 }
@@ -42,6 +44,30 @@ struct RemoteWorkspaceView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var session: NativeWorkspaceSession
     @State private var selectedTab: ConnectedTab = .overview
+    @AppStorage("nativePlannerVisibleTabs") private var tabPreferences = "Общая|Таймлайн|ИИ-чат|Экономыч"
+    @State private var showTabSettings = false
+    @State private var showEmailVerification = false
+    private var visibleTabs: [ConnectedTab] {
+        var result: [ConnectedTab] = []
+        for raw in tabPreferences.components(separatedBy: "|") {
+            if let tab = ConnectedTab(rawValue: raw), !result.contains(tab) { result.append(tab) }
+        }
+        if !result.contains(.overview) { result.insert(.overview, at: 0) }
+        return result
+    }
+    private func setTab(_ tab: ConnectedTab, enabled: Bool) {
+        guard tab != .overview else { return }
+        var tabs = visibleTabs.filter { $0 != tab }
+        if enabled { tabs.append(tab) }
+        tabPreferences = tabs.map(\.rawValue).joined(separator: "|")
+        if !tabs.contains(selectedTab) { selectedTab = .overview }
+    }
+    private func moveTab(_ tab: ConnectedTab, by offset: Int) {
+        var tabs = visibleTabs
+        guard let index = tabs.firstIndex(of: tab), tabs.indices.contains(index + offset) else { return }
+        tabs.swapAt(index, index + offset)
+        tabPreferences = tabs.map(\.rawValue).joined(separator: "|")
+    }
     @Environment(\.scenePhase) private var scenePhase
     @State private var economicRepeatNotice: EcoRepeatNotice?
     @State private var excludedSphereIDs: Set<String> = []
@@ -123,6 +149,9 @@ struct RemoteWorkspaceView: View {
                         startPoint: .top, endPoint: .bottom))
                     .frame(height: 9)
                 NativeChatView(session: session)
+            } else if selectedTab == .notes {
+                NativeNotesSheet(createOnOpen: false, embedded: true)
+                    .id(session.account?.id)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 20) {
@@ -135,6 +164,7 @@ struct RemoteWorkspaceView: View {
                         case .timeline: timelineContent
                         case .chat: EmptyView()
                         case .economic: EmptyView()
+                        case .notes: EmptyView()
                         }
                     }
                     .padding(20)
@@ -149,6 +179,9 @@ struct RemoteWorkspaceView: View {
         }
         .background(background.ignoresSafeArea())
         .onReceive(session.$tasks) { taskIndex = NativeOverviewIndex($0) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await session.refresh() } }
+        }
         .task(id: session.account?.id) {
             guard let owner = session.account?.id else { return }
             let key = "economic-repeat-notices-seen-" + owner
@@ -355,6 +388,16 @@ struct RemoteWorkspaceView: View {
                             Text(error).font(.footnote).foregroundStyle(.red)
                         }
                     }
+                    Section("Подтверждение почты") {
+                        if session.account?.emailVerified == true && session.account?.pendingEmail == nil {
+                            Label("Почта подтверждена", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                        } else {
+                            Text(session.account?.pendingEmail ?? session.account?.email ?? "Укажите адрес электронной почты")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Button("Подтвердить почту") { showEmailVerification = true }
+                                .disabled((session.account?.pendingEmail ?? session.account?.email ?? "").isEmpty)
+                        }
+                    }
                     Section(session.account?.subscriptionLimit == nil ? "ИИ-кредиты" : "Лимит ИИ") {
                         Text(session.account?.aiBalanceLabel ?? "0")
                     }
@@ -367,6 +410,9 @@ struct RemoteWorkspaceView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .navigationTitle("Управление аккаунтом")
+                .sheet(isPresented: $showEmailVerification) {
+                    NativeEmailVerificationSheet(session: session)
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Закрыть") { showAccount = false }
@@ -388,6 +434,8 @@ struct RemoteWorkspaceView: View {
                         Button("Живое общение") { shortcutRouter.enqueue(.live) }
                     }
                     Section("Планировыч") {
+                        Button("Настроить вкладки") { showTabSettings = true }
+                        Button("Уведомления") { Task { await session.requestNotifications() } }
                         Button("Обновить данные") {
                             Task { await session.refresh() }
                             showAppSettings = false
@@ -399,6 +447,32 @@ struct RemoteWorkspaceView: View {
                     }
                 }
                 .navigationTitle("Настройки")
+                .sheet(isPresented: $showTabSettings) {
+                    NavigationStack {
+                        Form {
+                            Section("Порядок вкладок") {
+                                ForEach(visibleTabs) { tab in
+                                    HStack {
+                                        Label(tab.rawValue, systemImage: tab.symbol)
+                                        Spacer()
+                                        Button { moveTab(tab, by: -1) } label: { Image(systemName: "chevron.up") }
+                                            .disabled(visibleTabs.first == tab)
+                                        Button { moveTab(tab, by: 1) } label: { Image(systemName: "chevron.down") }
+                                            .disabled(visibleTabs.last == tab)
+                                    }.buttonStyle(.borderless)
+                                }
+                            }
+                            Section("Видимость вкладок") {
+                                ForEach(ConnectedTab.allCases) { tab in
+                                    Toggle(tab.rawValue, isOn: Binding(get: { visibleTabs.contains(tab) }, set: { setTab(tab, enabled: $0) }))
+                                        .disabled(tab == .overview)
+                                }
+                            }
+                        }
+                        .navigationTitle("Вкладки")
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showTabSettings = false } } }
+                    }
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Закрыть") { showAppSettings = false }
@@ -565,6 +639,7 @@ struct RemoteWorkspaceView: View {
         let today = plannedToday
         return Group {
             NativeHabitsStrip(session: session)
+            NativeAchievementsCard(progress: session.achievements, refresh: { await session.refreshAchievements() })
 
             Text("Статистика выполнения")
                 .font(.system(size: 27, weight: .bold, design: .rounded))
@@ -905,7 +980,7 @@ struct RemoteWorkspaceView: View {
                 Button {
                     quickEntryKind = kind
                 } label: {
-                    Label(kind.rawValue, systemImage: kind.symbol)
+                    Label(kind == .note ? "Добавить заметку" : kind.rawValue, systemImage: kind.symbol)
                 }
             }
         } label: {
@@ -933,7 +1008,7 @@ struct RemoteWorkspaceView: View {
 
     private var navigation: some View {
         HStack(spacing: 4) {
-            ForEach(ConnectedTab.allCases) { tab in
+            ForEach(visibleTabs) { tab in
                 Button {
                     selectedTab = tab
                 } label: {
