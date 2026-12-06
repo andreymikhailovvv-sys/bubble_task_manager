@@ -232,6 +232,7 @@ model Organization {
   enabledModules String[] @default(["projects"])
   hiddenTabs String[] @default(["ai"])
   scheduleEvents OrganizationScheduleEvent[]
+  googleScheduleSources OrganizationGoogleScheduleSource[]
   scheduleResources OrganizationScheduleResource[]
   scheduleGuides OrganizationScheduleGuide[]
   shiftPatterns OrganizationShiftPattern[]
@@ -2093,4 +2094,40 @@ model OrganizationScheduleGuide {
  memberId String?
  @@unique([organizationId,normalizedName],map:"WorkScheduleGuide_org_name_key")
  @@index([organizationId,venueItemId])
+}
+
+model OrganizationGoogleScheduleSource {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ venueItemId String
+ spreadsheetId String
+ sheetName String
+ config Json
+ enabled Boolean @default(false)
+ actorUserId String
+ nextRunAt DateTime @default(now())
+ leaseToken String?
+ leaseUntil DateTime?
+ lastRunAt DateTime?
+ lastResult Json?
+ previewAt DateTime?
+ missingKeys String[] @default([])
+ acknowledgedMissingKeys String[] @default([])
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ records OrganizationGoogleScheduleRecord[]
+ @@unique([organizationId,spreadsheetId,sheetName],map:"WorkGoogleSource_sheet_key")
+ @@index([enabled,nextRunAt])
+ @@index([organizationId,venueItemId])
+}
+model OrganizationGoogleScheduleRecord {
+ id String @id @default(cuid())
+ sourceId String
+ source OrganizationGoogleScheduleSource @relation(fields:[sourceId],references:[id],onDelete:Cascade)
+ sourceKey String
+ eventId String @unique
+ fingerprint String
+ eventRevision Int
+ @@unique([sourceId,sourceKey])
 }

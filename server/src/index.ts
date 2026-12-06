@@ -8,6 +8,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apiRouter } from './routes/api.js';
+import {runWorkGoogleScheduleSync} from './routes/business-schedule.js';
 import { authSession, requireAuth } from './middleware/auth.js';
 import { accountMailConfigurationIssues } from './services/account-email.service.js';
 import { dispatchOneLegacyVerificationReminder } from './services/legacy-email-outreach.service.js';
@@ -358,3 +359,7 @@ setInterval(runEmailMonitor, 15_000).unref();
 const runMailBot = () => measureBackground('mail.bot_delivery', () => deliverMailAiBotNotifications()).catch(() => console.warn('[MailAssistant] notification delivery failed'));
 setTimeout(runMailBot, 18_000).unref();
 setInterval(runMailBot, 20_000).unref();
+
+const runGoogleSchedule=()=>{void runWorkGoogleScheduleSync().catch(()=>console.warn('[Work] Google schedule sync failed'));};
+setTimeout(runGoogleSchedule,15000).unref();
+setInterval(runGoogleSchedule,15000).unref();
