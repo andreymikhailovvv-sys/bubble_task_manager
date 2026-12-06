@@ -185,7 +185,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {section === 'settings' && <><div className="work-company-panel">
       <h2>Настройки организации</h2><p>Название компании видят её участники. Менять его могут владелец и администратор.</p>
       <form className="work-company-form" onSubmit={rename}><label htmlFor="work-company-name">Название компании</label><div><input id="work-company-name" maxLength={100} value={companyName} onChange={e=>setCompanyName(e.target.value)} disabled={!manager || busy} required/><button type="submit" disabled={!manager || busy || companyName.trim().length<2 || companyName===organization.name}>Сохранить <ArrowRight size={15}/></button></div></form>
-      <div className="work-company-details"><div>Идентификатор компании <code>{organization.id}</code></div><div>Дата создания <strong>{new Date(organization.createdAt).toLocaleDateString('ru-RU')}</strong></div><div>Твоя роль <strong>{labels[organization.role]}</strong></div></div>
+      <div className="work-company-details"><div>Дата создания <strong>{new Date(organization.createdAt).toLocaleDateString('ru-RU')}</strong></div><div>Твоя роль <strong>{labels[organization.role]}</strong></div></div>
     </div>{hasPermission(organization,'tabs.manage')&&<WorkModuleSettings policy={workspace.organization} onSave={async next=>{
       const result=await api.updateWorkTabs(id,next.hiddenTabs);
       onRenamed(result.organization);setData(previous=>previous?{...previous,organization:result.organization}:previous);

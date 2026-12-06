@@ -659,7 +659,7 @@ export const api = {
   mailEvents: (id:string) => request<{events:MailAnalysisEvent[]}>('/api/mail-assistant/accounts/'+encodeURIComponent(id)+'/events'),
   listWorkOrganizations: () => request<{ organizations: WorkOrganization[] }>('/api/business/organizations'),
   createWorkOrganization: (name: string,policy?:WorkModulePolicy) => request<{ organization: WorkOrganization }>('/api/business/organizations', { method: 'POST', body: JSON.stringify({ name,...policy }) }),
-  getWorkAudit: (id:string) => request<{events:WorkAuditEvent[]}>(`/api/business/organizations/${encodeURIComponent(id)}/audit`,{cache:'no-store'}),
+  getWorkAudit: (id:string,cursor?:string) => request<{events:WorkAuditEvent[];nextCursor?:string|null}>(`/api/business/organizations/${encodeURIComponent(id)}/audit${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
   listWorkShifts:(organizationId:string,from:string,to:string)=>request<WorkShifts>(`/api/business/organizations/${encodeURIComponent(organizationId)}/schedule/shifts?${new URLSearchParams({from,to})}`,{cache:'no-store'}),

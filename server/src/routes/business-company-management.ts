@@ -129,11 +129,13 @@ workCompanyRouter.patch('/:organizationId/tabs',asyncHandler(async(req,res)=>{
 workCompanyRouter.get('/:organizationId/audit', asyncHandler(async(req,res)=>{
   const actor=await managerFor(req,res);
   if(!actor)return;
+  const organizationId=req.params.organizationId,cursor=typeof req.query.cursor==='string'?req.query.cursor:null;
+  if(cursor&&!await prisma.organizationAuditEvent.findFirst({where:{id:cursor,organizationId},select:{id:true}})){res.status(400).json({error:'Некорректная страница журнала'});return;}
   const events=await prisma.organizationAuditEvent.findMany({
-    where:{organizationId:req.params.organizationId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100,
+    where:{organizationId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:101,...(cursor?{cursor:{id:cursor},skip:1}:{}),
     select:{id:true,actorUserId:true,action:true,targetId:true,details:true,createdAt:true}
   });
-  res.json({events});
+  res.json({events:events.slice(0,100),nextCursor:events.length>100?events[99].id:null});
 }));
 
 workCompanyRouter.patch('/:organizationId', asyncHandler(async (req, res) => {
