@@ -435,3 +435,15 @@ workScheduleRouter.post('/:organizationId/schedule/layout',write(async(tx,req)=>
  await tx.organization.update({where:{id:organizationId},data:{scheduleLayouts:{...jsonObject(org.scheduleLayouts),[scope]:layout} as Prisma.InputJsonObject}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{scope,action:'layout'});return {layout};
 }));
+
+workScheduleRouter.post('/:organizationId/schedule/sheet/selection',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,b=req.body||{};
+ if(!sheetMonth(b.month)||!Array.isArray(b.cellKeys)||!b.cellKeys.length||b.cellKeys.length>500||b.cellKeys.some((k:unknown)=>!validSheetKey(k,b.month)))return bad('Некорректное выделение');
+ const venueScope=await sheetScope(tx,organizationId,b.venue),month=b.month as string;
+ if(venueScope==='all')return bad('Выберите площадку');
+ const style=b.style===undefined?undefined:parseSheetStyle(b.style);if(style===null||(!style&&b.clearStyle!==true))return bad('Некорректное оформление');
+ const keys=[...new Set<string>(b.cellKeys)],existing=await tx.organizationScheduleAnnotation.findMany({where:{organizationId,month,venueScope,cellKey:{in:keys}}}),byKey=new Map(existing.map(a=>[a.cellKey,a]));
+ if(await tx.organizationScheduleAnnotation.count({where:{organizationId,month,venueScope}})+keys.length-existing.length>20000)return conflict('Лимит оформленных ячеек');
+ const annotations=[];for(const cellKey of keys){const key={organizationId,month,venueScope,cellKey},current=byKey.get(cellKey),data={style:(b.clearStyle===true?{}:{...jsonObject(current?.style),...style}) as Prisma.InputJsonObject};annotations.push(await tx.organizationScheduleAnnotation.upsert({where:{organizationId_month_venueScope_cellKey:key},create:{...key,...data,comments:[]},update:data,select:{cellKey:true,style:true,comments:true}}));}
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{month,count:keys.length});return {annotations};
+}));
