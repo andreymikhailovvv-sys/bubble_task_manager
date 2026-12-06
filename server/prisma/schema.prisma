@@ -2086,10 +2086,10 @@ model OrganizationScheduleGuide {
  id String @id @default(cuid())
  organizationId String
  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
- venueItemId String
+ venueItemId String?
  name String
  normalizedName String
  memberId String?
- @@unique([organizationId,venueItemId,normalizedName],map:"OrganizationScheduleGuide_org_venue_name_key")
+ @@unique([organizationId,normalizedName],map:"WorkScheduleGuide_org_name_key")
  @@index([organizationId,venueItemId])
 }
