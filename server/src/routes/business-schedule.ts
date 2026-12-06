@@ -422,7 +422,7 @@ workScheduleRouter.get('/:organizationId/schedule/report.xlsx',asyncHandler(asyn
 workScheduleRouter.get('/:organizationId/schedule/layout',asyncHandler(async(req,res)=>{
  try{await access(prisma,req);const organizationId=req.params.organizationId,scope=await sheetScope(prisma,organizationId,req.query.venue);
  const org=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{scheduleLayouts:true}});
- const layouts=jsonObject(org.scheduleLayouts);res.json({layout:layouts[scope]??null});}catch(e){respond(res,e);}
+ const layouts=jsonObject(org.scheduleLayouts);res.json({layout:layouts[scope]??(jsonObject(layouts.all).preset==='cosmos'?layouts.all:null)});}catch(e){respond(res,e);}
 }));
 workScheduleRouter.post('/:organizationId/schedule/layout',write(async(tx,req)=>{
  const organizationId=req.params.organizationId,actor=await access(tx,req,true);

@@ -346,7 +346,7 @@ test('monthly sheet keeps original five columns and all ten source rows, includi
  assert.equal(calendarRange('2026-12-05','list').days.length,7);
  assert.equal(defaultSheetSettings.columns,5);
  assert.equal(defaultSheetSettings.rows.length,10);
- assert.equal(normalizeSheetSettings({columns:0,rows:[]}).columns,5);
+ assert.equal(normalizeSheetSettings({columns:0,rows:[]}).columns,2);
  assert.deepEqual(normalizeSheetSettings({rows:[]}).rows,['title']);
  assert.ok(sheetSlots([],defaultSheetSettings).includes(690));
 });
@@ -461,4 +461,20 @@ test('sheet text suggestions require unambiguous exact dictionary labels',async(
  assert.doesNotMatch(sheet,/Скрыто фильтром/);
  assert.match(sheet,/invalidChoice/);
  assert.match(view,/const requestVenue=venue\|\|undefined/);
+});
+
+test('neutral default, distinct venue layouts and free text preserve shared records',async()=>{
+ const {normalizeSheetSettings,territorySheetSettings,parseSheetTime}=await import('../../client/src/lib/workScheduleSheet.js');
+ const {parseScheduleLayout,mergeSheetText}=await import('../src/lib/work-schedule-presets.js');
+ const {calendarRange}=await import('../../client/src/lib/workScheduleCalendar.js');
+ assert.deepEqual(normalizeSheetSettings(null).rows,['title','notes']);
+ assert.equal(normalizeSheetSettings({preset:'cosmos'}).columns,5);
+ assert.equal(territorySheetSettings.orientation,'records');
+ assert.equal(territorySheetSettings.rows[0],'paymentComment');
+ assert.ok(parseScheduleLayout(territorySheetSettings));
+ assert.equal(parseScheduleLayout({...territorySheetSettings,columns:999}),null);
+ assert.deepEqual(mergeSheetText({guideMemberIds:'уточняется'},{guideMemberIds:null,paymentItemId:'договор'},['guideMemberIds','paymentItemId']),{paymentItemId:'договор'});
+ assert.equal(mergeSheetText({}, {organizationId:'wrong'},['guideMemberIds']),null);
+ assert.equal(parseSheetTime('2027-01-02','10.30-14.00')?.endsAt,'2027-01-02T11:00:00.000Z');
+ assert.equal(calendarRange('2027-02-02','month').days.length,28);
 });
