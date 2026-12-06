@@ -192,3 +192,7 @@
 .work-root .work-month-day{display:grid;align-content:start;gap:4px;min-height:110px;padding:6px;border:1px solid var(--work-border);border-radius:8px;background:var(--work-surface)}
 .work-root .work-month-day button{border:0;background:none;color:var(--work-text);text-align:left;padding:4px;font-size:12px}
 .work-root .work-month-day .work-month-event{background:var(--work-accent-soft);color:var(--work-accent);border-radius:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.work-root .work-sheet-inline textarea{width:100%;min-width:0;min-height:26px;resize:vertical;font:inherit;padding:3px}
+.work-root .work-sheet-windowed .work-sheet-inline textarea{flex:1;min-width:0;height:27px;min-height:0;resize:none;padding:2px 3px}
+.work-root .work-sheet-inline textarea.work-sheet-invalid{border-color:var(--work-warning)!important;background:var(--work-warning-soft)!important;color:var(--work-text)}

@@ -114,7 +114,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Request,previous?:Event
  if(resource?.capacity&&((plannedParticipants!==null&&plannedParticipants>resource.capacity)||(actualParticipants!==null&&actualParticipants>resource.capacity)))return bad('Превышена вместимость ресурса');
  const guideMemberIds=previous&&!Object.prototype.hasOwnProperty.call(b,'guideMemberIds')?previous.guideMemberIds:await memberIds(tx,organizationId,get('guideMemberIds',[]));
  const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,archivedAt:null},select:{id:true}});
- const sheetText=mergeSheetText(previous?.sheetText,b.sheetText,['paymentItemId','typeItemId','sourceItemId','guideMemberIds','recordedByMemberId','time',...fields.map(f=>'custom:'+f.id)]);
+ const sheetText=mergeSheetText(previous?.sheetText,b.sheetText,['title','customerName','customerPhone','paymentComment','transport','notes','paymentItemId','typeItemId','sourceItemId','guideMemberIds','recordedByMemberId','time',...fields.map(f=>'custom:'+f.id)]);
  if(!sheetText)return bad('Некорректный свободный текст');
  const customerId=get('customerId');
  const customer=customerId?await tx.organizationScheduleCustomer.findFirst({where:{id:id(customerId)??'',organizationId,...(previous?.customerId===customerId?{}:{archivedAt:null})}}):null;
@@ -195,7 +195,7 @@ workScheduleRouter.post('/:organizationId/schedule/events',write(async(tx,req)=>
  await recordWorkAudit(tx,organizationId,userId,'SCHEDULE_CREATED',events[0].id,{seriesId,count:events.length});return {events};
 }));
 async function draftReady(tx:Prisma.TransactionClient,organizationId:string,data:EventData){
- if(data.title.trim().length<2)return false;
+ if(data.title.trim().length<2||data.sheetText.time)return false;
  if(data.kind!=='excursion')return true;
  const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,required:true,archivedAt:null},select:{id:true}});
  return fields.every(f=>!!data.sheetText['custom:'+f.id]||(data.customValues[f.id]!==undefined&&data.customValues[f.id]!==null&&data.customValues[f.id]!==''));

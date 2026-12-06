@@ -478,3 +478,11 @@ test('neutral default, distinct venue layouts and free text preserve shared reco
  assert.equal(parseSheetTime('2027-01-02','10.30-14.00')?.endsAt,'2027-01-02T11:00:00.000Z');
  assert.equal(calendarRange('2027-02-02','month').days.length,28);
 });
+
+test('sheet free text is advisory and does not become a fake employee or payment ID',async()=>{
+ const [route,sheet,modules]=await Promise.all([read('../src/routes/business-schedule.ts'),read('../../client/src/WorkScheduleSheet.tsx'),read('../../client/src/WorkModuleSettings.tsx')]);
+ assert.match(route,/mergeSheetText/);
+ assert.match(sheet,/if\(invalidChoice\)delta.sheetText/);
+ assert.doesNotMatch(sheet,/disabled=\{busy\|\|invalidChoice\}/);
+ assert.match(modules,/if\(!platform&&!available\)return null/);
+});
