@@ -6,6 +6,7 @@ final class NativeWorkspaceSession: ObservableObject {
     @Published private(set) var tasks: [RemoteTask] = []
     @Published private(set) var spheres: [RemoteSphere] = []
     @Published private(set) var habits: [RemoteHabit] = []
+    @Published private(set) var achievements: NativeAchievementProgress?
     let chatModel: String = "gpt-6-luna"
     @Published private(set) var chatMessages: [RemoteChatMessage] = []
     @Published private(set) var chatProjects: [NativeChatProject] = []
@@ -78,7 +79,12 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     func refresh() async {
-        guard account != nil, !isWorking else { return }
+        guard let owner = account?.id else { return }
+        while isWorking {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            guard account?.id == owner else { return }
+        }
+        guard !Task.isCancelled, account?.id == owner else { return }
         isWorking = true
         defer { isWorking = false }
         do {
@@ -87,6 +93,19 @@ final class NativeWorkspaceSession: ObservableObject {
         } catch {
             handle(error)
         }
+    }
+
+    func refreshAchievements() async {
+        guard let owner = account?.id else { return }
+        if let result = try? await api.loadAchievements(), account?.id == owner, !Task.isCancelled {
+            achievements = result
+        }
+    }
+
+    func requestNotifications() async {
+        let granted = await NativeHabitNotifications.requestAndSync(habits, tasks: tasks)
+        if granted, let owner = account?.id { await NativePushRegistration.shared.activate(accountId: owner) }
+        if !granted { errorMessage = "Уведомления выключены. Разрешите их в Настройках iPhone → Уведомления → Планировыч." }
     }
 
     func updateProfile(name: String, username: String, email: String,
@@ -284,6 +303,8 @@ final class NativeWorkspaceSession: ObservableObject {
                                               reminderTimes: reminderTimes)
             }
             habits = try await api.loadHabits()
+            await NativeHabitNotifications.syncIfAuthorized(habits, tasks: tasks)
+            await refreshAchievements()
             errorMessage = nil
             return true
         } catch {
@@ -293,7 +314,14 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     func habitHistory(id: String) async throws -> [HabitCompletionStat] {
-        try await api.loadHabitHistory(id: id)
+        let owner = account?.id
+        let stats = try await api.loadHabitHistory(id: id)
+        try Task.checkCancellation()
+        if account?.id == owner, owner != nil, let index = habits.firstIndex(where: { $0.id == id }) {
+            // The ring and detail use the same authoritative completion history.
+            habits[index].stats = stats
+        }
+        return stats
     }
 
     func changeHabitAmount(_ habit: RemoteHabit, dateKey: String,
@@ -305,6 +333,8 @@ final class NativeWorkspaceSession: ObservableObject {
             let updated = try await api.changeHabitAmount(habit, dateKey: dateKey,
                                                           increment: increment, amount: amount)
             if let index = habits.firstIndex(where: { $0.id == habit.id }) { habits[index] = updated }
+            await NativeHabitNotifications.syncIfAuthorized(habits, tasks: tasks)
+            await refreshAchievements()
             errorMessage = nil
         } catch { handle(error) }
     }
@@ -488,8 +518,11 @@ final class NativeWorkspaceSession: ObservableObject {
     func logout() async {
         guard !isWorking else { return }
         isWorking = true
+        await NativePushRegistration.shared.deactivate()
+        await NativeHabitNotifications.clear()
         await api.logOut()
         account = nil
+        achievements = nil
         tasks = []
         spheres = []
         habits = []
@@ -505,15 +538,22 @@ final class NativeWorkspaceSession: ObservableObject {
     }
 
     private func loadWorkspace() async throws {
+        guard let owner = account?.id else { return }
         async let workspace = api.loadWorkspace()
         async let fetchedHabits = api.loadHabits()
-        let (loadedTasks, loadedSpheres) = try await workspace
+        async let fetchedAchievements = try? api.loadAchievements()
         let loadedHabits = try await fetchedHabits
         try Task.checkCancellation()
+        guard account?.id == owner else { return }
+        habits = loadedHabits
+        let (loadedTasks, loadedSpheres) = try await workspace
+        try Task.checkCancellation()
+        guard account?.id == owner else { return }
         tasks = loadedTasks
         spheres = loadedSpheres
-        habits = loadedHabits
-        await NativeHabitNotifications.syncIfAuthorized(habits)
+        if let progress = await fetchedAchievements, account?.id == owner { achievements = progress }
+        await NativeHabitNotifications.syncIfAuthorized(habits, tasks: tasks)
+        if account?.id == owner { await NativePushRegistration.shared.activate(accountId: owner) }
     }
 
     private func handle(_ error: Error) {
@@ -523,6 +563,11 @@ final class NativeWorkspaceSession: ObservableObject {
             // Only confirmed authentication failures invalidate credentials, not 403 or cancellation.
             api.clearLocalSession()
             account = nil
+            achievements = nil
+            Task {
+                await NativePushRegistration.shared.deactivate()
+                await NativeHabitNotifications.clear()
+            }
             tasks = []
             spheres = []
             habits = []

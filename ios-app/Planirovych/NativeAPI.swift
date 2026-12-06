@@ -24,6 +24,8 @@ struct ServerAccount: Decodable, Equatable {
     let name: String?
     let username: String?
     let email: String?
+    let emailVerified: Bool?
+    let pendingEmail: String?
     let isGuest: Bool?
     let aiCredits: Int?
     let subscriptionLimit: SubscriptionLimit?
@@ -117,6 +119,7 @@ struct RemoteTask: Decodable, Identifiable {
     let parentTaskId: String?
     let taskType: String?
     let dueDate: String?
+    let notifyBeforeMinutes: Int?
     let status: String
     let isCollaborative: Bool?
     let collaborationOwner: Bool?
@@ -159,7 +162,7 @@ struct RemoteHabit: Decodable, Identifiable {
     let endDate: String?
     let isArchived: Bool?
     let isAutoCompleted: Bool?
-    let stats: [HabitCompletionStat]
+    var stats: [HabitCompletionStat]
 
     func amount(on dateKey: String) -> Int {
         stats.first(where: { $0.dateKey == dateKey })?.amount ?? 0
@@ -1274,6 +1277,37 @@ final class NativeAPI {
     }
     func disableCollaboration(id: String) async throws {
         _ = try await requestData("tasks/\(id)/collaboration", method: "DELETE")
+    }
+
+    func registerIosPush(installationId: String, token: String, environment: String, accountId: String) async throws -> Bool {
+        struct Response: Decodable { let enabled: Bool }
+        let response: Response = try await request("system-notifications/ios-devices", method: "POST", json: [
+            "installationId": installationId, "token": token, "environment": environment, "accountId": accountId
+        ])
+        return response.enabled
+    }
+    func unregisterIosPush(installationId: String) async throws {
+        _ = try await requestData("system-notifications/ios-devices", method: "DELETE", json: ["installationId": installationId])
+    }
+
+    func requestEmailVerification() async throws -> String {
+        struct Response: Decodable { let status: String }
+        let response: Response = try await request("auth/email/request-verification", method: "POST")
+        return response.status
+    }
+    func verifyEmailCode(_ code: String) async throws {
+        _ = try await requestData("auth/email/verify-code", method: "POST", json: ["code": code])
+    }
+    func loadAchievements() async throws -> NativeAchievementProgress {
+        try await request("planner/achievements")
+    }
+    func createCollaborationInvite(id: String) async throws -> URL {
+        struct Response: Decodable { let token: String }
+        let response: Response = try await request("tasks/\(id)/share", method: "POST")
+        var components = URLComponents(string: "https://planirovych.ru/test-page")!
+        components.queryItems = [URLQueryItem(name: "joinTask", value: response.token)]
+        guard let url = components.url else { throw NativeAPIError.invalidResponse }
+        return url
     }
 
     func loadNotes() async throws -> [NativeStandaloneNote] { try await request("notes") }

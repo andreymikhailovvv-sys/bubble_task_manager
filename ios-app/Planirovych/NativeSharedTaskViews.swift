@@ -39,10 +39,18 @@ struct NativeCollaborationSheet: View {
     @State private var busy = false
     @State private var errorText: String?
     @State private var pending: String?
+    @State private var inviteURL: URL?
     private var current: RemoteTask { session.tasks.first { $0.id == task.id } ?? task }
     var body: some View {
         NavigationStack {
             Form {
+                Section("Приглашение") {
+                    Button(inviteURL == nil ? "Создать ссылку-приглашение" : "Получить актуальную ссылку") {
+                        Task { await perform { inviteURL = try await NativeAPI().createCollaborationInvite(id: task.id) } }
+                    }
+                    if let inviteURL { ShareLink(item: inviteURL) { Label("Поделиться ссылкой", systemImage: "square.and.arrow.up") } }
+                }
+                if current.isCollaborative == true {
                 Section("Ваш цвет") {
                     HStack {
                         ForEach(["#8b5cf6","#ec4899","#06b6d4","#f97316","#22c55e","#eab308"], id: \.self) { color in
@@ -68,6 +76,7 @@ struct NativeCollaborationSheet: View {
                 }
                 if current.collaborationOwner == true {
                     Button("Выключить совместный режим", role: .destructive) { pending = "disable" }
+                }
                 }
                 if let errorText { Text(errorText).foregroundStyle(.orange) }
             }

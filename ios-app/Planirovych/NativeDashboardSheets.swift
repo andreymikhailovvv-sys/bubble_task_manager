@@ -330,7 +330,7 @@ struct NativeWorkspaceSearchSheet: View {
                                         } label: {
                                             VStack(alignment: .leading, spacing: 5) {
                                                 Text(hit.title.isEmpty ? "Без названия" : hit.title).foregroundStyle(.primary)
-                                                if !hit.preview.isEmpty { Text(hit.preview).font(.caption).lineLimit(2).foregroundStyle(.secondary) }
+                                                if !hit.preview.isEmpty { Text(hit.note.map { NativeRichNote.compactText($0.content) } ?? NativeRichNote.compactText(hit.preview)).font(.caption).lineLimit(2).foregroundStyle(.secondary) }
                                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                                         }.buttonStyle(.plain)
                                     }

@@ -161,9 +161,9 @@ private struct NativeHabitStripItem: View {
     @State private var pressing = false
 
     private var amount: Int { habit.amount(on: todayKey) }
-    private var completed: Bool { scheduledToday && amount >= habit.targetCount }
+    private var completed: Bool { amount >= habit.targetCount }
     private var canComplete: Bool { scheduledToday && !completed && !isWorking }
-    private var fraction: Double { scheduledToday ? max(0, min(1, Double(amount) / Double(max(1, habit.targetCount)))) : 0 }
+    private var fraction: Double { max(0, min(1, Double(amount) / Double(max(1, habit.targetCount)))) }
 
     var body: some View {
         let tint = Color(habitHex: habit.color)
@@ -391,7 +391,7 @@ struct NativeHabitEditor: View {
                             )
                             if ok {
                                 if reminderEnabled {
-                                    let granted = await NativeHabitNotifications.requestAndSync(session.habits)
+                                    let granted = await NativeHabitNotifications.requestAndSync(session.habits, tasks: session.tasks)
                                     if !granted { showNotificationWarning = true }
                                     else { dismiss() }
                                 } else {

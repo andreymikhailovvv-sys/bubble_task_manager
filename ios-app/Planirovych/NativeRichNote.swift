@@ -57,7 +57,7 @@ enum NativeRichNote {
     }
 
     static func attributed(_ value: String, dark: Bool) -> NSAttributedString {
-        let safe = sanitized(value)
+        let safe = sanitized(isHTML(value) ? value : markdownHTML(value))
         let color = dark ? "#f2f2f7" : "#1c1c1e"
         let html = """
         <html><head><meta charset="utf-8"><style>
@@ -75,10 +75,45 @@ enum NativeRichNote {
                                   attributes: [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor.label])
     }
 
+    static func escape(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    private static func markdownHTML(_ value: String) -> String {
+        value.components(separatedBy: "\n").map { line in
+            // Legacy notes may be unwrapped HTML entities. Preserve these
+            // entities for one decoding pass; never turn them into active tags.
+            var body = escape(line).replacingOccurrences(
+                of: #"&amp;((?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|amp|lt|gt|quot|apos|nbsp);)"#,
+                with: "&$1", options: .regularExpression)
+            let patterns: [(String, String)] = [
+                (#"\[([^\]]+)\]\([^)]+\)"#, "$1"),
+                (#"\*\*([^*]+)\*\*"#, "<strong>$1</strong>"),
+                (#"__([^_]+)__"#, "<strong>$1</strong>"),
+                (#"(?<!\*)\*([^*]+)\*(?!\*)"#, "<em>$1</em>"),
+                (#"(?<!_)_([^_]+)_(?!_)"#, "<em>$1</em>"),
+                (#"~~(.+?)~~"#, "<s>$1</s>"),
+                (#"`([^`]+)`"#, "<code>$1</code>")
+            ]
+            for (pattern, replacement) in patterns {
+                body = body.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+            }
+            let hashes = body.prefix { $0 == "#" }.count
+            if (1...6).contains(hashes), body.dropFirst(hashes).first == " " {
+                return "<h\(hashes)>\(body.dropFirst(hashes + 1))</h\(hashes)>"
+            }
+            if body.hasPrefix("- ") || body.hasPrefix("* ") {
+                return "<p>• \(body.dropFirst(2))</p>"
+            }
+            if body.hasPrefix("&gt; ") { return "<blockquote>\(body.dropFirst(5))</blockquote>" }
+            return "<p>\(body.isEmpty ? "<br>" : body)</p>"
+        }.joined()
+    }
+
     static func compactText(_ value: String) -> String {
-        if isHTML(value) { return attributed(value, dark: false).string.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return (try? AttributedString(markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            .map { String($0.characters) } ?? value
+        attributed(value, dark: false).string.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

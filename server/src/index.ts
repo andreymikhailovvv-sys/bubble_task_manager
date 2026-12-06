@@ -33,6 +33,7 @@ import { deliverTelegramAiBotNotifications } from './services/telegram-ai-inbox.
 import { createPublicSeoPagesMiddleware } from './lib/public-seo-pages.js';
 import { startTaskMonitoringWorker } from './services/task-monitoring-worker.service.js';
 import { startAndroidPushWorker } from './services/android-push-worker.service.js';
+import { startIosPushWorker } from './services/ios-push-worker.service.js';
 import { handleLiveVoiceUpgrade } from './services/ai-live-voice.service.js';
 import { performanceHttpMiddleware, startPerformanceDiagnostics, measureBackground } from './lib/performance-diagnostics.js';
 
@@ -202,6 +203,7 @@ setInterval(() => {
 // A lightweight safety tick watches the queue, never scans all overdue tasks.
 startTaskMonitoringWorker();
 startAndroidPushWorker();
+startIosPushWorker();
 startSubscriptionWelcomeWorker();
 
 const CHECKUP_POLL_INTERVAL_MS = Number(process.env.AI_CHECKUP_POLL_INTERVAL_MS ?? 60_000);

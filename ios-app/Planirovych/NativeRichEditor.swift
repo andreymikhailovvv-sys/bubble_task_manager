@@ -1,0 +1,201 @@
+import SwiftUI
+import UIKit
+
+@MainActor
+final class NativeRichEditorController: ObservableObject {
+    private(set) var original = ""
+    weak var textView: UITextView?
+    private var changed = false
+
+    func reset(_ value: String) {
+        original = value
+        changed = false
+        textView = nil
+    }
+    func markChanged() { changed = true }
+
+    func toggle(_ trait: UIFontDescriptor.SymbolicTraits) {
+        guard let view = textView else { return }
+        let current = view.typingAttributes[.font] as? UIFont ?? UIFont.systemFont(ofSize: 15)
+        let selected = view.selectedRange
+        let first = selected.length > 0
+            ? view.textStorage.attribute(.font, at: selected.location, effectiveRange: nil) as? UIFont : current
+        let remove = first?.fontDescriptor.symbolicTraits.contains(trait) == true
+        func font(_ old: UIFont) -> UIFont {
+            var traits = old.fontDescriptor.symbolicTraits
+            if remove { traits.remove(trait) } else { traits.insert(trait) }
+            return old.fontDescriptor.withSymbolicTraits(traits).map { UIFont(descriptor: $0, size: old.pointSize) } ?? old
+        }
+        if selected.length == 0 {
+            view.typingAttributes[.font] = font(current)
+        } else {
+            var runs: [(NSRange, UIFont)] = []
+            view.textStorage.enumerateAttribute(.font, in: selected) { value, range, _ in
+                runs.append((range, font(value as? UIFont ?? current)))
+            }
+            for (range, value) in runs { view.textStorage.addAttribute(.font, value: value, range: range) }
+            view.selectedRange = selected
+        }
+        markChanged()
+    }
+
+    func decoration(_ key: NSAttributedString.Key) {
+        guard let view = textView else { return }
+        let range = view.selectedRange
+        let existing = range.length > 0 ? view.textStorage.attribute(key, at: range.location, effectiveRange: nil) : view.typingAttributes[key]
+        let value = (existing as? Int ?? 0) == 0 ? NSUnderlineStyle.single.rawValue : 0
+        if range.length > 0 {
+            view.textStorage.addAttribute(key, value: value, range: range)
+            view.selectedRange = range
+        } else { view.typingAttributes[key] = value }
+        markChanged()
+    }
+
+    func heading(_ level: Int) {
+        guard let view = textView else { return }
+        let range = (view.text as NSString).paragraphRange(for: view.selectedRange)
+        let size: CGFloat = level == 1 ? 30 : level == 2 ? 23 : level == 3 ? 19 : 15
+        let font = UIFont.systemFont(ofSize: size, weight: level == 0 ? .regular : .bold)
+        if range.length > 0 {
+            view.textStorage.addAttribute(.font, value: font, range: range)
+            view.selectedRange = NSRange(location: min(NSMaxRange(range), view.textStorage.length), length: 0)
+        }
+        view.typingAttributes[.font] = font
+        markChanged()
+    }
+
+    func listPrefix(_ prefix: String) {
+        guard let view = textView else { return }
+        let start = (view.text as NSString).paragraphRange(for: view.selectedRange).location
+        let text = view.text as NSString
+        let paragraph = text.paragraphRange(for: view.selectedRange)
+        if text.substring(with: paragraph).hasPrefix(prefix) {
+            view.textStorage.deleteCharacters(in: NSRange(location: start, length: (prefix as NSString).length))
+            view.selectedRange = NSRange(location: start, length: 0)
+        } else {
+            view.textStorage.insert(NSAttributedString(string: prefix, attributes: view.typingAttributes), at: start)
+            view.selectedRange = NSRange(location: start + (prefix as NSString).length, length: 0)
+        }
+        markChanged()
+    }
+
+    func serialized() -> String {
+        guard changed, let view = textView else { return original }
+        let storage = view.attributedText ?? NSAttributedString(string: "")
+        guard storage.length > 0 else { return "" }
+        let text = storage.string as NSString
+        var output = "", cursor = 0
+        while cursor < text.length {
+            let paragraph = text.paragraphRange(for: NSRange(location: cursor, length: 0))
+            guard paragraph.length > 0 else { break }
+            let raw = text.substring(with: paragraph)
+            let line = raw.trimmingCharacters(in: .newlines)
+            let length = (line as NSString).length
+            let content = NSRange(location: paragraph.location, length: min(length, paragraph.length))
+            let firstFont = storage.attribute(.font, at: cursor, effectiveRange: nil) as? UIFont
+            let size = firstFont?.pointSize ?? 15
+            let tag = size >= 28 ? "h1" : size >= 22 ? "h2" : size >= 18 ? "h3" : "p"
+            var html = ""
+            storage.enumerateAttributes(in: content) { attributes, range, _ in
+                var part = NativeRichNote.escape(text.substring(with: range))
+                let traits = (attributes[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
+                if traits.contains(.traitBold) && tag == "p" { part = "<strong>\(part)</strong>" }
+                if traits.contains(.traitItalic) { part = "<em>\(part)</em>" }
+                if (attributes[.underlineStyle] as? Int ?? 0) != 0 { part = "<u>\(part)</u>" }
+                if (attributes[.strikethroughStyle] as? Int ?? 0) != 0 { part = "<s>\(part)</s>" }
+                html += part
+            }
+            output += "<\(tag)>\(html.isEmpty ? "<br>" : html)</\(tag)>"
+            cursor = NSMaxRange(paragraph)
+        }
+        return output
+    }
+}
+
+struct NativeRichEditorSurface: View {
+    @ObservedObject var controller: NativeRichEditorController
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 19) {
+                Menu {
+                    Button("Обычный текст") { controller.heading(0) }
+                    Button("Заголовок 1") { controller.heading(1) }
+                    Button("Заголовок 2") { controller.heading(2) }
+                    Button("Заголовок 3") { controller.heading(3) }
+                } label: { Image(systemName: "textformat.size") }
+                Button { controller.toggle(.traitBold) } label: { Image(systemName: "bold") }
+                    .accessibilityLabel("Жирный")
+                Button { controller.toggle(.traitItalic) } label: { Image(systemName: "italic") }
+                    .accessibilityLabel("Курсив")
+                Button { controller.decoration(.underlineStyle) } label: { Image(systemName: "underline") }
+                    .accessibilityLabel("Подчеркнуть")
+                Button { controller.decoration(.strikethroughStyle) } label: { Image(systemName: "strikethrough") }
+                    .accessibilityLabel("Зачеркнуть")
+                Menu {
+                    Button("Маркированный список") { controller.listPrefix("• ") }
+                    Button("Нумерованный список") { controller.listPrefix("1. ") }
+                    Button("Чек-лист") { controller.listPrefix("☐ ") }
+                } label: { Image(systemName: "list.bullet") }
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 17, weight: .medium))
+            .buttonStyle(.borderless)
+            .padding(14)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            Divider()
+            NativeRichTextView(controller: controller)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+private struct NativeRichTextView: UIViewRepresentable {
+    @ObservedObject var controller: NativeRichEditorController
+    @Environment(\.colorScheme) private var colorScheme
+    func makeCoordinator() -> Coordinator { Coordinator(controller) }
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.backgroundColor = .clear
+        view.isScrollEnabled = true
+        view.keyboardDismissMode = .interactive
+        view.textContainerInset = UIEdgeInsets(top: 18, left: 16, bottom: 24, right: 16)
+        view.attributedText = NativeRichNote.attributed(controller.original, dark: colorScheme == .dark)
+        view.typingAttributes = [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.label]
+        view.delegate = context.coordinator
+        controller.textView = view
+        return view
+    }
+    func updateUIView(_ uiView: UITextView, context: Context) {}
+    final class Coordinator: NSObject, UITextViewDelegate {
+        let controller: NativeRichEditorController
+        init(_ controller: NativeRichEditorController) { self.controller = controller }
+        func textViewDidChange(_ textView: UITextView) { controller.markChanged() }
+    }
+}
+
+struct NativeRichEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var value: String
+    @StateObject private var controller = NativeRichEditorController()
+    var body: some View {
+        NavigationStack {
+            NativeRichEditorSurface(controller: controller)
+                .navigationTitle("Редактирование")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { value = controller.serialized(); dismiss() } label: {
+                            Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
+                        }.accessibilityLabel("Готово")
+                    }
+                }
+        }
+    }
+    init(value: Binding<String>) {
+        _value = value
+        let controller = NativeRichEditorController()
+        controller.reset(value.wrappedValue)
+        _controller = StateObject(wrappedValue: controller)
+    }
+}
