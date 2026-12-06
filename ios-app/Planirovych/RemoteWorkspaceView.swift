@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 private enum ConnectedTab: String, CaseIterable, Identifiable {
     case overview = "Общая"
@@ -72,6 +73,7 @@ struct RemoteWorkspaceView: View {
     @State private var economicRepeatNotice: EcoRepeatNotice?
     @State private var excludedSphereIDs: Set<String> = []
     @State private var taskIndex = NativeOverviewIndex([])
+    @State private var taskIndexWorker: Task<Void, Never>?
     @State private var dashboardSheet: DashboardSheet?
     @State private var editingAccountField: AccountField?
     private enum DashboardSheet: String, Identifiable {
@@ -181,7 +183,20 @@ struct RemoteWorkspaceView: View {
             navigation
         }
         .background(background.ignoresSafeArea())
-        .onReceive(session.$tasks) { taskIndex = NativeOverviewIndex($0) }
+        .onReceive(session.$tasks.removeDuplicates()) { tasks in
+            taskIndexWorker?.cancel()
+            if tasks.isEmpty {
+                taskIndex = NativeOverviewIndex([])
+                return
+            }
+            taskIndexWorker = Task { @MainActor in
+                let worker = Task.detached(priority: .userInitiated) { NativeOverviewIndex(tasks) }
+                let index = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
+                guard !Task.isCancelled else { return }
+                taskIndex = index
+            }
+        }
+        .onDisappear { taskIndexWorker?.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await session.refresh() } }
         }

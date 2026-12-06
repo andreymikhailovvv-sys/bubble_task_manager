@@ -23,6 +23,8 @@ final class NativeRichEditorController: ObservableObject {
     /// representable during a sheet transition or keyboard layout change.
     func attach(_ view: UITextView, document: NativeRichTextParser.Document) {
         if textView === view { return }
+        let startedAt = NativeTaskPerformance.now
+        defer { NativeTaskPerformance.record("rich editor attach", since: startedAt) }
         let previous = textView
         let draft = previous?.attributedText ?? NativeRichNote.attributed(document)
         let selection = previous?.selectedRange ?? NSRange(location: 0, length: 0)
@@ -192,7 +194,10 @@ struct NativeRichEditorSurface: View {
             let revision = controller.revision
             let source = controller.original
             let worker = Task.detached(priority: .userInitiated) {
-                NativeRichTextParser.document(source)
+                let startedAt = NativeTaskPerformance.now
+                let document = NativeRichTextParser.document(source)
+                NativeTaskPerformance.record("rich editor parse", since: startedAt)
+                return document
             }
             // Let the presentation animation start before UIKit creates and
             // lays out the text system. Parsing overlaps that transition.

@@ -4,7 +4,7 @@ import Foundation
 /// Only known formatting tags are interpreted, and attributes are ignored
 /// except for the checked state of the existing cross-client checklist markup.
 enum NativeRichTextParser {
-    struct Style: Equatable {
+    struct Style: Hashable {
         var bold = false
         var italic = false
         var underline = false

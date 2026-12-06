@@ -23,15 +23,13 @@ enum NativeRichNote {
 
     static func attributed(_ document: NativeRichTextParser.Document) -> NSAttributedString {
         let output = NSMutableAttributedString(string: "")
-        var previousStyle: NativeRichTextParser.Style?
-        var attributes: [NSAttributedString.Key: Any] = [:]
+        var styles: [NativeRichTextParser.Style: [NSAttributedString.Key: Any]] = [:]
         output.beginEditing()
         for run in document.runs {
-            if previousStyle == run.style {
+            if let attributes = styles[run.style] {
                 output.append(NSAttributedString(string: run.text, attributes: attributes))
                 continue
             }
-            previousStyle = run.style
             let style = run.style
             let pointSize = size(style.heading)
             let base = style.code ? UIFont.monospacedSystemFont(ofSize: pointSize, weight: .regular) : UIFont.systemFont(ofSize: pointSize)
@@ -39,9 +37,10 @@ enum NativeRichNote {
             if style.bold { traits.insert(.traitBold) }
             if style.italic { traits.insert(.traitItalic) }
             let font = base.fontDescriptor.withSymbolicTraits(traits).map { UIFont(descriptor: $0, size: pointSize) } ?? base
-            attributes = [.font: font, .foregroundColor: UIColor.label]
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.label]
             if style.underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
             if style.strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            styles[style] = attributes
             output.append(NSAttributedString(string: run.text, attributes: attributes))
         }
         output.endEditing()

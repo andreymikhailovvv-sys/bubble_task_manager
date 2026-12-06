@@ -16,6 +16,7 @@ struct NativeTaskEditorSheet: View {
     @State private var description: String
     @State private var initialTitle: String
     @State private var initialDescription: String
+    @State private var descriptionDraft: NativeDescriptionDraft?
     @State private var subtaskTitle = ""
     @State private var selectedSubtask: RemoteTask?
     @State private var showingSettings = false
@@ -137,7 +138,9 @@ struct NativeTaskEditorSheet: View {
                 }
 
                 Section("Описание") {
-                    NativeMarkdownEditor(value: $description)
+                    NativeDescriptionRow(value: description) {
+                        descriptionDraft = NativeDescriptionDraft(value: description)
+                    }
                 }
 
                 if task.parentTaskId == nil {
@@ -244,6 +247,13 @@ struct NativeTaskEditorSheet: View {
                               title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .sheet(item: $descriptionDraft) { draft in
+                NativeRichEditorSheet(value: draft.value) { updated in
+                    description = updated
+                }
+                .id(draft.id)
+                .presentationDetents([.large])
+            }
             .sheet(isPresented: $showingParticipants) {
                 NativeCollaborationSheet(session: session, task: currentTask)
             }
@@ -331,20 +341,21 @@ struct NativeMarkdownPreview: View {
     }
 }
 
-struct NativeMarkdownEditor: View {
-    @Binding var value: String
-    private struct Draft: Identifiable {
-        let id = UUID()
-        let value: String
-    }
-    @State private var draft: Draft?
-    private func openEditor() { draft = Draft(value: value) }
+private struct NativeDescriptionDraft: Identifiable {
+    let id = UUID()
+    let value: String
+}
+
+private struct NativeDescriptionRow: View {
+    let value: String
+    let openEditor: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { openEditor() } label: {
+            Button(action: openEditor) {
                 Label("Редактировать", systemImage: "pencil")
-            }.buttonStyle(.borderless)
+            }
+            .buttonStyle(.borderless)
             Button(action: openEditor) {
                 NativeTaskDescriptionPreview(value: value)
                     .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading)
@@ -353,21 +364,34 @@ struct NativeMarkdownEditor: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Открыть описание")
         }
-        .sheet(item: $draft) { snapshot in
-            NativeRichEditorSheet(value: snapshot.value) { updated in
-                value = updated
-            }
-            .id(snapshot.id)
-            .presentationDetents([.large])
-        }
     }
 }
 
+/// Standalone adapter for AI proposal fields. In the actual task window the
+/// editor sheet lives at the navigation root, not in a recyclable list row.
+struct NativeMarkdownEditor: View {
+    @Binding var value: String
+    @State private var draft: NativeDescriptionDraft?
+
+    var body: some View {
+        NativeDescriptionRow(value: value) { draft = NativeDescriptionDraft(value: value) }
+            .sheet(item: $draft) { snapshot in
+                NativeRichEditorSheet(value: snapshot.value) { updated in
+                    value = updated
+                }
+                .id(snapshot.id)
+                .presentationDetents([.large])
+            }
+    }
+}
 
 /// Presentation mutations do not invalidate the overview, timeline or their lists.
 @MainActor
 final class NativeTaskPresentation: ObservableObject {
-    @Published var task: RemoteTask?
+    @Published var task: RemoteTask? {
+        didSet { if task != nil { startedAt = NativeTaskPerformance.now } }
+    }
+    private(set) var startedAt = NativeTaskPerformance.now
 }
 
 struct NativeTaskPresentationHost: View {
@@ -379,6 +403,9 @@ struct NativeTaskPresentationHost: View {
             .sheet(item: $presentation.task) { task in
                 NativeTaskEditorSheet(session: session, task: task)
                     .presentationDetents([.large])
+                    .onAppear {
+                        NativeTaskPerformance.record("task sheet appeared", since: presentation.startedAt)
+                    }
             }
     }
 }
