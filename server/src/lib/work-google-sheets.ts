@@ -1,0 +1,122 @@
+import {createHash,createSign} from 'node:crypto';
+import {validShiftDay} from './work-shifts.js';
+export class GoogleSheetError extends Error{}
+const fail=(s:string):never=>{throw new GoogleSheetError(s);};
+const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
+const clean=(v:unknown)=>typeof v==='string'?v.trim():'';
+const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+export const GOOGLE_FIELDS=['title','customerName','customerPhone','participantDetails','paymentItemId','paymentComment','transport','notes','guideMemberIds','recordedByMemberId'] as const;
+type Field=typeof GOOGLE_FIELDS[number];
+export type GoogleConfig={mode:'records'|'grid';range:string;month:string;firstRow:number;dateColumn:string;timeColumn:string;idColumn:string;dateRow:number;firstColumn:string;labelColumn:string;fields:Partial<Record<Field,string>>};
+export function spreadsheetId(v:unknown){
+ const s=clean(v);if(/^[A-Za-z0-9_-]{20,128}$/.test(s))return s;
+ const m=/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,128})(?:[/?#]|$)/.exec(s);return m?.[1]??null;
+}
+function col(s:string){return /^[A-Z]{1,3}$/.test(s)?[...s].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1:-1;}
+export function parseGoogleConfig(v:unknown):GoogleConfig{
+ const b=obj(v),mode=b.mode;
+ if(mode!=='records'&&mode!=='grid')return fail('Выберите формат таблицы');
+ const range=clean(b.range).toUpperCase(),m=/^A1:([A-Z]{1,3})([1-9]\d{0,3})$/.exec(range);
+ if(!m||Number(m[2])>2000||(col(m[1])+1)*Number(m[2])>100000)return fail('Диапазон от A1, максимум 2000 строк и 100000 ячеек');
+ const maxCol=col(m[1]),maxRow=Number(m[2]);
+ const column=(v:unknown,optional=false)=>{const s=clean(v).toUpperCase();if(optional&&!s)return '';if(col(s)<0||col(s)>maxCol)return fail('Некорректная буква столбца');return s;};
+ const row=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=1&&v<=maxRow?v:fail('Некорректный номер строки');
+ const month=clean(b.month);if(month&&!/^20\d\d-(0[1-9]|1[0-2])$/.test(month))return fail('Месяц в формате ГГГГ-ММ');
+ const fields:GoogleConfig['fields']={};
+ for(const [k,v] of Object.entries(obj(b.fields))){if(!GOOGLE_FIELDS.includes(k as Field))return fail('Неизвестное поле');const s=clean(v);if(!s)continue;if(s.length>120)return fail('Слишком длинная метка');fields[k as Field]=mode==='records'?column(s):s;}
+ if(!fields.title)return fail('Укажите поле названия экскурсии');
+ if(new Set(Object.values(fields).map(s=>s.toLocaleLowerCase('ru-RU'))).size!==Object.values(fields).length)return fail('Одно поле источника сопоставлено дважды');
+ const dateColumn=mode==='records'?column(b.dateColumn):'',timeColumn=column(b.timeColumn),idColumn=mode==='records'?column(b.idColumn,true):'',firstRow=row(b.firstRow),dateRow=mode==='grid'?row(b.dateRow):1,firstColumn=mode==='grid'?column(b.firstColumn):'',labelColumn=mode==='grid'?column(b.labelColumn):'';
+ if(mode==='records'&&new Set([dateColumn,timeColumn,...(idColumn?[idColumn]:[]),...Object.values(fields)]).size!==2+Number(!!idColumn)+Object.values(fields).length)return fail('Дата, время, ID и поля должны быть в разных столбцах');
+ if(mode==='grid'&&(dateRow>=firstRow||col(timeColumn)>=col(firstColumn)||col(labelColumn)>=col(firstColumn)||timeColumn===labelColumn))return fail('Проверьте строки заголовков и служебные столбцы сетки');
+ return {mode,range,month,firstRow,dateColumn,timeColumn,idColumn,dateRow,firstColumn,labelColumn,fields};
+}
+type Account={client_email:string;private_key:string};
+export function googleAccount(organizationId:string):Account|null{
+ try{
+  const all=obj(JSON.parse(process.env.WORK_GOOGLE_SHEETS_ACCOUNTS??'{}'));
+  const a=obj(Object.prototype.hasOwnProperty.call(all,organizationId)?all[organizationId]:null);
+  const email=clean(a.client_email),key=clean(a.private_key).replace(/\\n/g,'\n');
+  if(!/^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+\.iam\.gserviceaccount\.com$/.test(email)||!key.includes('BEGIN PRIVATE KEY'))return null;
+  if(Object.entries(all).some(([org,other])=>org!==organizationId&&clean(obj(other).client_email).toLowerCase()===email.toLowerCase()))return null;
+  return {client_email:email,private_key:key};
+ }catch{return null;}
+}
+const cache=new Map<string,{key:string;token:string;expires:number}>();
+async function jsonResponse(response:Response,limit:number){
+ if(!response.ok){if(response.status===403||response.status===404)return fail('Нет доступа к таблице или листу. Проверьте ссылку и права просмотра.');if(response.status===429)return fail('Google ограничил частоту запросов. Повторите позже.');return fail('Google API недоступен или отклонил запрос ('+response.status+')');}
+ const reader=response.body?.getReader();if(!reader)return fail('Пустой ответ Google');
+ let size=0;const chunks:Uint8Array[]=[];try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return fail('Ответ Google слишком большой');}chunks.push(value);}}finally{reader.releaseLock();}
+ try{return obj(JSON.parse(Buffer.concat(chunks).toString('utf8')));}catch{return fail('Некорректный ответ Google');}
+}
+async function tokenFor(a:Account){
+ const key=hash(a.private_key),cached=cache.get(a.client_email),now=Date.now();
+ if(cached?.key===key&&cached.expires>now+60000)return cached.token;
+ const enc=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString('base64url');
+ const assertion=enc({alg:'RS256',typ:'JWT'})+'.'+enc({iss:a.client_email,scope:'https://www.googleapis.com/auth/spreadsheets.readonly',aud:'https://oauth2.googleapis.com/token',iat:Math.floor(now/1000),exp:Math.floor(now/1000)+3600});
+ let signed:string;try{signed=assertion+'.'+createSign('RSA-SHA256').update(assertion).end().sign(a.private_key).toString('base64url');}catch{return fail('Некорректный ключ сервисного аккаунта');}
+ const data=await jsonResponse(await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:signed}),signal:AbortSignal.timeout(15000)}),65536);
+ if(typeof data.access_token!=='string')return fail('Google не выдал токен доступа');
+ if(cache.size>=1000)cache.clear();cache.set(a.client_email,{key,token:data.access_token,expires:now+Math.min(Number(data.expires_in)||3600,3600)*1000});return data.access_token;
+}
+export async function readGoogleValues(organizationId:string,spreadsheet:string,sheet:string,config:GoogleConfig){
+ const a=googleAccount(organizationId);if(!a)return fail('Администратор сервиса ещё не настроил отдельный Google-аккаунт для этой организации');
+ const token=await tokenFor(a),range="'"+sheet.replace(/'/g,"''")+"'!"+config.range;
+ const url='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(spreadsheet)+'/values/'+encodeURIComponent(range)+'?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE';
+ const data=await jsonResponse(await fetch(url,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)}),8*1024*1024);
+ const values=data.values??[];if(!Array.isArray(values)||values.some(r=>!Array.isArray(r)))return fail('Некорректная таблица Google');
+ return values.map(r=>(r as unknown[]).map(v=>String(v??'').trim()));
+}
+function date(s:string,month:string){
+ const iso=/^(20\d\d)-(\d{2})-(\d{2})$/.exec(s);if(iso)return validShiftDay(s)?s:null;
+ const m=/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|20\d\d))?\.?$/.exec(s);
+ if(m){const y=m[3]?(m[3].length===2?'20'+m[3]:m[3]):month.slice(0,4);const d=y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return validShiftDay(d)?d:null;}
+ const names=['январ','феврал','март','апрел','мая','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+ const named=/^(\d{1,2})\s+([а-яё]+)(?:\s+(20\d\d))?(?:\s.*)?$/i.exec(s);
+ if(named){const i=names.findIndex(n=>named[2].toLowerCase().startsWith(n)),d=(named[3]??month.slice(0,4))+'-'+String(i+1).padStart(2,'0')+'-'+named[1].padStart(2,'0');return i>=0&&validShiftDay(d)?d:null;}
+ if(month&&/^\d{1,2}$/.test(s)){const d=month+'-'+s.padStart(2,'0');return validShiftDay(d)?d:null;}return null;
+}
+function time(day:string,s:string){
+ const m=/^(\d{1,2})[:.](\d{2})(?::00)?(?:\s*[-–—]\s*(\d{1,2})[:.](\d{2})(?::00)?)?$/.exec(s);
+ if(!m||+m[1]>23||+m[2]>59||m[3]&&(+m[3]>23||+m[4]>59))return null;
+ const start=+m[1]*60+ +m[2],end=m[3]?+m[3]*60+ +m[4]:start+60;
+ if(end<=start||end>1440)return null;
+ const ms=Date.parse(day+'T00:00:00+03:00');return {startsAt:new Date(ms+start*60000).toISOString(),endsAt:new Date(ms+end*60000).toISOString()};
+}
+export type GoogleRecord={key:string;fingerprint:string;label:string;startsAt:string;endsAt:string;fields:Partial<Record<Field,string>>};
+export function parseGoogleRows(values:string[][],c:GoogleConfig){
+ const records:GoogleRecord[]=[],issues:string[]=[],seen=new Set<string>();let issueCount=0;
+ const problem=(s:string)=>{issueCount++;if(issues.length<20)issues.push(s);};
+ const cell=(r:number,k:number)=>values[r]?.[k]?.trim()??'';
+ const add=(day:string|null,t:string,fields:GoogleRecord['fields'],label:string,stable:string)=>{
+  const title=fields.title??'';if(!title)return;
+  const times=day?time(day,t):null;if(!times||title.length<2||title.length>240){problem(label+': проверьте дату, время и название');return;}
+  if(c.idColumn&&!stable){problem(label+': отсутствует ID записи');return;}
+  const key=hash(stable||[times.startsAt,title.toLocaleLowerCase('ru-RU')]);if(seen.has(key)){problem(label+': повторяющийся ID или запись с одинаковыми временем и названием');return;}seen.add(key);
+  records.push({key,fingerprint:hash([times,fields]),label,...times,fields});
+ };
+ if(c.mode==='records'){
+  let day:string|null=null;
+  for(let r=c.firstRow-1;r<values.length;r++){
+   const d=cell(r,col(c.dateColumn));if(d)day=date(d,c.month);
+   const fields:GoogleRecord['fields']={};for(const [k,v] of Object.entries(c.fields))fields[k as Field]=cell(r,col(v));
+   add(day,cell(r,col(c.timeColumn)),fields,'Строка '+(r+1),c.idColumn?cell(r,col(c.idColumn)):'');
+  }
+ }else{
+  const dates:{column:number;day:string;lane:number}[]=[];let day:string|null=null,lane=0;
+  const width=Math.max(0,...values.map(r=>r.length));
+  for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){day=date(d,c.month);lane=0;}if(day)dates.push({column:k,day,lane:lane++});}
+  const labels=new Map(Object.entries(c.fields).map(([k,v])=>[v.toLocaleLowerCase('ru-RU'),k as Field]));
+  let block:{t:string;rows:Map<Field,number>;start:number}|null=null;
+  const flush=()=>{if(!block)return;const b=block;for(const d of dates){const fields:GoogleRecord['fields']={};for(const k of Object.keys(c.fields) as Field[])fields[k]=b.rows.has(k)?cell(b.rows.get(k)!,d.column):'';add(d.day,b.t,fields,'Строка '+(b.start+1)+', столбец '+(d.column+1), '');}};
+  for(let r=c.firstRow-1;r<values.length;r++){
+   const t=cell(r,col(c.timeColumn));if(t&&t!==block?.t){flush();block={t,rows:new Map(),start:r};}
+   const field=labels.get(cell(r,col(c.labelColumn)).toLocaleLowerCase('ru-RU'));
+   if(field&&block){if(block.rows.has(field)){problem('Строка '+(r+1)+': повторная метка в одном временном блоке');}else block.rows.set(field,r);}
+   else if(field&&!block)problem('Строка '+(r+1)+': нет времени блока');
+  }flush();
+ }
+ if(records.length>2000)return fail('Более 2000 записей. Сократите диапазон.');
+ if(!records.length&&!issueCount)problem('Не найдено ни одной экскурсии. Проверьте диапазон и сопоставление.');
+ return {records,issues,issueCount};
+}
