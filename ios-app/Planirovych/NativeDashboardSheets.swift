@@ -275,7 +275,7 @@ struct NativeWorkspaceSearchSheet: View {
         for task in tasks {
             if Task.isCancelled { return [] }
             let parent = task.parentTaskId.flatMap { parents[$0] } ?? ""
-            let body = task.description ?? ""
+            let body = NativeRichTextParser.document(task.description ?? "").plain
             let relevance = score(task.title, parent + " " + body, query: query)
             guard relevance > 0 else { continue }
             let group = task.isActualTask ? (task.isComplete ? "Выполненные" : task.parentTaskId == nil ? "Задачи" : "Подзадачи") : (task.taskType == "REMINDER" ? "Напоминания" : "События")
@@ -289,8 +289,10 @@ struct NativeWorkspaceSearchSheet: View {
         }
         for note in notes {
             if Task.isCancelled { return [] }
-            let relevance = score(note.title, note.content, query: query)
-            if relevance > 0 { hits.append(Hit(id: "note-" + note.id, group: "Заметки", title: note.title, preview: String(note.content.prefix(180)), score: relevance, note: note)) }
+            let body = NativeRichTextParser.document(note.content).plain
+            let title = NativeRichTextParser.document(note.title).plain
+            let relevance = score(title, body, query: query)
+            if relevance > 0 { hits.append(Hit(id: "note-" + note.id, group: "Заметки", title: title, preview: String(body.prefix(180)), score: relevance, note: note)) }
         }
         return hits.sorted { $0.score == $1.score ? $0.title.localizedStandardCompare($1.title) == .orderedAscending : $0.score > $1.score }
     }
@@ -330,7 +332,7 @@ struct NativeWorkspaceSearchSheet: View {
                                         } label: {
                                             VStack(alignment: .leading, spacing: 5) {
                                                 Text(hit.title.isEmpty ? "Без названия" : hit.title).foregroundStyle(.primary)
-                                                if !hit.preview.isEmpty { Text(hit.note.map { NativeRichNote.compactText($0.content) } ?? NativeRichNote.compactText(hit.preview)).font(.caption).lineLimit(2).foregroundStyle(.secondary) }
+                                                if !hit.preview.isEmpty { Text(hit.preview).font(.caption).lineLimit(2).foregroundStyle(.secondary) }
                                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                                         }.buttonStyle(.plain)
                                     }

@@ -11,7 +11,21 @@ struct NativeNotesSheet: View {
     let createOnOpen: Bool
     var initialNote: NativeStandaloneNote? = nil
     var embedded = false
-    @State private var notes: [NativeStandaloneNote] = []
+    private struct NoteRow: Identifiable {
+        let note: NativeStandaloneNote
+        let title: String
+        let plain: String
+        let preview: String
+        var id: String { note.id }
+
+        init(_ note: NativeStandaloneNote) {
+            self.note = note
+            title = NativeRichTextParser.document(note.title).plain
+            plain = NativeRichTextParser.document(note.content).plain
+            preview = String(plain.prefix(240))
+        }
+    }
+    @State private var rows: [NoteRow] = []
     @State private var query = ""
     @State private var editor = false
     @State private var selected: NativeStandaloneNote?
@@ -24,11 +38,11 @@ struct NativeNotesSheet: View {
         NavigationStack {
             List {
                 if let errorText { Text(errorText).foregroundStyle(.orange) }
-                ForEach(notes.filter { query.isEmpty || ($0.title + " " + NativeRichNote.compactText($0.content)).localizedCaseInsensitiveContains(query) }) { note in
-                    Button { open(note) } label: {
+                ForEach(rows.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.plain.localizedCaseInsensitiveContains(query) }) { row in
+                    Button { open(row.note) } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(note.title.isEmpty ? "Без названия" : NativeRichNote.compactText(note.title)).font(.headline)
-                            Text(NativeRichNote.compactText(note.content)).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                            Text(row.title.isEmpty ? "Без названия" : row.title).font(.headline)
+                            Text(row.preview).font(.caption).lineLimit(2).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
                 }
@@ -47,7 +61,7 @@ struct NativeNotesSheet: View {
                     VStack(spacing: 8) {
                         TextField("Название", text: $title).font(.title3.bold()).padding()
                         Divider()
-                        NativeRichEditorSurface(controller: richEditor)
+                        NativeRichEditorSurface(controller: richEditor).id(richEditor.revision)
                         if let errorText { Text(errorText).font(.caption).foregroundStyle(.orange) }
                     }
                     .navigationTitle(selected == nil ? "Новая заметка" : "Заметка")
@@ -67,13 +81,20 @@ struct NativeNotesSheet: View {
             await load()
             if !Task.isCancelled && !didOpen {
                 didOpen = true
-                if let initialNote { open(notes.first(where: { $0.id == initialNote.id }) ?? initialNote) }
+                if let initialNote { open(rows.first(where: { $0.id == initialNote.id })?.note ?? initialNote) }
                 else if createOnOpen { open(nil) }
             }
         }
     }
     private func load() async {
-        do { notes = try await NativeAPI().loadNotes(); errorText = nil }
+        do {
+            let notes = try await NativeAPI().loadNotes()
+            let worker = Task.detached(priority: .userInitiated) { notes.map { NoteRow($0) } }
+            let prepared = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
+            try Task.checkCancellation()
+            rows = prepared
+            errorText = nil
+        }
         catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
     }
     private func open(_ note: NativeStandaloneNote?) {
@@ -88,7 +109,7 @@ struct NativeNotesSheet: View {
             let saved: NativeStandaloneNote
             if let selected { saved = try await api.updateNote(id: selected.id, title: title, content: content) }
             else { saved = try await api.createNote(title: title, content: content) }
-            notes.removeAll { $0.id == saved.id }; notes.insert(saved, at: 0)
+            rows.removeAll { $0.id == saved.id }; rows.insert(NoteRow(saved), at: 0)
             editor = false; errorText = nil
         } catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
     }
