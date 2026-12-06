@@ -48,12 +48,13 @@ export default function WorkModuleSettings({policy,platform=false,onSave}:{polic
    <div className="mt-3 grid gap-2">
      {workTabs.map(tab=>{
        const available=tab.key==='team'||isWorkModuleEnabled(draft,tab.key);
+       if(!platform&&!available)return null;
        return <div key={tab.key} className="work-module-row flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
          <strong className="text-sm">{tab.name}</strong>
          <div className="flex flex-wrap gap-3 text-xs">
          {platform&&tab.key!=='team'&&<label className="flex items-center gap-2"><input type="checkbox" checked={available} disabled={busy} onChange={e=>toggleModule(tab.key as WorkModuleKey,e.target.checked)}/> Модуль доступен</label>}
          <label className="flex items-center gap-2"><input type="checkbox" checked={available&&!draft.hiddenTabs.includes(tab.key)} disabled={busy||!available} onChange={e=>toggleTab(tab.key,e.target.checked)}/> {tab.key==='ai'?'Показывать чат':'В меню'}</label>
-         {!available&&!platform&&<span>Отключён администратором сервиса</span>}
+
          </div>
        </div>;
      })}
