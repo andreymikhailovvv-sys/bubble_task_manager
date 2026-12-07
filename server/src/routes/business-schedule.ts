@@ -694,7 +694,7 @@ export async function runWorkGoogleScheduleSync(){
     for(const r of parsed.records){
      // A healthy unchanged source is one API read and one link query, not thousands of writes.
      if(fingerprints.get(r.key)===r.fingerprint){result.unchanged++;continue;}
-     try{const state=await importGoogleRecord(s,leaseToken,r,holdNew);result[state]++;if(['conflict','held','invalid'].includes(state)&&result.issues.length<20)result.issues.push(r.label+': '+(state==='held'?'новая запись удержана до сверки исчезнувших строк':state==='invalid'?'не заполнены обязательные поля':'локальная запись уже существует или была изменена'));}
+     try{const state=await importGoogleRecord(s,leaseToken,r,holdNew);result[state]++;if(['conflict','held','invalid'].includes(state)&&result.issues.length<20)result.issues.push(r.label+': '+(state==='held'?(parsed.issueCount?'новая запись удержана: исправьте ошибки разбора, чтобы безопасно сверить исчезнувшие строки':'новая запись удержана до сверки исчезнувших строк'):state==='invalid'?'не заполнены обязательные поля':'локальная запись уже существует или была изменена'));}
      catch(e){if(e instanceof GoogleSheetError)throw e;if(e instanceof ScheduleError&&e.status===400)result.invalid++;else result.conflict++;if(result.issues.length<20)result.issues.push(r.label+': '+(e instanceof ScheduleError?e.message:'конфликт сохранения или ошибка базы данных'));}
     }
    }catch(e){result.error=e instanceof ScheduleError?e.message:googleError(e);}

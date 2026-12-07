@@ -81,9 +81,9 @@ function date(s:string,month:string){
  const iso=/^(20\d\d)-(\d{2})-(\d{2})(?:\s+[а-яё]{2,12})?$/i.exec(s);if(iso){const d=iso.slice(1,4).join('-');return validShiftDay(d)?d:null;}
  const m=/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|20\d\d))?\.?(?:\s*\(?[а-яё]{2,12}\)?)?$/i.exec(s);
  if(m){const y=m[3]?(m[3].length===2?'20'+m[3]:m[3]):month.slice(0,4);const d=y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return validShiftDay(d)?d:null;}
- const names=['январ','феврал','март','апрел','ма','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+ const names=['январ','феврал','март','апрел','мая','июн','июл','август','сентябр','октябр','ноябр','декабр'];
  const named=/^(\d{1,2})\s+([а-яё]+)(?:\s+(20\d\d))?(?:\s.*)?$/i.exec(s);
- if(named){const i=names.findIndex(n=>named[2].toLowerCase().startsWith(n)),d=(named[3]??month.slice(0,4))+'-'+String(i+1).padStart(2,'0')+'-'+named[1].padStart(2,'0');return i>=0&&validShiftDay(d)?d:null;}
+ if(named){const i=names.findIndex((n,i)=>i===4?/^(май|мая)$/i.test(named[2]):named[2].toLowerCase().startsWith(n)),d=(named[3]??month.slice(0,4))+'-'+String(i+1).padStart(2,'0')+'-'+named[1].padStart(2,'0');return i>=0&&validShiftDay(d)?d:null;}
  if(month&&/^\d{1,2}$/.test(s)){const d=month+'-'+s.padStart(2,'0');return validShiftDay(d)?d:null;}return null;
 }
 function time(day:string,s:string){

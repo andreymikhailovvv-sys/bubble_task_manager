@@ -571,7 +571,7 @@ test('Google import parses grouped dates, stable IDs and horizontal blocks witho
  assert.equal(b.issueCount,0);assert.equal(b.records.length,3);assert.equal(b.records[2].fields.guideMemberIds,'Мария');assert.equal(b.records[2].startsAt,'2026-12-02T08:00:00.000Z');
  const parallel=parseGoogleRows([['','','1.12','1.12'],['11:00','Название','Одинаковая','Одинаковая'],['','Гид','Анна','Иван']],grid);
  assert.equal(parallel.issueCount,0);assert.equal(parallel.records.length,2);assert.notEqual(parallel.records[0].key,parallel.records[1].key);
- assert.equal(parseGoogleRows([['','','ошибка даты'],['11:00','Название','Альфа']],grid).issueCount,1);
+ assert.equal(parseGoogleRows([['','','ошибка даты'],['11:00','Название','Альфа'],['','Гид','Анна']],grid).issueCount,1);
  assert.equal(spreadsheetId('https://example.com/spreadsheets/d/abcdefghijklmnopqrst'),null);
  assert.throws(()=>parseGoogleConfig({...row,range:'A1:ZZ2000'}));
  const [source,route]=await Promise.all([read('../src/lib/work-google-sheets.ts'),read('../src/routes/business-schedule.ts')]);
