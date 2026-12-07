@@ -1,4 +1,4 @@
-import {createHash,createSign} from 'node:crypto';
+import {createHash,createSign,createPrivateKey} from 'node:crypto';
 import {validShiftDay} from './work-shifts.js';
 export class GoogleSheetError extends Error{}
 const fail=(s:string):never=>{throw new GoogleSheetError(s);};
@@ -32,16 +32,24 @@ export function parseGoogleConfig(v:unknown):GoogleConfig{
  return {mode,range,month,firstRow,dateColumn,timeColumn,idColumn,dateRow,firstColumn,labelColumn,fields};
 }
 type Account={client_email:string;private_key:string};
-export function googleAccount(organizationId:string):Account|null{
- try{
-  const all=obj(JSON.parse(process.env.WORK_GOOGLE_SHEETS_ACCOUNTS??'{}'));
-  const a=obj(Object.prototype.hasOwnProperty.call(all,organizationId)?all[organizationId]:null);
-  const email=clean(a.client_email),key=clean(a.private_key).replace(/\\n/g,'\n');
-  if(!/^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+\.iam\.gserviceaccount\.com$/.test(email)||!key.includes('BEGIN PRIVATE KEY'))return null;
-  if(Object.entries(all).some(([org,other])=>org!==organizationId&&clean(obj(other).client_email).toLowerCase()===email.toLowerCase()))return null;
-  return {client_email:email,private_key:key};
- }catch{return null;}
+export type GoogleConfigIssue='ENV_MISSING'|'INVALID_JSON'|'INVALID_ROOT'|'ORGANIZATION_MISSING'|'INVALID_ACCOUNT'|'INVALID_EMAIL'|'INVALID_KEY'|'DUPLICATE_EMAIL';
+type AccountInspection={account:Account;issue:null}|{account:null;issue:GoogleConfigIssue};
+export function inspectGoogleAccount(organizationId:string,raw=process.env.WORK_GOOGLE_SHEETS_ACCOUNTS):AccountInspection{
+ const failure=(issue:GoogleConfigIssue):AccountInspection=>({account:null,issue});
+ if(!raw?.trim())return failure('ENV_MISSING');
+ let parsed:unknown;try{parsed=JSON.parse(raw);}catch{return failure('INVALID_JSON');}
+ if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return failure('INVALID_ROOT');
+ const all=obj(parsed);
+ if(!Object.prototype.hasOwnProperty.call(all,organizationId))return failure('ORGANIZATION_MISSING');
+ const value=all[organizationId];if(!value||typeof value!=='object'||Array.isArray(value))return failure('INVALID_ACCOUNT');
+ const a=obj(value),email=clean(a.client_email),key=clean(a.private_key).replace(/\\n/g,'\n');
+ if(!/^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+\.iam\.gserviceaccount\.com$/.test(email))return failure('INVALID_EMAIL');
+ if(!key.includes('BEGIN PRIVATE KEY')||!key.includes('END PRIVATE KEY'))return failure('INVALID_KEY');
+ try{if(createPrivateKey(key).asymmetricKeyType!=='rsa')return failure('INVALID_KEY');}catch{return failure('INVALID_KEY');}
+ if(Object.entries(all).some(([org,other])=>org!==organizationId&&clean(obj(other).client_email).toLowerCase()===email.toLowerCase()))return failure('DUPLICATE_EMAIL');
+ return {account:{client_email:email,private_key:key},issue:null};
 }
+export function googleAccount(organizationId:string):Account|null{return inspectGoogleAccount(organizationId).account;}
 const cache=new Map<string,{key:string;token:string;expires:number}>();
 async function jsonResponse(response:Response,limit:number){
  if(!response.ok){if(response.status===403||response.status===404)return fail('Нет доступа к таблице или листу. Проверьте ссылку и права просмотра.');if(response.status===429)return fail('Google ограничил частоту запросов. Повторите позже.');return fail('Google API недоступен или отклонил запрос ('+response.status+')');}

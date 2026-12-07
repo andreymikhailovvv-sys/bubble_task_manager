@@ -543,6 +543,7 @@ export type WorkShiftPattern={inferred?:boolean;venueItemId?:string|null;memberI
 export type WorkShiftException={memberId:string;day:string;kind:'WORK'|'OFF'|'LEAVE'|'SICK';startMinute:number|null;endMinute:number|null;note:string|null};
 export type WorkGoogleConfig={mode:'records'|'grid';range:string;month:string;firstRow:number;dateColumn:string;timeColumn:string;idColumn:string;dateRow:number;firstColumn:string;labelColumn:string;fields:Record<string,string>};
 export type WorkGoogleSource={id:string;venueItemId:string;spreadsheetId:string;sheetName:string;config:WorkGoogleConfig;enabled:boolean;nextRunAt:string;lastRunAt:string|null;previewAt:string|null;leaseUntil:string|null;lastResult:{created:number;updated:number;unchanged:number;conflict:number;held:number;invalid:number;missing:number;issues:string[];error:string}|null};
+export type WorkGoogleSources={organizationId?:string;configurationIssue?:'ENV_MISSING'|'INVALID_JSON'|'INVALID_ROOT'|'ORGANIZATION_MISSING'|'INVALID_ACCOUNT'|'INVALID_EMAIL'|'INVALID_KEY'|'DUPLICATE_EMAIL'|null;account:string|null;sources:WorkGoogleSource[]};
 export type WorkGooglePreview={count:number;issueCount:number;issues:string[];samples:{label:string;title:string;startsAt:string;endsAt:string}[]};
 export type WorkShifts={observed?:{memberId:string;venueItemId:string;day:string}[];inferenceLimited?:boolean;guides?:WorkScheduleGuide[];patterns:WorkShiftPattern[];exceptions:WorkShiftException[]};
 export type WorkSheetStyle={background?:string|null;foreground?:string|null;bold?:boolean;italic?:boolean;underline?:boolean;border?:boolean};
@@ -666,7 +667,7 @@ export const api = {
   getWorkAudit: (id:string,cursor?:string) => request<{events:WorkAuditEvent[];nextCursor?:string|null}>(`/api/business/organizations/${encodeURIComponent(id)}/audit${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
   getWorkWorkspace: (id: string) => request<WorkWorkspace>(`/api/business/organizations/${encodeURIComponent(id)}/workspace`),
 
-  listWorkGoogleSources:(id:string)=>request<{account:string|null;sources:WorkGoogleSource[]}>(`/api/business/organizations/${encodeURIComponent(id)}/schedule/google`,{cache:'no-store'}),
+  listWorkGoogleSources:(id:string)=>request<WorkGoogleSources>(`/api/business/organizations/${encodeURIComponent(id)}/schedule/google`,{cache:'no-store'}),
   saveWorkGoogleSource:(id:string,value:{id?:string;venueItemId:string;spreadsheet:string;sheetName:string;config:WorkGoogleConfig})=>request<{source:WorkGoogleSource}>(`/api/business/organizations/${encodeURIComponent(id)}/schedule/google`,{method:'POST',body:JSON.stringify(value)}),
   previewWorkGoogleSource:(id:string,source:string)=>request<WorkGooglePreview>(`/api/business/organizations/${encodeURIComponent(id)}/schedule/google/${encodeURIComponent(source)}/preview`,{method:'POST',body:'{}'}),
   controlWorkGoogleSource:(id:string,source:string,action:'enable'|'pause'|'sync'|'delete'|'acknowledge')=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(id)}/schedule/google/${encodeURIComponent(source)}/control`,{method:'POST',body:JSON.stringify({action})}),
