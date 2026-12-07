@@ -571,7 +571,7 @@ test('Google import parses grouped dates, stable IDs and horizontal blocks witho
  assert.equal(b.issueCount,0);assert.equal(b.records.length,3);assert.equal(b.records[2].fields.guideMemberIds,'Мария');assert.equal(b.records[2].startsAt,'2026-12-02T08:00:00.000Z');
  const parallel=parseGoogleRows([['','','1.12','1.12'],['11:00','Название','Одинаковая','Одинаковая'],['','Гид','Анна','Иван']],grid);
  assert.equal(parallel.issueCount,0);assert.equal(parallel.records.length,2);assert.notEqual(parallel.records[0].key,parallel.records[1].key);
- assert.equal(parseGoogleRows([['','','ошибка даты'],['11:00','Название','Альфа']],grid).issueCount,1);
+ assert.equal(parseGoogleRows([['','','ошибка даты'],['11:00','Название','Альфа'],['','Гид','Анна']],grid).issueCount,1);
  assert.equal(spreadsheetId('https://example.com/spreadsheets/d/abcdefghijklmnopqrst'),null);
  assert.throws(()=>parseGoogleConfig({...row,range:'A1:ZZ2000'}));
  const [source,route]=await Promise.all([read('../src/lib/work-google-sheets.ts'),read('../src/routes/business-schedule.ts')]);
@@ -579,4 +579,19 @@ test('Google import parses grouped dates, stable IDs and horizontal blocks witho
  assert.doesNotMatch(source,/batchUpdate|values\.update/);
  assert.match(route,/previous\.revision!==link\.eventRevision/);
  assert.match(route,/leaseToken,leaseUntil:\{gt:new Date\(\)\}/);
+});
+
+test('Google import tolerates isolated bad records and recognizes repeated normalized grid labels',async()=>{
+ const {parseGoogleConfig,parseGoogleRows,googleGridLabels}=await import('../src/lib/work-google-sheets.js');
+ const row=parseGoogleConfig({mode:'records',range:'A1:H30',month:'2026-12',firstRow:2,dateColumn:'A',timeColumn:'B',fields:{title:'C'}});
+ const mixed=parseGoogleRows([[],['понедельник, 1 декабря 2026','11:00','Первая экскурсия'],['','неизвестно','Проблемная запись'],['','13:00','Новая экскурсия']],row);
+ assert.equal(mixed.records.length,2);assert.equal(mixed.issueCount,1);assert.equal(mixed.blocking,false);assert.equal(mixed.scannedRows,4);
+ assert.equal(parseGoogleRows([[],['1.12','11:00','Альфа'],['','11:00','Альфа']],row).blocking,true);
+ const grid=parseGoogleConfig({mode:'grid',range:'A1:H30',month:'2026-12',firstRow:2,dateRow:1,firstColumn:'C',timeColumn:'A',labelColumn:'B',fields:{title:'Название экскурсии',guideMemberIds:'Экскурсовод',transport:'Транспорт'}});
+ const values=[['','','1.12'],['11:00','Название \nэкскурсии:','Альфа'],['','Экскурсовод','Анна'],['','Транспорт','Автобус'],['12:00','НАЗВАНИЕ ЭКСКУРСИИ','Бета'],['','Экскурсовод:','Иван'],['','Транспорт','Нет']];
+ const parsed=parseGoogleRows(values,grid);
+ assert.equal(parsed.blocking,false);assert.equal(parsed.issueCount,0);assert.equal(parsed.records.length,2);
+ assert.equal(parsed.records[1].fields.guideMemberIds,'Иван');assert.equal(parsed.records[1].fields.transport,'Нет');
+ assert.equal(googleGridLabels(values,grid).find(v=>v.text==='Экскурсовод')?.count,2);
+ assert.equal(parseGoogleRows(values,{...grid,fields:{...grid.fields,guideMemberIds:'D17'}}).blocking,true);
 });

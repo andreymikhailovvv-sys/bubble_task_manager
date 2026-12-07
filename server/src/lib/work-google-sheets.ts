@@ -12,6 +12,7 @@ export function spreadsheetId(v:unknown){
  const s=clean(v);if(/^[A-Za-z0-9_-]{20,128}$/.test(s))return s;
  const m=/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,128})(?:[/?#]|$)/.exec(s);return m?.[1]??null;
 }
+export function normalizeGoogleLabel(s:string){return s.normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[\s\u200B\uFEFF]+/g,' ').replace(/[\s:：]+$/g,'').trim();}
 function col(s:string){return /^[A-Z]{1,3}$/.test(s)?[...s].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1:-1;}
 export function parseGoogleConfig(v:unknown):GoogleConfig{
  const b=obj(v),mode=b.mode;
@@ -25,7 +26,7 @@ export function parseGoogleConfig(v:unknown):GoogleConfig{
  const fields:GoogleConfig['fields']={};
  for(const [k,v] of Object.entries(obj(b.fields))){if(!GOOGLE_FIELDS.includes(k as Field))return fail('Неизвестное поле');const s=clean(v);if(!s)continue;if(s.length>120)return fail('Слишком длинная метка');fields[k as Field]=mode==='records'?column(s):s;}
  if(!fields.title)return fail('Укажите поле названия экскурсии');
- if(new Set(Object.values(fields).map(s=>s.toLocaleLowerCase('ru-RU'))).size!==Object.values(fields).length)return fail('Одно поле источника сопоставлено дважды');
+ if(new Set(Object.values(fields).map(s=>mode==='grid'?normalizeGoogleLabel(s):s)).size!==Object.values(fields).length)return fail('Одно поле источника сопоставлено дважды');
  const dateColumn=mode==='records'?column(b.dateColumn):'',timeColumn=column(b.timeColumn),idColumn=mode==='records'?column(b.idColumn,true):'',firstRow=row(b.firstRow),dateRow=mode==='grid'?row(b.dateRow):1,firstColumn=mode==='grid'?column(b.firstColumn):'',labelColumn=mode==='grid'?column(b.labelColumn):'';
  if(mode==='records'&&new Set([dateColumn,timeColumn,...(idColumn?[idColumn]:[]),...Object.values(fields)]).size!==2+Number(!!idColumn)+Object.values(fields).length)return fail('Дата, время, ID и поля должны быть в разных столбцах');
  if(mode==='grid'&&(dateRow>=firstRow||col(timeColumn)>=col(firstColumn)||col(labelColumn)>=col(firstColumn)||timeColumn===labelColumn))return fail('Проверьте строки заголовков и служебные столбцы сетки');
@@ -76,15 +77,17 @@ export async function readGoogleValues(organizationId:string,spreadsheet:string,
  return values.map(r=>(r as unknown[]).map(v=>String(v??'').trim()));
 }
 function date(s:string,month:string){
- const iso=/^(20\d\d)-(\d{2})-(\d{2})$/.exec(s);if(iso)return validShiftDay(s)?s:null;
+ s=s.normalize('NFKC').trim().replace(/^(?:понедельник|вторник|среда|четверг|пятница|суббота|воскресенье|пн|вт|ср|чт|пт|сб|вс)[,\s]+/i,'').replace(/,\s*(?:понедельник|вторник|среда|четверг|пятница|суббота|воскресенье|пн|вт|ср|чт|пт|сб|вс)$/i,'').trim();
+ const iso=/^(20\d\d)-(\d{2})-(\d{2})(?:\s+[а-яё]{2,12})?$/i.exec(s);if(iso){const d=iso.slice(1,4).join('-');return validShiftDay(d)?d:null;}
  const m=/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|20\d\d))?\.?(?:\s*\(?[а-яё]{2,12}\)?)?$/i.exec(s);
  if(m){const y=m[3]?(m[3].length===2?'20'+m[3]:m[3]):month.slice(0,4);const d=y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return validShiftDay(d)?d:null;}
  const names=['январ','феврал','март','апрел','мая','июн','июл','август','сентябр','октябр','ноябр','декабр'];
  const named=/^(\d{1,2})\s+([а-яё]+)(?:\s+(20\d\d))?(?:\s.*)?$/i.exec(s);
- if(named){const i=names.findIndex(n=>named[2].toLowerCase().startsWith(n)),d=(named[3]??month.slice(0,4))+'-'+String(i+1).padStart(2,'0')+'-'+named[1].padStart(2,'0');return i>=0&&validShiftDay(d)?d:null;}
+ if(named){const i=names.findIndex((n,i)=>i===4?/^(май|мая)$/i.test(named[2]):named[2].toLowerCase().startsWith(n)),d=(named[3]??month.slice(0,4))+'-'+String(i+1).padStart(2,'0')+'-'+named[1].padStart(2,'0');return i>=0&&validShiftDay(d)?d:null;}
  if(month&&/^\d{1,2}$/.test(s)){const d=month+'-'+s.padStart(2,'0');return validShiftDay(d)?d:null;}return null;
 }
 function time(day:string,s:string){
+ s=s.normalize('NFKC').replace(/[\u200B\uFEFF]/g,'').trim().replace(/\s*(?:мск|ч\.?|час(?:ов|а)?)$/i,'').trim();
  const m=/^(\d{1,2})[:.](\d{2})(?::00)?(?:\s*[-–—]\s*(\d{1,2})[:.](\d{2})(?::00)?)?$/.exec(s);
  if(!m||+m[1]>23||+m[2]>59||m[3]&&(+m[3]>23||+m[4]>59))return null;
  const start=+m[1]*60+ +m[2],end=m[3]?+m[3]*60+ +m[4]:start+60;
@@ -92,15 +95,25 @@ function time(day:string,s:string){
  const ms=Date.parse(day+'T00:00:00+03:00');return {startsAt:new Date(ms+start*60000).toISOString(),endsAt:new Date(ms+end*60000).toISOString()};
 }
 export type GoogleRecord={key:string;fingerprint:string;label:string;startsAt:string;endsAt:string;fields:Partial<Record<Field,string>>};
+export function googleGridLabels(values:string[][],c:GoogleConfig){
+ const found=new Map<string,{text:string;firstRow:number;count:number}>();
+ const labelCol=col(c.labelColumn);
+ for(let r=c.firstRow-1;r<values.length;r++){
+  const text=values[r]?.[labelCol]?.trim()??'',key=normalizeGoogleLabel(text);
+  if(!key||text.length>120)continue;
+  const old=found.get(key);if(old)old.count++;else if(found.size<150)found.set(key,{text,firstRow:r+1,count:1});
+ }
+ return [...found.values()];
+}
 export function parseGoogleRows(values:string[][],c:GoogleConfig){
- const records:GoogleRecord[]=[],issues:string[]=[],seen=new Set<string>();let issueCount=0;
- const problem=(s:string)=>{issueCount++;if(issues.length<20)issues.push(s);};
+ const records:GoogleRecord[]=[],issues:string[]=[],seen=new Set<string>();let issueCount=0,blocking=false;
+ const problem=(s:string,fatal=false)=>{issueCount++;if(fatal)blocking=true;if(issues.length<20)issues.push(s);};
  const cell=(r:number,k:number)=>values[r]?.[k]?.trim()??'';
  const add=(day:string|null,t:string,fields:GoogleRecord['fields'],label:string,stable:string,lane='')=>{
   const title=fields.title??'';if(!title)return;
-  const times=day?time(day,t):null;if(!times||title.length<2||title.length>240){problem(label+': проверьте дату, время и название');return;}
+  const times=day?time(day,t):null;if(!day){problem(label+': дата не распознана — проверьте столбец/строку дат и месяц');return;}if(!times){problem(label+': время не распознано — ожидается ЧЧ:ММ или ЧЧ:ММ–ЧЧ:ММ');return;}if(title.length<2||title.length>240){problem(label+': название должно содержать 2–240 символов');return;}
   if(c.idColumn&&!stable){problem(label+': отсутствует ID записи');return;}
-  const key=hash(stable||[times.startsAt,title.toLocaleLowerCase('ru-RU'),lane]);if(seen.has(key)){problem(label+': повторяющийся ID или запись с одинаковыми временем и названием');return;}seen.add(key);
+  const key=hash(stable||[times.startsAt,title.toLocaleLowerCase('ru-RU'),lane]);if(seen.has(key)){problem(label+': повторяющийся ID или запись с одинаковыми временем и названием',true);return;}seen.add(key);
   records.push({key,fingerprint:hash([times,fields]),label,...times,fields});
  };
  if(c.mode==='records'){
@@ -114,17 +127,19 @@ export function parseGoogleRows(values:string[][],c:GoogleConfig){
   const dates:{column:number;day:string|null;lane:number}[]=[];let day:string|null=null,lane=0;
   const width=Math.max(0,...values.map(r=>r.length));
   for(let k=col(c.firstColumn);k<width;k++){const d=cell(c.dateRow-1,k);if(d){const next=date(d,c.month);if(next!==day)lane=0;day=next;}dates.push({column:k,day,lane:lane++});}
-  const labels=new Map(Object.entries(c.fields).map(([k,v])=>[v.toLocaleLowerCase('ru-RU'),k as Field]));
+  const labels=new Map(Object.entries(c.fields).map(([k,v])=>[normalizeGoogleLabel(v),k as Field]));
+  const available=new Set(googleGridLabels(values,c).map(v=>normalizeGoogleLabel(v.text)));
+  for(const name of labels.keys())if(!available.has(name))problem('Не найдена метка параметра «'+name+'» в столбце '+c.labelColumn+'. Укажите текст параметра, а не адрес ячейки.',true);
   let block:{t:string;rows:Map<Field,number>;start:number}|null=null,currentTime='';
   const flush=()=>{if(!block)return;const b=block;for(const d of dates){const fields:GoogleRecord['fields']={};for(const k of Object.keys(c.fields) as Field[])fields[k]=b.rows.has(k)?cell(b.rows.get(k)!,d.column):'';add(d.day,b.t,fields,'Строка '+(b.start+1)+', столбец '+(d.column+1), '',String(d.lane));}};
   for(let r=c.firstRow-1;r<values.length;r++){
    const t=cell(r,col(c.timeColumn));if(t&&t!==currentTime){flush();block={t,rows:new Map(),start:r};currentTime=t;}
-   const field=labels.get(cell(r,col(c.labelColumn)).toLocaleLowerCase('ru-RU'));
-   if(field&&block){if(block.rows.has(field)){problem('Строка '+(r+1)+': повторная метка в одном временном блоке');}else block.rows.set(field,r);}
-   else if(field&&!block)problem('Строка '+(r+1)+': нет времени блока');
+   const field=labels.get(normalizeGoogleLabel(cell(r,col(c.labelColumn))));
+   if(field&&block){if(block.rows.has(field)){problem('Строка '+(r+1)+': повторная метка в одном временном блоке. Проверьте столбец времени и границы блока.',true);}else block.rows.set(field,r);}
+   else if(field&&!block)problem('Строка '+(r+1)+': нет времени блока. Проверьте первую строку и столбец времени.',true);
   }flush();
  }
  if(records.length>2000)return fail('Более 2000 записей. Сократите диапазон.');
- if(!records.length&&!issueCount)problem('Не найдено ни одной экскурсии. Проверьте диапазон и сопоставление.');
- return {records,issues,issueCount};
+ if(!records.length){blocking=true;if(!issueCount)problem('Не найдено ни одной экскурсии. Проверьте диапазон, первую строку и сопоставление названия.',true);}
+ return {records,issues,issueCount,blocking,scannedRows:values.length};
 }
