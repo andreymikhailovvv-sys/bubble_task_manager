@@ -1,7 +1,7 @@
 import {Router,type Request,type Response} from 'express';
 import {Prisma} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
-import {GoogleSheetError,googleAccount,spreadsheetId,parseGoogleConfig,readGoogleValues,parseGoogleRows,type GoogleRecord} from '../lib/work-google-sheets.js';
+import {GoogleSheetError,googleAccount,inspectGoogleAccount,spreadsheetId,parseGoogleConfig,readGoogleValues,parseGoogleRows,type GoogleRecord} from '../lib/work-google-sheets.js';
 import {prisma} from '../db/prisma.js';
 import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
@@ -553,7 +553,8 @@ async function googleSource(tx:Prisma.TransactionClient,organizationId:string,so
 }
 workScheduleRouter.get('/:organizationId/schedule/google',asyncHandler(async(req,res)=>{
  try{requireGoogleAdmin(await access(prisma,req,true));const organizationId=req.params.organizationId;
- res.json({account:googleAccount(organizationId)?.client_email??null,sources:await prisma.organizationGoogleScheduleSource.findMany({where:{organizationId},select:googlePublicSelect,orderBy:{createdAt:'asc'},take:100})});}catch(e){respond(res,e);}
+ const inspected=inspectGoogleAccount(organizationId);
+ res.json({organizationId,configurationIssue:inspected.issue,account:inspected.account?.client_email??null,sources:await prisma.organizationGoogleScheduleSource.findMany({where:{organizationId},select:googlePublicSelect,orderBy:{createdAt:'asc'},take:100})});}catch(e){respond(res,e);}
 }));
 workScheduleRouter.post('/:organizationId/schedule/google',write(async(tx,req)=>{
  requireGoogleAdmin(await access(tx,req,true));const organizationId=req.params.organizationId,b=req.body||{};
