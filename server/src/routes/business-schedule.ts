@@ -1,7 +1,7 @@
 import {Router,type Request,type Response} from 'express';
 import {Prisma} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
-import {GoogleSheetError,googleAccount,inspectGoogleAccount,spreadsheetId,parseGoogleConfig,readGoogleValues,parseGoogleRows,type GoogleRecord} from '../lib/work-google-sheets.js';
+import {GoogleSheetError,googleAccount,inspectGoogleAccount,spreadsheetId,parseGoogleConfig,readGoogleValues,parseGoogleRows,googleGridLabels,type GoogleRecord} from '../lib/work-google-sheets.js';
 import {prisma} from '../db/prisma.js';
 import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
@@ -574,13 +574,25 @@ workScheduleRouter.post('/:organizationId/schedule/google',write(async(tx,req)=>
  const source=await tx.organizationGoogleScheduleSource.create({data:{organizationId,venueItemId,spreadsheetId:spreadsheet,sheetName,config:config as Prisma.InputJsonObject,actorUserId:req.user!.id},select:googlePublicSelect});
  await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',source.id,{action:'google_connected',venueItemId});return {source};
 }));
+// Read-only inspection of the configured label column; credentials stay on the server.
+workScheduleRouter.post('/:organizationId/schedule/google/labels',asyncHandler(async(req,res)=>{
+ try{
+  requireGoogleAdmin(await access(prisma,req,true));
+  const b=req.body||{},organizationId=req.params.organizationId,spreadsheet=spreadsheetId(b.spreadsheet),sheetName=text(b.sheetName,100,true)!;
+  if(!spreadsheet)return bad('Некорректная ссылка Google Таблицы');
+  const config=parseGoogleConfig({...jsonObject(b.config),fields:{title:'__inspect__'}});
+  if(config.mode!=='grid')return bad('Выберите горизонтальный формат');
+  const values=await readGoogleValues(organizationId,spreadsheet,sheetName,config);
+  res.json({labels:googleGridLabels(values,config),scannedRows:values.length});
+ }catch(e){if(e instanceof ScheduleError)return respond(res,e);res.status(400).json({error:googleError(e)});}
+}));
 workScheduleRouter.post('/:organizationId/schedule/google/:sourceId/preview',asyncHandler(async(req,res)=>{
  try{
   requireGoogleAdmin(await access(prisma,req,true));const organizationId=req.params.organizationId,s=await googleSource(prisma,organizationId,req.params.sourceId);
   const config=parseGoogleConfig(s.config),parsed=parseGoogleRows(await readGoogleValues(organizationId,s.spreadsheetId,s.sheetName,config),config);
   // Successful preview is tied to the exact configuration revision.
-  await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,organizationId,updatedAt:s.updatedAt},data:{previewAt:parsed.issueCount?null:new Date()}});
-  res.json({count:parsed.records.length,issueCount:parsed.issueCount,issues:parsed.issues,samples:parsed.records.slice(0,5).map(r=>({label:r.label,title:r.fields.title,startsAt:r.startsAt,endsAt:r.endsAt}))});
+  await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,organizationId,updatedAt:s.updatedAt},data:{previewAt:parsed.blocking?null:new Date()}});
+  res.json({count:parsed.records.length,issueCount:parsed.issueCount,blocking:parsed.blocking,scannedRows:parsed.scannedRows,issues:parsed.issues,samples:parsed.records.slice(0,5).map(r=>({label:r.label,title:r.fields.title,startsAt:r.startsAt,endsAt:r.endsAt}))});
  }catch(e){if(e instanceof ScheduleError)return respond(res,e);res.status(400).json({error:googleError(e)});}
 }));
 workScheduleRouter.post('/:organizationId/schedule/google/:sourceId/control',write(async(tx,req)=>{
@@ -638,7 +650,7 @@ async function importGoogleRecord(s:GoogleSourceRow,leaseToken:string,r:GoogleRe
   if(!link&&holdNew)return 'held';
   const req={params:{organizationId:s.organizationId},body:await googleEventBody(tx,s,r)};
   const data=await eventData(tx,req,previous??undefined,true);
-  const ready=await draftReady(tx,s.organizationId,data);if(!ready)throw new ScheduleError(400,'Не заполнены обязательные поля');
+  const ready=await draftReady(tx,s.organizationId,data);if(!ready)throw new ScheduleError(400,'Не заполнены обязательные поля экскурсии (проверьте обязательные дополнительные поля организации)');
   const matching=await tx.organizationScheduleEvent.findMany({where:{organizationId:s.organizationId,venueItemId:s.venueItemId,startsAt:data.startsAt,title:{equals:data.title,mode:'insensitive'},status:{in:['SCHEDULED','HELD']},...(previous?{id:{not:previous.id}}:{})},select:{id:true},take:101});
   if(matching.length){
    if(matching.length>100)return 'conflict';
@@ -665,23 +677,25 @@ export async function runWorkGoogleScheduleSync(){
   for(const s of sources){
    const leaseToken=randomUUID(),claim=await prisma.organizationGoogleScheduleSource.updateMany({where:{id:s.id,updatedAt:s.updatedAt,enabled:true,nextRunAt:{lte:now},OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]},data:{leaseToken,leaseUntil:new Date(Date.now()+300000)}});
    if(!claim.count)continue;
-   const result={created:0,updated:0,unchanged:0,conflict:0,held:0,invalid:0,missing:0,issues:[] as string[],error:''};
+   const result={created:0,updated:0,unchanged:0,conflict:0,held:0,invalid:0,missing:0,found:0,scannedRows:0,issues:[] as string[],error:''};
    let missingKeys=s.missingKeys,acknowledgedMissingKeys=s.acknowledgedMissingKeys;
    try{
     await assertGoogleActor(prisma,s);
     const config=parseGoogleConfig(s.config),parsed=parseGoogleRows(await readGoogleValues(s.organizationId,s.spreadsheetId,s.sheetName,config),config);
-    if(parsed.issueCount){result.invalid=parsed.issueCount;result.issues=parsed.issues;throw new GoogleSheetError('Ошибки сопоставления: импорт остановлен без изменений');}
+    result.invalid=parsed.issueCount;result.issues=parsed.issues;result.found=parsed.records.length;result.scannedRows=parsed.scannedRows;
+    if(parsed.blocking)throw new GoogleSheetError('Не удалось безопасно распознать таблицу. Импорт остановлен без изменений. Проверьте сообщения ниже.');
     const known=await prisma.organizationGoogleScheduleRecord.findMany({where:{sourceId:s.id},select:{sourceKey:true,fingerprint:true}}),keys=new Set(parsed.records.map(r=>r.key)),fingerprints=new Map(known.map(k=>[k.sourceKey,k.fingerprint]));
-    missingKeys=known.filter(k=>!keys.has(k.sourceKey)).map(k=>k.sourceKey);
-    result.missing=missingKeys.length;
-    const missingSet=new Set(missingKeys);acknowledgedMissingKeys=acknowledgedMissingKeys.filter(k=>missingSet.has(k));const acknowledged=new Set(acknowledgedMissingKeys);
+    const absent=known.filter(k=>!keys.has(k.sourceKey)).map(k=>k.sourceKey);
+    // A malformed row is not evidence that an existing booking disappeared.
+    if(!parsed.issueCount){missingKeys=absent;const missingSet=new Set(missingKeys);acknowledgedMissingKeys=acknowledgedMissingKeys.filter(k=>missingSet.has(k));}
+    result.missing=missingKeys.length;const acknowledged=new Set(acknowledgedMissingKeys);
     // Without a stable external ID a moved/renamed row cannot safely be distinguished from deletion + creation.
-    const holdNew=!config.idColumn&&missingKeys.some(k=>!acknowledged.has(k));
+    const holdNew=!config.idColumn&&absent.some(k=>!acknowledged.has(k));
     for(const r of parsed.records){
      // A healthy unchanged source is one API read and one link query, not thousands of writes.
      if(fingerprints.get(r.key)===r.fingerprint){result.unchanged++;continue;}
      try{const state=await importGoogleRecord(s,leaseToken,r,holdNew);result[state]++;if(['conflict','held','invalid'].includes(state)&&result.issues.length<20)result.issues.push(r.label+': '+(state==='held'?'новая запись удержана до сверки исчезнувших строк':state==='invalid'?'не заполнены обязательные поля':'локальная запись уже существует или была изменена'));}
-     catch(e){if(e instanceof GoogleSheetError)throw e;if(e instanceof ScheduleError&&e.status===400)result.invalid++;else result.conflict++;if(result.issues.length<20)result.issues.push(r.label+': конфликт или некорректные данные');}
+     catch(e){if(e instanceof GoogleSheetError)throw e;if(e instanceof ScheduleError&&e.status===400)result.invalid++;else result.conflict++;if(result.issues.length<20)result.issues.push(r.label+': '+(e instanceof ScheduleError?e.message:'конфликт сохранения или ошибка базы данных'));}
     }
    }catch(e){result.error=e instanceof ScheduleError?e.message:googleError(e);}
    await prisma.$transaction(async tx=>{
