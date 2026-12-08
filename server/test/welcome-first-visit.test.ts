@@ -81,8 +81,8 @@ test('root remains crawlable with the original canonical and SEO title', () => {
 });
 
 test('welcome HTML has meaningful headings, native navigation and functional app entry links', () => {
-  assert.match(welcomeHtml, /<h1>/);
-  assert.match(welcomeHtml, /<h2>/);
+  assert.match(welcomeHtml, /<h1(?:\s[^>]*)?>/);
+  assert.match(welcomeHtml, /<h2(?:\s[^>]*)?>/);
   assert.match(welcomeHtml, /<a[^>]+data-enter-app[^>]+href="\/\?enter=1"/);
   assert.match(welcomeHtml, /href="\/legal\/privacy"/);
   assert.match(welcomeHtml, /href="\/task-manager\/"/);
@@ -112,4 +112,22 @@ test('Work has its own boot splash with required branding and a React dismissal'
   // Personal loader and its original dismissal are untouched.
   assert.match(rootHtml, /web-workspace-preload/);
   assert.match(rootHtml, /Твой день под контролем/);
+});
+
+test('welcome positions the product as a personal assistant with a clear path to try it', async () => {
+  const css = await readFile(new URL('../../client/public/welcome/welcome.css', import.meta.url), 'utf8');
+  assert.match(welcomeHtml, /ТВОЙ ЛИЧНЫЙ АССИСТЕНТ/);
+  assert.match(welcomeHtml, /Меньше держать в голове/);
+  assert.match(welcomeHtml, /Порядок в финансах/);
+  assert.match(welcomeHtml, /Помощник в твоих делах/);
+  const links = [...welcomeHtml.matchAll(/<a[^>]*data-enter-app[^>]*href="([^"]+)"/g)];
+  assert.equal(links.length, 3);
+  assert.ok(links.every(link => link[1] === '/?enter=1'));
+  for (const [token, value] of Object.entries({'--tp-bg':'#f5f3f8','--tp-panel':'#fff','--tp-panel2':'#eeebf3','--tp-text':'#282432','--tp-muted':'#625a6c','--tp-border':'#ded9e6','--tp-accent':'#6650a4'})) {
+    assert.ok(css.includes(token + ':' + value), 'light planner palette: ' + token);
+  }
+  assert.match(css, /color-scheme: light/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.doesNotMatch(welcomeHtml, /class="(?:aurora|orbit-ring|hero-stars)/);
+  assert.doesNotMatch(welcomeHtml, /<script[^>]+src="https?:/);
 });
