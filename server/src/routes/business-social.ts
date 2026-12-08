@@ -76,6 +76,7 @@ async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,
  const row=await tx.organizationSocialRubric.upsert({where:{organizationId_key:{organizationId,key}},create:{organizationId,key,name:rubric},update:{}});
  return row.name;
 }
+async function brandFor(organizationId:string,name:string){const row=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{socialVisualBranding:true}});return socialBranding(row.socialVisualBranding).brand||socialVisualBrand(name);}
 async function rubricsFor(organizationId:string){return (await prisma.organizationSocialRubric.findMany({where:{organizationId},select:{name:true},orderBy:{name:'asc'},take:500})).map(row=>row.name);}
 workSocialRouter.get(root+'/visual-branding',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');
@@ -97,7 +98,7 @@ workSocialRouter.get(root,handle(async(req,res)=>{
  const plans=await prisma.organizationSocialPlan.findMany({where:{organizationId,weekStart:{gte:range.start,lt:range.end}},select:{id:true,weekStart:true,status:true},orderBy:{weekStart:'asc'}});
  const posts=await prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:range.start,lt:range.end}},select:{id:true,planId:true,postDate:true,postTime:true,title:true,status:true,channel:true,rubric:true,authorName:true,revision:true,_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:2001});
  if(posts.length>2000)return fail(409,'Слишком много публикаций за период');
- res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:socialVisualBrand(actor.organization.name),...actor.editorial});
+ res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:await brandFor(organizationId,actor.organization.name),...actor.editorial});
 }));
 workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  await access(prisma,req,'social.read');
@@ -199,7 +200,7 @@ workSocialRouter.get(root+'/weeks/:weekStart',handle(async(req,res)=>{
   prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:weekStart,lt:socialAddDays(weekStart,7)}},select:{id:true,organizationId:true,planId:true,authorUserId:true,authorName:true,postDate:true,postTime:true,title:true,body:true,source:true,channel:true,rubric:true,visual:true,status:true,revision:true,contentRevision:true,createdAt:true,updatedAt:true,_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:301})
  ]);
  if(posts.length>300)return fail(409,'Слишком много публикаций за неделю');
- res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:socialVisualBrand(actor.organization.name),...actor.editorial});
+ res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:await brandFor(organizationId,actor.organization.name),...actor.editorial});
 }));
 workSocialRouter.get(root+'/team',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');

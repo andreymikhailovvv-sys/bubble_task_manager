@@ -142,6 +142,6 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  </section>}
  </>}
  </div>;
- const visualDialog=editing&&visualOpen&&activeDraft?<SocialVisualDraftDialog key={activeDraft.template} initial={activeDraft} date={input.postDate} onApply={visual=>setInput(prev=>({...prev,visual}))} onClose={()=>setVisualOpen(false)}/>:null;
+ const visualDialog=editing&&visualOpen&&activeDraft?<SocialVisualDraftDialog organizationId={organizationId} key={activeDraft.template} initial={activeDraft} date={input.postDate} onApply={visual=>setInput(prev=>({...prev,visual}))} onClose={()=>setVisualOpen(false)}/>:null;
  return inline?<>{content}{visualDialog}</>:<WorkCreateDialog title={postId?'Публикация':'Новая публикация'} busy={busy} error={error} onClose={onClose}>{content}{visualDialog}</WorkCreateDialog>;
 }

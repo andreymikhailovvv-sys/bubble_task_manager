@@ -200,3 +200,8 @@ dialog.work-social-visual-dialog::backdrop{background:rgba(15,18,28,.32);backdro
 .work-social-rubric-chip[data-color="9"]{--rubric-fg:#536127;--rubric-bg:#edf0d8;--rubric-border:#c9d2a3}
 body[data-theme="dark"] .work-social-rubric-chip[data-color="8"]{--rubric-fg:#e9c9ee;--rubric-bg:#48334f;--rubric-border:#845f90}
 body[data-theme="dark"] .work-social-rubric-chip[data-color="9"]{--rubric-fg:#d8e6ab;--rubric-bg:#3a422a;--rubric-border:#79834c}
+
+.work-social-branding-fields{display:grid;gap:10px;padding:12px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface-raised);min-width:0}
+.work-social-branding-fields button{white-space:normal;text-align:left;justify-content:flex-start}
+.work-social-brand-logo{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.work-social-brand-logo img{width:110px;height:60px;object-fit:contain;background:#243c63;border-radius:8px;padding:5px}

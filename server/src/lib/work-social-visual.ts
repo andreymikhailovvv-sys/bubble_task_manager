@@ -16,7 +16,7 @@ export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function normalizeSocialRubric(value:string){return value.trim().replace(/\s+/gu,' ').normalize('NFC');}
 export function socialRubricKey(value:string){return normalizeSocialRubric(value).toLocaleLowerCase('ru-RU');}
 export function socialVisualBrand(organizationName:string){
- return socialRubricKey(organizationName)==='вднх'?'Центр «Космонавтика и авиация»':'';
+ return /(?:^|[^\p{L}\p{N}])вднх(?:$|[^\p{L}\p{N}])/u.test(socialRubricKey(organizationName))?'Центр «Космонавтика и авиация»':'';
 }
 export function canonicalSocialRubric(rubric:string){return socialRubricKey(rubric)===socialRubricKey(THREE_RUBRIC)?DETAILS_RUBRIC:normalizeSocialRubric(rubric);}
 export function socialTemplateFor(rubric:string){const key=socialRubricKey(canonicalSocialRubric(rubric));return key===socialRubricKey(SPACE_RUBRIC)?SPACE_NUMBER_TEMPLATE:key===socialRubricKey(DETAILS_RUBRIC)?DETAILS_TEMPLATE:key===socialRubricKey(THEN_NOW_RUBRIC)?THEN_NOW_TEMPLATE:key===socialRubricKey(ARCHIVE_RUBRIC)?ARCHIVE_TEMPLATE:key===socialRubricKey(PASSPORT_RUBRIC)?PASSPORT_TEMPLATE:null;}
