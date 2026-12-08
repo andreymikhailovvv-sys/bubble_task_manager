@@ -182,7 +182,7 @@ test('archive callout heights follow line count and variable-height dragging rou
  assert.ok(archiveCalloutHeight(1)<archiveCalloutHeight(2));assert.ok(archiveCalloutHeight(20)<=174);
  for(const height of [archiveCalloutHeight(1),archiveCalloutHeight(3)]){
   const f=archivePhotoFrame,x=.25,y=.75,cx=f.x+14+x*(f.width-290-28)+145,cy=f.y+94+y*(f.height-height-170)+height/2;
-  const result=archiveDragCoordinates('box',cx,cy,height);if(!('x' in result))throw Error('wrong drag result');assert.ok(Math.abs(result.x-x)<1e-8&&Math.abs(result.y-y)<1e-8);
+  const result=archiveDragCoordinates('box',cx,cy,height);if(typeof result.x!=='number'||typeof result.y!=='number')throw Error('wrong drag result');assert.ok(Math.abs(result.x-x)<1e-8&&Math.abs(result.y-y)<1e-8);
  }
 });
 test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
