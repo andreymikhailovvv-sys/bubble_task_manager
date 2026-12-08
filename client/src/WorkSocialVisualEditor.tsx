@@ -11,7 +11,7 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  const canvas=useRef<HTMLCanvasElement>(null);
  const [error,setError]=useState('');
  const template=allVisualTemplates.find(t=>t.id===value.template)!;
- const valid=validSpaceVisual(value);
+ const valid=validSpaceVisual(value,disabled);
  const [images,setImages]=useState<Awaited<ReturnType<typeof loadTemplateImages>>>({});
  const [imageLoading,setImageLoading]=useState(false);
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop} from '../src/lib/work-social-visual.js';
+import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding} from '../src/lib/work-social-visual.js';
 const visual={template:'space-number-v1',value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
 test('template requires explicit organization package and valid fields',()=>{
  assert.deepEqual(parseSocialVisual(visual,'space-v1'),{...visual,season:'normal'});
@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame} from '../../client/src/lib/workSocialVisual.js';
+import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -155,8 +155,44 @@ test('comparison years are optional for old records and saved for new layouts',(
 });
 
 test('passport accepts photo, six bounded icon rows and one to three facts',()=>{
- const input={template:'space-passport-v1' as const,photo:jpeg,title:'Экспонат',items:[{icon:'calendar' as const,label:'Год',value:'1961'}],facts:['Исторический факт'],brand:'Космос',season:'winter' as const};
+ const input={template:'space-passport-v1' as const,photo:jpeg,title:'Экспонат',items:Array.from({length:3},()=>({icon:'calendar' as const,label:'Год',value:'1961'})),facts:['Исторический факт'],brand:'Космос',season:'winter' as const};
  assert.equal(templateForRubric('Паспорт экспоната')?.id,input.template);assert.deepEqual(parseSocialVisual(input,'space-v1','Паспорт экспоната'),input);assert.equal(validSpaceVisual(input),true);
+ assert.equal(parseSocialVisual({...input,items:input.items.slice(0,2)},'space-v1'),null);assert.equal(validSpaceVisual({...input,items:input.items.slice(0,2)}),false);assert.equal(validSpaceVisual({...input,items:input.items.slice(0,2)},true),true);
  assert.equal(parseSocialVisual({...input,items:Array(7).fill(input.items[0])},'space-v1'),null);assert.equal(parseSocialVisual({...input,facts:[]},'space-v1'),null);assert.equal(parseSocialVisual({...input,facts:Array(4).fill('Факт')},'space-v1'),null);assert.equal(parseSocialVisual({...input,items:[{...input.items[0],icon:'unknown'}]},'space-v1'),null);
  const stored=splitSocialVisual(input);assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),input);
+});
+
+test('passport defaults to three editable rows and preserves existing values when padding',()=>{
+ const draft=emptyVisual('space-passport-v1','Космос');assert.equal(draft.template,'space-passport-v1');
+ if(draft.template!=='space-passport-v1')throw Error('wrong template');
+ assert.equal(draft.items.length,3);const legacy={...draft,items:[{icon:'calendar' as const,label:'Год',value:'1961'}]};
+ const padded=ensurePassportRows(legacy);assert.equal(padded.template,'space-passport-v1');if(padded.template!=='space-passport-v1')throw Error('wrong template');
+ assert.equal(padded.items.length,3);assert.deepEqual(padded.items[0],legacy.items[0]);
+});
+test('passport wrapping favors complete words and preserves every character',()=>{
+ const measure=(s:string,size:number)=>Array.from(s).length*size;
+ const word='Характеристика',layout=passportTextLayout(word,word.length*24-1,70,24,measure);
+ assert.equal(layout.size,23);assert.deepEqual(layout.lines,[word]);
+ const phrase='Первая космическая скорость',wrapped=passportTextLayout(phrase,240,100,24,measure);
+ assert.equal(wrapped.lines.join(' '),phrase);assert.ok(wrapped.lines.every(l=>measure(l,wrapped.size)<=240));
+ const long='Я'.repeat(90),fallback=passportTextLayout(long,40,70,28,measure);
+ assert.equal(fallback.lines.join(''),long);assert.ok(fallback.lines.every(l=>measure(l,fallback.size)<=40));assert.ok(fallback.lines.every(l=>l.length>1));
+});
+test('archive callout heights follow line count and variable-height dragging round-trips',()=>{
+ assert.ok(archiveCalloutHeight(1)<archiveCalloutHeight(2));assert.ok(archiveCalloutHeight(20)<=174);
+ for(const height of [archiveCalloutHeight(1),archiveCalloutHeight(3)]){
+  const f=archivePhotoFrame,x=.25,y=.75,cx=f.x+14+x*(f.width-290-28)+145,cy=f.y+94+y*(f.height-height-170)+height/2;
+  const result=archiveDragCoordinates('box',cx,cy,height);if(!('x' in result))throw Error('wrong drag result');assert.ok(Math.abs(result.x-x)<1e-8&&Math.abs(result.y-y)<1e-8);
+ }
+});
+test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
+ const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII=';
+ assert.equal(isSocialLogo(logo),true);assert.equal(isSocialLogo('data:image/svg+xml;base64,AAAA'),false);assert.equal(isSocialLogo(logo+'A'.repeat(160000)),false);
+ const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Скорость',brand:'Космос',season:'normal' as const,logo};
+ assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
+ const stored=splitSocialVisual(input);assert.equal('logo' in stored.visual&&stored.visual.logo,'');assert.deepEqual(stored.photos,{logo});assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),input);assert.equal(hasPhotoPayload({...input,logo:''}),false);
+ const photo={...details,logo};const packed=splitSocialVisual(photo);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),photo);
+ assert.deepEqual(socialBranding({brand:'Космос',logo}),{brand:'Космос',logo});
+ assert.deepEqual(socialBranding({brand:123,logo:'bad'}),{brand:'',logo:''});
+ assert.equal(socialVisualBrand('АО ВДНХ'),'Центр «Космонавтика и авиация»');
 });

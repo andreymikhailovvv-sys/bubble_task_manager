@@ -105,3 +105,13 @@ test('review actions ignore empty bodies and footer contains calendar icons unde
  assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}.*work-social-post-icons/);
  assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/const accents=/);
 });
+
+test('all visual editors expose reusable branding, minimum passport rows and numbered facts',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [editor,branding,photo,renderer,route]=await Promise.all([read('WorkSocialVisualEditor.tsx'),read('WorkSocialBrandingFields.tsx'),read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
+ assert.match(editor,/WorkSocialBrandingFields organizationId=\{organizationId\}/);
+ assert.match(branding,/Запомнить логотип/);assert.match(branding,/Подсказка сервиса/);
+ assert.match(photo,/value.items.length<=3/);assert.match(renderer,/marker\(ctx,x\+37,767,i\+1/);
+ assert.match(route,/visual-branding',write\('social.write'/);
+ assert.match(renderer,/archiveCalloutHeight/);
+});

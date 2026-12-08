@@ -6,7 +6,7 @@ import {compressVisualLogo,SPACE_BRAND_SUGGESTION} from './lib/workSocialVisual'
 export default function WorkSocialBrandingFields({organizationId,value,onChange,disabled,onUploadDelta}:{organizationId:string;value:WorkSocialVisual;onChange:(v:WorkSocialVisual)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
  const [saved,setSaved]=useState<WorkSocialBranding|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const current=useRef({value,onChange});current.current={value,onChange};const live=useRef(true);
- useEffect(()=>{live.current=true;setSaved(null);setError('');void workSocialApi.branding(organizationId).then(result=>{if(live.current)setSaved(result);}).catch(e=>{if(live.current)setError(e instanceof Error?e.message:'Не удалось загрузить сохранённые настройки');});return()=>{live.current=false;};},[organizationId]);
+ useEffect(()=>{let active=true;live.current=true;setSaved(null);setError('');void workSocialApi.branding(organizationId).then(result=>{if(active)setSaved(result);}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Не удалось загрузить сохранённые настройки');});return()=>{active=false;live.current=false;};},[organizationId]);
  const patch=(data:Partial<Pick<WorkSocialVisual,'brand'|'logo'>>)=>current.current.onChange({...current.current.value,...data});
  async function upload(e:ChangeEvent<HTMLInputElement>){
   const file=e.target.files?.[0];e.target.value='';if(!file)return;

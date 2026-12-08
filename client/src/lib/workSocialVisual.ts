@@ -34,12 +34,12 @@ export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-d
 export function hasPhotoPayload(v:WorkSocialVisual){if(v.logo==='')return false;return v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
 export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
 export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=2.5&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
-export function validSpaceVisual(v:WorkSocialVisual){
+export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  const field=(s:string,max:number,required=false)=>s.length<=max&&!/[\r\n\t]/.test(s)&&(!required||!!s.trim());
  if(v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
- if(v.template==='space-passport-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&v.items.length>=3&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length>=1&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
+ if(v.template==='space-passport-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&(allowLegacyPassport||v.items.length>=3)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length>=1&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
  if(v.template==='space-archive-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&field(v.year,16,true)&&field(v.description,300,true)&&v.callouts.length<=3&&v.callouts.every(c=>field(c.text,90,true)&&[c.x,c.y,c.targetX,c.targetY].every(n=>Number.isFinite(n)&&n>=0&&n<=1));
  if(v.template==='space-details-v1')return field(v.title??'',90)&&validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90));
  return field(v.thenYear??'',16)&&field(v.nowYear??'',16)&&validPhotoCrop(v.thenCrop)&&validPhotoCrop(v.nowCrop)&&isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto)&&field(v.thenTitle,60,true)&&field(v.nowTitle,60,true)&&field(v.thenCaption,100)&&field(v.nowCaption,100)&&field(v.changed,150,true)&&field(v.benefit,150,true);
@@ -283,9 +283,10 @@ function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
  });
 }
 export const archivePhotoFrame:PhotoRect={x:80,y:170,width:920,height:545};
+export function archiveCalloutHeight(lineCount:number){return Math.min(174,Math.max(52,26+Math.max(1,lineCount)*29.28));}
 export function archiveCalloutGeometry(c:{x:number;y:number;targetX:number;targetY:number;text?:string},ctx?:CanvasRenderingContext2D|null){
  const frame=archivePhotoFrame,w=290;let h=82;
- if(ctx){ctx.save();ctx.font='600 24px Arial, sans-serif';const lines=wrap(ctx,c.text||'Доп. информация',w-43);h=Math.max(52,26+lines.length*29.28);ctx.restore();}
+ if(ctx){ctx.save();ctx.font='600 24px Arial, sans-serif';const lines=wrap(ctx,c.text||'Доп. информация',w-43);h=archiveCalloutHeight(lines.length);ctx.restore();}
  const x=frame.x+14+c.x*(frame.width-w-28),y=frame.y+94+c.y*(frame.height-h-170);
  const target={x:frame.x+12+c.targetX*(frame.width-24),y:frame.y+12+c.targetY*(frame.height-24)};
  return {box:{x,y,width:w,height:h},target};
@@ -328,7 +329,7 @@ function passportIcon(ctx:CanvasRenderingContext2D,id:WorkSocialPassportIcon,x:n
 function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>,images:VisualImages){
  const ctx=photoBase(canvas,'ПАСПОРТ ЭКСПОНАТА',v.brand),frame={x:80,y:170,width:430,height:540};
  drawPhoto(ctx,images.photo,frame,v.crop);photoLabel(ctx,v.title,frame,'title');
- const gap=12,n=Math.max(3,v.items.length),h=(540-gap*(n-1))/n;
+ const gap=12,n=Math.max(1,v.items.length),h=(540-gap*(n-1))/n;
  v.items.forEach((item,i)=>{const x=526,y=170+i*(h+gap),w=474;card(ctx,x,y,w,h);
   const iconY=y+h/2,iconSize=n<=4?56:46;rounded(ctx,x+12,iconY-iconSize/2,iconSize,iconSize);ctx.fillStyle='rgba(139,192,226,.18)';ctx.fill();passportIcon(ctx,item.icon,x+12+iconSize/2,iconY);
   const labelX=x+iconSize+24,valueX=x+220;
