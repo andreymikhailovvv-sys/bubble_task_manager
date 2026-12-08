@@ -37,7 +37,7 @@ test('review actions and rubric suggestions are shared by document and calendar'
  assert.match(editor,/if\(status==='draft'\)return null/);
  assert.match(editor,/canWrite&&!canReview&&post.status==='needs_fixes'/);
  assert.match(editor,/datalist/);
- assert.match(week,/data\?\.canWrite&&data.plan\?\.status!=='reviewed'/);
+ assert.match(week,/data\?\.canReview&&data.plan\?\.status!=='reviewed'/);
 });
 
 test('creation form embeds visual fields and saves visual with the same post input',async()=>{

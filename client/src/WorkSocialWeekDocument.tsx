@@ -19,14 +19,15 @@ export default function WorkSocialWeekDocument({organizationId,currentUserId,wee
   try{await workSocialApi.week(organizationId,week,kind);onChanged();}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить статус');}finally{setBusy(false);}
  };
  const posts=data?.posts??[];
- const canSubmit=posts.some(p=>p.status==='draft'||p.status==='in_review')&&posts.every(p=>p.body.trim()&&p.status!=='needs_fixes'&&p.status!=='rejected');
+ const canSubmit=posts.some(p=>p.status==='draft')||(data?.plan?.status!=='ready_for_review'&&posts.some(p=>p.status==='in_review'));
+ const pending=posts.filter(p=>p.status==='draft'||p.status==='in_review').length;
  const canFinish=posts.length>0&&posts.every(p=>p.status!=='draft'&&p.status!=='in_review');
  const jump=(id:string)=>document.getElementById(id)?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
  return <section className="work-social-document">
   <div className="work-social-plan"><div><button type="button" onClick={onBack}><ArrowLeft size={16}/> К календарю</button><h3>Контент-план недели</h3><span>{socialDateLabel(week)} – {socialDateLabel(days[6])} · {data?.plan?planStatuses[data.plan.status]:'В работе'} · {posts.length} публикаций</span></div>
    <div className="work-social-inline">
-    {data?.canWrite&&data.plan?.status!=='ready_for_review'&&<button type="button" className="work-create-button" disabled={busy||loading||!canSubmit} onClick={()=>void action('submit')}><Send size={16}/> Отправить неделю на проверку</button>}
-    {data?.canWrite&&data.plan?.status!=='reviewed'&&<button type="button" className="work-create-button" disabled={busy||loading||!canFinish} onClick={()=>void action('review')}><CheckCircle2 size={16}/> Завершить проверку</button>}
+    {data?.canWrite&&(data.role==='author'||data.canManageRoles)&&<button type="button" className="work-create-button" disabled={busy||loading||!canSubmit} onClick={()=>void action('submit')}><Send size={16}/> Отправить неделю на проверку</button>}
+    {data?.canReview&&data.plan?.status!=='reviewed'&&<button type="button" className="work-create-button" disabled={busy||loading||!canFinish} onClick={()=>void action('review')}><CheckCircle2 size={16}/> Завершить проверку</button>}{data?.canReview&&pending>0&&<small>Осталось проверить: {pending}</small>}
    </div>
   </div>
   {error&&<p role="alert" className="work-company-error">{error}</p>}

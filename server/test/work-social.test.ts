@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview,socialAccess,socialStatusAfterEdit,canSocialResubmit} from '../src/lib/work-social.js';
+import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview,socialAccess,socialStatusAfterEdit,canSocialResubmit,canSubmitSocialWeek,canFinishSocialWeek} from '../src/lib/work-social.js';
 import {parseWorkPermissions,effectiveWorkPermissions} from '../src/lib/work-permissions.js';
 import {parseWorkKeys,WORK_MODULES,workModuleEnabled} from '../src/lib/work-modules.js';
 test('calendar uses Monday and date-only values across leap years and month boundaries',()=>{
@@ -58,4 +58,15 @@ test('correction stays pending until author explicitly resubmits',()=>{
  assert.equal(socialStatusAfterEdit('approved'),'draft');
  assert.equal(canSocialResubmit('needs_fixes'),true);
  for(const status of ['draft','approved','rejected','in_review','published'])assert.equal(canSocialResubmit(status),false);
+});
+
+test('partial weeks and textless posts can be submitted; completion needs decisions',()=>{
+ assert.equal(canSubmitSocialWeek(['draft'],'draft'),true);
+ assert.equal(canSubmitSocialWeek(['approved','needs_fixes','draft'],'ready_for_review'),true);
+ assert.equal(canSubmitSocialWeek([],'draft'),false);
+ assert.equal(canFinishSocialWeek(['approved'],'ready_for_review'),true);
+ assert.equal(canFinishSocialWeek(['approved','needs_fixes','rejected'],'ready_for_review'),true);
+ assert.equal(canFinishSocialWeek(['approved','draft'],'ready_for_review'),false);
+ assert.equal(canFinishSocialWeek(['in_review'],'ready_for_review'),false);
+ assert.equal(canFinishSocialWeek([],'draft'),false);
 });
