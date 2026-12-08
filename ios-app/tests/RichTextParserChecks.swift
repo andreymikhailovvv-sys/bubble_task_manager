@@ -38,6 +38,14 @@ struct RichTextParserChecks {
             let matches = samples.filter { Parser.document($0).plain.contains("текст") }
             precondition(matches.count == samples.count)
         }
+        let long = String(repeating: "<p><strong>Длинное описание</strong> и текст</p>", count: 500)
+        let preview = Parser.preview(long, characterLimit: 1200, runLimit: 80)
+        precondition(preview.truncated)
+        precondition(preview.runs.count <= 80)
+        precondition(preview.runs.map(\.text).joined().count <= 1200)
+        precondition(Parser.document(long).plain.count > 1200)
+        let short = Parser.preview("<p>Привет</p>", characterLimit: 1200, runLimit: 80)
+        precondition(!short.truncated && short.runs.map(\.text).joined() == "Привет")
         print("Rich text parser regression checks passed")
     }
 }

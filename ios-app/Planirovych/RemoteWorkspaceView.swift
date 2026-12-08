@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 private enum ConnectedTab: String, CaseIterable, Identifiable {
     case overview = "Общая"
@@ -72,6 +73,7 @@ struct RemoteWorkspaceView: View {
     @State private var economicRepeatNotice: EcoRepeatNotice?
     @State private var excludedSphereIDs: Set<String> = []
     @State private var taskIndex = NativeOverviewIndex([])
+    @State private var taskIndexWorker: Task<Void, Never>?
     @State private var dashboardSheet: DashboardSheet?
     @State private var editingAccountField: AccountField?
     private enum DashboardSheet: String, Identifiable {
@@ -82,7 +84,10 @@ struct RemoteWorkspaceView: View {
         case name = "Имя", username = "Логин", email = "Электронная почта"
     }
     @State private var showingNewTask = false
-    @State private var editingTask: RemoteTask?
+    // Reference state is intentionally not observed here. Only the small
+    // presentation host subscribes, so opening a task does not rebuild the dashboard.
+    @State private var taskPresentation = NativeTaskPresentation()
+    @State private var pendingOverdueTask: RemoteTask?
     @State private var openedTimelineHabit: RemoteHabit?
     @State private var showCredits = false
     @State private var quickEntryKind: NativeQuickEntryKind?
@@ -178,7 +183,20 @@ struct RemoteWorkspaceView: View {
             navigation
         }
         .background(background.ignoresSafeArea())
-        .onReceive(session.$tasks) { taskIndex = NativeOverviewIndex($0) }
+        .onReceive(session.$tasks.removeDuplicates()) { tasks in
+            taskIndexWorker?.cancel()
+            if tasks.isEmpty {
+                taskIndex = NativeOverviewIndex([])
+                return
+            }
+            taskIndexWorker = Task { @MainActor in
+                let worker = Task.detached(priority: .userInitiated) { NativeOverviewIndex(tasks) }
+                let index = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
+                guard !Task.isCancelled else { return }
+                taskIndex = index
+            }
+        }
+        .onDisappear { taskIndexWorker?.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await session.refresh() } }
         }
@@ -220,7 +238,7 @@ struct RemoteWorkspaceView: View {
         .onChange(of: shortcutRouter.pending?.id) { _, id in
             guard id != nil else { return }
             showingQuickVoice = false; quickEntryKind = nil; showingNewTask = false
-            openedTimelineHabit = nil; showCredits = false; editingTask = nil
+            openedTimelineHabit = nil; showCredits = false; taskPresentation.task = nil; pendingOverdueTask = nil
             showOverdue = false; showSectorSettings = false; showAccount = false
             showAppSettings = false; showTaskFilters = false; searchExpanded = false; dashboardSheet = nil
         }
@@ -278,11 +296,15 @@ struct RemoteWorkspaceView: View {
             NativeCreditsSheet(session: session)
                 .presentationDetents([.medium, .large])
         }
-        .sheet(item: $editingTask) { task in
-            NativeTaskEditorSheet(session: session, task: task)
-                .presentationDetents([.large])
+        .background {
+            NativeTaskPresentationHost(presentation: taskPresentation, session: session)
         }
-        .sheet(isPresented: $showOverdue) {
+        .sheet(isPresented: $showOverdue, onDismiss: {
+            if let task = pendingOverdueTask {
+                pendingOverdueTask = nil
+                taskPresentation.task = task
+            }
+        }) {
             NavigationStack {
                 List {
                     if let error = session.errorMessage {
@@ -296,8 +318,8 @@ struct RemoteWorkspaceView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                         ForEach(overdueTasks) { task in
                             Button {
+                                pendingOverdueTask = task
                                 showOverdue = false
-                                editingTask = task
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(task.title).foregroundStyle(.primary)
@@ -735,7 +757,7 @@ struct RemoteWorkspaceView: View {
                 tasks: session.tasks.filter { !$0.isComplete },
                 spheres: session.spheres,
                 habits: session.habits,
-                onOpenTask: { task in editingTask = task },
+                onOpenTask: { task in taskPresentation.task = task },
                 onOpenHabit: { habit in openedTimelineHabit = habit },
                 overdueCount: overdueTasks.count,
                 onOpenOverdue: { showOverdue = true }
@@ -884,7 +906,7 @@ struct RemoteWorkspaceView: View {
             .accessibilityLabel(task.isComplete ? "Вернуть задачу \(task.title)" : "Завершить задачу \(task.title)")
 
             Button {
-                editingTask = task
+                taskPresentation.task = task
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(task.title)

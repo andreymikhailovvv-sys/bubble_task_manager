@@ -105,12 +105,6 @@ struct NativeTaskAIChatView: View {
             Text(task.title)
                 .font(.subheadline.bold())
                 .lineLimit(2)
-            if let description = task.description, !description.isEmpty {
-                Text(NativeRichNote.compactText(description))
-                    .font(.caption)
-                    .lineLimit(3)
-                    .foregroundStyle(.secondary)
-            }
             if let deadline = task.dueDate, !deadline.isEmpty {
                 Label(NativeTaskDates.label(deadline), systemImage: "calendar")
                     .font(.caption2)

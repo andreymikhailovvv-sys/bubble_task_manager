@@ -1,17 +1,22 @@
 import SwiftUI
 import UIKit
+import Combine
 
 /// Tapping the task body opens this sheet. Only the separate completion circle
 /// in the lists changes task status.
 struct NativeTaskEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var session: NativeWorkspaceSession
+    let session: NativeWorkspaceSession
     let task: RemoteTask
+    @State private var snapshot: NativeTaskWindowSnapshot
+    @State private var working: Bool
+    @State private var error: String?
 
     @State private var title: String
     @State private var description: String
     @State private var initialTitle: String
     @State private var initialDescription: String
+    @State private var descriptionDraft: NativeDescriptionDraft?
     @State private var subtaskTitle = ""
     @State private var selectedSubtask: RemoteTask?
     @State private var showingSettings = false
@@ -20,32 +25,23 @@ struct NativeTaskEditorSheet: View {
     @State private var showingTaskAI = false
     @State private var showingSubtaskInput = false
     @State private var savingSubtask = false
-    @State private var initialized = false
     @FocusState private var subtaskInputFocused: Bool
 
     init(session: NativeWorkspaceSession, task: RemoteTask) {
         self.session = session
         self.task = task
-        let current = session.tasks.first { $0.id == task.id } ?? task
+        let initial = NativeTaskWindowSnapshot(task: task, tasks: session.tasks)
+        let current = initial.current
+        _snapshot = State(initialValue: initial)
+        _working = State(initialValue: session.isWorking)
+        _error = State(initialValue: session.errorMessage)
         _title = State(initialValue: current.title)
         _description = State(initialValue: current.description ?? "")
         _initialTitle = State(initialValue: current.title)
         _initialDescription = State(initialValue: current.description ?? "")
     }
 
-    private var currentTask: RemoteTask { session.tasks.first { $0.id == task.id } ?? task }
-    private var shared: Bool {
-        currentTask.isCollaborative == true || session.tasks.first(where: { $0.id == currentTask.parentTaskId })?.isCollaborative == true
-    }
-
-    private var children: [RemoteTask] {
-        session.tasks
-            .filter { $0.parentTaskId == task.id && $0.isActualTask }
-            .sorted { a, b in
-                if a.isComplete != b.isComplete { return !a.isComplete }
-                return a.title.localizedStandardCompare(b.title) == .orderedAscending
-            }
-    }
+    private var currentTask: RemoteTask { snapshot.current }
     private var hasChanges: Bool {
         title.trimmingCharacters(in: .whitespacesAndNewlines) != initialTitle ||
         description != initialDescription
@@ -53,14 +49,14 @@ struct NativeTaskEditorSheet: View {
 
     var body: some View {
         let current = currentTask
-        let shared = self.shared
-        let children = self.children
+        let shared = snapshot.shared
+        let children = snapshot.children
         return NavigationStack {
-            Form {
+            List {
                 Section("Задача") {
                     TextField("Название", text: $title, axis: .vertical)
                         .lineLimit(1...3)
-                    if session.tasks.contains(where: { $0.id == task.id }) {
+                    if snapshot.exists {
                         HStack {
                             Label(NativeTaskDates.label(current.dueDate), systemImage: "calendar")
                             Spacer()
@@ -137,16 +133,13 @@ struct NativeTaskEditorSheet: View {
                         }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                        .disabled(session.isWorking)
+                        .disabled(working)
                     }
                 }
 
                 Section("Описание") {
-                    NativeMarkdownEditor(value: $description)
-                    if description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("Добавь описание или заметки.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    NativeDescriptionRow(value: description) {
+                        descriptionDraft = NativeDescriptionDraft(value: description)
                     }
                 }
 
@@ -164,7 +157,7 @@ struct NativeTaskEditorSheet: View {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.title2)
                                 }
-                                .disabled(session.isWorking || subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .disabled(working || subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .accessibilityLabel("Сохранить подзадачу")
                             }
                         }
@@ -183,7 +176,7 @@ struct NativeTaskEditorSheet: View {
                                             .foregroundStyle(child.isComplete ? .green : .secondary)
                                     }
                                     .buttonStyle(.plain)
-                                    .disabled(session.isWorking)
+                                    .disabled(working)
                                     .accessibilityLabel(child.isComplete ? "Вернуть подзадачу" : "Завершить подзадачу")
                                     Button { selectedSubtask = child } label: {
                                         VStack(alignment: .leading, spacing: 4) {
@@ -221,7 +214,7 @@ struct NativeTaskEditorSheet: View {
                     }
                 }
 
-                if let error = session.errorMessage {
+                if let error {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -229,6 +222,8 @@ struct NativeTaskEditorSheet: View {
                     }
                 }
             }
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(task.parentTaskId == nil ? "Задача" : "Подзадача")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -242,15 +237,22 @@ struct NativeTaskEditorSheet: View {
                     .accessibilityLabel("Настройки задачи")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(session.isWorking ? "Сохраняем…" : "Сохранить") {
+                    Button(working ? "Сохраняем…" : "Сохранить") {
                         Task {
                             let ok = await session.saveTask(id: task.id, title: title, description: description)
                             if ok { dismiss() }
                         }
                     }
-                    .disabled(!hasChanges || session.isWorking ||
+                    .disabled(!hasChanges || working ||
                               title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+            }
+            .sheet(item: $descriptionDraft) { draft in
+                NativeRichEditorSheet(value: draft.value) { updated in
+                    description = updated
+                }
+                .id(draft.id)
+                .presentationDetents([.large])
             }
             .sheet(isPresented: $showingParticipants) {
                 NativeCollaborationSheet(session: session, task: currentTask)
@@ -273,17 +275,18 @@ struct NativeTaskEditorSheet: View {
                 NativeTaskSettingsSheet(session: session, task: task)
                     .presentationDetents([.large])
             }
-            .onAppear {
-                guard !initialized else { return }
-                initialized = true
-                let latest = currentTask
-                if !hasChanges {
-                    title = latest.title
-                    description = latest.description ?? ""
-                    initialTitle = title
-                    initialDescription = description
-                }
+            .onReceive(session.$tasks.removeDuplicates()) { tasks in
+                let next = NativeTaskWindowSnapshot(task: task, tasks: tasks)
+                guard next != snapshot else { return }
+                // Do not overwrite an in-progress local draft.
+                let titleWasClean = title == initialTitle
+                let descriptionWasClean = description == initialDescription
+                snapshot = next
+                if titleWasClean { title = next.current.title; initialTitle = title }
+                if descriptionWasClean { description = next.current.description ?? ""; initialDescription = description }
             }
+            .onReceive(session.$isWorking.removeDuplicates()) { working = $0 }
+            .onReceive(session.$errorMessage.removeDuplicates()) { error = $0 }
         }
     }
 
@@ -338,31 +341,94 @@ struct NativeMarkdownPreview: View {
     }
 }
 
-struct NativeMarkdownEditor: View {
-    @Binding var value: String
-    private struct Draft: Identifiable {
-        let id = UUID()
-        let value: String
-    }
-    @State private var draft: Draft?
-    private func openEditor() { draft = Draft(value: value) }
+private struct NativeDescriptionDraft: Identifiable {
+    let id = UUID()
+    let value: String
+}
+
+private struct NativeDescriptionRow: View {
+    let value: String
+    let openEditor: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { openEditor() } label: {
+            Button(action: openEditor) {
                 Label("Редактировать", systemImage: "pencil")
-            }.buttonStyle(.borderless)
-            NativeRichNotePreview(value: value).equatable()
-                .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading)
-                .contentShape(Rectangle())
-                .onTapGesture { openEditor() }
-        }
-        .sheet(item: $draft) { snapshot in
-            NativeRichEditorSheet(value: snapshot.value) { updated in
-                value = updated
             }
-            .id(snapshot.id)
-            .presentationDetents([.large])
+            .buttonStyle(.borderless)
+            Button(action: openEditor) {
+                NativeTaskDescriptionPreview(value: value)
+                    .frame(maxWidth: .infinity, minHeight: 75, alignment: .topLeading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Открыть описание")
         }
+    }
+}
+
+/// Standalone adapter for AI proposal fields. In the actual task window the
+/// editor sheet lives at the navigation root, not in a recyclable list row.
+struct NativeMarkdownEditor: View {
+    @Binding var value: String
+    @State private var draft: NativeDescriptionDraft?
+
+    var body: some View {
+        NativeDescriptionRow(value: value) { draft = NativeDescriptionDraft(value: value) }
+            .sheet(item: $draft) { snapshot in
+                NativeRichEditorSheet(value: snapshot.value) { updated in
+                    value = updated
+                }
+                .id(snapshot.id)
+                .presentationDetents([.large])
+            }
+    }
+}
+
+/// Presentation mutations do not invalidate the overview, timeline or their lists.
+@MainActor
+final class NativeTaskPresentation: ObservableObject {
+    @Published var task: RemoteTask? {
+        didSet { if task != nil { startedAt = NativeTaskPerformance.now } }
+    }
+    private(set) var startedAt = NativeTaskPerformance.now
+}
+
+struct NativeTaskPresentationHost: View {
+    @ObservedObject var presentation: NativeTaskPresentation
+    let session: NativeWorkspaceSession
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .sheet(item: $presentation.task) { task in
+                NativeTaskEditorSheet(session: session, task: task)
+                    .presentationDetents([.large])
+                    .onAppear {
+                        NativeTaskPerformance.record("task sheet appeared", since: presentation.startedAt)
+                    }
+            }
+    }
+}
+
+/// A task editor is interested in this task, its parent and its direct children,
+/// not in chat streaming, account credits or unrelated workspace publications.
+private struct NativeTaskWindowSnapshot: Equatable {
+    let current: RemoteTask
+    let exists: Bool
+    let shared: Bool
+    let children: [RemoteTask]
+
+    init(task: RemoteTask, tasks: [RemoteTask]) {
+        let latest = tasks.first { $0.id == task.id }
+        current = latest ?? task
+        exists = latest != nil
+        let parentID = current.parentTaskId
+        shared = current.isCollaborative == true ||
+            tasks.first(where: { $0.id == parentID })?.isCollaborative == true
+        children = parentID == nil ? tasks.filter { $0.parentTaskId == task.id && $0.isActualTask }.sorted {
+            if $0.isComplete != $1.isComplete { return !$0.isComplete }
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        } : []
     }
 }

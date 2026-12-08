@@ -93,13 +93,13 @@ struct RemoteSphere: Decodable, Identifiable {
     let generalPrompt: String?
 }
 
-struct NativeRecurrenceSlot: Codable {
+struct NativeRecurrenceSlot: Codable, Equatable {
     let time: String
     let weekday: Int?
     let monthDay: Int?
 }
 
-struct NativeRecurrenceRule: Codable {
+struct NativeRecurrenceRule: Codable, Equatable {
     let rrule: String
     let timezone: String
     let until: String?
@@ -111,7 +111,7 @@ private struct RecurrenceParseEnvelope: Decodable {
     let schedule: NativeRecurrenceRule
 }
 
-struct RemoteTask: Decodable, Identifiable {
+struct RemoteTask: Decodable, Identifiable, Equatable {
     let id: String
     let title: String
     let description: String?

@@ -1,7 +1,7 @@
 
 import SwiftUI
 
-struct NativeCollaborationMember: Decodable, Identifiable {
+struct NativeCollaborationMember: Decodable, Identifiable, Equatable {
     let userId: String
     let name: String
     let color: String
