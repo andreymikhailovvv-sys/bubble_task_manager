@@ -243,3 +243,7 @@
 .work-root .work-sheet-grid th.is-multiselected{outline:2px solid var(--work-accent);outline-offset:-2px}
 .work-root .work-sheet-grid .work-sheet-record-handle{width:28px;max-width:28px;text-align:center;cursor:ns-resize;background:var(--work-surface-raised);color:var(--work-muted)}
 .work-root .work-sheet-grid th[data-sheet-key]{cursor:ns-resize}
+
+.work-sheet-full-value{position:fixed;z-index:10000;max-width:min(360px,calc(100vw - 16px));max-height:168px;overflow:auto;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 12px;border:1px solid var(--work-border,#cbd5e1);border-radius:10px;background:var(--work-surface,#fff);color:var(--work-text,#172033);box-shadow:0 6px 24px #0003;font-size:13px;line-height:1.45}
+.work-sheet-append-row td{padding:8px!important;background:var(--work-surface-raised)}
+.work-sheet-append-row button{font-size:12px;padding:5px 12px}

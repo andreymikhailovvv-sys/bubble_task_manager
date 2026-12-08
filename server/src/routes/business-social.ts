@@ -24,7 +24,7 @@ async function access(tx:Prisma.TransactionClient,req:Request,permission:WorkPer
  const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{...permissionFields,userId:true,user:{select:{name:true,username:true}},organization:{select:{enabledModules:true,socialVisualPackage:true,name:true}}}});
  if(!actor)return fail(404,'Организация не найдена');
  const editorial=socialAccess(actor,hasWorkPermission(actor,'social.read'));
- if(!workModuleEnabled(actor.organization.enabledModules,'social')||!(permission==='social.read'?editorial.canRead:permission==='social.write'?editorial.canWrite:permission==='social.review'&&editorial.canReview))return fail(403,'Недостаточно прав на социальные сети');
+ if(hasWorkPermission(actor,'tabs.hide.social')||!workModuleEnabled(actor.organization.enabledModules,'social')||!(permission==='social.read'?editorial.canRead:permission==='social.write'?editorial.canWrite:permission==='social.review'&&editorial.canReview))return fail(403,'Недостаточно прав на социальные сети');
  return {...actor,editorial};
 }
 type Actor=Awaited<ReturnType<typeof access>>;

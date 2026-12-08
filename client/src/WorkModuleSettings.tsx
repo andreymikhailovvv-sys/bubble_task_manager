@@ -12,6 +12,7 @@ export function isWorkModuleEnabled(value:Partial<WorkModulePolicy>,key:WorkModu
 }
 export function isWorkTabVisible(value:Partial<WorkModulePolicy>&{permissions?:readonly string[];socialRole?:string},key:string){
  if(key==='overview'||key==='settings')return true;
+ if(value.permissions?.includes('tabs.hide.'+key))return false;
  if(key==='projects'&&value.permissions&&!value.permissions.includes('projects.read'))return false;
  if(key==='schedule'&&value.permissions&&!value.permissions.includes('schedule.read'))return false;
  if(key==='storage'&&value.permissions&&!value.permissions.includes('storage.read'))return false;
@@ -20,7 +21,7 @@ export function isWorkTabVisible(value:Partial<WorkModulePolicy>&{permissions?:r
  return !getWorkPolicy(value).hiddenTabs.includes(key)&&(key==='team'||isWorkModuleEnabled(value,key));
 }
 export function isWorkChatEnabled(value:Partial<WorkModulePolicy>&{role?:string;permissions?:readonly string[]}){
- return isWorkModuleEnabled(value,'ai')&&!getWorkPolicy(value).hiddenTabs.includes('ai')&&(value.permissions?.includes('ai.use')??value.role!=='VIEWER');
+ return !value.permissions?.includes('tabs.hide.ai')&&isWorkModuleEnabled(value,'ai')&&!getWorkPolicy(value).hiddenTabs.includes('ai')&&(value.permissions?.includes('ai.use')??value.role!=='VIEWER');
 }
 export default function WorkModuleSettings({policy,platform=false,onSave}:{policy:Partial<WorkModulePolicy>;platform?:boolean;onSave:(policy:WorkModulePolicy)=>Promise<Partial<WorkModulePolicy>>}){
  const initial=getWorkPolicy(policy);
