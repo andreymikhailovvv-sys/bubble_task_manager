@@ -81,3 +81,21 @@
  .work-social-document-block .inline-editor:has(.work-social-comments)>:not(.work-social-comments){grid-column:1}
  .work-social-document-block .inline-editor>.work-social-comments{grid-column:2;grid-row:1/span 12;border-top:0;border-left:1px solid var(--work-border);padding:0 0 0 14px;min-width:0}
 }
+
+.work-social-status{gap:5px;border:0;background:transparent!important;padding:2px 4px;font-weight:600}
+.work-social-status.icon-only{padding:1px;flex-shrink:0}
+.work-social-rubric{border:1px solid var(--work-border);padding:3px 8px;border-radius:8px}
+.work-social button.work-social-approve,.work-social-editor button.work-social-approve{background:var(--work-success-solid);color:#fff;border-color:var(--work-success-solid)}
+.work-social button.work-social-approve:hover,.work-social-editor button.work-social-approve:hover{background:#17623c;color:#fff;border-color:#17623c}
+.work-social button.work-social-rework,.work-social-editor button.work-social-rework{background:var(--work-warning-soft);color:var(--work-warning);border-color:var(--work-warning-border)}
+.work-social button.work-social-reject,.work-social-editor button.work-social-reject{background:transparent;color:var(--work-danger);border-color:var(--work-danger-border)}
+.work-social .work-social-editor button.work-social-approve[aria-pressed=true],.work-social-editor button.work-social-approve[aria-pressed=true]{background:var(--work-success-solid);color:#fff;border-color:var(--work-success-solid)}
+.work-social .work-social-editor button.work-social-rework[aria-pressed=true],.work-social-editor button.work-social-rework[aria-pressed=true]{background:var(--work-warning-soft);color:var(--work-warning);border-color:var(--work-warning-border)}
+.work-social .work-social-editor button.work-social-reject[aria-pressed=true],.work-social-editor button.work-social-reject[aria-pressed=true]{background:var(--work-danger-soft);color:var(--work-danger);border-color:var(--work-danger-border)}
+.work-social-visual{display:grid;gap:12px;padding:12px;border:1px solid var(--work-border);border-radius:14px;min-width:0;background:var(--work-surface-raised)}
+.work-social-visual>button{justify-self:start}
+.work-social-visual-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:14px}
+.work-social-visual canvas{display:block;width:100%;height:auto;border-radius:10px;background:#102237}
+.work-social-visual-controls{display:grid;gap:8px;min-width:0}
+.work-social-visual-controls label{display:grid;gap:5px;font-size:13px}
+@media(max-width:850px){.work-social-visual-grid{grid-template-columns:1fr}}

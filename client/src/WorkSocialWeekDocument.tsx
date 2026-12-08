@@ -25,7 +25,7 @@ export default function WorkSocialWeekDocument({organizationId,currentUserId,wee
   <div className="work-social-plan"><div><button type="button" onClick={onBack}><ArrowLeft size={16}/> К календарю</button><h3>Контент-план недели</h3><span>{socialDateLabel(week)} – {socialDateLabel(days[6])} · {data?.plan?planStatuses[data.plan.status]:'В работе'} · {posts.length} публикаций</span></div>
    <div className="work-social-inline">
     {data?.canWrite&&data.plan?.status!=='ready_for_review'&&<button type="button" className="work-create-button" disabled={busy||loading||!canSubmit} onClick={()=>void action('submit')}><Send size={16}/> Отправить неделю на проверку</button>}
-    {data?.canReview&&data.plan?.status!=='reviewed'&&<button type="button" className="work-create-button" disabled={busy||loading||!canFinish} onClick={()=>void action('review')}><CheckCircle2 size={16}/> Завершить проверку</button>}
+    {data?.canWrite&&data.plan?.status!=='reviewed'&&<button type="button" className="work-create-button" disabled={busy||loading||!canFinish} onClick={()=>void action('review')}><CheckCircle2 size={16}/> Завершить проверку</button>}
    </div>
   </div>
   {error&&<p role="alert" className="work-company-error">{error}</p>}
@@ -34,7 +34,7 @@ export default function WorkSocialWeekDocument({organizationId,currentUserId,wee
    <div className="work-social-document-paper">
     <p className="work-social-muted">Публикации сгруппированы по дням. Выделите текст, чтобы оставить комментарий к фрагменту. Статусы меняются прямо в блоках публикаций.</p>
     {days.map((day,i)=><section className="work-social-document-day" id={'social-day-'+day} key={day}><div className="work-social-day-head"><h3>{dayNames[i]} · {socialDateLabel(day)}</h3>{data.canWrite&&<button type="button" onClick={()=>onAdd(day)}><Plus size={17}/> Добавить пост</button>}</div>
-     {posts.filter(p=>p.postDate===day).map(post=><article className="work-social-document-block" key={post.id} id={'social-post-'+post.id}><WorkSocialPostEditor inline initialPost={post} organizationId={organizationId} currentUserId={currentUserId} postId={post.id} date={day} canWrite={data.canWrite} canReview={data.canReview} onChanged={onChanged} onClose={()=>{}}/></article>)}
+     {posts.filter(p=>p.postDate===day).map(post=><article className="work-social-document-block" key={post.id} id={'social-post-'+post.id}><WorkSocialPostEditor inline initialPost={post} organizationId={organizationId} currentUserId={currentUserId} postId={post.id} date={day} canWrite={data.canWrite} canReview={data.canReview} rubrics={data.rubrics} visualPackage={data.visualPackage} onChanged={onChanged} onClose={()=>{}}/></article>)}
      {!posts.some(p=>p.postDate===day)&&<p className="work-social-muted">Нет публикаций</p>}
     </section>)}
    </div>

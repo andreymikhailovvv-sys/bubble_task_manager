@@ -243,6 +243,8 @@ model Organization {
   storageQuotaMiB Int @default(0)
   scheduleLayouts Json @default("{}")
   socialPlans OrganizationSocialPlan[]
+  socialVisualPackage String @default("")
+  socialRubrics OrganizationSocialRubric[]
   storageFolders OrganizationStorageFolder[]
   storageFiles OrganizationStorageFile[]
   projects    OrganizationProject[]
@@ -2182,6 +2184,8 @@ model OrganizationSocialPost {
   body String @db.Text
   source String @default("") @db.Text
   channel String @default("")
+  rubric String @default("")
+  visual Json?
   status String @default("draft")
   revision Int @default(1)
   contentRevision Int @default(1)
@@ -2208,4 +2212,12 @@ model OrganizationSocialComment {
   text String @db.Text
   createdAt DateTime @default(now())
   @@index([organizationId,postId,createdAt])
+}
+
+model OrganizationSocialRubric {
+  organizationId String
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  key String
+  name String
+  @@id([organizationId,key])
 }

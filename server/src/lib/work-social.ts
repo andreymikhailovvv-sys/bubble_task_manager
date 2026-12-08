@@ -24,7 +24,7 @@ export function validSocialAnchor(body:string,start:unknown,end:unknown,quote:un
  return typeof start==='number'&&typeof end==='number'&&Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end>start&&end<=body.length&&typeof quote==='string'&&quote.trim().length>0&&quote.length<=4000&&body.slice(start,end)===quote;
 }
 export function canSocialReview(from:string,to:string){
- return (from!=='published'&&SOCIAL_POST_STATUSES.includes(from as typeof SOCIAL_POST_STATUSES[number])&&SOCIAL_REVIEW_RESULTS.includes(to as SocialReviewResult))||(from==='approved'&&to==='published');
+ return (from!=='published'&&SOCIAL_POST_STATUSES.includes(from as typeof SOCIAL_POST_STATUSES[number])&&SOCIAL_REVIEW_RESULTS.includes(to as SocialReviewResult));
 }
 
 export const SOCIAL_ROLES=['viewer','author','editor'] as const;
@@ -37,3 +37,6 @@ export function socialAccess(subject:{role:string;socialRole?:string|null},legac
  const role=socialRoleFor(subject);
  return {role,canRead:legacyRead||role!=='viewer',canWrite:role!=='viewer',canReview:role==='editor',canManageRoles:subject.role==='OWNER'};
 }
+
+export function socialStatusAfterEdit(status:string){return status==='needs_fixes'?'needs_fixes':'draft';}
+export function canSocialResubmit(status:string){return status==='needs_fixes';}

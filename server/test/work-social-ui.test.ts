@@ -26,6 +26,16 @@ test('week opens a document with full post editors and owner-managed roles',asyn
  assert.match(view,/canManageRoles/);
  assert.match(week,/WorkSocialPostEditor inline initialPost/);
  assert.match(editor,/range\.cloneRange\(\)/);
- assert.match(editor,/Проверено/);
+ assert.match(editor,/Одобрить/);
  assert.match(team,/workSocialApi\.setRole/);
+});
+
+test('review actions and rubric suggestions are shared by document and calendar',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [view,week,editor]=await Promise.all(['WorkSocialView.tsx','WorkSocialWeekDocument.tsx','WorkSocialPostEditor.tsx'].map(read));
+ assert.match(view,/SocialStatus status=\{post.status\} iconOnly/);
+ assert.match(editor,/if\(status==='draft'\)return null/);
+ assert.match(editor,/canWrite&&!canReview&&post.status==='needs_fixes'/);
+ assert.match(editor,/datalist/);
+ assert.match(week,/data\?\.canWrite&&data.plan\?\.status!=='reviewed'/);
 });

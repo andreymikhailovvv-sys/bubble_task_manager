@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview,socialAccess} from '../src/lib/work-social.js';
+import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview,socialAccess,socialStatusAfterEdit,canSocialResubmit} from '../src/lib/work-social.js';
 import {parseWorkPermissions,effectiveWorkPermissions} from '../src/lib/work-permissions.js';
 import {parseWorkKeys,WORK_MODULES,workModuleEnabled} from '../src/lib/work-modules.js';
 test('calendar uses Monday and date-only values across leap years and month boundaries',()=>{
@@ -16,7 +16,7 @@ test('editor can review directly but cannot change a published post',()=>{
  assert.equal(canSocialReview('published','approved'),false);
  assert.equal(canSocialReview('in_review','approved'),true);
  assert.equal(canSocialReview('in_review','needs_fixes'),true);
- assert.equal(canSocialReview('approved','published'),true);
+ assert.equal(canSocialReview('approved','published'),false);
  assert.equal(canSocialReview('published','draft'),false);
 });
 test('anchor coordinates match the exact saved text including UTF-16',()=>{
@@ -51,4 +51,11 @@ test('editorial role belongs to membership and matches the migration, not invita
  assert.match(model('OrganizationMember'),/socialRole\s+String\s+@default\("viewer"\)/);
  assert.doesNotMatch(model('OrganizationInvitation'),/socialRole/);
  assert.match(migration,/ALTER TABLE "OrganizationMember" ADD COLUMN "socialRole"/);
+});
+
+test('correction stays pending until author explicitly resubmits',()=>{
+ assert.equal(socialStatusAfterEdit('needs_fixes'),'needs_fixes');
+ assert.equal(socialStatusAfterEdit('approved'),'draft');
+ assert.equal(canSocialResubmit('needs_fixes'),true);
+ for(const status of ['draft','approved','rejected','in_review','published'])assert.equal(canSocialResubmit(status),false);
 });
