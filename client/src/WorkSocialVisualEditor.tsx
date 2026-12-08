@@ -5,7 +5,7 @@ import {emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,isPhot
 
 import {DetailsPhotoFields,ThenNowPhotoFields} from './WorkSocialPhotoFields';
 
-export function SocialVisualFields({value,onChange,disabled=false,date,showDownload=true}:{value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean}){
+export function SocialVisualFields({value,onChange,disabled=false,date,showDownload=true,onUploadDelta}:{value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean;onUploadDelta?:(delta:number)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null);
  const [error,setError]=useState('');
  const template=allVisualTemplates.find(t=>t.id===value.template)!;
@@ -30,7 +30,7 @@ export function SocialVisualFields({value,onChange,disabled=false,date,showDownl
     <label>Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label>Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
     <label>Дополнительная информация<input disabled={disabled} maxLength={160} placeholder="Первая космическая скорость" value={value.caption} onChange={e=>onChange({...value,caption:e.target.value})}/><small>{value.caption.length}/160</small></label>
-   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled}/>:<>
+   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:<>
     <label>Название экспоната / темы<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
     {(['detail1','detail2','detail3'] as const).map((key,i)=><label key={key}>Деталь {i+1}<input disabled={disabled} maxLength={130} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value})}/><small>{value[key].length}/130</small></label>)}
    </>}
@@ -44,6 +44,7 @@ export default function WorkSocialVisualEditor({post,organizationId,enabled,canW
  const [open,setOpen]=useState(false),[value,setValue]=useState<WorkSocialVisual>(fresh),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [baseRevision,setBaseRevision]=useState(post.revision),[dirty,setDirty]=useState(false);
  const [photosLoading,setPhotosLoading]=useState(false);
+ const [uploads,setUploads]=useState(0);
  const editable=canWrite&&enabled&&!photosLoading,valid=validSpaceVisual(value);
  useEffect(()=>{if(!dirty){setValue(fresh());setBaseRevision(post.revision);}},[post.visual,post.revision,dirty,templateId,brand]);
  useEffect(()=>{
@@ -52,14 +53,14 @@ export default function WorkSocialVisualEditor({post,organizationId,enabled,canW
   void workSocialApi.detail(organizationId,post.id).then(result=>{if(!live)return;if(result.post.revision!==post.revision)throw Error('Пост изменился. Обновите контент-план.');if(result.post.visual&&hasPhotoPayload(result.post.visual))setValue(result.post.visual);else throw Error('Фотографии макета не найдены');}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Не удалось загрузить фотографии');}).finally(()=>{if(live)setPhotosLoading(false);});return()=>{live=false;};
  },[open,post.id,post.revision,post.visual,organizationId,dirty]);
  const save=async()=>{
-  if(!editable||!valid||busy||baseRevision!==post.revision)return;
+  if(!editable||!valid||busy||uploads>0||baseRevision!==post.revision)return;
   setBusy(true);setError('');try{const result=await workSocialApi.saveVisual(organizationId,post.id,baseRevision,value);setValue(result.post.visual??value);setDirty(false);setBaseRevision(result.post.revision);onSaved(result.post);}
   catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить макет');}finally{setBusy(false);}
  };
  return <section className="work-social-visual"><button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><ImageIcon size={16}/> {post.visual?'Визуальный контент':'Создать макет'} {open?<ChevronUp size={15}/>:<ChevronDown size={15}/>}</button>
-  {open&&(photosLoading?<p role="status">Загружаем фотографии…</p>:<><SocialVisualFields value={value} date={post.postDate} disabled={!editable||busy} onChange={next=>{setValue(next);setDirty(true);setError('');}}/>
+  {open&&(photosLoading?<p role="status">Загружаем фотографии…</p>:<><SocialVisualFields value={value} date={post.postDate} onUploadDelta={delta=>setUploads(n=>Math.max(0,n+delta))} disabled={!editable||busy} onChange={next=>{setValue(next);setDirty(true);setError('');}}/>
    {dirty&&baseRevision!==post.revision&&<p role="alert" className="work-company-error">Пост изменился. Обновите макет перед сохранением.</p>}
-   <div className="work-social-inline">{editable&&<button type="button" className="work-create-button" disabled={!valid||busy||!dirty||baseRevision!==post.revision} onClick={()=>void save()}><Save size={16}/> Сохранить</button>}{dirty&&<button type="button" disabled={busy} onClick={()=>{setValue(fresh());setDirty(false);setBaseRevision(post.revision);setError('');}}>Сбросить</button>}</div>
+   <div className="work-social-inline">{editable&&<button type="button" className="work-create-button" disabled={!valid||busy||uploads>0||!dirty||baseRevision!==post.revision} onClick={()=>void save()}><Save size={16}/> Сохранить</button>}{dirty&&<button type="button" disabled={busy} onClick={()=>{setValue(fresh());setDirty(false);setBaseRevision(post.revision);setError('');}}>Сбросить</button>}</div>
    <small>{dirty?'Изменения макета не сохранены.':post.visual?'Макет сохранён в публикации.':'Заполните поля для создания изображения.'}</small></>)}
   {error&&<p role="alert" className="work-company-error">{error}</p>}
  </section>;

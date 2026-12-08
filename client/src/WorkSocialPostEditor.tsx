@@ -37,6 +37,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const [loading,setLoading]=useState(Boolean(postId&&!initialPost));
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [editing,setEditing]=useState(!postId);
+ const [visualUploads,setVisualUploads]=useState(0);
  const rubricListId=useId();
  const editRevision=useRef<number|null>(null);
  const [commentsOpen,setCommentsOpen]=useState(!inline),[commentsLoading,setCommentsLoading]=useState(false);
@@ -73,7 +74,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const patch=(key:Exclude<keyof WorkSocialInput,'visual'>,value:string)=>setInput(prev=>({...prev,[key]:value,...(key==='rubric'&&templateForRubric(prev.rubric)?.id!==templateForRubric(value)?.id?{visual:undefined}:{})}));
  const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const refresh=async()=>{if(postId)applyDetail(await workSocialApi.detail(organizationId,postId));};
- const save=(e:FormEvent)=>{e.preventDefault();if(invalidVisual){setError('Заполните обязательные поля макета или сбросьте изменения.');return;}void perform(async()=>{
+ const save=(e:FormEvent)=>{e.preventDefault();if(visualUploads>0)return;if(invalidVisual){setError('Заполните обязательные поля макета или сбросьте изменения.');return;}void perform(async()=>{
   if(post){const result=await workSocialApi.update(organizationId,post.id,input,editRevision.current??post.revision);if(inline){applyDetail({post:result.post,comments:detail?.comments??[]});setEditing(false);setAnchor(null);setReplyTo(null);}}
   else await workSocialApi.create(organizationId,input);
   onChanged(input.postDate);if(!inline)onClose();
@@ -106,13 +107,13 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  {editing?<form onSubmit={save} className="work-social-form">
   <label>Тема<input required maxLength={200} value={input.title} onChange={e=>patch('title',e.target.value)}/></label>
   <label>Рубрика<input list={rubricListId} maxLength={100} placeholder="Выберите или введите новую рубрику" value={input.rubric} onChange={e=>patch('rubric',e.target.value)}/><datalist id={rubricListId}>{[...new Set([...rubrics.map(r=>visualPackage==='space-v1'&&r.trim().toLocaleLowerCase('ru-RU')==='три детали'?'Интересные детали':r),...(visualPackage==='space-v1'?visualTemplates.map(t=>t.rubric):[])])].map(name=><option key={name} value={name}/>)}</datalist></label>
-  {activeDraft&&<section className="work-social-visual"><SocialVisualFields key={activeDraft.template} value={activeDraft} date={input.postDate} disabled={busy||!editable} onChange={visual=>setInput(prev=>({...prev,visual}))}/><div className="work-social-inline"><small>{input.visual?'Макет сохранится вместе с постом.':'Макет необязателен. Заполните поля, чтобы сохранить его вместе с постом.'}</small>{input.visual&&<button type="button" disabled={busy} onClick={()=>setInput(prev=>({...prev,visual:undefined}))}>Сбросить изменения макета</button>}</div>{invalidVisual&&<small>Заполните все обязательные поля макета.</small>}</section>}
+  {activeDraft&&<section className="work-social-visual"><SocialVisualFields key={activeDraft.template} value={activeDraft} date={input.postDate} onUploadDelta={delta=>setVisualUploads(n=>Math.max(0,n+delta))} disabled={busy||!editable} onChange={visual=>setInput(prev=>({...prev,visual}))}/><div className="work-social-inline"><small>{input.visual?'Макет сохранится вместе с постом.':'Макет необязателен. Заполните поля, чтобы сохранить его вместе с постом.'}</small>{input.visual&&<button type="button" disabled={busy} onClick={()=>setInput(prev=>({...prev,visual:undefined}))}>Сбросить изменения макета</button>}</div>{invalidVisual&&<small>Заполните все обязательные поля макета.</small>}</section>}
   <div className="work-social-fields"><label>Дата<input type="date" min="2000-01-01" max="2099-12-31" required value={input.postDate} onChange={e=>patch('postDate',e.target.value)}/></label>
   <label>Время<input type="time" value={input.postTime} onChange={e=>patch('postTime',e.target.value)}/></label>
   <label>Площадка / канал<input maxLength={100} placeholder="Telegram, VK…" value={input.channel} onChange={e=>patch('channel',e.target.value)}/></label></div>
   <label>Текст публикации<textarea rows={10} maxLength={30000} value={input.body} onChange={e=>patch('body',e.target.value)}/><small>{input.body.length.toLocaleString('ru-RU')} знаков</small></label>
   <label>Источники<textarea rows={3} maxLength={4000} value={input.source} onChange={e=>patch('source',e.target.value)}/></label>
-  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||invalidVisual||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||visualUploads>0||invalidVisual||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
   {post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current))&&<p role="alert" className="work-company-error">Публикация изменена другим сотрудником. Скопируйте свои изменения перед отменой и обновлением.</p>}
   {post&&post.status==='needs_fixes'&&<small>После сохранения отправьте пост на повторную проверку.</small>}{post&&post.status!=='draft'&&post.status!=='needs_fixes'&&<small>Изменения снимут предыдущий статус согласования.</small>}
  </form>:post&&<>

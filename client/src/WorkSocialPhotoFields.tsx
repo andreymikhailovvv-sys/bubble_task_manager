@@ -6,20 +6,20 @@ import {addVisualDetail,compressVisualPhoto} from './lib/workSocialVisual';
 type Details=Extract<WorkSocialVisual,{template:'space-details-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
 
-function PhotoUpload({label,photo,disabled,onChange}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void}){
+function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const live=useRef(true),callback=useRef(onChange);callback.current=onChange;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  async function upload(e:ChangeEvent<HTMLInputElement>){
   const file=e.target.files?.[0];e.target.value='';if(!file)return;
-  setBusy(true);setError('');try{const result=await compressVisualPhoto(file);if(live.current)callback.current(result);}
-  catch(e){if(live.current)setError(e instanceof Error?e.message:'Не удалось загрузить фото');}finally{if(live.current)setBusy(false);}
+  setBusy(true);onUploadDelta?.(1);setError('');try{const result=await compressVisualPhoto(file);if(live.current)callback.current(result);}
+  catch(e){if(live.current)setError(e instanceof Error?e.message:'Не удалось загрузить фото');}finally{onUploadDelta?.(-1);if(live.current)setBusy(false);}
  }
  return <div className="work-social-photo-upload"><label><span><Upload size={15}/> {label}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif" disabled={disabled||busy} onChange={e=>void upload(e)}/></label>
   {busy&&<small role="status">Обрабатываем фотографию…</small>}{photo&&<small>Фото загружено</small>}{error&&<small role="alert" className="work-social-danger">{error}</small>}
  </div>;
 }
-export function DetailsPhotoFields({value,onChange,disabled}:{value:Details;onChange:(v:Details)=>void;disabled:boolean}){
+export function DetailsPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Details;onChange:(v:Details)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
  const [moving,setMoving]=useState<number|null>(null);
  const imageRef=useRef<HTMLImageElement>(null);
  const change=(e:MouseEvent<HTMLDivElement>)=>{
@@ -30,7 +30,7 @@ export function DetailsPhotoFields({value,onChange,disabled}:{value:Details;onCh
   else if(value.details.length<5)onChange({...value,details:addVisualDetail(value.details,x,y)});
  };
  return <div className="work-social-photo-fields">
-  <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onChange={photo=>{if(value.details.length&&!window.confirm('Заменить фотографию и сбросить метки?'))return;onChange({...value,photo,details:[]});setMoving(null);}}/>
+  <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>{if(value.details.length&&!window.confirm('Заменить фотографию и сбросить метки?'))return;onChange({...value,photo,details:[]});setMoving(null);}}/>
   {value.photo&&<><small>{moving!==null?'Нажмите на новое место для метки '+(moving+1):value.details.length===5?'Добавлено 5 деталей. Можно переместить или удалить метку.':'Нажмите на нужную деталь на фото, чтобы поставить метку.'}</small>
    <div className={'work-social-marker-photo'+(disabled?' readonly':'')} onClick={change}><img ref={imageRef} src={value.photo} alt="Фото для разметки" draggable={false}/>{value.details.map((d,i)=><span className={'work-social-marker'+(moving===i?' moving':'')} key={i} style={{left:(d.x*100)+'%',top:(d.y*100)+'%'}}>{i+1}</span>)}</div>
    <div className="work-social-inline"><strong>{value.details.length}/5 деталей</strong>{value.details.length<5&&<button type="button" disabled={disabled} onClick={()=>{onChange({...value,details:addVisualDetail(value.details,.5,.5)});setMoving(value.details.length);}}><MapPin size={15}/> Добавить метку</button>}</div>
@@ -44,10 +44,10 @@ export function DetailsPhotoFields({value,onChange,disabled}:{value:Details;onCh
   </>}
  </div>;
 }
-export function ThenNowPhotoFields({value,onChange,disabled}:{value:Comparison;onChange:(v:Comparison)=>void;disabled:boolean}){
+export function ThenNowPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Comparison;onChange:(v:Comparison)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
  return <div className="work-social-photo-fields">
   {([{tag:'Тогда',photo:'thenPhoto',title:'thenTitle',caption:'thenCaption'},{tag:'Сейчас',photo:'nowPhoto',title:'nowTitle',caption:'nowCaption'}] as const).map(side=><div className="work-social-photo-detail" key={side.tag}>
-   <strong>{side.tag}</strong><PhotoUpload label={'Фото: '+side.tag} photo={value[side.photo]} disabled={disabled} onChange={photo=>onChange({...value,[side.photo]:photo})}/>
+   <strong>{side.tag}</strong><PhotoUpload label={'Фото: '+side.tag} photo={value[side.photo]} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,[side.photo]:photo})}/>
    {value[side.photo]&&<img className="work-social-photo-thumbnail" src={value[side.photo]} alt={'Фото: '+side.tag}/>}
    <label>Название<input disabled={disabled} maxLength={60} value={value[side.title]} onChange={e=>onChange({...value,[side.title]:e.target.value})}/></label>
    <label>Короткая подпись<input disabled={disabled} maxLength={100} value={value[side.caption]} onChange={e=>onChange({...value,[side.caption]:e.target.value})}/></label>

@@ -24,3 +24,12 @@ Rubric suggestions persist per tenant, even after deleting a post. Authors may f
 ## Seasonal templates and unified post editor
 
 The create/edit form exposes the appropriate visual fields as soon as the rubric matches an enabled template. A changed, valid visual is saved in the same post create/update transaction. An untouched template is optional; existing saved visuals remain unchanged unless replaced. The separate post visual panel remains available for download and editing. The package now contains space-number-v1 and space-three-v1 (three text details with a heading), both square PNG 1080×1080 with a shared winter overlay. The optional season field defaults to normal for legacy visual records. For the organization whose normalized name is exactly ВДНХ, new visuals use the default footer Центр «Космонавтика и авиация»; other organizations receive an empty footer. No schema migration is necessary. The visual design is illustrative, not verified against a corporate brandbook.
+
+
+## Photo-based layouts
+
+The package now offers Interesting Details (space-details-v1, rubric Интересные детали) and Then/Now (space-then-now-v1, rubric Тогда/сейчас). Existing Три детали rubric names in enabled package organizations are renamed by migration; old text-only layout records retain their original template and remain available in read-only visual preview. In the post edit form they can be replaced with a new photo layout.
+
+Details uses one uploaded image and 1–5 numbered points, with coordinates relative to the original photo. Each has a name; an additional caption is permitted only for 1–3 points. Adding a fourth clears the captions, with a warning in the editor. Comparison uses two independent image/title/caption groups and two explanation cards. Both use the shared seasonal layer, and the same 1080×1080 canvas renderer for preview and PNG. The default brand remains scoped to the organization named ВДНХ.
+
+Images are resized and re-encoded as JPEG on the client (maximum source 25 MB, longest edge at most 1440 px, data URL up to 600,000 characters per image). They are stored in the separate tenant-owned post JSON column visualPhotos, atomically with layout metadata. The weekly API selects only layout metadata, while the authorized detail endpoint hydrates photos on demand. They are deleted automatically with their post. Original full-resolution files are not retained, and this storage is not part of the Files/S3 module quota. No external URL or SVG is accepted as a stored photo.
