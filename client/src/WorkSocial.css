@@ -45,3 +45,33 @@
 .work-social-comment blockquote,.work-social-quote{border-left:3px solid var(--work-accent-border);background:var(--work-surface);padding:8px;margin:0;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}.work-social-comment blockquote small{display:block;margin-top:6px}
 .work-social-quote{display:flex;align-items:center;justify-content:space-between;gap:8px}.work-social-quote span{min-width:0;overflow-wrap:anywhere}.work-social-danger{color:var(--work-danger)!important}
 @media(max-width:680px){.work-social-stats,.work-social-week{grid-template-columns:repeat(2,minmax(0,1fr))}.work-social-week{grid-template-columns:1fr}.work-social-fields{grid-template-columns:1fr}.work-social-hero{padding:14px}.work-social-stats>div{padding:10px}}
+
+.work-social-role-label{display:inline-flex;margin-top:8px;font-size:12px;color:var(--work-muted);padding:4px 8px;border:1px solid var(--work-border);border-radius:8px}
+.work-social-calendar-week{display:contents}
+.work-social button.work-social-week-link{grid-column:1/-1;justify-content:space-between;border:0;border-top:1px solid var(--work-border);border-radius:0;background:var(--work-surface-raised);font-size:12px;font-weight:600;min-height:32px}
+.work-social button.work-social-week-link:hover{background:var(--work-accent-soft);color:var(--work-accent)}
+.work-social-day:nth-child(7n){border-right:1px solid var(--work-border)}.work-social-day.end{border-right:0}
+.work-social button.work-social-post{transition:background .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.work-social button.work-social-post:hover,.work-social button.work-social-post:focus-visible{background:var(--work-accent-soft);border-color:var(--work-accent-border);box-shadow:0 3px 10px var(--work-shadow);transform:translateY(-1px)}
+.work-social-comment-count{display:inline-flex;align-items:center;gap:3px;color:var(--work-accent)!important}
+.work-social-document{display:grid;gap:14px;min-width:0}
+.work-social-document-layout{display:grid;grid-template-columns:minmax(155px,220px) minmax(0,1fr);gap:14px;align-items:start}
+.work-social-outline{position:sticky;top:12px;max-height:calc(100vh - 100px);overflow:auto;display:grid;gap:10px;padding:12px;background:var(--work-surface);border:1px solid var(--work-border);border-radius:14px}
+.work-social-outline>div{display:grid;gap:4px;min-width:0}
+.work-social .work-social-outline button{justify-content:flex-start;text-align:left;min-width:0;white-space:normal;font-size:12px;border:0;padding:5px 7px}
+.work-social .work-social-outline .work-social-outline-post{display:grid;justify-items:start;padding-left:14px;overflow-wrap:anywhere;color:var(--work-muted)}
+.work-social-document-paper{background:var(--work-surface);border:1px solid var(--work-border);border-radius:16px;padding:clamp(14px,3vw,34px);min-width:0;display:grid;gap:24px}
+.work-social-document-day{min-width:0;scroll-margin-top:24px;display:grid;gap:12px;border-top:1px solid var(--work-border);padding-top:16px}
+.work-social-document-day>.work-social-day-head h3{font-size:17px;font-weight:650;margin:0}
+.work-social-document-block{scroll-margin-top:24px;padding:16px 0;border-bottom:1px solid var(--work-border);min-width:0}
+.work-social-document-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font-size:15px;min-height:36px;color:var(--work-text);user-select:text;cursor:text}
+.work-social-document-text mark{background:var(--work-warning-soft);color:var(--work-text);border-bottom:2px solid var(--work-warning-border)}
+.work-social .work-social-editor button[aria-pressed=true],.work-social-editor button[aria-pressed=true]{background:var(--work-accent-soft);color:var(--work-accent);border-color:var(--work-accent-border);opacity:1}
+.work-social-comment-toggle{justify-self:start}
+.work-social-team{display:grid;gap:12px;color:var(--work-text);font-size:14px}
+.work-social-team-row{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--work-border);padding:12px 0}
+.work-social-team-row>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.work-social-team-row small{color:var(--work-muted)}
+.work-social-team-row select{background:var(--work-input);color:var(--work-text);border:1px solid var(--work-control-border);border-radius:9px;padding:8px}
+@media(max-width:850px){.work-social-document-layout{grid-template-columns:1fr}.work-social-outline{position:static;max-height:190px}}
+@media(prefers-reduced-motion:reduce){.work-social button.work-social-post{transition:none}}
