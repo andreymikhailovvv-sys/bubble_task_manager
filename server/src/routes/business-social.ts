@@ -6,7 +6,7 @@ import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
-import {socialDate,socialWeek,socialMonth,validSocialAnchor,canSocialReview} from '../lib/work-social.js';
+import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
 export const workSocialRouter=Router();
 const root='/:organizationId/social';
@@ -22,8 +22,9 @@ const string=(v:unknown,max:number,required=false,trim=true)=>{
 async function access(tx:Prisma.TransactionClient,req:Request,permission:WorkPermission){
  const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{...permissionFields,userId:true,user:{select:{name:true,username:true}},organization:{select:{enabledModules:true}}}});
  if(!actor)return fail(404,'Организация не найдена');
- if(!workModuleEnabled(actor.organization.enabledModules,'social')||!hasWorkPermission(actor,permission))return fail(403,'Недостаточно прав на социальные сети');
- return actor;
+ const editorial=socialAccess(actor,hasWorkPermission(actor,'social.read'));
+ if(!workModuleEnabled(actor.organization.enabledModules,'social')||!(permission==='social.read'?editorial.canRead:permission==='social.write'?editorial.canWrite:permission==='social.review'&&editorial.canReview))return fail(403,'Недостаточно прав на социальные сети');
+ return {...actor,editorial};
 }
 type Actor=Awaited<ReturnType<typeof access>>;
 const author=(actor:Actor)=>({authorUserId:actor.userId,authorName:actor.user.name||actor.user.username||'Сотрудник'});
@@ -51,7 +52,7 @@ async function ensurePlan(tx:Prisma.TransactionClient,organizationId:string,week
 async function resetPlan(tx:Prisma.TransactionClient,organizationId:string,planId:string){
  await tx.organizationSocialPlan.update({where:{organizationId_id:{organizationId,id:planId}},data:{status:'draft'}});
 }
-const audit=(tx:Prisma.TransactionClient,req:Request,action:'SOCIAL_PLAN_UPDATED'|'SOCIAL_POST_UPDATED'|'SOCIAL_COMMENT_UPDATED',id:string,operation:string)=>recordWorkAudit(tx,req.params.organizationId,req.user!.id,action,id,{operation});
+const audit=(tx:Prisma.TransactionClient,req:Request,action:'SOCIAL_PLAN_UPDATED'|'SOCIAL_POST_UPDATED'|'SOCIAL_COMMENT_UPDATED'|'SOCIAL_ROLE_UPDATED',id:string,operation:string)=>recordWorkAudit(tx,req.params.organizationId,req.user!.id,action,id,{operation});
 function postInput(input:Record<string,unknown>){
  const postDate=socialDate(input.postDate);if(!postDate)return fail(400,'Укажите корректную дату публикации');
  const postTime=string(input.postTime??'',5);
@@ -62,9 +63,9 @@ workSocialRouter.get(root,handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
  const range=socialMonth(req.query.month);if(!range)return fail(400,'Укажите месяц в формате ГГГГ-ММ');
  const plans=await prisma.organizationSocialPlan.findMany({where:{organizationId,weekStart:{gte:range.start,lt:range.end}},select:{id:true,weekStart:true,status:true},orderBy:{weekStart:'asc'}});
- const posts=await prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:range.start,lt:range.end}},select:{id:true,planId:true,postDate:true,postTime:true,title:true,status:true,channel:true,authorName:true,revision:true},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:2001});
+ const posts=await prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:range.start,lt:range.end}},select:{id:true,planId:true,postDate:true,postTime:true,title:true,status:true,channel:true,authorName:true,revision:true,_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:2001});
  if(posts.length>2000)return fail(409,'Слишком много публикаций за период');
- res.json({plans,posts,canWrite:hasWorkPermission(actor,'social.write'),canReview:hasWorkPermission(actor,'social.review')});
+ res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),...actor.editorial});
 }));
 workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  await access(prisma,req,'social.read');
@@ -111,6 +112,7 @@ workSocialRouter.post(root+'/weeks/:weekStart/submit',write('social.write',async
 workSocialRouter.post(root+'/posts/:postId/review',write('social.review',async(tx,req)=>{
  const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
  const status=string(req.body?.status,30,true);
+ if(!old.body.trim())return fail(409,'Сначала заполните текст публикации');
  if(!canSocialReview(old.status,status))return fail(409,'Недопустимый переход статуса');
  const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{status,revision:{increment:1}}});
  await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,status);return {post};
@@ -120,7 +122,7 @@ workSocialRouter.post(root+'/weeks/:weekStart/review',write('social.review',asyn
  if(!weekStart||socialWeek(weekStart)!==weekStart)return fail(400,'Укажите понедельник');
  const plan=await tx.organizationSocialPlan.findUnique({where:{organizationId_weekStart:{organizationId:actor.organizationId,weekStart}}});
  if(!plan)return missing();
- if(plan.status!=='ready_for_review'||await tx.organizationSocialPost.count({where:{organizationId:actor.organizationId,planId:plan.id,status:{in:['draft','in_review']}}}))return fail(409,'Сначала проверьте все материалы недели');
+ if(plan.status==='reviewed'||!await tx.organizationSocialPost.count({where:{organizationId:actor.organizationId,planId:plan.id}})||await tx.organizationSocialPost.count({where:{organizationId:actor.organizationId,planId:plan.id,status:{in:['draft','in_review']}}}))return fail(409,'Сначала проверьте все материалы недели');
  await tx.organizationSocialPlan.update({where:{id:plan.id},data:{status:'reviewed'}});
  await audit(tx,req,'SOCIAL_PLAN_UPDATED',plan.id,'reviewed');return {ok:true};
 }));
@@ -147,8 +149,44 @@ workSocialRouter.delete(root+'/posts/:postId/comments/:commentId',write('social.
  const post=await postFor(tx,req);
  const comment=await tx.organizationSocialComment.findFirst({where:{organizationId:post.organizationId,postId:post.id,id:req.params.commentId}});
  if(!comment)return missing();
- if(comment.authorUserId!==actor.userId&&!hasWorkPermission(actor,'social.review'))return fail(403,'Недостаточно прав');
+ if(comment.authorUserId!==actor.userId&&!actor.editorial.canReview)return fail(403,'Недостаточно прав');
  if(await tx.organizationSocialComment.count({where:{organizationId:post.organizationId,postId:post.id,parentId:comment.id}}))return fail(409,'Нельзя удалить комментарий с ответами');
  await tx.organizationSocialComment.delete({where:{id:comment.id}});
  await audit(tx,req,'SOCIAL_COMMENT_UPDATED',comment.id,'deleted');return {ok:true};
+}));
+
+workSocialRouter.get(root+'/weeks/:weekStart',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
+ const weekStart=socialDate(req.params.weekStart);
+ if(!weekStart||socialWeek(weekStart)!==weekStart)return fail(400,'Укажите понедельник');
+ const [plan,posts]=await Promise.all([
+  prisma.organizationSocialPlan.findUnique({where:{organizationId_weekStart:{organizationId,weekStart}},select:{id:true,weekStart:true,status:true}}),
+  prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:weekStart,lt:socialAddDays(weekStart,7)}},include:{_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:301})
+ ]);
+ if(posts.length>300)return fail(409,'Слишком много публикаций за неделю');
+ res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),...actor.editorial});
+}));
+workSocialRouter.get(root+'/team',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.read');
+ if(!actor.editorial.canManageRoles)return fail(403,'Роли назначает только владелец организации');
+ const rows=await prisma.organizationMember.findMany({where:{organizationId:actor.organizationId},select:{id:true,role:true,socialRole:true,user:{select:{name:true,username:true}}},orderBy:{createdAt:'asc'}});
+ res.json({members:rows.map(row=>({id:row.id,name:row.user.name||row.user.username||'Сотрудник',isOwner:row.role==='OWNER',role:row.role==='OWNER'?'editor':row.socialRole}))});
+}));
+workSocialRouter.patch(root+'/team/:memberId',write('social.read',async(tx,req,actor)=>{
+ if(!actor.editorial.canManageRoles)return fail(403,'Роли назначает только владелец организации');
+ const role=req.body?.role;
+ if(typeof role!=='string'||!SOCIAL_ROLES.includes(role as SocialRole))return fail(400,'Некорректная роль');
+ const target=await tx.organizationMember.findFirst({where:{id:req.params.memberId,organizationId:actor.organizationId},select:{id:true,role:true}});
+ if(!target)return missing();
+ if(target.role==='OWNER')return fail(409,'Владелец всегда имеет права редактора');
+ await tx.organizationMember.update({where:{id:target.id},data:{socialRole:role}});
+ await audit(tx,req,'SOCIAL_ROLE_UPDATED',target.id,role);
+ return {ok:true};
+}));
+workSocialRouter.post(root+'/posts/:postId/submit',write('social.write',async(tx,req)=>{
+ const old=await postFor(tx,req);
+ if(old.revision!==req.body?.revision)return conflict();
+ if(old.status!=='draft'||!old.body.trim())return fail(409,'Отправить можно только заполненный черновик');
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{status:'in_review',revision:{increment:1}}});
+ await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'submitted');return {post};
 }));

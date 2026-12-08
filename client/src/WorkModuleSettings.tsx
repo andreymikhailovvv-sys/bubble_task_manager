@@ -10,12 +10,12 @@ export function isWorkModuleEnabled(value:Partial<WorkModulePolicy>,key:WorkModu
  const {enabledModules}=getWorkPolicy(value);
  return enabledModules.includes(key);
 }
-export function isWorkTabVisible(value:Partial<WorkModulePolicy>&{permissions?:readonly string[]},key:string){
+export function isWorkTabVisible(value:Partial<WorkModulePolicy>&{permissions?:readonly string[];socialRole?:string},key:string){
  if(key==='overview'||key==='settings')return true;
  if(key==='projects'&&value.permissions&&!value.permissions.includes('projects.read'))return false;
  if(key==='schedule'&&value.permissions&&!value.permissions.includes('schedule.read'))return false;
  if(key==='storage'&&value.permissions&&!value.permissions.includes('storage.read'))return false;
- if(key==='social'&&value.permissions&&!value.permissions.includes('social.read'))return false;
+ if(key==='social'&&value.socialRole!=='author'&&value.socialRole!=='editor'&&value.permissions&&!value.permissions.includes('social.read'))return false;
  if(key!=='team'&&key!=='projects'&&key!=='schedule'&&key!=='storage'&&key!=='social')return false;
  return !getWorkPolicy(value).hiddenTabs.includes(key)&&(key==='team'||isWorkModuleEnabled(value,key));
 }

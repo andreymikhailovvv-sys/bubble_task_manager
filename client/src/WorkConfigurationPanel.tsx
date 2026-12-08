@@ -64,8 +64,8 @@ export function WorkRoleEditor({organizationId,role,onClose,onSaved}:{organizati
  return <WorkCreateDialog title={role?'Изменить роль':'Создать роль'} busy={busy} error={error} onClose={onClose}>
   <form className="work-config-form" onSubmit={submit}>
    <label>Название<input autoFocus required minLength={2} maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
-   <div className="work-config-help">Права владельца и управление сотрудниками не передаются пользовательским ролям. Новые модули получат собственные права при подключении.</div>
-   <div className="work-config-checks">{permissions.map(([key,label])=><label key={key}><input type="checkbox" checked={keys.includes(key)} onChange={e=>setKeys(old=>normalizePermissions(old,key,e.target.checked))}/><span>{label}</span></label>)}</div>
+   <div className="work-config-help">Права владельца и управление сотрудниками не передаются пользовательским ролям. Роли социальных сетей владелец назначает отдельно в самом модуле.</div>
+   <div className="work-config-checks">{permissions.filter(([key])=>!key.startsWith('social.')).map(([key,label])=><label key={key}><input type="checkbox" checked={keys.includes(key)} onChange={e=>setKeys(old=>normalizePermissions(old,key,e.target.checked))}/><span>{label}</span></label>)}</div>
    {role&&<p className="work-config-help">Изменения применятся ко всем сотрудникам с этой ролью. Неиспользованные приглашения на неё будут отозваны.</p>}
    <button className="work-create-button" disabled={busy||name.trim().length<2} type="submit">{busy?'Сохраняем…':'Сохранить роль'}</button>
   </form>

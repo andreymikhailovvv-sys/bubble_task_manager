@@ -277,6 +277,7 @@ model OrganizationInvitation {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   tokenHash      String           @unique
   role           OrganizationRole @default(MEMBER)
+  socialRole     String           @default("viewer")
   customRoleId String?
   customRole OrganizationCustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
   createdById    String

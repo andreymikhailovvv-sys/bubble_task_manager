@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview} from '../src/lib/work-social.js';
+import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview,socialAccess} from '../src/lib/work-social.js';
 import {parseWorkPermissions,effectiveWorkPermissions} from '../src/lib/work-permissions.js';
 import {parseWorkKeys,WORK_MODULES,workModuleEnabled} from '../src/lib/work-modules.js';
 test('calendar uses Monday and date-only values across leap years and month boundaries',()=>{
@@ -9,8 +9,10 @@ test('calendar uses Monday and date-only values across leap years and month boun
  assert.deepEqual(socialMonth('2026-12'),{start:'2026-11-30',end:'2027-01-04'});
  assert.equal(socialMonth('2026-13'),null);
 });
-test('review cannot bypass submission or change a published post',()=>{
- assert.equal(canSocialReview('draft','approved'),false);
+test('editor can review directly but cannot change a published post',()=>{
+ assert.equal(canSocialReview('draft','approved'),true);
+ assert.equal(canSocialReview('approved','needs_fixes'),true);
+ assert.equal(canSocialReview('published','approved'),false);
  assert.equal(canSocialReview('in_review','approved'),true);
  assert.equal(canSocialReview('in_review','needs_fixes'),true);
  assert.equal(canSocialReview('approved','published'),true);
@@ -29,4 +31,14 @@ test('module is opt in and permissions have dependencies',()=>{
  assert.equal(parseWorkPermissions(['social.read','social.review']),null);
  assert.deepEqual(parseWorkPermissions(['social.review','social.write','social.read']),['social.read','social.write','social.review']);
  assert.equal(effectiveWorkPermissions({organizationId:'a',role:'MEMBER'}).includes('social.review'),false);
+});
+
+test('editorial roles are independent of corporate roles and only owner manages them',()=>{
+ assert.deepEqual(socialAccess({role:'OWNER',socialRole:'viewer'},false),{role:'editor',canRead:true,canWrite:true,canReview:true,canManageRoles:true});
+ assert.equal(socialAccess({role:'ADMIN',socialRole:'viewer'},true).canReview,false);
+ assert.equal(socialAccess({role:'MEMBER',socialRole:'author'},true).canWrite,true);
+ assert.equal(socialAccess({role:'MEMBER',socialRole:'author'},true).canReview,false);
+ assert.equal(socialAccess({role:'VIEWER',socialRole:'editor'},false).canReview,true);
+ assert.equal(socialAccess({role:'VIEWER',socialRole:'editor'},false).canManageRoles,false);
+ assert.equal(socialAccess({role:'VIEWER',socialRole:'viewer'},false).canRead,false);
 });

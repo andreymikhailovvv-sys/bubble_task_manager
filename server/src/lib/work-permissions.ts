@@ -7,9 +7,9 @@ export const BUILTIN_PERMISSIONS:Record<OrganizationRole,readonly WorkPermission
  VIEWER:['projects.read','schedule.read','social.read']
 };
 export type CustomRoleRef={id:string;organizationId:string;name:string;permissions:string[];archivedAt:Date|null};
-export type PermissionSubject={role:OrganizationRole;organizationId:string;customRoleId?:string|null;customRole?:CustomRoleRef|null};
+export type PermissionSubject={role:OrganizationRole;organizationId:string;customRoleId?:string|null;customRole?:CustomRoleRef|null;socialRole?:string};
 export const customRoleFields={id:true,organizationId:true,name:true,permissions:true,archivedAt:true} as const;
-export const permissionFields={organizationId:true,role:true,customRoleId:true,customRole:{select:customRoleFields}} as const;
+export const permissionFields={organizationId:true,role:true,socialRole:true,customRoleId:true,customRole:{select:customRoleFields}} as const;
 export function parseWorkPermissions(input:unknown):WorkPermission[]|null{
  if(!Array.isArray(input)||input.length>WORK_PERMISSIONS.length||input.some(k=>typeof k!=='string'||!WORK_PERMISSIONS.includes(k as WorkPermission))||new Set(input).size!==input.length)return null;
  const keys=WORK_PERMISSIONS.filter(k=>input.includes(k));
@@ -51,5 +51,5 @@ export function aiAccessRole(subject:PermissionSubject):OrganizationRole{
  return hasWorkPermission(subject,'ai.use')?'MEMBER':'VIEWER';
 }
 export function publicWorkAccess(subject:PermissionSubject){
- return {customRoleId:subject.customRoleId??null,roleName:subject.customRole?.name??null,permissions:[...effectiveWorkPermissions(subject)],projectRole:projectAccessRole(subject),aiRole:aiAccessRole(subject)};
+ return {socialRole:subject.role==='OWNER'?'editor':subject.socialRole??'viewer',customRoleId:subject.customRoleId??null,roleName:subject.customRole?.name??null,permissions:[...effectiveWorkPermissions(subject)],projectRole:projectAccessRole(subject),aiRole:aiAccessRole(subject)};
 }
