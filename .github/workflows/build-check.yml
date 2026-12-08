@@ -185,6 +185,8 @@ jobs:
       - name: Verify Work company permissions, invitations and departments
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test server/test/work-company-management.test.ts
+      - name: Verify social editorial workflow and visual templates
+        run: node --import tsx --test server/test/work-social.test.ts server/test/work-social-ui.test.ts server/test/work-social-visual.test.ts
       - name: Verify Work organization isolation and additive migration
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test server/test/work-organization-foundation.test.ts

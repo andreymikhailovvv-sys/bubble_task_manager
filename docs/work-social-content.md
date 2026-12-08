@@ -12,3 +12,10 @@ Notifications, AI-assisted text editing, actual media templates and publication 
 ## Editorial roles and weekly document
 
 The organization owner is always an editor and is the only actor who may assign editorial roles to existing members through the Social team panel. Author and editor assignments are independent of corporate roles. After migration, existing non-owner members initially have viewer status; owners explicitly assign authors/editors. Previous read permissions remain relevant to viewers only. Legacy social write/review flags in general custom roles do not grant editorial rights. The weekly document loads full post text in a single request; comment threads load on demand, with revision-checked text selection. Calendar counts include comments and replies. A reviewer can directly approve, request fixes or reject a non-empty unpublished post; authors can submit individually or by week. Editing invalidates prior review. Concurrent changes use the revision captured at the start of editing.
+
+
+## First visual package
+
+The owner can explicitly enable or disable `space-v1` from Social. The first fixed template is `space-number-v1` (Космос в цифрах), a 1080×1080 graphic with number, unit, short explanation and optional brand label. The browser canvas uses a single drawing routine for preview and PNG download. Saved validated input is stored with the post and version identifier; no external image service, AI generation, or separate binary storage is required. Existing saved layouts remain readable when the package is disabled. Other tenants do not receive the package unless their owner enables it. The draft template is a functional example, not a verified corporate brand asset. Text review status is independent of visual layout changes.
+
+Rubric suggestions persist per tenant, even after deleting a post. Authors may finish a week without assigning per-post editorial decisions; only editors can approve, reject or request rework. A rework status persists after text edits and is changed to in_review only by an explicit repeat-review action. Historical published posts remain read-only.
