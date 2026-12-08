@@ -34,6 +34,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const [loading,setLoading]=useState(Boolean(postId&&!initialPost));
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [editing,setEditing]=useState(!postId);
+ const editRevision=useRef<number|null>(null);
  const [commentsOpen,setCommentsOpen]=useState(!inline),[commentsLoading,setCommentsLoading]=useState(false);
  const [comment,setComment]=useState(''),[anchor,setAnchor]=useState<Anchor|null>(null),[replyTo,setReplyTo]=useState<WorkSocialComment|null>(null);
  const commentRef=useRef<HTMLTextAreaElement>(null);
@@ -54,18 +55,18 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   if(!busy){const {postDate,postTime,title,body,source,channel}=initialPost;setInput({postDate,postTime,title,body,source,channel});}
  },[initialPost]);
  useEffect(()=>{
-  if(!inline||!postId||!commentsOpen)return;
+  if(!inline||!postId||!commentsOpen||editing)return;
   let live=true;setCommentsLoading(true);setError('');
   void workSocialApi.detail(organizationId,postId).then(value=>{if(live)setDetail(old=>old&&old.post.revision>value.post.revision?old:value);})
    .catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setCommentsLoading(false);});
   return()=>{live=false;};
- },[organizationId,postId,inline,commentsOpen,initialPost?.commentCount,initialPost?.revision]);
+ },[organizationId,postId,inline,commentsOpen,initialPost?.commentCount,initialPost?.revision,editing]);
 
  const patch=(key:keyof WorkSocialInput,value:string)=>setInput(prev=>({...prev,[key]:value}));
  const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const refresh=async()=>{if(postId)applyDetail(await workSocialApi.detail(organizationId,postId));};
  const save=(e:FormEvent)=>{e.preventDefault();void perform(async()=>{
-  if(post){const result=await workSocialApi.update(organizationId,post.id,input,post.revision);if(inline){applyDetail({post:result.post,comments:detail?.comments??[]});setEditing(false);setAnchor(null);setReplyTo(null);}}
+  if(post){const result=await workSocialApi.update(organizationId,post.id,input,editRevision.current??post.revision);if(inline){applyDetail({post:result.post,comments:detail?.comments??[]});setEditing(false);setAnchor(null);setReplyTo(null);}}
   else await workSocialApi.create(organizationId,input);
   onChanged(input.postDate);if(!inline)onClose();
  });};
@@ -101,7 +102,8 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   <label>Площадка / канал<input maxLength={100} placeholder="Telegram, VK…" value={input.channel} onChange={e=>patch('channel',e.target.value)}/></label></div>
   <label>Текст публикации<textarea rows={10} maxLength={30000} value={input.body} onChange={e=>patch('body',e.target.value)}/><small>{input.body.length.toLocaleString('ru-RU')} знаков</small></label>
   <label>Источники<textarea rows={3} maxLength={4000} value={input.source} onChange={e=>patch('source',e.target.value)}/></label>
-  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||!input.title.trim()}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+  {post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current))&&<p role="alert" className="work-company-error">Публикация изменена другим сотрудником. Скопируйте свои изменения перед отменой и обновлением.</p>}
   {post&&post.status!=='draft'&&<small>Изменения вернут материал в черновики для повторной проверки.</small>}
  </form>:post&&<>
   <h3>{post.title}</h3><div className="work-social-editor-meta"><span>{socialDateLabel(post.postDate)} {post.postTime}</span>{post.channel&&<span>{post.channel}</span>}</div>
@@ -109,13 +111,13 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   {post.source&&<div className="work-social-source"><strong>Источники</strong><p>{post.source}</p></div>}
   {canWrite&&<small>Выделите фрагмент текста, чтобы оставить к нему замечание.</small>}
   <div className="work-social-inline">
-   {editable&&<><button type="button" disabled={busy} onClick={()=>{setAnchor(null);setReplyTo(null);applyDetail(detail!);setEditing(true);}}>Редактировать</button><button type="button" disabled={busy} className="work-social-danger" onClick={remove}>Удалить</button></>}
+   {editable&&<><button type="button" disabled={busy} onClick={()=>{setAnchor(null);setReplyTo(null);applyDetail(detail!);editRevision.current=post.revision;setEditing(true);}}>Редактировать</button><button type="button" disabled={busy} className="work-social-danger" onClick={remove}>Удалить</button></>}
    {canWrite&&post.status==='draft'&&<button type="button" disabled={busy||!post.body.trim()} onClick={submitPost}>На проверку</button>}
    {canReview&&post.status!=='published'&&<><button type="button" aria-pressed={post.status==='approved'} disabled={busy||!post.body.trim()||post.status==='approved'} onClick={()=>review('approved')}>✓ Проверено</button><button type="button" aria-pressed={post.status==='needs_fixes'} disabled={busy||!post.body.trim()||post.status==='needs_fixes'} onClick={()=>review('needs_fixes')}>На доработку</button><button type="button" aria-pressed={post.status==='rejected'} disabled={busy||!post.body.trim()||post.status==='rejected'} className="work-social-danger" onClick={()=>review('rejected')}>Не одобрить</button></>}
    {canReview&&post.status==='approved'&&<button type="button" disabled={busy} onClick={()=>review('published')}>Отметить опубликованным</button>}
   </div>
  </>}
- {inline&&post&&!editing&&<button type="button" className="work-social-comment-toggle" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><MessageSquareText size={16}/> {commentsOpen?'Скрыть комментарии':'Комментарии'} ({Math.max(initialPost?.commentCount??0,detail?.comments.length??0)})</button>}
+ {inline&&post&&!editing&&<button type="button" className="work-social-comment-toggle" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><MessageSquareText size={16}/> {commentsOpen?'Скрыть комментарии':'Комментарии'} ({commentsOpen&&!commentsLoading?detail?.comments.length??0:initialPost?.commentCount??detail?.comments.length??0})</button>}
  {post&&detail&&commentsOpen&&<section className="work-social-comments"><h3><MessageSquareText size={17}/> Комментарии <span>{detail.comments.length}</span></h3>
   {commentsLoading?<p role="status">Загружаем комментарии…</p>:!detail.comments.length&&<p className="work-social-muted">Пока нет комментариев.</p>}
   {detail.comments.filter(c=>!c.parentId).map(item=><div key={item.id} className="work-social-thread">{renderComment(item,true)}{detail.comments.filter(c=>c.parentId===item.id).map(c=>renderComment(c,false))}</div>)}
