@@ -1,0 +1,58 @@
+
+import {useEffect,useRef,useState,type ChangeEvent,type MouseEvent} from 'react';
+import {MapPin,Trash2,Upload,Move} from 'lucide-react';
+import type {WorkSocialVisual} from './lib/api';
+import {addVisualDetail,compressVisualPhoto} from './lib/workSocialVisual';
+type Details=Extract<WorkSocialVisual,{template:'space-details-v1'}>;
+type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
+
+function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const live=useRef(true),callback=useRef(onChange);callback.current=onChange;
+ useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+ async function upload(e:ChangeEvent<HTMLInputElement>){
+  const file=e.target.files?.[0];e.target.value='';if(!file)return;
+  setBusy(true);onUploadDelta?.(1);setError('');try{const result=await compressVisualPhoto(file);if(live.current)callback.current(result);}
+  catch(e){if(live.current)setError(e instanceof Error?e.message:'Не удалось загрузить фото');}finally{onUploadDelta?.(-1);if(live.current)setBusy(false);}
+ }
+ return <div className="work-social-photo-upload"><label><span><Upload size={15}/> {label}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif" disabled={disabled||busy} onChange={e=>void upload(e)}/></label>
+  {busy&&<small role="status">Обрабатываем фотографию…</small>}{photo&&<small>Фото загружено</small>}{error&&<small role="alert" className="work-social-danger">{error}</small>}
+ </div>;
+}
+export function DetailsPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Details;onChange:(v:Details)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+ const [moving,setMoving]=useState<number|null>(null);
+ const imageRef=useRef<HTMLImageElement>(null);
+ const change=(e:MouseEvent<HTMLDivElement>)=>{
+  if(disabled||!imageRef.current)return;
+  const r=imageRef.current.getBoundingClientRect();if(!r.width||!r.height)return;
+  const x=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y=Math.min(1,Math.max(0,(e.clientY-r.top)/r.height));
+  if(moving!==null){onChange({...value,details:value.details.map((d,i)=>i===moving?{...d,x,y}:d)});setMoving(null);}
+  else if(value.details.length<5)onChange({...value,details:addVisualDetail(value.details,x,y)});
+ };
+ return <div className="work-social-photo-fields">
+  <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>{if(value.details.length&&!window.confirm('Заменить фотографию и сбросить метки?'))return;onChange({...value,photo,details:[]});setMoving(null);}}/>
+  {value.photo&&<><small>{moving!==null?'Нажмите на новое место для метки '+(moving+1):value.details.length===5?'Добавлено 5 деталей. Можно переместить или удалить метку.':'Нажмите на нужную деталь на фото, чтобы поставить метку.'}</small>
+   <div className={'work-social-marker-photo'+(disabled?' readonly':'')} onClick={change}><img ref={imageRef} src={value.photo} alt="Фото для разметки" draggable={false}/>{value.details.map((d,i)=><span className={'work-social-marker'+(moving===i?' moving':'')} key={i} style={{left:(d.x*100)+'%',top:(d.y*100)+'%'}}>{i+1}</span>)}</div>
+   <div className="work-social-inline"><strong>{value.details.length}/5 деталей</strong>{value.details.length<5&&<button type="button" disabled={disabled} onClick={()=>{onChange({...value,details:addVisualDetail(value.details,.5,.5)});setMoving(value.details.length);}}><MapPin size={15}/> Добавить метку</button>}</div>
+   {value.details.length===3&&<small>При добавлении четвёртой детали дополнительные подписи будут очищены: останутся только названия.</small>}
+   {value.details.map((d,i)=><div className="work-social-photo-detail" key={i}>
+    <div className="work-social-inline"><strong>Деталь {i+1}</strong><button type="button" disabled={disabled} aria-pressed={moving===i} onClick={()=>setMoving(moving===i?null:i)}><Move size={14}/> Переместить</button><button type="button" disabled={disabled} aria-label={'Удалить деталь '+(i+1)} onClick={()=>{onChange({...value,details:value.details.filter((_,j)=>j!==i)});setMoving(null);}}><Trash2 size={14}/></button></div>
+    <label>Название<input disabled={disabled} maxLength={60} value={d.name} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,name:e.target.value}:item)})}/></label>
+    {value.details.length<=3&&<label>Короткая подпись<input disabled={disabled} maxLength={90} value={d.caption} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,caption:e.target.value}:item)})}/></label>}
+    {moving===i&&<div className="work-social-marker-coordinates"><label>По горизонтали, %<input type="number" min={0} max={100} step={1} value={Math.round(d.x*100)} disabled={disabled} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,x:Math.max(0,Math.min(100,Number(e.target.value)))/100}:item)})}/></label><label>По вертикали, %<input type="number" min={0} max={100} step={1} value={Math.round(d.y*100)} disabled={disabled} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,y:Math.max(0,Math.min(100,Number(e.target.value)))/100}:item)})}/></label></div>}
+   </div>)}
+  </>}
+ </div>;
+}
+export function ThenNowPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Comparison;onChange:(v:Comparison)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+ return <div className="work-social-photo-fields">
+  {([{tag:'Тогда',photo:'thenPhoto',title:'thenTitle',caption:'thenCaption'},{tag:'Сейчас',photo:'nowPhoto',title:'nowTitle',caption:'nowCaption'}] as const).map(side=><div className="work-social-photo-detail" key={side.tag}>
+   <strong>{side.tag}</strong><PhotoUpload label={'Фото: '+side.tag} photo={value[side.photo]} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,[side.photo]:photo})}/>
+   {value[side.photo]&&<img className="work-social-photo-thumbnail" src={value[side.photo]} alt={'Фото: '+side.tag}/>}
+   <label>Название<input disabled={disabled} maxLength={60} value={value[side.title]} onChange={e=>onChange({...value,[side.title]:e.target.value})}/></label>
+   <label>Короткая подпись<input disabled={disabled} maxLength={100} value={value[side.caption]} onChange={e=>onChange({...value,[side.caption]:e.target.value})}/></label>
+  </div>)}
+  <label>Что изменилось?<input disabled={disabled} maxLength={150} value={value.changed} onChange={e=>onChange({...value,changed:e.target.value})}/></label>
+  <label>Что это дает?<input disabled={disabled} maxLength={150} value={value.benefit} onChange={e=>onChange({...value,benefit:e.target.value})}/></label>
+ </div>;
+}

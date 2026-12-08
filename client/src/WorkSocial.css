@@ -102,3 +102,14 @@
 
 .work-social-visual-fields{display:grid;gap:12px;min-width:0}
 .work-social-visual-season button[aria-pressed=true]{background:var(--work-accent-soft)!important;color:var(--work-accent)!important;border-color:var(--work-accent-border)!important}
+
+.work-social-photo-fields,.work-social-photo-detail,.work-social-photo-upload{display:grid;gap:8px;min-width:0}
+.work-social-photo-detail{padding:10px;border:1px solid var(--work-border);border-radius:10px;background:var(--work-surface)}
+.work-social-photo-upload label span{display:flex;align-items:center;gap:6px}
+.work-social-photo-thumbnail{width:100%;max-height:160px;object-fit:contain;background:var(--work-surface-raised);border-radius:8px}
+.work-social-marker-photo{position:relative;cursor:crosshair;line-height:0;width:100%;border-radius:8px;background:var(--work-surface)}
+.work-social-marker-photo img{width:100%;height:auto;display:block;border-radius:8px;user-select:none}
+.work-social-marker-photo.readonly{cursor:default}
+.work-social-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:none;border:2px solid #d6f1ff;border-radius:50%;width:25px;height:25px;display:grid;place-items:center;background:#15334c;color:#fff;font-size:12px;font-weight:700;line-height:1;box-shadow:0 2px 6px #0006}
+.work-social-marker.moving{outline:2px solid var(--work-accent);outline-offset:3px}
+.work-social-marker-coordinates{display:grid;grid-template-columns:1fr 1fr;gap:6px}

@@ -49,3 +49,18 @@ test('creation form embeds visual fields and saves visual with the same post inp
  assert.match(route,/\.\.\.visualInput\(req.body\?\.visual,actor,input.rubric\)/);
  assert.match(renderer,/if\(v.season==='winter'\)/);
 });
+
+test('photo layouts preserve source photos outside weekly metadata and expose point controls',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [fields,renderer,route]=await Promise.all([read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
+ assert.match(fields,/getBoundingClientRect/);
+ assert.match(fields,/value.details.length<=3/);
+ assert.match(fields,/Что изменилось/);
+ assert.match(fields,/Что это дает/);
+ assert.match(renderer,/containedPhotoRect/);
+ assert.match(renderer,/renderWinterOverlay/);
+ assert.match(route,/visualPhotos:photos/);
+ const weekly=route.slice(route.indexOf("workSocialRouter.get(root+'/weeks/:weekStart'"),route.indexOf("workSocialRouter.get(root+'/team'"));
+ assert.match(weekly,/visual:true/);
+ assert.doesNotMatch(weekly,/visualPhotos:true/);
+});
