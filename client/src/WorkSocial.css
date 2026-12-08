@@ -1,0 +1,47 @@
+.work-social{display:grid;gap:16px;min-width:0;color:var(--work-text)}
+.work-social-hero,.work-social-toolbar,.work-social-plan,.work-social-day-head,.work-social-comment-head,.work-social-editor-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.work-social-hero{padding:20px;background:var(--work-surface);border:1px solid var(--work-border);border-radius:18px;box-shadow:var(--work-card-shadow)}
+.work-social-hero h2{font-size:clamp(23px,3vw,30px);margin:4px 0;font-weight:650;letter-spacing:-.03em}.work-social-hero p,.work-social-muted,.work-social-plan span,.work-social small,.work-social-editor small{color:var(--work-muted);font-size:13px}
+.work-social-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.work-social-stats>div{display:grid;gap:8px;padding:14px 16px;border:1px solid var(--work-border);border-radius:14px;background:var(--work-surface);box-shadow:var(--work-card-shadow)}
+.work-social-stats span{color:var(--work-muted);font-size:12px}.work-social-stats strong{font-size:26px;font-variant-numeric:tabular-nums}
+.work-social-toolbar h3{margin:0;text-transform:capitalize;font-size:17px;font-weight:600}
+.work-social-inline{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.work-social button:not(.work-create-button),.work-social-editor button:not(.work-create-button){color:var(--work-text);background:var(--work-surface);border:1px solid var(--work-border);border-radius:10px;padding:8px 11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px}
+.work-social button:not(.work-create-button):hover,.work-social-editor button:not(.work-create-button):hover{background:var(--work-surface-raised)}
+.work-social button:disabled,.work-social-editor button:disabled{opacity:.5;cursor:not-allowed}
+.work-social button:focus-visible,.work-social-editor button:focus-visible,.work-social input:focus-visible,.work-social select:focus-visible,.work-social-editor textarea:focus-visible,.work-social-editor input:focus-visible{outline:2px solid var(--work-accent);outline-offset:2px}
+.work-social-segment{display:flex;gap:3px;padding:3px;border:1px solid var(--work-border);background:var(--work-surface-raised);border-radius:12px}
+.work-social-segment button[aria-pressed=true]{background:var(--work-accent-soft);color:var(--work-accent);border-color:var(--work-accent-border)}
+.work-social-filters{display:flex;gap:8px;flex-wrap:wrap}
+.work-social input,.work-social select,.work-social-editor input,.work-social-editor textarea{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;color:var(--work-text);background:var(--work-input);border:1px solid var(--work-control-border);border-radius:10px;font:inherit}
+.work-social-filters input{flex:1;min-width:190px}.work-social-filters select{width:auto}
+.work-social-calendar-scroll{overflow:auto;border:1px solid var(--work-border);border-radius:15px;background:var(--work-surface)}
+.work-social-calendar{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));min-width:840px}
+.work-social-weekday{padding:10px;text-align:center;color:var(--work-muted);font-size:12px;font-weight:600;background:var(--work-surface-raised)}
+.work-social-day{min-height:116px;display:flex;flex-direction:column;gap:6px;padding:7px;border-top:1px solid var(--work-border);border-right:1px solid var(--work-border);min-width:0}
+.work-social-day:nth-child(7n){border-right:0}.work-social-day.outside{background:var(--work-surface-raised)}.work-social-day.today{box-shadow:inset 0 0 0 2px var(--work-accent-border)}
+.work-social-day-head{gap:4px;flex-wrap:nowrap}.work-social-day-head>button{padding:4px 7px!important;min-height:28px!important;border-color:transparent!important;background:transparent!important}.work-social-day-head>button:hover{background:var(--work-accent-soft)!important}
+.work-social button.work-social-post{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;min-width:0;text-align:left;padding:8px;border-left:3px solid var(--work-accent-border);background:var(--work-surface-raised)}
+.work-social-post-heading{display:flex;align-items:baseline;gap:5px;width:100%;min-width:0}.work-social-post-heading strong{font-size:12px;line-height:1.35;overflow-wrap:anywhere;min-width:0}.work-social-post-meta{display:flex;gap:4px;align-items:center;flex-wrap:wrap;min-width:0}.work-social-post-meta small{overflow-wrap:anywhere;font-size:11px}
+.work-social-status{display:inline-flex;max-width:100%;align-items:center;font-size:11px;line-height:1.3;border-radius:6px;padding:3px 6px;background:var(--work-surface);color:var(--work-muted);border:1px solid var(--work-border);overflow-wrap:anywhere}
+.work-social-status.in_review{color:var(--work-accent);background:var(--work-accent-soft);border-color:var(--work-accent-border)}
+.work-social-status.approved,.work-social-status.published{color:var(--work-success);background:var(--work-success-soft);border-color:var(--work-success-border)}
+.work-social-status.needs_fixes{color:var(--work-warning);background:var(--work-warning-soft);border-color:var(--work-warning-border)}
+.work-social-status.rejected{color:var(--work-danger);background:var(--work-danger-soft);border-color:var(--work-danger-border)}
+.work-social-plan,.work-social-week-day{background:var(--work-surface);border:1px solid var(--work-border);padding:14px;border-radius:14px}
+.work-social-plan h3,.work-social-week h3{font-size:15px;font-weight:600;margin:0 0 4px}
+.work-social-week{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.work-social-week-day{display:grid;align-content:start;gap:8px;min-height:95px}.work-social-week-day .work-social-post-heading strong{font-size:14px}
+.work-create-dialog:has(.work-social-editor){width:min(800px,calc(100vw - 32px));max-width:800px}
+.work-social-editor{display:grid;gap:14px;min-width:0;color:var(--work-text)}
+.work-social-editor-meta{justify-content:flex-start;font-size:13px;color:var(--work-muted)}
+.work-social-editor h3{font-size:19px;margin:0;font-weight:650;overflow-wrap:anywhere}
+.work-social-form,.work-social-form label,.work-social-read-label{display:grid;gap:7px;min-width:0;font-size:13px}.work-social-form{gap:12px}.work-social-fields{display:grid;grid-template-columns:1fr .8fr 1.4fr;gap:8px}
+.work-social-editor textarea{resize:vertical;min-height:70px;line-height:1.5}.work-social-editor .work-create-button{justify-self:start}
+.work-social-source p,.work-social-comment p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;font-size:14px}
+.work-social-comments{border-top:1px solid var(--work-border);padding-top:14px;display:grid;gap:12px}.work-social-comments h3{display:flex;gap:7px;align-items:center;font-size:16px}.work-social-comments h3 span{color:var(--work-muted);font-size:13px}
+.work-social-thread{display:grid;gap:6px;padding:10px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface-raised);min-width:0}
+.work-social-comment{display:grid;gap:6px;padding:6px;min-width:0}.work-social-comment.reply{margin-left:18px;border-left:2px solid var(--work-accent-border);padding-left:12px}.work-social-comment-head strong{font-size:13px}.work-social-comment-head time{font-size:11px;color:var(--work-muted)}
+.work-social-comment blockquote,.work-social-quote{border-left:3px solid var(--work-accent-border);background:var(--work-surface);padding:8px;margin:0;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}.work-social-comment blockquote small{display:block;margin-top:6px}
+.work-social-quote{display:flex;align-items:center;justify-content:space-between;gap:8px}.work-social-quote span{min-width:0;overflow-wrap:anywhere}.work-social-danger{color:var(--work-danger)!important}
+@media(max-width:680px){.work-social-stats,.work-social-week{grid-template-columns:repeat(2,minmax(0,1fr))}.work-social-week{grid-template-columns:1fr}.work-social-fields{grid-template-columns:1fr}.work-social-hero{padding:14px}.work-social-stats>div{padding:10px}}
