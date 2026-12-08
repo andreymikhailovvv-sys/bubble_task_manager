@@ -5,7 +5,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
-import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey} from '../lib/work-social-visual.js';
+import {SOCIAL_VISUAL_PACKAGE,SPACE_RUBRIC,parseSocialVisual,normalizeSocialRubric,socialRubricKey} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
@@ -194,7 +194,8 @@ workSocialRouter.patch(root+'/team/:memberId',write('social.read',async(tx,req,a
  await audit(tx,req,'SOCIAL_ROLE_UPDATED',target.id,role);
  return {ok:true};
 }));
-workSocialRouter.post(root+'/posts/:postId/submit',write('social.write',async(tx,req)=>{
+workSocialRouter.post(root+'/posts/:postId/submit',write('social.write',async(tx,req,actor)=>{
+ if(actor.editorial.role!=='author')return fail(403,'На повторную проверку отправляет автор');
  const old=await postFor(tx,req);
  if(old.revision!==req.body?.revision)return conflict();
  if(!canSocialResubmit(old.status)||!old.body.trim())return fail(409,'Повторная проверка доступна только для заполненного поста на доработке');
@@ -215,6 +216,7 @@ workSocialRouter.patch(root+'/posts/:postId/visual',write('social.write',async(t
  const old=await postFor(tx,req);
  if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
+ if(socialRubricKey(old.rubric)!==socialRubricKey(SPACE_RUBRIC))return fail(409,'Выберите рубрику «Космос в цифрах»');
  const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage);
  if(!visual)return fail(400,'Проверьте поля и подключение шаблона');
  const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{visual,revision:{increment:1}}});

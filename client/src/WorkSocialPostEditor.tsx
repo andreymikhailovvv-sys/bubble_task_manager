@@ -4,6 +4,7 @@ import {workSocialApi,type WorkSocialStatus,type WorkSocialInput,type WorkSocial
 import {socialDateLabel} from './lib/workSocialCalendar';
 import WorkCreateDialog from './WorkCreateDialog';
 import WorkSocialVisualEditor from './WorkSocialVisualEditor';
+import {isSpaceRubric} from './lib/workSocialVisual';
 
 export const socialStatuses:Record<WorkSocialStatus,string>={draft:'Черновик',in_review:'На проверке',needs_fixes:'На доработке',rejected:'Не одобрено',approved:'Одобрено',published:'Опубликовано'};
 const statusIcons={approved:CheckCircle2,needs_fixes:AlertTriangle,rejected:XCircle,in_review:Clock,published:CheckCheck};
@@ -119,7 +120,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
    {canWrite&&!canReview&&post.status==='needs_fixes'&&<button type="button" className="work-create-button" disabled={busy||!post.body.trim()} onClick={submitPost}><RotateCcw size={15}/> Отправить на повторную проверку</button>}
    {canReview&&post.status!=='published'&&<><button type="button" className="work-social-approve" aria-pressed={post.status==='approved'} disabled={busy||!post.body.trim()||post.status==='approved'} onClick={()=>review('approved')}><CheckCircle2 size={16}/> Одобрить</button><button type="button" className="work-social-rework" aria-pressed={post.status==='needs_fixes'} disabled={busy||!post.body.trim()||post.status==='needs_fixes'} onClick={()=>review('needs_fixes')}><AlertTriangle size={16}/> На доработку</button><button type="button" aria-pressed={post.status==='rejected'} disabled={busy||!post.body.trim()||post.status==='rejected'} className="work-social-reject" onClick={()=>review('rejected')}><XCircle size={16}/> Не одобрить</button></>}
   </div>
-  {(visualPackage==='space-v1'||post.visual)&&<WorkSocialVisualEditor key={post.id} post={post} organizationId={organizationId} enabled={visualPackage==='space-v1'} canWrite={editable&&!busy} onSaved={next=>{applyDetail({post:next,comments:detail?.comments??[]});onChanged();}}/>}
+  {((visualPackage==='space-v1'&&isSpaceRubric(post.rubric))||post.visual)&&<WorkSocialVisualEditor key={post.id} post={post} organizationId={organizationId} enabled={visualPackage==='space-v1'&&isSpaceRubric(post.rubric)} canWrite={editable&&!busy} onSaved={next=>{applyDetail({post:next,comments:detail?.comments??[]});onChanged();}}/>}
  </>}
  {inline&&post&&!editing&&<button type="button" className="work-social-comment-toggle" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><MessageSquareText size={16}/> {commentsOpen?'Скрыть комментарии':'Комментарии'} ({commentsOpen&&!commentsLoading?detail?.comments.length??0:initialPost?.commentCount??detail?.comments.length??0})</button>}
  {post&&detail&&commentsOpen&&<section className="work-social-comments"><h3><MessageSquareText size={17}/> Комментарии <span>{detail.comments.length}</span></h3>

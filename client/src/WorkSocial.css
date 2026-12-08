@@ -85,11 +85,11 @@
 .work-social-status{gap:5px;border:0;background:transparent!important;padding:2px 4px;font-weight:600}
 .work-social-status.icon-only{padding:1px;flex-shrink:0}
 .work-social-rubric{border:1px solid var(--work-border);padding:3px 8px;border-radius:8px}
-.work-social button.work-social-approve,.work-social-editor button.work-social-approve{background:#20784b;color:#fff;border-color:#20784b}
+.work-social button.work-social-approve,.work-social-editor button.work-social-approve{background:var(--work-success-solid);color:#fff;border-color:var(--work-success-solid)}
 .work-social button.work-social-approve:hover,.work-social-editor button.work-social-approve:hover{background:#17623c;color:#fff;border-color:#17623c}
 .work-social button.work-social-rework,.work-social-editor button.work-social-rework{background:var(--work-warning-soft);color:var(--work-warning);border-color:var(--work-warning-border)}
 .work-social button.work-social-reject,.work-social-editor button.work-social-reject{background:transparent;color:var(--work-danger);border-color:var(--work-danger-border)}
-.work-social .work-social-editor button.work-social-approve[aria-pressed=true],.work-social-editor button.work-social-approve[aria-pressed=true]{background:#20784b;color:#fff;border-color:#20784b}
+.work-social .work-social-editor button.work-social-approve[aria-pressed=true],.work-social-editor button.work-social-approve[aria-pressed=true]{background:var(--work-success-solid);color:#fff;border-color:var(--work-success-solid)}
 .work-social .work-social-editor button.work-social-rework[aria-pressed=true],.work-social-editor button.work-social-rework[aria-pressed=true]{background:var(--work-warning-soft);color:var(--work-warning);border-color:var(--work-warning-border)}
 .work-social .work-social-editor button.work-social-reject[aria-pressed=true],.work-social-editor button.work-social-reject[aria-pressed=true]{background:var(--work-danger-soft);color:var(--work-danger);border-color:var(--work-danger-border)}
 .work-social-visual{display:grid;gap:12px;padding:12px;border:1px solid var(--work-border);border-radius:14px;min-width:0;background:var(--work-surface-raised)}

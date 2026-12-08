@@ -1,6 +1,7 @@
 import type {WorkSocialVisual} from './api';
 
 export const spaceTemplate={id:'space-number-v1',rubric:'Космос в цифрах',width:1080,height:1080} as const;
+export function isSpaceRubric(value:string){return value.trim().replace(/\s+/gu,' ').normalize('NFC').toLocaleLowerCase('ru-RU')===spaceTemplate.rubric.toLocaleLowerCase('ru-RU');}
 export const emptySpaceVisual=():WorkSocialVisual=>({template:spaceTemplate.id,value:'',unit:'',caption:'',brand:''});
 export function validSpaceVisual(v:WorkSocialVisual){
  return v.template===spaceTemplate.id&&v.value.length<=14&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&v.unit.length<=24&&!!v.caption.trim()&&v.caption.length<=160&&v.brand.length<=60&&[v.value,v.unit,v.caption,v.brand].every(s=>!/[\r\n\t]/.test(s));
