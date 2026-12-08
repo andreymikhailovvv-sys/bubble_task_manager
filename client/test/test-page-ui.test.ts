@@ -709,3 +709,18 @@ test('Lavender Graphite matches the approved theme and semantic button tones',()
  assert.match(testPage,/tp-ask-ai tp-action-feature tp-action-soft/);
  assert.match(read('../src/styles.css'),/\[data-classic-timeline-frame\] \{\s*--timeline-canvas-bg:#17161d/);
 });
+
+
+test('guest Planik offers registration locally in both floating chat modes',()=>{
+ const chat=read('../src/TestPageChat.tsx');
+ const start=chat.indexOf('    if(guest){',chat.indexOf('const submit=async'));
+ const end=chat.indexOf('    inFlight.current=true;',start);
+ assert.ok(start>=0&&end>start,'guest guard must precede AI request and attachment handling');
+ const guard=chat.slice(start,end);
+ assert.match(guard,/300 тестовых кредитов/);
+ assert.match(guard,/role:'assistant'/);
+ assert.match(guard,/setError\(''\);return;/);
+ assert.doesNotMatch(guard,/api\./);
+ assert.match(chat,/message\.id\?\.startsWith\('guest-registration:'\)\?<button type="button" className="tp-primary" onClick=\{onRegister\}>Зарегистрироваться/);
+ assert.equal((testPage.match(/guest=\{Boolean\(user\.isGuest\)\} onRegister=\{\(\)=>\{setAssistantOpen\(false\);setAuthMode\('register'\);\}\}/g)||[]).length,2);
+});

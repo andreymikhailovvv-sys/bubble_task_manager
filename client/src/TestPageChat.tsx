@@ -23,6 +23,8 @@ import { serializeAiReply, AiReplyPreview, AiReplyAction, type AiReplyTarget } f
 
 type SystemNotice={id:string;eventKey?:string;taskId?:string|null;content:string;readAt?:string|null;createdAt:string};
 type Props = {
+  guest?: boolean;
+  onRegister?: () => void;
   notifications?: SystemNotice[];
   onOpenNotification?: (notification:SystemNotice)=>void;
   onActivityChange?: (activity:{busy:boolean;progress:string|null})=>void;
@@ -50,7 +52,7 @@ function refs(content:string, tasks:Task[]):Task[] {
 }
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
@@ -140,7 +142,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   // Quick requests share the same persisted dialog as classic Planner and Android.
   // Never apply a read started before a send, or replace the transcript on a failed read.
   useEffect(()=>{
-    if(task||!visible)return;
+    if(task||!visible||guest)return;
     let active=true,pending=false;
     const pull=async()=>{
       if(pending||inFlight.current||document.visibilityState==='hidden')return;
@@ -157,7 +159,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     void pull();const timer=window.setInterval(pull,10000);
     window.addEventListener('focus',pull);
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
-  },[task?.id,visible]);
+  },[task?.id,visible,guest]);
 
   // Layout-time positioning prevents the first paint from starting at the top.
   useLayoutEffect(()=>{
@@ -172,6 +174,11 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const submit=async (message=draft)=>{
     const question=message.trim();
     if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
+    if(guest){
+      const id=crypto.randomUUID(),createdAt=new Date().toISOString();
+      setMessages(old=>[...old,{id,role:'user',createdAt,content:question||'Прикреплённые файлы'},{id:'guest-registration:'+id,role:'assistant',createdAt,content:'Авторизуйтесь, чтобы получить 300 тестовых кредитов. Зарегистрируйтесь и подтвердите почту.'}]);
+      setDraft('');setPendingFiles([]);setReplyTo(null);setError('');return;
+    }
     inFlight.current=true;historyVersion.current++;setBusy(true);setError('');setProgress('analyzing_request');
     setUploadProgress(null);setStreamText('');setStreamTurn(null);
     const forAi=serializeAiReply(question||'Проанализируй прикреплённые файлы.',replyTo);
@@ -307,8 +314,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         {message.role==='assistant'&&message.mailSendDraft&&<MailInlineSendCard draft={message.mailSendDraft}/>}
         {!activeSubscription&&message.role==='assistant'&&message.creditsSpentMilli!=null&&message.creditsSpentMilli>0&&
           <div className="tp-message-credit-cost">{formatCreditsSpent(message.creditsSpentMilli)}</div>}
-        <div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
-          <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>
+        {guest&&message.id?.startsWith('guest-registration:')?<button type="button" className="tp-primary" onClick={onRegister}>Зарегистрироваться</button>:!guest&&<div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
+          <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>}
       </article></Fragment>)}
       {noticeTimeline.buckets[messages.length].map(renderNotice)}
       {showStream&&<Fragment key={streamTurn!.key}><article key="reply" className="tp-chat-message is-streaming" aria-live="off">

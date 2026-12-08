@@ -76,6 +76,7 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
       ? current.map(h=>h.id===updated.id?updated:h)
       : [...current,updated]);
     setSelected(current=>current?.id===updated.id?updated:current);
+    onProgressChange?.();
     setEditing(null);
   };
   const deleteHabit=async()=>{

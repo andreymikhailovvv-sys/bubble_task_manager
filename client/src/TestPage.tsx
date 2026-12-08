@@ -208,7 +208,7 @@ export default function TestPage() {
   const completionSequence=useRef(0);
   const [achievementQueue,setAchievementQueue]=useState<CompletionProgress[]>([]);
   const achievementCelebration=achievementQueue[0];
-  const {progress:achievementProgress,error:achievementError}=usePlannerAchievementProgress(user?.id,achievementRevision,tasks,changes=>{
+  const {progress:achievementProgress,error:achievementError}=usePlannerAchievementProgress(loading?undefined:user?.id,achievementRevision,tasks,changes=>{
     const animations=changes.map(change=>({...change,scope:'tasks' as const,sequence:++completionSequence.current}));
     setCompletionQueue(queue=>[...queue,...animations.filter(item=>item.after<item.total)]);
     setAchievementQueue(queue=>[...queue,...animations.filter(item=>item.after===item.total)]);
@@ -872,7 +872,7 @@ export default function TestPage() {
     </div>
     {user&&achievementCelebration&&<AchievementCelebration key={achievementCelebration.sequence} progress={achievementCelebration} theme={theme} onClose={()=>setAchievementQueue(queue=>queue.slice(1))}/>}
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
-      <TestPageChat key={user.id} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
+      <TestPageChat key={user.id+':'+Boolean(user.isGuest)} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false);setSettingsSection('checkup'); setSettingsOpen(true); }}
@@ -881,7 +881,7 @@ export default function TestPage() {
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>
       {floatingChatTask&&<TestPageChat key={'task:'+user.id+':'+floatingChatTask.id}
-        floatingTask task={floatingChatTask} visible={assistantOpen&&!taskContextLoading}
+        floatingTask task={floatingChatTask} visible={assistantOpen&&!taskContextLoading} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}}
         activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
         onActivityChange={setTaskAssistantActivity} onClose={()=>setAssistantOpen(false)}
         onOpenTask={task=>{resetTaskChat();setAssistantOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else{setSubtaskFocusId(null);setFocusId(task.id);}}}
@@ -1081,7 +1081,7 @@ export default function TestPage() {
       <label>{authMode==='login'?'Логин или подтверждённая почта':'Логин'}<input required autoComplete="username" value={authForm.login} onChange={event => setAuthForm(f => ({...f,login:event.target.value}))}/></label>
       <label>Пароль<input required type="password" minLength={authMode === 'register' ? 6 : undefined} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={authForm.password} onChange={event => setAuthForm(f => ({...f,password:event.target.value}))}/></label>
       {authMode==='login'&&<a className="tp-forgot-password" href="/auth/email?mode=forgot">Забыли пароль?</a>}
-      {authMode==='register'&&<p className="tp-auth-password-hint">Пароль: не менее 6 символов.</p>}
+      {authMode==='register'&&<p className="tp-auth-password-hint">Пароль: не менее 6 символов. 300 тестовых ИИ-кредитов начисляются после подтверждения почты.</p>}
       {authMode === 'register' && <label className="tp-consent"><input type="checkbox" checked={authForm.consent} onChange={event => setAuthForm(f => ({...f,consent:event.target.checked}))}/> Согласен с <a href="/legal/terms" target="_blank" rel="noreferrer">условиями сервиса</a> и <a href="/legal/privacy" target="_blank" rel="noreferrer">обработкой данных</a></label>}
       <button type="button" className="tp-secondary" onClick={()=>api.loginWithGoogle()}>Войти через Google</button>
       <button type="submit" className="tp-primary" disabled={authBusy}>{authBusy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
