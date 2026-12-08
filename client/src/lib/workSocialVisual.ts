@@ -96,8 +96,8 @@ function renderNumber(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{templ
 
 function textBlock(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,height:number,start:number,weight=500){
  let size=start,rows:string[]=[];
- do{ctx.font=weight+' '+size+'px Arial, sans-serif';rows=wrap(ctx,value,width);if(rows.length*size*1.22<=height)break;size-=2;}while(size>=16);
- rows.forEach((row,i)=>ctx.fillText(row,x,y+i*size*1.22));
+ do{ctx.font=weight+' '+size+'px Arial, sans-serif';rows=wrap(ctx,value,width);if(rows.length*size*1.22<=height||size<=12)break;size-=2;}while(true);
+ ctx.save();ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();rows.forEach((row,i)=>ctx.fillText(row,x,y+i*size*1.22));ctx.restore();
 }
 function renderThree(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-three-v1'}>){
  canvas.width=1080;canvas.height=1080;
@@ -115,7 +115,7 @@ function renderThree(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{templa
 
 export const visualRadius=24;
 type PhotoRect={x:number;y:number;width:number;height:number};
-export function detailsPhotoFrame(count:number):PhotoRect{return {x:80,y:170,width:920,height:count<=3?490:525};}
+export function detailsPhotoFrame(_count:number):PhotoRect{return {x:80,y:170,width:920,height:490};}
 export function coveredPhotoRect(iw:number,ih:number,frame:PhotoRect,crop:WorkSocialPhotoCrop=defaultPhotoCrop):PhotoRect{
  const scale=Math.max(frame.width/iw,frame.height/ih)*crop.zoom,width=iw*scale,height=ih*scale;
  return {x:frame.x-(width-frame.width)*crop.x,y:frame.y-(height-frame.height)*crop.y,width,height};
@@ -145,10 +145,10 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
  const wire=(points:{x:number;y:number}[])=>{
   ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
   for(let i=1;i<points.length-1;i++){const p=points[i],n=points[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}
-  ctx.lineTo(points.at(-1)!.x,points.at(-1)!.y);ctx.strokeStyle='rgba(113,155,150,.77)';ctx.lineWidth=2;ctx.stroke();
+  ctx.lineTo(points[points.length-1].x,points[points.length-1].y);ctx.strokeStyle='rgba(113,155,150,.77)';ctx.lineWidth=2;ctx.stroke();
  };
  const top=Array.from({length:29},(_,i)=>({x:20+i*1040/28,y:22+18*Math.sin(i*.39)+6*Math.sin(i*.92)}));
- const side=(right:boolean)=>Array.from({length:26},(_,i)=>({x:(right?1060:20)+(right?-1:1)*(9+10*Math.sin(i*.55)),y:top[right?28:0].y+i*1005/25}));
+ const side=(right:boolean)=>Array.from({length:26},(_,i)=>({x:(right?1060:20)+(right?-1:1)*(9+10*Math.sin(i*.55))*Math.min(1,i/2),y:top[right?28:0].y+i*1005/25}));
  wire(top);wire(side(false));wire(side(true));
  function bulb(x:number,y:number,i:number,angle:number){
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);

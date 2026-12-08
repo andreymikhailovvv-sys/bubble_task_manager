@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto} from '../src/lib/work-social-visual.js';
+import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop} from '../src/lib/work-social-visual.js';
 const visual={template:'space-number-v1',value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
 test('template requires explicit organization package and valid fields',()=>{
  assert.deepEqual(parseSocialVisual(visual,'space-v1'),{...visual,season:'normal'});
@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual} from '../../client/src/lib/workSocialVisual.js';
+import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -85,4 +85,37 @@ test('then-now requires two photos, titles and both comparison panels',()=>{
  assert.equal(isSocialPhoto('data:image/jpeg;base64,/9j/AAAA'),false);
  assert.equal(isSocialPhoto('data:image/jpeg;base64,/9j/'+'A'.repeat(600000)),false);
  assert.equal(emptyVisual('space-details-v1','Космос').brand,'Космос');
+});
+
+test('cover cropping always fills a fixed photo frame, zoom and pan stay bounded',()=>{
+ const frame=detailsPhotoFrame(3);
+ assert.deepEqual(frame,detailsPhotoFrame(5));
+ for(const [w,h] of [[1200,800],[800,1200],[1000,1000]]){
+  for(const zoom of [1,1.5,2.5])for(const x of [0,.5,1])for(const y of [0,.5,1]){
+   const rect=coveredPhotoRect(w,h,frame,{zoom,x,y});
+   assert.ok(rect.x<=frame.x+1e-8&&rect.y<=frame.y+1e-8);
+   assert.ok(rect.x+rect.width>=frame.x+frame.width-1e-8&&rect.y+rect.height>=frame.y+frame.height-1e-8);
+   const p=photoPoint(rect,.35,.64),source=photoCoordinates(rect,p.x,p.y);
+   assert.ok(Math.abs(source.x-.35)<1e-10&&Math.abs(source.y-.64)<1e-10);
+  }
+ }
+ assert.equal(pointInPhotoFrame(frame,frame.x-1,frame.y),false);
+ assert.equal(pointInPhotoFrame(frame,frame.x+20,frame.y+20),true);
+});
+test('photo styles round-trip, reject invalid zoom and keep old records compatible',()=>{
+ const crop={zoom:1.75,x:.2,y:.8};
+ const input={...details,crop,markerStyle:'light' as const};
+ assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
+ assert.equal(validSpaceVisual(input),true);
+ assert.equal(parseSocialPhotoCrop({zoom:.99,x:.5,y:.5}),null);
+ assert.equal(parseSocialPhotoCrop({zoom:2.51,x:.5,y:.5}),null);
+ assert.equal(parseSocialPhotoCrop({zoom:1,x:-.1,y:.5}),null);
+ assert.equal(parseSocialPhotoCrop({zoom:1,x:.5,y:Infinity}),null);
+ assert.equal(validPhotoCrop({zoom:3,x:.5,y:.5}),false);
+ assert.equal(parseSocialVisual({...input,markerStyle:'rainbow'},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,crop:{zoom:3,x:.5,y:.5}},'space-v1'),null);
+ const stored=splitSocialVisual(input);assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),input);
+ const comparison={template:'space-then-now-v1' as const,thenPhoto:jpeg,nowPhoto:jpeg,thenTitle:'Тогда',nowTitle:'Сейчас',thenCaption:'',nowCaption:'',changed:'Размер',benefit:'Удобство',brand:'',season:'normal' as const,thenCrop:crop,nowCrop:{zoom:1,x:0,y:1}};
+ assert.deepEqual(parseSocialVisual(comparison,'space-v1'),comparison);
+ assert.equal(validSpaceVisual(comparison),true);
 });

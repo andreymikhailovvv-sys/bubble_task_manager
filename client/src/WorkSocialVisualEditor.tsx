@@ -6,7 +6,7 @@ import {emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,isPhot
 import WorkCreateDialog from './WorkCreateDialog';
 import {DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields} from './WorkSocialPhotoFields';
 
-export function SocialVisualFields({value,onChange,disabled=false,date,showDownload=true,onUploadDelta}:{value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean;onUploadDelta?:(delta:number)=>void}){
+export function SocialVisualFields({value,onChange,disabled=false,date,showDownload=true,onUploadDelta,onReady}:{value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean;onUploadDelta?:(delta:number)=>void;onReady?:(ready:boolean)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null);
  const [error,setError]=useState('');
  const template=allVisualTemplates.find(t=>t.id===value.template)!;
@@ -23,15 +23,18 @@ export function SocialVisualFields({value,onChange,disabled=false,date,showDownl
  function pointerEnd(e:PointerEvent<HTMLCanvasElement>){if(drag.current?.pointerId!==e.pointerId)return;drag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
  const source1=value.template==='space-details-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
  const source2=value.template==='space-then-now-v1'?value.nowPhoto:'';
+ const imagesReady=value.template==='space-details-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
+ const ready=valid&&imagesReady&&!imageLoading&&!hidden.length;
+ useEffect(()=>{onReady?.(ready);},[ready,onReady]);
  useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2]);
  useEffect(()=>{if(canvas.current){try{renderSpaceVisual(canvas.current,value,images);}catch(e){setError(e instanceof Error?e.message:'Ошибка предпросмотра');}}},[value,images]);
  const download=async()=>{
-  if(!valid||!canvas.current||hidden.length)return;
+  if(!ready||!canvas.current)return;
   // Render the exact latest values before export, even if React has not painted yet.
   try{const loaded=await loadTemplateImages(value);const target=document.createElement('canvas');renderSpaceVisual(target,value,loaded);target.toBlob(blob=>{if(!blob){setError('Не удалось экспортировать PNG');return;}const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=template.id+'-'+date+'-'+(value.season??'normal')+'.png';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');}catch(e){setError(e instanceof Error?e.message:'Ошибка экспорта');}
  };
  return <div className="work-social-visual-fields">
-  <div className="work-social-visual-grid"><div className="work-social-visual-preview"><canvas ref={canvas} width={1080} height={1080} className={value.template==='space-details-v1'&&!disabled?'markable':undefined} aria-label={'Предпросмотр макета '+template.rubric} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={()=>{drag.current=null;}}/><div className="work-social-inline"><small>1080 × 1080 · PNG</small>{showDownload&&<button type="button" disabled={!valid||imageLoading||hidden.length>0} onClick={()=>void download()}><Download size={16}/> Скачать PNG</button>}</div>{hidden.length>0&&<p role="alert" className="work-company-error">Метки за пределами кадра: {hidden.join(', ')}. Измените кадрирование или перенесите метки.</p>}</div>
+  <div className="work-social-visual-grid"><div className="work-social-visual-preview"><canvas ref={canvas} width={1080} height={1080} className={value.template==='space-details-v1'&&!disabled?'markable':undefined} aria-label={'Предпросмотр макета '+template.rubric} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={()=>{drag.current=null;}}/><div className="work-social-inline"><small>1080 × 1080 · PNG</small>{showDownload&&<button type="button" disabled={!ready} onClick={()=>void download()}><Download size={16}/> Скачать PNG</button>}</div>{hidden.length>0&&<p role="alert" className="work-company-error">Метки за пределами кадра: {hidden.join(', ')}. Измените кадрирование или перенесите метки.</p>}</div>
   <div className="work-social-visual-controls"><strong>{template.rubric}</strong><div className="work-social-inline work-social-visual-season"><button type="button" disabled={disabled} aria-pressed={(value.season??'normal')==='normal'} onClick={()=>onChange({...value,season:'normal'})}><Sun size={16}/> Обычный</button><button type="button" disabled={disabled} aria-pressed={value.season==='winter'} onClick={()=>onChange({...value,season:'winter'})}><Snowflake size={16}/> Зимний</button></div>
   {value.template==='space-details-v1'&&<><div className="work-social-inline work-social-visual-season"><strong>Цвет меток</strong><button type="button" disabled={disabled} aria-pressed={(value.markerStyle??'dark')==='dark'} onClick={()=>onChange({...value,markerStyle:'dark'})}><span className="work-social-marker-sample dark">1</span> Тёмные</button><button type="button" disabled={disabled} aria-pressed={value.markerStyle==='light'} onClick={()=>onChange({...value,markerStyle:'light'})}><span className="work-social-marker-sample light">1</span> Светлые</button></div>{value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}</>}
    {value.template==='space-number-v1'?<>
@@ -47,16 +50,16 @@ export function SocialVisualFields({value,onChange,disabled=false,date,showDownl
  </div>;
 }
 export function SocialVisualDraftDialog({initial,date,onApply,onClose}:{initial:WorkSocialVisual;date:string;onApply:(v:WorkSocialVisual)=>void;onClose:()=>void}){
- const [value,setValue]=useState(initial),[uploads,setUploads]=useState(0),[dirty,setDirty]=useState(false);
+ const [value,setValue]=useState(initial),[uploads,setUploads]=useState(0),[dirty,setDirty]=useState(false),[ready,setReady]=useState(false);
  const close=()=>{if(!dirty||window.confirm('Закрыть без сохранения изменений макета?'))onClose();};
- return <WorkCreateDialog wide title="Визуальный контент" busy={uploads>0} onClose={close}><div className="work-social-editor work-social-visual-window"><SocialVisualFields value={value} date={date} onUploadDelta={delta=>setUploads(n=>Math.max(0,n+delta))} onChange={next=>{setValue(next);setDirty(true);}}/><div className="work-social-visual-footer"><small>Макет сохранится вместе с публикацией.</small><button type="button" disabled={uploads>0} onClick={close}>Отмена</button><button type="button" className="work-create-button" disabled={uploads>0||!validSpaceVisual(value)} onClick={()=>{onApply(value);onClose();}}><Save size={16}/> Применить макет</button></div></div></WorkCreateDialog>;
+ return <WorkCreateDialog wide title="Визуальный контент" busy={uploads>0} onClose={close}><div className="work-social-editor work-social-visual-window"><SocialVisualFields value={value} date={date} onReady={setReady} onUploadDelta={delta=>setUploads(n=>Math.max(0,n+delta))} onChange={next=>{setValue(next);setDirty(true);}}/><div className="work-social-visual-footer"><small>Макет сохранится вместе с публикацией.</small><button type="button" disabled={uploads>0} onClick={close}>Отмена</button><button type="button" className="work-create-button" disabled={uploads>0||!ready||!validSpaceVisual(value)} onClick={()=>{onApply(value);onClose();}}><Save size={16}/> Применить макет</button></div></div></WorkCreateDialog>;
 }
 export default function WorkSocialVisualEditor({post,organizationId,enabled,canWrite,onSaved,templateId,brand=''}:{post:WorkSocialPost;organizationId:string;enabled:boolean;canWrite:boolean;onSaved:(post:WorkSocialPost)=>void;templateId:WorkSocialVisual['template'];brand?:string}){
  const fresh=()=>post.visual?.template===templateId?post.visual:emptyVisual(templateId,brand);
  const [open,setOpen]=useState(false),[value,setValue]=useState<WorkSocialVisual>(fresh),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [baseRevision,setBaseRevision]=useState(post.revision),[dirty,setDirty]=useState(false);
  const [photosLoading,setPhotosLoading]=useState(false);
- const [uploads,setUploads]=useState(0);
+ const [uploads,setUploads]=useState(0),[ready,setReady]=useState(false);
  const editable=canWrite&&enabled&&!photosLoading,valid=validSpaceVisual(value);
  useEffect(()=>{if(!dirty){setValue(fresh());setBaseRevision(post.revision);}},[post.visual,post.revision,dirty,templateId,brand]);
  useEffect(()=>{
@@ -65,14 +68,14 @@ export default function WorkSocialVisualEditor({post,organizationId,enabled,canW
   void workSocialApi.detail(organizationId,post.id).then(result=>{if(!live)return;if(result.post.revision!==post.revision)throw Error('Пост изменился. Обновите контент-план.');if(result.post.visual&&hasPhotoPayload(result.post.visual))setValue(result.post.visual);else throw Error('Фотографии макета не найдены');}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Не удалось загрузить фотографии');}).finally(()=>{if(live)setPhotosLoading(false);});return()=>{live=false;};
  },[open,post.id,post.revision,post.visual,organizationId,dirty]);
  const save=async()=>{
-  if(!editable||!valid||busy||uploads>0||baseRevision!==post.revision)return;
-  setBusy(true);setError('');try{const result=await workSocialApi.saveVisual(organizationId,post.id,baseRevision,value);setValue(result.post.visual??value);setDirty(false);setBaseRevision(result.post.revision);onSaved(result.post);setOpen(false);}
+  if(!editable||!valid||!ready||busy||uploads>0||baseRevision!==post.revision)return;
+  setBusy(true);setError('');try{const result=await workSocialApi.saveVisual(organizationId,post.id,baseRevision,value);setValue(result.post.visual??value);setDirty(false);setBaseRevision(result.post.revision);onSaved(result.post);setReady(false);setOpen(false);}
   catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить макет');}finally{setBusy(false);}
  };
  return <section className="work-social-visual"><button type="button" aria-expanded={open} onClick={()=>setOpen(true)}><ImageIcon size={16}/> {post.visual?'Визуальный контент':'Создать макет'} <ExternalLink size={15}/></button>
-  {open&&<WorkCreateDialog wide title="Визуальный контент" busy={busy||uploads>0} error={error} onClose={()=>{if(dirty&&!window.confirm('Закрыть без сохранения изменений макета?'))return;setDirty(false);setValue(fresh());setError('');setPhotosLoading(false);setOpen(false);}}><div className="work-social-editor work-social-visual-window">{photosLoading?<p role="status">Загружаем фотографии…</p>:<><SocialVisualFields value={value} date={post.postDate} onUploadDelta={delta=>setUploads(n=>Math.max(0,n+delta))} disabled={!editable||busy} onChange={next=>{setValue(next);setDirty(true);setError('');}}/>
+  {open&&<WorkCreateDialog wide title="Визуальный контент" busy={busy||uploads>0} error={error} onClose={()=>{if(dirty&&!window.confirm('Закрыть без сохранения изменений макета?'))return;setDirty(false);setValue(fresh());setError('');setReady(false);setPhotosLoading(false);setOpen(false);}}><div className="work-social-editor work-social-visual-window">{photosLoading?<p role="status">Загружаем фотографии…</p>:<><SocialVisualFields value={value} date={post.postDate} onReady={setReady} onUploadDelta={delta=>setUploads(n=>Math.max(0,n+delta))} disabled={!editable||busy} onChange={next=>{setValue(next);setDirty(true);setError('');}}/>
    {dirty&&baseRevision!==post.revision&&<p role="alert" className="work-company-error">Пост изменился. Обновите макет перед сохранением.</p>}
-   <div className="work-social-visual-footer">{editable&&<button type="button" className="work-create-button" disabled={!valid||busy||uploads>0||!dirty||baseRevision!==post.revision} onClick={()=>void save()}><Save size={16}/> Сохранить</button>}{dirty&&<button type="button" disabled={busy} onClick={()=>{setValue(fresh());setDirty(false);setBaseRevision(post.revision);setError('');}}>Сбросить</button>}</div>
+   <div className="work-social-visual-footer">{editable&&<button type="button" className="work-create-button" disabled={!valid||!ready||busy||uploads>0||!dirty||baseRevision!==post.revision} onClick={()=>void save()}><Save size={16}/> Сохранить</button>}{dirty&&<button type="button" disabled={busy} onClick={()=>{setValue(fresh());setDirty(false);setBaseRevision(post.revision);setError('');}}>Сбросить</button>}</div>
    <small>{dirty?'Изменения макета не сохранены.':post.visual?'Макет сохранён в публикации.':'Заполните поля для создания изображения.'}</small></>}</div></WorkCreateDialog>}
  </section>;
 }

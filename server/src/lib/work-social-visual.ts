@@ -61,9 +61,9 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
    if(typeof x!=='number'||typeof y!=='number'||!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1||typeof name!=='string'||!name.trim()||name.length>60||/[\r\n\t]/.test(name)||typeof caption!=='string'||caption.length>90||/[\r\n\t]/.test(caption)||v.details.length>3&&caption.trim())return null;
    details.push({x,y,name:name.trim(),caption:caption.trim()});
   }
-  const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
-  if(crop===null||v.markerStyle!==undefined&&v.markerStyle!=='light'&&v.markerStyle!=='dark')return null;
-  return {template:DETAILS_TEMPLATE,photo:v.photo,details,brand,season,...(crop?{crop}:{}),...(v.markerStyle?{markerStyle:v.markerStyle}:{})};
+  const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop),markerStyle=v.markerStyle;
+  if(crop===null||markerStyle!==undefined&&markerStyle!=='light'&&markerStyle!=='dark')return null;
+  return {template:DETAILS_TEMPLATE,photo:v.photo,details,brand,season,...(crop?{crop}:{}),...(markerStyle?{markerStyle}:{})};
  }
  if(v.template===THEN_NOW_TEMPLATE){
   const thenTitle=field('thenTitle',60,true),nowTitle=field('nowTitle',60,true),thenCaption=field('thenCaption',100),nowCaption=field('nowCaption',100),changed=field('changed',150,true),benefit=field('benefit',150,true);

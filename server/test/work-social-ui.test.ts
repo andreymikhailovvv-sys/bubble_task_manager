@@ -64,3 +64,20 @@ test('photo layouts preserve source photos outside weekly metadata and expose po
  assert.match(weekly,/visual:true/);
  assert.doesNotMatch(weekly,/visualPhotos:true/);
 });
+
+test('visual workspace has independent modal, pointer capture, crop sliders and stable rubric chips',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [visual,photo,editor,view,renderer,chip,css]=await Promise.all(['WorkSocialVisualEditor.tsx','WorkSocialPhotoFields.tsx','WorkSocialPostEditor.tsx','WorkSocialView.tsx','lib/workSocialVisual.ts','WorkSocialRubric.tsx','WorkSocial.css'].map(read));
+ assert.match(visual,/WorkCreateDialog wide/);
+ assert.match(visual,/setPointerCapture/);
+ assert.match(visual,/onPointerMove=\{pointerMove\}/);
+ assert.match(visual,/markerStyle:'light'/);
+ assert.match(visual,/hidden.length/);
+ assert.match(photo,/min=\{1\} max=\{2.5\}/);
+ assert.match(editor,/SocialVisualDraftDialog/);
+ assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}/);
+ assert.match(chip,/hash%5/);
+ assert.match(renderer,/drawSpaceBackground\(ctx\)/);
+ assert.match(renderer,/ctx.roundRect/);
+ assert.match(css,/work-social-visual-dialog/);
+});

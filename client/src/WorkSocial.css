@@ -150,3 +150,6 @@ body[data-theme="dark"] .work-social-rubric-chip[data-color="5"]{--rubric-fg:#bf
 body[data-theme="dark"] .work-social-rubric-chip[data-color="6"]{--rubric-fg:#ebcbb3;--rubric-bg:#45372f;--rubric-border:#856b59}
 body[data-theme="dark"] .work-social-rubric-chip[data-color="7"]{--rubric-fg:#afe0d7;--rubric-bg:#2b423f;--rubric-border:#56877e}
 @media(max-width:850px){dialog.work-create-dialog.work-social-visual-dialog{padding:12px}.work-social-visual-dialog .work-social-visual-grid{grid-template-columns:1fr;gap:12px}.work-social-visual-preview{position:static}.work-social-visual-preview canvas{max-width:min(100%,520px)}}
+
+.work-social-visual-dialog .work-social-visual-controls input[type=range]{cursor:pointer;width:100%}
+.work-social-visual-dialog .work-social-visual-preview>p{width:100%;margin:0}
