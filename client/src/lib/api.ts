@@ -1236,15 +1236,16 @@ export type MailSendDraft = {
 
 export type WorkSocialStatus='draft'|'in_review'|'needs_fixes'|'rejected'|'approved'|'published';
 export type WorkSocialPlan={id:string;weekStart:string;status:'draft'|'ready_for_review'|'reviewed'};
-export type WorkSocialInput={postDate:string;postTime:string;title:string;body:string;source:string;channel:string};
-export type WorkSocialSummary=Pick<WorkSocialInput,'postDate'|'postTime'|'title'|'channel'>&{id:string;planId:string;authorName:string;status:WorkSocialStatus;revision:number;commentCount?:number};
-export type WorkSocialPost=WorkSocialSummary&WorkSocialInput&{organizationId:string;authorUserId:string;contentRevision:number;createdAt:string;updatedAt:string};
+export type WorkSocialInput={postDate:string;postTime:string;title:string;body:string;source:string;channel:string;rubric:string};
+export type WorkSocialSummary=Pick<WorkSocialInput,'postDate'|'postTime'|'title'|'channel'|'rubric'>&{id:string;planId:string;authorName:string;status:WorkSocialStatus;revision:number;commentCount?:number};
+export type WorkSocialPost=WorkSocialSummary&WorkSocialInput&{organizationId:string;authorUserId:string;contentRevision:number;createdAt:string;updatedAt:string;visual:WorkSocialVisual|null};
 export type WorkSocialComment={id:string;postId:string;authorUserId:string;authorName:string;parentId:string|null;selectedText:string;selectionStart:number|null;selectionEnd:number|null;contentRevision:number;text:string;createdAt:string};
 export type WorkSocialRole='viewer'|'author'|'editor';
 export type WorkSocialAccess={role:WorkSocialRole;canRead:boolean;canWrite:boolean;canReview:boolean;canManageRoles:boolean};
 export type WorkSocialMember={id:string;name:string;isOwner:boolean;role:WorkSocialRole};
-export type WorkSocialMonth=WorkSocialAccess&{plans:WorkSocialPlan[];posts:WorkSocialSummary[]};
-export type WorkSocialWeek=WorkSocialAccess&{plan:WorkSocialPlan|null;posts:WorkSocialPost[]};
+export type WorkSocialVisual={template:'space-number-v1';value:string;unit:string;caption:string;brand:string};
+export type WorkSocialMonth=WorkSocialAccess&{rubrics:string[];visualPackage:string;plans:WorkSocialPlan[];posts:WorkSocialSummary[]};
+export type WorkSocialWeek=WorkSocialAccess&{rubrics:string[];visualPackage:string;plan:WorkSocialPlan|null;posts:WorkSocialPost[]};
 export type WorkSocialDetail={post:WorkSocialPost;comments:WorkSocialComment[]};
 export type WorkSocialCommentInput={text:string;parentId?:string;selectedText?:string;selectionStart?:number;selectionEnd?:number;contentRevision?:number};
 const socialUrl=(id:string)=>'/api/business/organizations/'+encodeURIComponent(id)+'/social';
@@ -1253,6 +1254,8 @@ const socialWrite=<T>(url:string,method:string,body:unknown)=>request<T>(url,{me
 export const workSocialApi={
  month:(id:string,month:string)=>request<WorkSocialMonth>(socialUrl(id)+'?'+new URLSearchParams({month}),{cache:'no-store'}),
  weekDetail:(id:string,start:string)=>request<WorkSocialWeek>(socialUrl(id)+'/weeks/'+encodeURIComponent(start),{cache:'no-store'}),
+ setVisualPackage:(id:string,visualPackage:string)=>socialWrite<{visualPackage:string}>(socialUrl(id)+'/visual-package','PATCH',{visualPackage}),
+ saveVisual:(id:string,post:string,revision:number,visual:WorkSocialVisual)=>socialWrite<{post:WorkSocialPost}>(socialPostUrl(id,post)+'/visual','PATCH',{revision,visual}),
  team:(id:string)=>request<{members:WorkSocialMember[]}>(socialUrl(id)+'/team',{cache:'no-store'}),
  setRole:(id:string,memberId:string,role:WorkSocialRole)=>socialWrite<{ok:boolean}>(socialUrl(id)+'/team/'+encodeURIComponent(memberId),'PATCH',{role}),
  submit:(id:string,post:string,revision:number)=>socialWrite<{post:WorkSocialPost}>(socialPostUrl(id,post)+'/submit','POST',{revision}),
