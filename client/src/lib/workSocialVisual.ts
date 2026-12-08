@@ -1,4 +1,4 @@
-import type {WorkSocialVisual} from './api';
+import type {WorkSocialVisual,WorkSocialPhotoCrop,WorkSocialMarkerStyle} from './api';
 
 export const spaceTemplate={id:'space-number-v1',rubric:'Космос в цифрах',width:1080,height:1080} as const;
 export const threeTemplate={id:'space-three-v1',rubric:'Три детали (архивный макет)',width:1080,height:1080} as const;
@@ -24,13 +24,15 @@ export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function isVisualPhoto(s:string){return s.length<=MAX_VISUAL_PHOTO_LENGTH&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(s);}
 export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1';}
 export function hasPhotoPayload(v:WorkSocialVisual){return v.template==='space-details-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
+export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
+export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=2.5&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual){
  const field=(s:string,max:number,required=false)=>s.length<=max&&!/[\r\n\t]/.test(s)&&(!required||!!s.trim());
  if(!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
- if(v.template==='space-details-v1')return isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90)&&(v.details.length<=3||!d.caption.trim()));
- return isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto)&&field(v.thenTitle,60,true)&&field(v.nowTitle,60,true)&&field(v.thenCaption,100)&&field(v.nowCaption,100)&&field(v.changed,150,true)&&field(v.benefit,150,true);
+ if(v.template==='space-details-v1')return validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90)&&(v.details.length<=3||!d.caption.trim()));
+ return validPhotoCrop(v.thenCrop)&&validPhotoCrop(v.nowCrop)&&isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto)&&field(v.thenTitle,60,true)&&field(v.nowTitle,60,true)&&field(v.thenCaption,100)&&field(v.nowCaption,100)&&field(v.changed,150,true)&&field(v.benefit,150,true);
 }
 export function addVisualDetail(details:Extract<WorkSocialVisual,{template:'space-details-v1'}>['details'],x:number,y:number){
  if(details.length>=5||!Number.isFinite(x)||!Number.isFinite(y))return details;
@@ -70,15 +72,18 @@ function wrap(ctx:CanvasRenderingContext2D,text:string,width:number){
  }
  if(line)rows.push(line);return rows;
 }
-function renderNumber(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-number-v1'}>){
- canvas.width=spaceTemplate.width;canvas.height=spaceTemplate.height;
- const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось создать изображение');
+function drawSpaceBackground(ctx:CanvasRenderingContext2D){
  const background=ctx.createLinearGradient(0,0,1080,1080);background.addColorStop(0,'#0B1930');background.addColorStop(1,'#243C63');ctx.fillStyle=background;ctx.fillRect(0,0,1080,1080);
  // Fixed ornaments: the preview and exported image are drawn by exactly the same renderer.
  ctx.save();ctx.translate(850,255);ctx.rotate(-.56);ctx.strokeStyle='rgba(137,190,228,.22)';ctx.lineWidth=2;
  for(const r of [130,195,265,335]){ctx.beginPath();ctx.ellipse(0,0,r,r*.49,0,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
  for(let i=0;i<55;i++){const x=(i*173+31)%1080,y=(i*257+61)%1080;ctx.fillStyle=i%6===0?'#BDE5F2':'rgba(217,235,255,.28)';ctx.beginPath();ctx.arc(x,y,i%6===0?2.6:1.2,0,Math.PI*2);ctx.fill();}
+}
+function renderNumber(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-number-v1'}>){
+ canvas.width=spaceTemplate.width;canvas.height=spaceTemplate.height;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось создать изображение');
+ drawSpaceBackground(ctx);
  ctx.fillStyle='#A8D9EE';ctx.font='700 35px Arial, sans-serif';ctx.textBaseline='top';ctx.fillText('КОСМОС В ЦИФРАХ',80,84);
  ctx.fillRect(80,145,80,5);ctx.fillStyle='#FFFFFF';ctx.textBaseline='alphabetic';
  const value=v.value.trim()||'—';fit(ctx,value,920,260,700);ctx.fillText(value,80,515);
@@ -97,7 +102,7 @@ function textBlock(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,w
 function renderThree(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-three-v1'}>){
  canvas.width=1080;canvas.height=1080;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось создать изображение');
- const bg=ctx.createLinearGradient(0,0,1080,1080);bg.addColorStop(0,'#0B1930');bg.addColorStop(1,'#243C63');ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1080);
+ drawSpaceBackground(ctx);
  ctx.textBaseline='top';ctx.fillStyle='#A8D9EE';ctx.font='700 35px Arial, sans-serif';ctx.fillText('ТРИ ДЕТАЛИ',80,84);
  ctx.fillRect(80,145,80,5);ctx.fillStyle='#fff';textBlock(ctx,v.title||'Название экспоната или темы',80,174,920,140,60,700);
  [v.detail1,v.detail2,v.detail3].forEach((detail,i)=>{
@@ -107,30 +112,56 @@ function renderThree(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{templa
  });
  ctx.fillStyle='#A8D9EE';ctx.fillRect(80,965,920,2);ctx.fillStyle='#D3E5F5';ctx.textBaseline='alphabetic';fit(ctx,v.brand.trim(),920,30,500);ctx.fillText(v.brand.trim(),80,1010);
 }
-// One seasonal overlay, applied after the base layout for every template.
+
+export const visualRadius=24;
+type PhotoRect={x:number;y:number;width:number;height:number};
+export function detailsPhotoFrame(count:number):PhotoRect{return {x:80,y:170,width:920,height:count<=3?490:525};}
+export function coveredPhotoRect(iw:number,ih:number,frame:PhotoRect,crop:WorkSocialPhotoCrop=defaultPhotoCrop):PhotoRect{
+ const scale=Math.max(frame.width/iw,frame.height/ih)*crop.zoom,width=iw*scale,height=ih*scale;
+ return {x:frame.x-(width-frame.width)*crop.x,y:frame.y-(height-frame.height)*crop.y,width,height};
+}
+export function photoPoint(rect:PhotoRect,x:number,y:number){return {x:rect.x+x*rect.width,y:rect.y+y*rect.height};}
+export function photoCoordinates(rect:PhotoRect,x:number,y:number){return {x:Math.min(1,Math.max(0,(x-rect.x)/rect.width)),y:Math.min(1,Math.max(0,(y-rect.y)/rect.height))};}
+export function pointInPhotoFrame(frame:PhotoRect,x:number,y:number){return x>=frame.x&&x<=frame.x+frame.width&&y>=frame.y&&y<=frame.y+frame.height;}
+function rounded(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
+ ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(visualRadius,h/2,w/2));
+}
+function card(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
+ const bg=ctx.createLinearGradient(x,y,x+w,y+h);bg.addColorStop(0,'rgba(148,200,234,.18)');bg.addColorStop(1,'rgba(112,155,205,.07)');
+ rounded(ctx,x,y,w,h);ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='rgba(185,220,246,.23)';ctx.lineWidth=1.5;ctx.stroke();
+}
+// Softly sculpted corner snow, sparse edge flakes and a single fine, flowing light cable.
 export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
  ctx.save();
- // Sparse, irregular snow banks along the outer edges. Keep the 80px content inset clear.
- ctx.fillStyle='#EFF8FF';
- const snow=(start:number,length:number,y:number,flip=false)=>{
-  ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(start+length,y);
-  for(let i=12;i>=0;i--){const x=start+length*i/12;const depth=(Math.sin(i*1.8+start)*.5+.5)*16+9;ctx.lineTo(x,y+(flip?-depth:depth));}
-  ctx.closePath();ctx.fill();
+ const snow=(length:number,depth:number,reverse=false)=>{
+  ctx.save();if(reverse){ctx.translate(1080,1080);ctx.rotate(Math.PI);}
+  const g=ctx.createLinearGradient(0,0,0,depth+12);g.addColorStop(0,'#FBFEFF');g.addColorStop(.63,'#EAF5FF');g.addColorStop(1,'#B7D4E9');
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.bezierCurveTo(length*.87,depth*.04,length*.74,depth*.54,length*.58,depth*.33);ctx.bezierCurveTo(length*.4,depth*.06,length*.3,depth*.84,length*.12,depth*.68);ctx.quadraticCurveTo(depth*.3,depth*.9,0,depth);ctx.closePath();
+  ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=g;ctx.fill();ctx.restore();
  };
- snow(0,215,0);snow(410,178,0);snow(855,225,0);snow(0,275,1080,true);snow(735,345,1080,true);
- for(const side of [0,1]){
-  const x=side?1080:0,sign=side?-1:1;
-  for(const y of [265,680]){ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+sign*25,y+35,x+sign*10,y+80);ctx.quadraticCurveTo(x+sign*23,y+112,x,y+135);ctx.closePath();ctx.fill();}
+ snow(240,48);snow(225,45,true);
+ const palette=['#FFD99A','#B2E3FF','#FFC0B4','#BCEBD0','#FFF2D7'];
+ // The three edges share a single cable; no repetitive loops or solid border.
+ const wire=(points:{x:number;y:number}[])=>{
+  ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
+  for(let i=1;i<points.length-1;i++){const p=points[i],n=points[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}
+  ctx.lineTo(points.at(-1)!.x,points.at(-1)!.y);ctx.strokeStyle='rgba(113,155,150,.77)';ctx.lineWidth=2;ctx.stroke();
+ };
+ const top=Array.from({length:29},(_,i)=>({x:20+i*1040/28,y:22+18*Math.sin(i*.39)+6*Math.sin(i*.92)}));
+ const side=(right:boolean)=>Array.from({length:26},(_,i)=>({x:(right?1060:20)+(right?-1:1)*(9+10*Math.sin(i*.55)),y:top[right?28:0].y+i*1005/25}));
+ wire(top);wire(side(false));wire(side(true));
+ function bulb(x:number,y:number,i:number,angle:number){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+  const c=palette[(i*3+Math.floor(i/4))%palette.length],r=3.5+(i%3)*.65;
+  ctx.strokeStyle='#89a8a4';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(0,-1);ctx.stroke();
+  ctx.fillStyle='#9bb7ad';ctx.fillRect(-2,-3,4,4);
+  const halo=ctx.createRadialGradient(0,4,0,0,4,15);halo.addColorStop(0,c+'88');halo.addColorStop(1,c+'00');ctx.fillStyle=halo;ctx.fillRect(-15,-11,30,30);
+  ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(0,5,r,r*1.35,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.78)';ctx.beginPath();ctx.ellipse(-r*.25,3,1.1,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
  }
- // Continuous garland across the top and down both sides, inside the edge margin.
- ctx.strokeStyle='#416451';ctx.lineWidth=3;ctx.beginPath();
- ctx.moveTo(20,35);for(let i=1;i<=12;i++)ctx.quadraticCurveTo(20+(i-.5)*86.5,65,20+i*86.5,35);
- ctx.moveTo(20,35);for(let i=1;i<=12;i++)ctx.quadraticCurveTo(49,35+(i-.5)*84,20,35+i*84);
- ctx.moveTo(1058,35);for(let i=1;i<=12;i++)ctx.quadraticCurveTo(1029,35+(i-.5)*84,1058,35+i*84);
- ctx.stroke();
- const colors=['#FFE1A0','#F9A8A2','#B2E5CC','#C0D9FF'];
- const bulb=(x:number,y:number,i:number)=>{ctx.shadowBlur=13;ctx.shadowColor=colors[i%4];ctx.fillStyle=colors[i%4];ctx.beginPath();ctx.ellipse(x,y,5,8,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;};
- for(let i=0;i<12;i++){bulb(20+(i+.5)*86.5,55,i);bulb(34,35+(i+.5)*84,i+1);bulb(1044,35+(i+.5)*84,i+2);}
+ for(let i=1;i<top.length-1;i+=2){const p=top[i];bulb(p.x,p.y+5,i,.2*Math.sin(i));}
+ for(const right of [false,true]){const points=side(right);for(let i=2;i<points.length;i+=2){const p=points[i];bulb(p.x+(right?-3:3),p.y,i+(right?4:0),right?Math.PI/2:-Math.PI/2);}}
+ for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
  ctx.restore();
 }
 
@@ -138,44 +169,55 @@ type VisualImages=Readonly<Record<string,HTMLImageElement|undefined>>;
 function photoBase(canvas:HTMLCanvasElement,title:string,brand:string){
  canvas.width=1080;canvas.height=1080;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось создать изображение');
- const bg=ctx.createLinearGradient(0,0,1080,1080);bg.addColorStop(0,'#0B1930');bg.addColorStop(1,'#243C63');ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1080);
+ drawSpaceBackground(ctx);
  ctx.textBaseline='top';ctx.fillStyle='#A8D9EE';ctx.font='700 35px Arial, sans-serif';ctx.fillText(title,80,84);ctx.fillRect(80,145,80,5);
  ctx.fillRect(80,965,920,2);ctx.fillStyle='#D3E5F5';ctx.textBaseline='alphabetic';fit(ctx,brand.trim(),920,30,500);ctx.fillText(brand.trim(),80,1010);ctx.textBaseline='top';
  return ctx;
 }
-function drawContained(ctx:CanvasRenderingContext2D,image:HTMLImageElement|undefined,x:number,y:number,w:number,h:number){
- ctx.fillStyle='rgba(168,217,238,.10)';ctx.fillRect(x,y,w,h);
- if(!image){ctx.fillStyle='#A8D9EE';ctx.font='500 26px Arial, sans-serif';ctx.textAlign='center';ctx.fillText('Загрузите фото',x+w/2,y+h/2-13);ctx.textAlign='left';return null;}
- const rect=containedPhotoRect(image.naturalWidth,image.naturalHeight,x,y,w,h);ctx.drawImage(image,rect.x,rect.y,rect.width,rect.height);return rect;
+function drawPhoto(ctx:CanvasRenderingContext2D,image:HTMLImageElement|undefined,frame:PhotoRect,crop:WorkSocialPhotoCrop=defaultPhotoCrop){
+ const {x,y,width:w,height:h}=frame;
+ ctx.save();rounded(ctx,x,y,w,h);ctx.clip();ctx.fillStyle='rgba(168,217,238,.10)';ctx.fillRect(x,y,w,h);
+ let rect:PhotoRect|null=null;
+ if(image){rect=coveredPhotoRect(image.naturalWidth,image.naturalHeight,frame,crop);ctx.drawImage(image,rect.x,rect.y,rect.width,rect.height);}
+ else{ctx.fillStyle='#A8D9EE';ctx.font='500 26px Arial, sans-serif';ctx.textAlign='center';ctx.fillText('Загрузите фото',x+w/2,y+h/2-13);ctx.textAlign='left';}
+ ctx.restore();rounded(ctx,x,y,w,h);ctx.strokeStyle='rgba(196,225,249,.42)';ctx.lineWidth=2;ctx.stroke();
+ return rect;
 }
-function marker(ctx:CanvasRenderingContext2D,x:number,y:number,n:number,r=22){
- ctx.save();ctx.fillStyle='#15334c';ctx.strokeStyle='#D6F1FF';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.round(r*1.12)+'px Arial, sans-serif';ctx.fillText(String(n),x,y+1);ctx.restore();
+function marker(ctx:CanvasRenderingContext2D,x:number,y:number,n:number,r=23,style:WorkSocialMarkerStyle='dark'){
+ ctx.save();ctx.shadowColor='rgba(0,0,0,.70)';ctx.shadowBlur=9;ctx.shadowOffsetY=2;ctx.fillStyle=style==='light'?'#F7FBFF':'#101D30';ctx.strokeStyle=style==='light'?'#101D30':'#FFFFFF';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.fillStyle=style==='light'?'#101D30':'#FFFFFF';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.round(r*1.18)+'px Arial, sans-serif';ctx.fillText(String(n),x,y+1);ctx.restore();
+}
+export function detailMarkerPositions(v:Extract<WorkSocialVisual,{template:'space-details-v1'}>,image:HTMLImageElement){
+ const frame=detailsPhotoFrame(v.details.length),rect=coveredPhotoRect(image.naturalWidth,image.naturalHeight,frame,v.crop);
+ return v.details.map(d=>{const p=photoPoint(rect,d.x,d.y);return {...p,visible:pointInPhotoFrame(frame,p.x,p.y)};});
 }
 function renderDetails(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-details-v1'}>,images:VisualImages){
  const ctx=photoBase(canvas,'ИНТЕРЕСНЫЕ ДЕТАЛИ',v.brand);
- const count=v.details.length,photoHeight=count<=3?490:525;
- const rect=drawContained(ctx,images.photo,80,170,920,photoHeight);
- if(rect)v.details.forEach((d,i)=>marker(ctx,rect.x+d.x*rect.width,rect.y+d.y*rect.height,i+1));
- const top=170+photoHeight+24,available=950-top;
- const rowHeight=count>0?available/count:available;
+ const count=v.details.length,frame=detailsPhotoFrame(count);
+ const rect=drawPhoto(ctx,images.photo,frame,v.crop);
+ if(rect){ctx.save();rounded(ctx,frame.x,frame.y,frame.width,frame.height);ctx.clip();v.details.forEach((d,i)=>{const p=photoPoint(rect,d.x,d.y);if(pointInPhotoFrame(frame,p.x,p.y))marker(ctx,p.x,p.y,i+1,23,v.markerStyle);});ctx.restore();}
+ const top=frame.y+frame.height+16,available=950-top,gap=8;
+ const rowHeight=count>0?(available-gap*(count-1))/count:available;
  v.details.forEach((d,i)=>{
-  const y=top+i*rowHeight;marker(ctx,104,y+Math.min(21,rowHeight/2),i+1,17);
-  ctx.fillStyle='#fff';textBlock(ctx,d.name||'Название детали',138,y+2,852,count<=3?Math.min(39,rowHeight*.44):rowHeight-5,count<=3?32:29,700);
-  if(count<=3&&d.caption){ctx.fillStyle='#C9DEEE';textBlock(ctx,d.caption,138,y+Math.min(40,rowHeight*.45),852,Math.max(20,rowHeight-43),26);}
+  const y=top+i*(rowHeight+gap);card(ctx,80,y,920,rowHeight);marker(ctx,112,y+rowHeight/2,i+1,Math.min(17,rowHeight*.3),v.markerStyle);
+  const hasCaption=count<=3&&Boolean(d.caption),nameHeight=hasCaption?rowHeight*.42:rowHeight-14;
+  ctx.fillStyle='#fff';textBlock(ctx,d.name||'Название детали',145,y+(hasCaption?8:Math.max(5,(rowHeight-32)/2)),832,nameHeight,hasCaption?29:27,700);
+  if(hasCaption){ctx.fillStyle='#C9DEEE';textBlock(ctx,d.caption,145,y+rowHeight*.47,832,rowHeight*.47-3,24);}
  });
 }
 function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages){
  const ctx=photoBase(canvas,'ТОГДА / СЕЙЧАС',v.brand);
- [{x:80,tag:'ТОГДА',image:images.thenPhoto,title:v.thenTitle,caption:v.thenCaption},{x:550,tag:'СЕЙЧАС',image:images.nowPhoto,title:v.nowTitle,caption:v.nowCaption}].forEach(side=>{
-  ctx.fillStyle='#A8D9EE';ctx.font='700 26px Arial, sans-serif';ctx.fillText(side.tag,side.x,170);
-  drawContained(ctx,side.image,side.x,211,450,350);
-  ctx.fillStyle='#fff';textBlock(ctx,side.title||'Название',side.x,576,450,70,34,700);
-  ctx.fillStyle='#C9DEEE';textBlock(ctx,side.caption,side.x,650,450,75,25);
+ [{x:80,tag:'ТОГДА',image:images.thenPhoto,title:v.thenTitle,caption:v.thenCaption,crop:v.thenCrop},{x:550,tag:'СЕЙЧАС',image:images.nowPhoto,title:v.nowTitle,caption:v.nowCaption,crop:v.nowCrop}].forEach(side=>{
+  ctx.fillStyle='#A8D9EE';ctx.font='700 26px Arial, sans-serif';ctx.fillText(side.tag,side.x+8,170);
+  drawPhoto(ctx,side.image,{x:side.x,y:211,width:450,height:350},side.crop);
+  card(ctx,side.x,575,450,154);
+  ctx.fillStyle='#fff';textBlock(ctx,side.title||'Название',side.x+20,590,410,62,32,700);
+  ctx.fillStyle='#C9DEEE';textBlock(ctx,side.caption,side.x+20,654,410,62,24);
  });
- [{label:'Что изменилось?',text:v.changed,x:80},{label:'Что это даёт?',text:v.benefit,x:550}].forEach(card=>{
-  ctx.fillStyle='rgba(168,217,238,.13)';ctx.fillRect(card.x,745,450,195);
-  ctx.fillStyle='#A8D9EE';ctx.font='700 28px Arial, sans-serif';ctx.fillText(card.label,card.x+20,761);
-  ctx.fillStyle='#fff';textBlock(ctx,card.text||'Добавьте пояснение',card.x+20,804,410,120,28);
+ [{label:'Что изменилось?',text:v.changed,x:80},{label:'Что это даёт?',text:v.benefit,x:550}].forEach(item=>{
+  card(ctx,item.x,745,450,195);
+  ctx.fillStyle='#A8D9EE';ctx.font='700 28px Arial, sans-serif';ctx.fillText(item.label,item.x+20,764);
+  ctx.fillStyle='#A8D9EE';ctx.fillRect(item.x+20,800,48,2);
+  ctx.fillStyle='#fff';textBlock(ctx,item.text||'Добавьте пояснение',item.x+20,815,410,108,27);
  });
 }
 export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
