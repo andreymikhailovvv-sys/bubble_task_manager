@@ -12,6 +12,9 @@ const permissions:[WorkPermission,string][]=[
  ['schedule.manage','Создание и изменение записей расписания'],
  ['storage.read','Просмотр и скачивание файлов'],
  ['storage.manage','Загрузка, изменение и удаление файлов и папок'],
+ ['social.read','Просмотр контент-планов'],
+ ['social.write','Подготовка публикаций и комментарии'],
+ ['social.review','Редакторская проверка и согласование'],
  ['catalog.manage','Настройка справочников и полей'],
  ['tabs.manage','Настройка вкладок организации']
 ];
@@ -20,7 +23,7 @@ export function canManageRoles(subject:WorkAccess&{role:WorkRole}){return !subje
 export function hasPermission(subject:WorkAccess&{role:WorkRole},permission:WorkPermission){
  if(subject.permissions)return subject.permissions.includes(permission);
  if(subject.customRoleId)return false;
- return ['OWNER','ADMIN','MANAGER'].includes(subject.role)||permission==='projects.read'||permission==='schedule.read'||subject.role==='MEMBER'&&['projects.own.write','ai.use'].includes(permission);
+ return ['OWNER','ADMIN','MANAGER'].includes(subject.role)||permission==='projects.read'||permission==='schedule.read'||permission==='social.read'||subject.role==='MEMBER'&&['projects.own.write','ai.use','social.write'].includes(permission);
 }
 export function roleValue(subject:WorkAccess&{role:WorkRole}){return subject.customRoleId?'custom:'+subject.customRoleId:subject.role;}
 export function rolePayload(value:string):{role:WorkRole;customRoleId:string|null}{
@@ -34,11 +37,15 @@ function normalizePermissions(keys:WorkPermission[],key:WorkPermission,checked:b
    if(['projects.own.write','projects.manage'].includes(key))next.add('projects.read');
    if(key==='schedule.manage')next.add('schedule.read');
    if(key==='storage.manage')next.add('storage.read');
+   if(key==='social.write'||key==='social.review')next.add('social.read');
+   if(key==='social.review')next.add('social.write');
  }else{
    next.delete(key);
    if(key==='projects.read')for(const k of ['projects.own.write','projects.manage'] as const)next.delete(k);
    if(key==='schedule.read')next.delete('schedule.manage');
    if(key==='storage.read')next.delete('storage.manage');
+   if(key==='social.read'){next.delete('social.write');next.delete('social.review');}
+   if(key==='social.write')next.delete('social.review');
  }
  return permissions.map(([k])=>k).filter(k=>next.has(k));
 }

@@ -1232,3 +1232,28 @@ export type MailSendDraft = {
   id: string; mailboxId: string; sender: string; recipient: string;
   subject: string; text: string;
 };
+
+
+export type WorkSocialStatus='draft'|'in_review'|'needs_fixes'|'rejected'|'approved'|'published';
+export type WorkSocialPlan={id:string;weekStart:string;status:'draft'|'ready_for_review'|'reviewed'};
+export type WorkSocialInput={postDate:string;postTime:string;title:string;body:string;source:string;channel:string};
+export type WorkSocialSummary=Pick<WorkSocialInput,'postDate'|'postTime'|'title'|'channel'>&{id:string;planId:string;authorName:string;status:WorkSocialStatus;revision:number};
+export type WorkSocialPost=WorkSocialSummary&WorkSocialInput&{organizationId:string;authorUserId:string;contentRevision:number;createdAt:string;updatedAt:string};
+export type WorkSocialComment={id:string;postId:string;authorUserId:string;authorName:string;parentId:string|null;selectedText:string;selectionStart:number|null;selectionEnd:number|null;contentRevision:number;text:string;createdAt:string};
+export type WorkSocialMonth={plans:WorkSocialPlan[];posts:WorkSocialSummary[];canWrite:boolean;canReview:boolean};
+export type WorkSocialDetail={post:WorkSocialPost;comments:WorkSocialComment[]};
+export type WorkSocialCommentInput={text:string;parentId?:string;selectedText?:string;selectionStart?:number;selectionEnd?:number;contentRevision?:number};
+const socialUrl=(id:string)=>'/api/business/organizations/'+encodeURIComponent(id)+'/social';
+const socialPostUrl=(id:string,post:string)=>socialUrl(id)+'/posts/'+encodeURIComponent(post);
+const socialWrite=<T>(url:string,method:string,body:unknown)=>request<T>(url,{method,body:JSON.stringify(body)});
+export const workSocialApi={
+ month:(id:string,month:string)=>request<WorkSocialMonth>(socialUrl(id)+'?'+new URLSearchParams({month}),{cache:'no-store'}),
+ detail:(id:string,post:string)=>request<WorkSocialDetail>(socialPostUrl(id,post),{cache:'no-store'}),
+ create:(id:string,input:WorkSocialInput)=>socialWrite<{post:WorkSocialPost}>(socialUrl(id)+'/posts','POST',input),
+ update:(id:string,post:string,input:WorkSocialInput,revision:number)=>socialWrite<{post:WorkSocialPost}>(socialPostUrl(id,post),'PATCH',{...input,revision}),
+ remove:(id:string,post:string,revision:number)=>socialWrite<{ok:boolean}>(socialPostUrl(id,post),'DELETE',{revision}),
+ review:(id:string,post:string,status:WorkSocialStatus,revision:number)=>socialWrite<{post:WorkSocialPost}>(socialPostUrl(id,post)+'/review','POST',{status,revision}),
+ week:(id:string,start:string,action:'submit'|'review')=>socialWrite<{ok:boolean}>(socialUrl(id)+'/weeks/'+encodeURIComponent(start)+'/'+action,'POST',{}),
+ comment:(id:string,post:string,input:WorkSocialCommentInput)=>socialWrite<{comment:WorkSocialComment}>(socialPostUrl(id,post)+'/comments','POST',input),
+ removeComment:(id:string,post:string,comment:string)=>socialWrite<{ok:boolean}>(socialPostUrl(id,post)+'/comments/'+encodeURIComponent(comment),'DELETE',{})
+};
