@@ -595,3 +595,21 @@ test('Google import tolerates isolated bad records and recognizes repeated norma
  assert.equal(googleGridLabels(values,grid).find(v=>v.text==='Экскурсовод')?.count,2);
  assert.equal(parseGoogleRows(values,{...grid,fields:{...grid.fields,guideMemberIds:'D17'}}).blocking,true);
 });
+
+test('role tab flags preserve configured permissions and deny effective hidden module access',()=>{
+ const raw=['projects.read','projects.manage','schedule.read','schedule.manage','storage.read','ai.use','social.read','social.write','tabs.hide.projects','tabs.hide.schedule','tabs.hide.ai','tabs.hide.social','tabs.hide.team'];
+ const subject:PermissionSubject={role:'VIEWER',organizationId:'one',customRoleId:'role',customRole:{id:'role',organizationId:'one',name:'Employee',permissions:raw,archivedAt:null}};
+ assert.ok(parseWorkPermissions(raw));
+ assert.equal(hasWorkPermission(subject,'projects.read'),false);
+ assert.equal(hasWorkPermission(subject,'schedule.manage'),false);
+ assert.equal(hasWorkPermission(subject,'ai.use'),false);
+ assert.equal(hasWorkPermission(subject,'social.read'),false);
+ assert.equal(hasWorkPermission(subject,'storage.read'),true);
+ assert.equal(hasWorkPermission(subject,'tabs.hide.team'),true);
+ assert.equal(hasWorkPermission({organizationId:'one',role:'OWNER'},'tabs.hide.projects'),false);
+ assert.equal(hasWorkPermission({...subject,customRole:{...subject.customRole!,permissions:raw.filter(k=>k!=='tabs.hide.schedule')}},'schedule.manage'),true);
+});
+test('record-oriented sheet exposes persistent append action and full cell value tooltip',async()=>{
+ const sheet=await readFile(new URL('../../client/src/WorkScheduleSheet.tsx',import.meta.url),'utf8');
+ assert.match(sheet,/Добавить строку/);assert.match(sheet,/appendRecord/);assert.match(sheet,/api.createWorkSheetRecord/);assert.match(sheet,/role="tooltip"/);assert.match(sheet,/hoverCell.value/);
+});

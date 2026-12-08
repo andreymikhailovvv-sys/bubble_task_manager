@@ -1,8 +1,8 @@
 import type {OrganizationRole} from '@prisma/client';
-export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','catalog.manage','tabs.manage','schedule.read','schedule.manage','storage.read','storage.manage','social.read','social.write','social.review'] as const;
+export const WORK_PERMISSIONS=['projects.read','projects.own.write','projects.manage','ai.use','catalog.manage','tabs.manage','schedule.read','schedule.manage','storage.read','storage.manage','social.read','social.write','social.review','tabs.hide.projects','tabs.hide.team','tabs.hide.schedule','tabs.hide.storage','tabs.hide.social','tabs.hide.ai'] as const;
 export type WorkPermission=typeof WORK_PERMISSIONS[number];
 export const BUILTIN_PERMISSIONS:Record<OrganizationRole,readonly WorkPermission[]>={
- OWNER:WORK_PERMISSIONS,ADMIN:WORK_PERMISSIONS,MANAGER:WORK_PERMISSIONS,
+ OWNER:WORK_PERMISSIONS.filter(k=>!k.startsWith('tabs.hide.')),ADMIN:WORK_PERMISSIONS.filter(k=>!k.startsWith('tabs.hide.')),MANAGER:WORK_PERMISSIONS.filter(k=>!k.startsWith('tabs.hide.')),
  MEMBER:['projects.read','projects.own.write','ai.use','schedule.read','social.read','social.write'],
  VIEWER:['projects.read','schedule.read','social.read']
 };
@@ -24,7 +24,8 @@ export function effectiveWorkPermissions(subject:PermissionSubject):readonly Wor
  if(!subject.customRoleId)return BUILTIN_PERMISSIONS[subject.role]??[];
  const custom=subject.customRole;
  if(subject.role!=='VIEWER'||!custom||custom.id!==subject.customRoleId||custom.organizationId!==subject.organizationId||custom.archivedAt)return [];
- return parseWorkPermissions(custom.permissions)??[];
+ const keys=parseWorkPermissions(custom.permissions)??[];
+ return keys.filter(k=>!(['projects','schedule','storage','social','ai'] as const).some(tab=>keys.includes(('tabs.hide.'+tab) as WorkPermission)&&k.startsWith(tab+'.')));
 }
 export function hasWorkPermission(subject:PermissionSubject,key:WorkPermission){return effectiveWorkPermissions(subject).includes(key);}
 export function canManageCustomRoles(subject:PermissionSubject){return !subject.customRoleId&&['OWNER','ADMIN','MANAGER'].includes(subject.role);}

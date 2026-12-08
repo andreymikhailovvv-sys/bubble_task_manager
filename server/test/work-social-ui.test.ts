@@ -37,7 +37,7 @@ test('review actions and rubric suggestions are shared by document and calendar'
  assert.match(editor,/if\(status==='draft'\)return null/);
  assert.match(editor,/canWrite&&!canReview&&post.status==='needs_fixes'/);
  assert.match(editor,/datalist/);
- assert.match(week,/data\?\.canWrite&&data.plan\?\.status!=='reviewed'/);
+ assert.match(week,/data\?\.canReview&&data.plan\?\.status!=='reviewed'/);
 });
 
 test('creation form embeds visual fields and saves visual with the same post input',async()=>{
@@ -54,7 +54,7 @@ test('photo layouts preserve source photos outside weekly metadata and expose po
  const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
  const [fields,renderer,route]=await Promise.all([read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
  assert.match(await read('WorkSocialVisualEditor.tsx'),/getBoundingClientRect/);
- assert.match(fields,/value.details.length<=3/);
+ assert.match(fields,/Короткая подпись/);
  assert.match(fields,/Что изменилось/);
  assert.match(fields,/Что это дает/);
  assert.match(renderer,/containedPhotoRect/);
@@ -95,4 +95,13 @@ test('visual dialog fixes its chrome and isolates scrolling to settings; weekly 
  assert.match(fields,/Что происходит/);
  assert.match(week,/work-social-day-count/);
  assert.match(css,/work-social-document-block\{padding:18px;border:1px solid/);
+});
+
+test('review actions ignore empty bodies and footer contains calendar icons under rubric',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [editor,week,view,fields,renderer,route]=await Promise.all([read('WorkSocialPostEditor.tsx'),read('WorkSocialWeekDocument.tsx'),read('WorkSocialView.tsx'),read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
+ assert.doesNotMatch(editor,/busy\|\|!post.body.trim/);assert.doesNotMatch(week,/p.body.trim/);
+ assert.match(route,/weeks\/:weekStart\/review',write\('social.review'/);
+ assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}.*work-social-post-icons/);
+ assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/const accents=/);
 });

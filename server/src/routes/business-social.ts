@@ -7,7 +7,7 @@ import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/wor
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
-import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
+import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,canSubmitSocialWeek,canFinishSocialWeek,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
 export const workSocialRouter=Router();
 const root='/:organizationId/social';
@@ -24,7 +24,7 @@ async function access(tx:Prisma.TransactionClient,req:Request,permission:WorkPer
  const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{...permissionFields,userId:true,user:{select:{name:true,username:true}},organization:{select:{enabledModules:true,socialVisualPackage:true,name:true}}}});
  if(!actor)return fail(404,'Организация не найдена');
  const editorial=socialAccess(actor,hasWorkPermission(actor,'social.read'));
- if(!workModuleEnabled(actor.organization.enabledModules,'social')||!(permission==='social.read'?editorial.canRead:permission==='social.write'?editorial.canWrite:permission==='social.review'&&editorial.canReview))return fail(403,'Недостаточно прав на социальные сети');
+ if(hasWorkPermission(actor,'tabs.hide.social')||!workModuleEnabled(actor.organization.enabledModules,'social')||!(permission==='social.read'?editorial.canRead:permission==='social.write'?editorial.canWrite:permission==='social.review'&&editorial.canReview))return fail(403,'Недостаточно прав на социальные сети');
  return {...actor,editorial};
 }
 type Actor=Awaited<ReturnType<typeof access>>;
@@ -122,9 +122,9 @@ workSocialRouter.post(root+'/weeks/:weekStart/submit',write('social.write',async
  const organizationId=actor.organizationId;
  const plan=await tx.organizationSocialPlan.findUnique({where:{organizationId_weekStart:{organizationId,weekStart}}});
  if(!plan)return missing();
- if(plan.status==='ready_for_review')return fail(409,'План уже на проверке');
+ if(actor.editorial.role!=='author'&&!actor.editorial.canManageRoles)return fail(403,'Неделю отправляет автор');
  const posts=await tx.organizationSocialPost.findMany({where:{organizationId,planId:plan.id},select:{status:true,body:true}});
- if(!posts.length||!posts.some(p=>p.status==='draft'||p.status==='in_review')||posts.some(p=>!p.body.trim()||p.status==='needs_fixes'||p.status==='rejected'))return fail(409,'Заполните черновики и исправьте замечания перед отправкой');
+ if(!canSubmitSocialWeek(posts.map(p=>p.status),plan.status))return fail(409,'Нет новых публикаций для проверки');
  await tx.organizationSocialPost.updateMany({where:{organizationId,planId:plan.id,status:'draft'},data:{status:'in_review',revision:{increment:1}}});
  await tx.organizationSocialPlan.update({where:{id:plan.id},data:{status:'ready_for_review'}});
  await audit(tx,req,'SOCIAL_PLAN_UPDATED',plan.id,'submitted');return {ok:true};
@@ -132,18 +132,18 @@ workSocialRouter.post(root+'/weeks/:weekStart/submit',write('social.write',async
 workSocialRouter.post(root+'/posts/:postId/review',write('social.review',async(tx,req)=>{
  const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
  const status=string(req.body?.status,30,true);
- if(!old.body.trim())return fail(409,'Сначала заполните текст публикации');
  if(!canSocialReview(old.status,status))return fail(409,'Недопустимый переход статуса');
  const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{status,revision:{increment:1}}});
  await tx.organizationSocialPlan.updateMany({where:{organizationId:old.organizationId,id:old.planId,status:'reviewed'},data:{status:'draft'}});
  await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,status);return {post:publicSocialPost(post)};
 }));
-workSocialRouter.post(root+'/weeks/:weekStart/review',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.post(root+'/weeks/:weekStart/review',write('social.review',async(tx,req,actor)=>{
  const weekStart=socialDate(req.params.weekStart);
  if(!weekStart||socialWeek(weekStart)!==weekStart)return fail(400,'Укажите понедельник');
  const plan=await tx.organizationSocialPlan.findUnique({where:{organizationId_weekStart:{organizationId:actor.organizationId,weekStart}}});
  if(!plan)return missing();
- if(plan.status==='reviewed'||!await tx.organizationSocialPost.count({where:{organizationId:actor.organizationId,planId:plan.id}})||await tx.organizationSocialPost.count({where:{organizationId:actor.organizationId,planId:plan.id,status:{in:['draft','in_review']}}}))return fail(409,'Сначала проверьте все материалы недели');
+ const posts=await tx.organizationSocialPost.findMany({where:{organizationId:actor.organizationId,planId:plan.id},select:{status:true}});
+ if(!canFinishSocialWeek(posts.map(p=>p.status),plan.status))return fail(409,'Сначала проверьте все материалы недели');
  await tx.organizationSocialPlan.update({where:{id:plan.id},data:{status:'reviewed'}});
  await audit(tx,req,'SOCIAL_PLAN_UPDATED',plan.id,'reviewed');return {ok:true};
 }));
@@ -208,7 +208,7 @@ workSocialRouter.post(root+'/posts/:postId/submit',write('social.write',async(tx
  if(actor.editorial.role!=='author')return fail(403,'На повторную проверку отправляет автор');
  const old=await postFor(tx,req);
  if(old.revision!==req.body?.revision)return conflict();
- if(!canSocialResubmit(old.status)||!old.body.trim())return fail(409,'Повторная проверка доступна только для заполненного поста на доработке');
+ if(!canSocialResubmit(old.status))return fail(409,'Повторная проверка доступна только для поста на доработке');
  const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{status:'in_review',revision:{increment:1}}});
  await tx.organizationSocialPlan.update({where:{id:old.planId},data:{status:'ready_for_review'}});
  await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'resubmitted');return {post:publicSocialPost(post)};

@@ -18,6 +18,7 @@ const permissions:[WorkPermission,string][]=[
  ['catalog.manage','Настройка справочников и полей'],
  ['tabs.manage','Настройка вкладок организации']
 ];
+const roleTabs=[['projects','Проекты'],['team','Команда'],['schedule','Расписание'],['storage','Файлы'],['social','Социальные сети'],['ai','Общий чат с ИИ']] as const;
 const standard:WorkRole[]=['OWNER','ADMIN','MANAGER','MEMBER','VIEWER'];
 export function canManageRoles(subject:WorkAccess&{role:WorkRole}){return !subject.customRoleId&&['OWNER','ADMIN','MANAGER'].includes(subject.role);}
 export function hasPermission(subject:WorkAccess&{role:WorkRole},permission:WorkPermission){
@@ -47,7 +48,7 @@ function normalizePermissions(keys:WorkPermission[],key:WorkPermission,checked:b
    if(key==='social.read'){next.delete('social.write');next.delete('social.review');}
    if(key==='social.write')next.delete('social.review');
  }
- return permissions.map(([k])=>k).filter(k=>next.has(k));
+ return [...next];
 }
 export function WorkRoleEditor({organizationId,role,onClose,onSaved}:{organizationId:string;role?:WorkCustomRole;onClose:()=>void;onSaved:(role:WorkCustomRole)=>Promise<unknown>}){
  const [name,setName]=useState(role?.name??'');
@@ -65,7 +66,7 @@ export function WorkRoleEditor({organizationId,role,onClose,onSaved}:{organizati
   <form className="work-config-form" onSubmit={submit}>
    <label>Название<input autoFocus required minLength={2} maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
    <div className="work-config-help">Права владельца и управление сотрудниками не передаются пользовательским ролям. Роли социальных сетей владелец назначает отдельно в самом модуле.</div>
-   <div className="work-config-checks">{permissions.filter(([key])=>!key.startsWith('social.')).map(([key,label])=><label key={key}><input type="checkbox" checked={keys.includes(key)} onChange={e=>setKeys(old=>normalizePermissions(old,key,e.target.checked))}/><span>{label}</span></label>)}</div>
+   <strong>Вкладки сотрудника</strong><div className="work-config-checks">{roleTabs.map(([key,label])=>{const permission=('tabs.hide.'+key) as WorkPermission;return <label key={key}><input type="checkbox" checked={!keys.includes(permission)} onChange={e=>setKeys(old=>normalizePermissions(old,permission,!e.target.checked))}/><span>{label}</span></label>;})}</div><p className="work-config-help">Выключенная вкладка скрывается для всех сотрудников с этой ролью. Включение вкладки не выдаёт дополнительные права. Обзор и настройки остаются доступны.</p><strong>Права доступа</strong><div className="work-config-checks">{permissions.filter(([key])=>!key.startsWith('social.')).map(([key,label])=><label key={key}><input type="checkbox" checked={keys.includes(key)} onChange={e=>setKeys(old=>normalizePermissions(old,key,e.target.checked))}/><span>{label}</span></label>)}</div>
    {role&&<p className="work-config-help">Изменения применятся ко всем сотрудникам с этой ролью. Неиспользованные приглашения на неё будут отозваны.</p>}
    <button className="work-create-button" disabled={busy||name.trim().length<2} type="submit">{busy?'Сохраняем…':'Сохранить роль'}</button>
   </form>
@@ -118,7 +119,7 @@ export default function WorkConfigurationPanel({organization,configuration,mode,
  const actions=(edit:()=>void,path:string)=><div className="work-panel-actions"><button className="work-config-icon" type="button" onClick={edit} title="Изменить" aria-label="Изменить"><Pencil size={15}/></button><button className="work-config-icon" type="button" disabled={busy} onClick={()=>archive(path)} title="Архивировать" aria-label="Архивировать"><Archive size={15}/></button></div>;
  if(mode==='roles')return <section className="work-company-panel">
   <div className="work-company-panel-title"><div><h2><ShieldCheck size={18}/> Роли и права</h2><p>Системные роли остаются неизменными. Собственные роли можно назначать сотрудникам и приглашениям.</p></div><button className="work-create-button" type="button" onClick={()=>setRoleEditor('new')}><Plus size={16}/> Создать роль</button></div>
-  {configuration.roles.map(role=><div className="work-config-row" key={role.id}><div><strong>{role.name}</strong><p>{role.permissions.map(key=>permissions.find(([k])=>k===key)?.[1]).filter(Boolean).join(' · ')||'Нет дополнительных прав'}</p></div>{actions(()=>setRoleEditor(role),'roles/'+encodeURIComponent(role.id))}</div>)}
+  {configuration.roles.map(role=><div className="work-config-row" key={role.id}><div><strong>{role.name}</strong><p>{role.permissions.map(key=>permissions.find(([k])=>k===key)?.[1]).filter(Boolean).join(' · ')||'Нет дополнительных прав'}</p><p>Скрытые вкладки: {roleTabs.filter(([key])=>role.permissions.includes(('tabs.hide.'+key) as WorkPermission)).map(([,label])=>label).join(', ')||'нет'}</p></div>{actions(()=>setRoleEditor(role),'roles/'+encodeURIComponent(role.id))}</div>)}
   {!configuration.roles.length&&<p>Собственных ролей пока нет.</p>}{error&&<p role="alert">{error}</p>}
   {roleEditor&&<WorkRoleEditor organizationId={organization.id} role={roleEditor==='new'?undefined:roleEditor} onClose={()=>setRoleEditor(null)} onSaved={async()=>{await onReload();setRoleEditor(null);}}/>}
  </section>;

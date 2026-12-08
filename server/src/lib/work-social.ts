@@ -40,3 +40,6 @@ export function socialAccess(subject:{role:string;socialRole?:string|null},legac
 
 export function socialStatusAfterEdit(status:string){return status==='needs_fixes'?'needs_fixes':'draft';}
 export function canSocialResubmit(status:string){return status==='needs_fixes';}
+
+export function canSubmitSocialWeek(statuses:readonly string[],planStatus:string){return statuses.includes('draft')||(planStatus!=='ready_for_review'&&statuses.includes('in_review'));}
+export function canFinishSocialWeek(statuses:readonly string[],planStatus:string){return planStatus!=='reviewed'&&statuses.length>0&&statuses.every(s=>s==='published'||SOCIAL_REVIEW_RESULTS.includes(s as SocialReviewResult));}
