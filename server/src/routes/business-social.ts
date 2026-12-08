@@ -1,0 +1,154 @@
+import {Router,type Request,type Response} from 'express';
+import {Prisma} from '@prisma/client';
+import {prisma} from '../db/prisma.js';
+import {requireAuth} from '../middleware/auth.js';
+import {asyncHandler} from '../middleware/async-handler.js';
+import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
+import {workModuleEnabled} from '../lib/work-modules.js';
+import {recordWorkAudit} from '../lib/work-audit.js';
+import {socialDate,socialWeek,socialMonth,validSocialAnchor,canSocialReview} from '../lib/work-social.js';
+
+export const workSocialRouter=Router();
+const root='/:organizationId/social';
+workSocialRouter.use(root,requireAuth,(_req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
+class SocialError extends Error{constructor(public status:number,message:string){super(message);}}
+const fail=(status:number,message:string):never=>{throw new SocialError(status,message);};
+const missing=()=>fail(404,'Запись не найдена');
+const conflict=()=>fail(409,'Данные изменились. Обновите контент-план.');
+const string=(v:unknown,max:number,required=false,trim=true)=>{
+ if(typeof v!=='string'||v.length>max||required&&!v.trim())return fail(400,'Некорректное текстовое поле');
+ return trim?v.trim():v;
+};
+async function access(tx:Prisma.TransactionClient,req:Request,permission:WorkPermission){
+ const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{...permissionFields,userId:true,user:{select:{name:true,username:true}},organization:{select:{enabledModules:true}}}});
+ if(!actor)return fail(404,'Организация не найдена');
+ if(!workModuleEnabled(actor.organization.enabledModules,'social')||!hasWorkPermission(actor,permission))return fail(403,'Недостаточно прав на социальные сети');
+ return actor;
+}
+type Actor=Awaited<ReturnType<typeof access>>;
+const author=(actor:Actor)=>({authorUserId:actor.userId,authorName:actor.user.name||actor.user.username||'Сотрудник'});
+const handle=(fn:(req:Request,res:Response)=>Promise<void>)=>asyncHandler(async(req,res)=>{
+ try{await fn(req,res);}catch(e){
+  if(e instanceof SocialError){res.status(e.status).json({error:e.message});return;}
+  if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2025'].includes(e.code)){res.status(409).json({error:'Данные изменились. Обновите контент-план.'});return;}
+  throw e;
+ }
+});
+function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Request,actor:Actor)=>Promise<unknown>){
+ return handle(async(req,res)=>{
+  if(!req.is('application/json')){res.status(415).json({error:'Нужен Content-Type: application/json'});return;}
+  const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission)),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  res.json(result);
+ });
+}
+async function postFor(tx:Prisma.TransactionClient,req:Request){
+ const post=await tx.organizationSocialPost.findFirst({where:{id:req.params.postId,organizationId:req.params.organizationId}});
+ if(!post)return missing();return post;
+}
+async function ensurePlan(tx:Prisma.TransactionClient,organizationId:string,weekStart:string){
+ return tx.organizationSocialPlan.upsert({where:{organizationId_weekStart:{organizationId,weekStart}},create:{organizationId,weekStart},update:{}});
+}
+async function resetPlan(tx:Prisma.TransactionClient,organizationId:string,planId:string){
+ await tx.organizationSocialPlan.update({where:{organizationId_id:{organizationId,id:planId}},data:{status:'draft'}});
+}
+const audit=(tx:Prisma.TransactionClient,req:Request,action:'SOCIAL_PLAN_UPDATED'|'SOCIAL_POST_UPDATED'|'SOCIAL_COMMENT_UPDATED',id:string,operation:string)=>recordWorkAudit(tx,req.params.organizationId,req.user!.id,action,id,{operation});
+function postInput(input:Record<string,unknown>){
+ const postDate=socialDate(input.postDate);if(!postDate)return fail(400,'Укажите корректную дату публикации');
+ const postTime=string(input.postTime??'',5);
+ if(postTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(postTime))return fail(400,'Некорректное время');
+ return {postDate,postTime,title:string(input.title,200,true),body:string(input.body??'',30000,false,false),source:string(input.source??'',4000),channel:string(input.channel??'',100)};
+}
+workSocialRouter.get(root,handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
+ const range=socialMonth(req.query.month);if(!range)return fail(400,'Укажите месяц в формате ГГГГ-ММ');
+ const plans=await prisma.organizationSocialPlan.findMany({where:{organizationId,weekStart:{gte:range.start,lt:range.end}},select:{id:true,weekStart:true,status:true},orderBy:{weekStart:'asc'}});
+ const posts=await prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:range.start,lt:range.end}},select:{id:true,planId:true,postDate:true,postTime:true,title:true,status:true,channel:true,authorName:true,revision:true},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:2001});
+ if(posts.length>2000)return fail(409,'Слишком много публикаций за период');
+ res.json({plans,posts,canWrite:hasWorkPermission(actor,'social.write'),canReview:hasWorkPermission(actor,'social.review')});
+}));
+workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
+ await access(prisma,req,'social.read');
+ const post=await postFor(prisma,req);
+ const comments=await prisma.organizationSocialComment.findMany({where:{organizationId:post.organizationId,postId:post.id},orderBy:[{createdAt:'asc'},{id:'asc'}],take:1000});
+ res.json({post,comments});
+}));
+workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor)=>{
+ const input=postInput(req.body??{}),organizationId=actor.organizationId,weekStart=socialWeek(input.postDate);
+ const plan=await ensurePlan(tx,organizationId,weekStart);
+ if(await tx.organizationSocialPost.count({where:{organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
+ const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input}});
+ await resetPlan(tx,organizationId,plan.id);await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'created');return {post};
+}));
+workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req)=>{
+ const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
+ if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
+ const input=postInput(req.body??{}),plan=await ensurePlan(tx,old.organizationId,socialWeek(input.postDate));
+ if(plan.id!==old.planId&&await tx.organizationSocialPost.count({where:{organizationId:old.organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,planId:plan.id,status:'draft',revision:{increment:1},contentRevision:{increment:1}}});
+ await resetPlan(tx,old.organizationId,old.planId);
+ if(plan.id!==old.planId)await resetPlan(tx,old.organizationId,plan.id);
+ await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'edited');return {post};
+}));
+workSocialRouter.delete(root+'/posts/:postId',write('social.write',async(tx,req)=>{
+ const post=await postFor(tx,req);if(post.revision!==req.body?.revision)return conflict();
+ if(post.status==='published')return fail(409,'Опубликованный материал нельзя удалить');
+ await tx.organizationSocialPost.delete({where:{organizationId_id:{organizationId:post.organizationId,id:post.id}}});
+ await resetPlan(tx,post.organizationId,post.planId);await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'deleted');return {ok:true};
+}));
+workSocialRouter.post(root+'/weeks/:weekStart/submit',write('social.write',async(tx,req,actor)=>{
+ const weekStart=socialDate(req.params.weekStart);
+ if(!weekStart||socialWeek(weekStart)!==weekStart)return fail(400,'Укажите понедельник');
+ const organizationId=actor.organizationId;
+ const plan=await tx.organizationSocialPlan.findUnique({where:{organizationId_weekStart:{organizationId,weekStart}}});
+ if(!plan)return missing();
+ if(plan.status==='ready_for_review')return fail(409,'План уже на проверке');
+ const posts=await tx.organizationSocialPost.findMany({where:{organizationId,planId:plan.id}});
+ if(!posts.length||!posts.some(p=>p.status==='draft'||p.status==='in_review')||posts.some(p=>!p.body.trim()||p.status==='needs_fixes'||p.status==='rejected'))return fail(409,'Заполните черновики и исправьте замечания перед отправкой');
+ await tx.organizationSocialPost.updateMany({where:{organizationId,planId:plan.id,status:'draft'},data:{status:'in_review',revision:{increment:1}}});
+ await tx.organizationSocialPlan.update({where:{id:plan.id},data:{status:'ready_for_review'}});
+ await audit(tx,req,'SOCIAL_PLAN_UPDATED',plan.id,'submitted');return {ok:true};
+}));
+workSocialRouter.post(root+'/posts/:postId/review',write('social.review',async(tx,req)=>{
+ const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
+ const status=string(req.body?.status,30,true);
+ if(!canSocialReview(old.status,status))return fail(409,'Недопустимый переход статуса');
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{status,revision:{increment:1}}});
+ await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,status);return {post};
+}));
+workSocialRouter.post(root+'/weeks/:weekStart/review',write('social.review',async(tx,req,actor)=>{
+ const weekStart=socialDate(req.params.weekStart);
+ if(!weekStart||socialWeek(weekStart)!==weekStart)return fail(400,'Укажите понедельник');
+ const plan=await tx.organizationSocialPlan.findUnique({where:{organizationId_weekStart:{organizationId:actor.organizationId,weekStart}}});
+ if(!plan)return missing();
+ if(plan.status!=='ready_for_review'||await tx.organizationSocialPost.count({where:{organizationId:actor.organizationId,planId:plan.id,status:{in:['draft','in_review']}}}))return fail(409,'Сначала проверьте все материалы недели');
+ await tx.organizationSocialPlan.update({where:{id:plan.id},data:{status:'reviewed'}});
+ await audit(tx,req,'SOCIAL_PLAN_UPDATED',plan.id,'reviewed');return {ok:true};
+}));
+workSocialRouter.post(root+'/posts/:postId/comments',write('social.write',async(tx,req,actor)=>{
+ const post=await postFor(tx,req),input=req.body??{};
+ const text=string(input.text,4000,true);
+ if(await tx.organizationSocialComment.count({where:{organizationId:post.organizationId,postId:post.id}})>=1000)return fail(409,'Лимит комментариев');
+ let parentId:string|null=null,selectedText='',selectionStart:number|null=null,selectionEnd:number|null=null,contentRevision=post.contentRevision;
+ if(input.parentId){
+  parentId=string(input.parentId,128,true);
+  const parent=await tx.organizationSocialComment.findFirst({where:{organizationId:post.organizationId,postId:post.id,id:parentId}});
+  if(!parent)return missing();
+  // Replies stay in a single thread, even when replying to another reply.
+  parentId=parent.parentId||parent.id;selectedText=parent.selectedText;selectionStart=parent.selectionStart;selectionEnd=parent.selectionEnd;contentRevision=parent.contentRevision;
+ }else if(input.selectedText||input.selectionStart!=null||input.selectionEnd!=null){
+  if(input.contentRevision!==post.contentRevision)return conflict();
+  if(!validSocialAnchor(post.body,input.selectionStart,input.selectionEnd,input.selectedText))return fail(400,'Выделенный фрагмент изменился');
+  selectedText=input.selectedText;selectionStart=input.selectionStart;selectionEnd=input.selectionEnd;
+ }
+ const comment=await tx.organizationSocialComment.create({data:{organizationId:post.organizationId,postId:post.id,...author(actor),text,parentId,selectedText,selectionStart,selectionEnd,contentRevision}});
+ await audit(tx,req,'SOCIAL_COMMENT_UPDATED',comment.id,'created');return {comment};
+}));
+workSocialRouter.delete(root+'/posts/:postId/comments/:commentId',write('social.write',async(tx,req,actor)=>{
+ const post=await postFor(tx,req);
+ const comment=await tx.organizationSocialComment.findFirst({where:{organizationId:post.organizationId,postId:post.id,id:req.params.commentId}});
+ if(!comment)return missing();
+ if(comment.authorUserId!==actor.userId&&!hasWorkPermission(actor,'social.review'))return fail(403,'Недостаточно прав');
+ if(await tx.organizationSocialComment.count({where:{organizationId:post.organizationId,postId:post.id,parentId:comment.id}}))return fail(409,'Нельзя удалить комментарий с ответами');
+ await tx.organizationSocialComment.delete({where:{id:comment.id}});
+ await audit(tx,req,'SOCIAL_COMMENT_UPDATED',comment.id,'deleted');return {ok:true};
+}));

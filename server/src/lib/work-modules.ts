@@ -1,7 +1,7 @@
 /** Module availability and navigation visibility are separate tenant policies. */
-export const WORK_MODULES=['projects','ai','schedule','storage'] as const;
+export const WORK_MODULES=['projects','ai','schedule','storage','social'] as const;
 export type WorkModule=typeof WORK_MODULES[number];
-export const WORK_OPTIONAL_TABS=['projects','team','ai','schedule','storage'] as const;
+export const WORK_OPTIONAL_TABS=['projects','team','ai','schedule','storage','social'] as const;
 export type WorkOptionalTab=typeof WORK_OPTIONAL_TABS[number];
 export type WorkModulePolicy={enabledModules:readonly string[];hiddenTabs:readonly string[]};
 export function parseWorkKeys<T extends string>(input:unknown,keys:readonly T[]):T[]|null{

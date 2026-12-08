@@ -242,6 +242,7 @@ model Organization {
   scheduleNotices OrganizationScheduleNotice[]
   storageQuotaMiB Int @default(0)
   scheduleLayouts Json @default("{}")
+  socialPlans OrganizationSocialPlan[]
   storageFolders OrganizationStorageFolder[]
   storageFiles OrganizationStorageFile[]
   projects    OrganizationProject[]
@@ -2150,4 +2151,60 @@ model OrganizationGoogleScheduleRecord {
  fingerprint String
  eventRevision Int
  @@unique([sourceId,sourceKey])
+}
+
+
+// Social content is a tenant-owned editorial workflow, independent of personal tasks.
+model OrganizationSocialPlan {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  weekStart String
+  status String @default("draft")
+  posts OrganizationSocialPost[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId,weekStart])
+  @@unique([organizationId,id])
+}
+
+model OrganizationSocialPost {
+  id String @id @default(cuid())
+  organizationId String
+  planId String
+  plan OrganizationSocialPlan @relation(fields:[organizationId,planId],references:[organizationId,id],onDelete:Cascade)
+  authorUserId String
+  authorName String
+  postDate String
+  postTime String @default("")
+  title String
+  body String @db.Text
+  source String @default("") @db.Text
+  channel String @default("")
+  status String @default("draft")
+  revision Int @default(1)
+  contentRevision Int @default(1)
+  comments OrganizationSocialComment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId,id])
+  @@index([organizationId,postDate,postTime])
+  @@index([organizationId,planId])
+}
+
+model OrganizationSocialComment {
+  id String @id @default(cuid())
+  organizationId String
+  postId String
+  post OrganizationSocialPost @relation(fields:[organizationId,postId],references:[organizationId,id],onDelete:Cascade)
+  authorUserId String
+  authorName String
+  parentId String?
+  selectedText String @default("") @db.Text
+  selectionStart Int?
+  selectionEnd Int?
+  contentRevision Int
+  text String @db.Text
+  createdAt DateTime @default(now())
+  @@index([organizationId,postId,createdAt])
 }
