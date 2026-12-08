@@ -1236,16 +1236,17 @@ export type MailSendDraft = {
 
 export type WorkSocialStatus='draft'|'in_review'|'needs_fixes'|'rejected'|'approved'|'published';
 export type WorkSocialPlan={id:string;weekStart:string;status:'draft'|'ready_for_review'|'reviewed'};
-export type WorkSocialInput={postDate:string;postTime:string;title:string;body:string;source:string;channel:string;rubric:string};
+export type WorkSocialInput={postDate:string;postTime:string;title:string;body:string;source:string;channel:string;rubric:string;visual?:WorkSocialVisual|null};
 export type WorkSocialSummary=Pick<WorkSocialInput,'postDate'|'postTime'|'title'|'channel'|'rubric'>&{id:string;planId:string;authorName:string;status:WorkSocialStatus;revision:number;commentCount?:number};
 export type WorkSocialPost=WorkSocialSummary&WorkSocialInput&{organizationId:string;authorUserId:string;contentRevision:number;createdAt:string;updatedAt:string;visual:WorkSocialVisual|null};
 export type WorkSocialComment={id:string;postId:string;authorUserId:string;authorName:string;parentId:string|null;selectedText:string;selectionStart:number|null;selectionEnd:number|null;contentRevision:number;text:string;createdAt:string};
 export type WorkSocialRole='viewer'|'author'|'editor';
 export type WorkSocialAccess={role:WorkSocialRole;canRead:boolean;canWrite:boolean;canReview:boolean;canManageRoles:boolean};
 export type WorkSocialMember={id:string;name:string;isOwner:boolean;role:WorkSocialRole};
-export type WorkSocialVisual={template:'space-number-v1';value:string;unit:string;caption:string;brand:string};
-export type WorkSocialMonth=WorkSocialAccess&{rubrics:string[];visualPackage:string;plans:WorkSocialPlan[];posts:WorkSocialSummary[]};
-export type WorkSocialWeek=WorkSocialAccess&{rubrics:string[];visualPackage:string;plan:WorkSocialPlan|null;posts:WorkSocialPost[]};
+export type WorkSocialVisualSeason='normal'|'winter';
+export type WorkSocialVisual=({template:'space-number-v1';value:string;unit:string;caption:string}|{template:'space-three-v1';title:string;detail1:string;detail2:string;detail3:string})&{brand:string;season?:WorkSocialVisualSeason};
+export type WorkSocialMonth=WorkSocialAccess&{rubrics:string[];visualPackage:string;visualBrand:string;plans:WorkSocialPlan[];posts:WorkSocialSummary[]};
+export type WorkSocialWeek=WorkSocialAccess&{rubrics:string[];visualPackage:string;visualBrand:string;plan:WorkSocialPlan|null;posts:WorkSocialPost[]};
 export type WorkSocialDetail={post:WorkSocialPost;comments:WorkSocialComment[]};
 export type WorkSocialCommentInput={text:string;parentId?:string;selectedText?:string;selectionStart?:number;selectionEnd?:number;contentRevision?:number};
 const socialUrl=(id:string)=>'/api/business/organizations/'+encodeURIComponent(id)+'/social';

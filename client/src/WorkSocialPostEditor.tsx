@@ -3,8 +3,8 @@ import {MessageSquareText,Send,CheckCircle2,AlertTriangle,XCircle,Clock,CheckChe
 import {workSocialApi,type WorkSocialStatus,type WorkSocialInput,type WorkSocialDetail,type WorkSocialComment,type WorkSocialCommentInput,type WorkSocialPost} from './lib/api';
 import {socialDateLabel} from './lib/workSocialCalendar';
 import WorkCreateDialog from './WorkCreateDialog';
-import WorkSocialVisualEditor from './WorkSocialVisualEditor';
-import {isSpaceRubric} from './lib/workSocialVisual';
+import WorkSocialVisualEditor,{SocialVisualFields} from './WorkSocialVisualEditor';
+import {emptyVisual,templateForRubric,validSpaceVisual,visualTemplates} from './lib/workSocialVisual';
 
 export const socialStatuses:Record<WorkSocialStatus,string>={draft:'Черновик',in_review:'На проверке',needs_fixes:'На доработке',rejected:'Не одобрено',approved:'Одобрено',published:'Опубликовано'};
 const statusIcons={approved:CheckCircle2,needs_fixes:AlertTriangle,rejected:XCircle,in_review:Clock,published:CheckCheck};
@@ -31,7 +31,7 @@ function DocumentText({post,comments,onAnchor}:{post:WorkSocialPost;comments:Wor
   return ranges.some(([a,b])=>a<end&&b>start)?<mark key={start}>{text}</mark>:<span key={start}>{text}</span>;
  })}</div>;
 }
-export default function WorkSocialPostEditor({organizationId,currentUserId,postId,date,canWrite,canReview,onClose,onChanged,inline=false,initialPost,rubrics=[],visualPackage=''}:{organizationId:string;currentUserId:string;postId?:string;date:string;canWrite:boolean;canReview:boolean;onClose:()=>void;onChanged:(date?:string)=>void;inline?:boolean;initialPost?:WorkSocialPost;rubrics?:string[];visualPackage?:string}){
+export default function WorkSocialPostEditor({organizationId,currentUserId,postId,date,canWrite,canReview,onClose,onChanged,inline=false,initialPost,rubrics=[],visualPackage='',visualBrand=''}:{organizationId:string;currentUserId:string;postId?:string;date:string;canWrite:boolean;canReview:boolean;onClose:()=>void;onChanged:(date?:string)=>void;inline?:boolean;initialPost?:WorkSocialPost;rubrics?:string[];visualPackage?:string;visualBrand?:string}){
  const [detail,setDetail]=useState<WorkSocialDetail|null>(()=>initialPost?{post:initialPost,comments:[]}:null);
  const [input,setInput]=useState<WorkSocialInput>(()=>initialPost?{postDate:initialPost.postDate,postTime:initialPost.postTime,title:initialPost.title,body:initialPost.body,source:initialPost.source,channel:initialPost.channel,rubric:initialPost.rubric}:blank(date));
  const [loading,setLoading]=useState(Boolean(postId&&!initialPost));
@@ -44,6 +44,10 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const commentRef=useRef<HTMLTextAreaElement>(null);
  const post=detail?.post;
  const editable=canWrite&&post?.status!=='published';
+ const activeTemplate=visualPackage==='space-v1'?templateForRubric(input.rubric):undefined;
+ const activeDraft=activeTemplate?(input.visual?.template===activeTemplate.id?input.visual:post?.visual?.template===activeTemplate.id?post.visual:emptyVisual(activeTemplate.id,visualBrand)):null;
+ const invalidVisual=Boolean(input.visual&&(!activeTemplate||input.visual.template!==activeTemplate.id||!validSpaceVisual(input.visual)));
+ const savedTemplate=post&&visualPackage==='space-v1'?templateForRubric(post.rubric):undefined;
  function applyDetail(value:WorkSocialDetail){
   setDetail(value);const {postDate,postTime,title,body,source,channel,rubric}=value.post;setInput({postDate,postTime,title,body,source,channel,rubric});
  }
@@ -66,10 +70,10 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   return()=>{live=false;};
  },[organizationId,postId,inline,commentsOpen,initialPost?.commentCount,initialPost?.revision,editing]);
 
- const patch=(key:keyof WorkSocialInput,value:string)=>setInput(prev=>({...prev,[key]:value}));
+ const patch=(key:Exclude<keyof WorkSocialInput,'visual'>,value:string)=>setInput(prev=>({...prev,[key]:value,...(key==='rubric'&&templateForRubric(prev.rubric)?.id!==templateForRubric(value)?.id?{visual:undefined}:{})}));
  const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const refresh=async()=>{if(postId)applyDetail(await workSocialApi.detail(organizationId,postId));};
- const save=(e:FormEvent)=>{e.preventDefault();void perform(async()=>{
+ const save=(e:FormEvent)=>{e.preventDefault();if(invalidVisual){setError('Заполните обязательные поля макета или сбросьте изменения.');return;}void perform(async()=>{
   if(post){const result=await workSocialApi.update(organizationId,post.id,input,editRevision.current??post.revision);if(inline){applyDetail({post:result.post,comments:detail?.comments??[]});setEditing(false);setAnchor(null);setReplyTo(null);}}
   else await workSocialApi.create(organizationId,input);
   onChanged(input.postDate);if(!inline)onClose();
@@ -101,13 +105,14 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  {post&&<div className="work-social-editor-meta"><SocialStatus status={post.status}/><span>Автор: {post.authorName}</span></div>}
  {editing?<form onSubmit={save} className="work-social-form">
   <label>Тема<input required maxLength={200} value={input.title} onChange={e=>patch('title',e.target.value)}/></label>
-  <label>Рубрика<input list={rubricListId} maxLength={100} placeholder="Выберите или введите новую рубрику" value={input.rubric} onChange={e=>patch('rubric',e.target.value)}/><datalist id={rubricListId}>{[...new Set([...rubrics,...(visualPackage==='space-v1'?['Космос в цифрах']:[])])].map(name=><option key={name} value={name}/>)}</datalist></label>
+  <label>Рубрика<input list={rubricListId} maxLength={100} placeholder="Выберите или введите новую рубрику" value={input.rubric} onChange={e=>patch('rubric',e.target.value)}/><datalist id={rubricListId}>{[...new Set([...rubrics,...(visualPackage==='space-v1'?visualTemplates.map(t=>t.rubric):[])])].map(name=><option key={name} value={name}/>)}</datalist></label>
+  {activeDraft&&<section className="work-social-visual"><SocialVisualFields key={activeDraft.template} value={activeDraft} date={input.postDate} disabled={busy||!editable} onChange={visual=>setInput(prev=>({...prev,visual}))}/><div className="work-social-inline"><small>{input.visual?'Макет сохранится вместе с постом.':'Макет необязателен. Заполните поля, чтобы сохранить его вместе с постом.'}</small>{input.visual&&<button type="button" disabled={busy} onClick={()=>setInput(prev=>({...prev,visual:undefined}))}>Сбросить изменения макета</button>}</div>{invalidVisual&&<small>Заполните все обязательные поля макета.</small>}</section>}
   <div className="work-social-fields"><label>Дата<input type="date" min="2000-01-01" max="2099-12-31" required value={input.postDate} onChange={e=>patch('postDate',e.target.value)}/></label>
   <label>Время<input type="time" value={input.postTime} onChange={e=>patch('postTime',e.target.value)}/></label>
   <label>Площадка / канал<input maxLength={100} placeholder="Telegram, VK…" value={input.channel} onChange={e=>patch('channel',e.target.value)}/></label></div>
   <label>Текст публикации<textarea rows={10} maxLength={30000} value={input.body} onChange={e=>patch('body',e.target.value)}/><small>{input.body.length.toLocaleString('ru-RU')} знаков</small></label>
   <label>Источники<textarea rows={3} maxLength={4000} value={input.source} onChange={e=>patch('source',e.target.value)}/></label>
-  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||invalidVisual||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
   {post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current))&&<p role="alert" className="work-company-error">Публикация изменена другим сотрудником. Скопируйте свои изменения перед отменой и обновлением.</p>}
   {post&&post.status==='needs_fixes'&&<small>После сохранения отправьте пост на повторную проверку.</small>}{post&&post.status!=='draft'&&post.status!=='needs_fixes'&&<small>Изменения снимут предыдущий статус согласования.</small>}
  </form>:post&&<>
@@ -120,7 +125,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
    {canWrite&&!canReview&&post.status==='needs_fixes'&&<button type="button" className="work-create-button" disabled={busy||!post.body.trim()} onClick={submitPost}><RotateCcw size={15}/> Отправить на повторную проверку</button>}
    {canReview&&post.status!=='published'&&<><button type="button" className="work-social-approve" aria-pressed={post.status==='approved'} disabled={busy||!post.body.trim()||post.status==='approved'} onClick={()=>review('approved')}><CheckCircle2 size={16}/> Одобрить</button><button type="button" className="work-social-rework" aria-pressed={post.status==='needs_fixes'} disabled={busy||!post.body.trim()||post.status==='needs_fixes'} onClick={()=>review('needs_fixes')}><AlertTriangle size={16}/> На доработку</button><button type="button" aria-pressed={post.status==='rejected'} disabled={busy||!post.body.trim()||post.status==='rejected'} className="work-social-reject" onClick={()=>review('rejected')}><XCircle size={16}/> Не одобрить</button></>}
   </div>
-  {((visualPackage==='space-v1'&&isSpaceRubric(post.rubric))||post.visual)&&<WorkSocialVisualEditor key={post.id} post={post} organizationId={organizationId} enabled={visualPackage==='space-v1'&&isSpaceRubric(post.rubric)} canWrite={editable&&!busy} onSaved={next=>{applyDetail({post:next,comments:detail?.comments??[]});onChanged();}}/>}
+  {(savedTemplate||post.visual)&&<WorkSocialVisualEditor key={post.id+':'+(savedTemplate?.id??post.visual?.template)} post={post} organizationId={organizationId} templateId={savedTemplate?.id??post.visual!.template} brand={visualBrand} enabled={Boolean(savedTemplate)} canWrite={editable&&!busy} onSaved={next=>{applyDetail({post:next,comments:detail?.comments??[]});onChanged();}}/>}
  </>}
  {inline&&post&&!editing&&<button type="button" className="work-social-comment-toggle" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><MessageSquareText size={16}/> {commentsOpen?'Скрыть комментарии':'Комментарии'} ({commentsOpen&&!commentsLoading?detail?.comments.length??0:initialPost?.commentCount??detail?.comments.length??0})</button>}
  {post&&detail&&commentsOpen&&<section className="work-social-comments"><h3><MessageSquareText size={17}/> Комментарии <span>{detail.comments.length}</span></h3>

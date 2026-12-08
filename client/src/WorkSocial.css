@@ -99,3 +99,6 @@
 .work-social-visual-controls{display:grid;gap:8px;min-width:0}
 .work-social-visual-controls label{display:grid;gap:5px;font-size:13px}
 @media(max-width:850px){.work-social-visual-grid{grid-template-columns:1fr}}
+
+.work-social-visual-fields{display:grid;gap:12px;min-width:0}
+.work-social-visual-season button[aria-pressed=true]{background:var(--work-accent-soft)!important;color:var(--work-accent)!important;border-color:var(--work-accent-border)!important}

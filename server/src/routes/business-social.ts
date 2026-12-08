@@ -5,7 +5,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
-import {SOCIAL_VISUAL_PACKAGE,SPACE_RUBRIC,parseSocialVisual,normalizeSocialRubric,socialRubricKey} from '../lib/work-social-visual.js';
+import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
@@ -21,7 +21,7 @@ const string=(v:unknown,max:number,required=false,trim=true)=>{
  return trim?v.trim():v;
 };
 async function access(tx:Prisma.TransactionClient,req:Request,permission:WorkPermission){
- const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{...permissionFields,userId:true,user:{select:{name:true,username:true}},organization:{select:{enabledModules:true,socialVisualPackage:true}}}});
+ const actor=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:req.params.organizationId,userId:req.user!.id}},select:{...permissionFields,userId:true,user:{select:{name:true,username:true}},organization:{select:{enabledModules:true,socialVisualPackage:true,name:true}}}});
  if(!actor)return fail(404,'Организация не найдена');
  const editorial=socialAccess(actor,hasWorkPermission(actor,'social.read'));
  if(!workModuleEnabled(actor.organization.enabledModules,'social')||!(permission==='social.read'?editorial.canRead:permission==='social.write'?editorial.canWrite:permission==='social.review'&&editorial.canReview))return fail(403,'Недостаточно прав на социальные сети');
@@ -60,6 +60,13 @@ function postInput(input:Record<string,unknown>){
  if(postTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(postTime))return fail(400,'Некорректное время');
  return {postDate,postTime,title:string(input.title,200,true),body:string(input.body??'',30000,false,false),source:string(input.source??'',4000),channel:string(input.channel??'',100),rubric:normalizeSocialRubric(string(input.rubric??'',100))};
 }
+function visualInput(raw:unknown,actor:Actor,rubric:string){
+ if(raw===undefined)return {};
+ if(raw===null)return {visual:Prisma.DbNull};
+ const visual=parseSocialVisual(raw,actor.organization.socialVisualPackage,rubric);
+ if(!visual)return fail(400,'Проверьте поля и рубрику макета');
+ return {visual};
+}
 async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,rubric:string){
  if(!rubric)return '';
  const key=socialRubricKey(rubric);
@@ -73,7 +80,7 @@ workSocialRouter.get(root,handle(async(req,res)=>{
  const plans=await prisma.organizationSocialPlan.findMany({where:{organizationId,weekStart:{gte:range.start,lt:range.end}},select:{id:true,weekStart:true,status:true},orderBy:{weekStart:'asc'}});
  const posts=await prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:range.start,lt:range.end}},select:{id:true,planId:true,postDate:true,postTime:true,title:true,status:true,channel:true,rubric:true,authorName:true,revision:true,_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:2001});
  if(posts.length>2000)return fail(409,'Слишком много публикаций за период');
- res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,...actor.editorial});
+ res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:socialVisualBrand(actor.organization.name),...actor.editorial});
 }));
 workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  await access(prisma,req,'social.read');
@@ -86,16 +93,16 @@ workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor)=>{
  const plan=await ensurePlan(tx,organizationId,weekStart);
  if(await tx.organizationSocialPost.count({where:{organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
  input.rubric=await rememberRubric(tx,organizationId,input.rubric);
- const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input}});
+ const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input,...visualInput(req.body?.visual,actor,input.rubric)}});
  await resetPlan(tx,organizationId,plan.id);await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'created');return {post};
 }));
-workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req)=>{
+workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,actor)=>{
  const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
  const input=postInput(req.body??{}),plan=await ensurePlan(tx,old.organizationId,socialWeek(input.postDate));
  if(plan.id!==old.planId&&await tx.organizationSocialPost.count({where:{organizationId:old.organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
  input.rubric=await rememberRubric(tx,old.organizationId,input.rubric);
- const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,...visualInput(req.body?.visual,actor,input.rubric),planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
  await resetPlan(tx,old.organizationId,old.planId);
  if(plan.id!==old.planId)await resetPlan(tx,old.organizationId,plan.id);
  await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'edited');return {post};
@@ -175,7 +182,7 @@ workSocialRouter.get(root+'/weeks/:weekStart',handle(async(req,res)=>{
   prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:weekStart,lt:socialAddDays(weekStart,7)}},include:{_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:301})
  ]);
  if(posts.length>300)return fail(409,'Слишком много публикаций за неделю');
- res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,...actor.editorial});
+ res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:socialVisualBrand(actor.organization.name),...actor.editorial});
 }));
 workSocialRouter.get(root+'/team',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');
@@ -216,8 +223,7 @@ workSocialRouter.patch(root+'/posts/:postId/visual',write('social.write',async(t
  const old=await postFor(tx,req);
  if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
- if(socialRubricKey(old.rubric)!==socialRubricKey(SPACE_RUBRIC))return fail(409,'Выберите рубрику «Космос в цифрах»');
- const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage);
+ const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage,old.rubric);
  if(!visual)return fail(400,'Проверьте поля и подключение шаблона');
  const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{visual,revision:{increment:1}}});
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',post.id,'saved');
