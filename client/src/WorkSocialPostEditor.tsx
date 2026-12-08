@@ -59,7 +59,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  },[organizationId,postId,inline]);
  useEffect(()=>{
   if(!inline||!initialPost||editing)return;
-  setDetail(old=>old&&old.post.revision<=initialPost.revision?{post:initialPost,comments:old.comments}:old);
+  setDetail(old=>old&&old.post.revision<initialPost.revision?{post:initialPost,comments:old.comments}:old);
   if(!busy){const {postDate,postTime,title,body,source,channel,rubric}=initialPost;setInput({postDate,postTime,title,body,source,channel,rubric});}
  },[initialPost]);
  useEffect(()=>{
@@ -105,7 +105,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  {post&&<div className="work-social-editor-meta"><SocialStatus status={post.status}/><span>Автор: {post.authorName}</span></div>}
  {editing?<form onSubmit={save} className="work-social-form">
   <label>Тема<input required maxLength={200} value={input.title} onChange={e=>patch('title',e.target.value)}/></label>
-  <label>Рубрика<input list={rubricListId} maxLength={100} placeholder="Выберите или введите новую рубрику" value={input.rubric} onChange={e=>patch('rubric',e.target.value)}/><datalist id={rubricListId}>{[...new Set([...rubrics,...(visualPackage==='space-v1'?visualTemplates.map(t=>t.rubric):[])])].map(name=><option key={name} value={name}/>)}</datalist></label>
+  <label>Рубрика<input list={rubricListId} maxLength={100} placeholder="Выберите или введите новую рубрику" value={input.rubric} onChange={e=>patch('rubric',e.target.value)}/><datalist id={rubricListId}>{[...new Set([...rubrics.map(r=>visualPackage==='space-v1'&&r.trim().toLocaleLowerCase('ru-RU')==='три детали'?'Интересные детали':r),...(visualPackage==='space-v1'?visualTemplates.map(t=>t.rubric):[])])].map(name=><option key={name} value={name}/>)}</datalist></label>
   {activeDraft&&<section className="work-social-visual"><SocialVisualFields key={activeDraft.template} value={activeDraft} date={input.postDate} disabled={busy||!editable} onChange={visual=>setInput(prev=>({...prev,visual}))}/><div className="work-social-inline"><small>{input.visual?'Макет сохранится вместе с постом.':'Макет необязателен. Заполните поля, чтобы сохранить его вместе с постом.'}</small>{input.visual&&<button type="button" disabled={busy} onClick={()=>setInput(prev=>({...prev,visual:undefined}))}>Сбросить изменения макета</button>}</div>{invalidVisual&&<small>Заполните все обязательные поля макета.</small>}</section>}
   <div className="work-social-fields"><label>Дата<input type="date" min="2000-01-01" max="2099-12-31" required value={input.postDate} onChange={e=>patch('postDate',e.target.value)}/></label>
   <label>Время<input type="time" value={input.postTime} onChange={e=>patch('postTime',e.target.value)}/></label>
@@ -121,11 +121,11 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   {post.source&&<div className="work-social-source"><strong>Источники</strong><p>{post.source}</p></div>}
   {canWrite&&<small>Выделите фрагмент текста, чтобы оставить к нему замечание.</small>}
   <div className="work-social-inline">
-   {editable&&<><button type="button" disabled={busy} onClick={()=>{setAnchor(null);setReplyTo(null);applyDetail(detail!);editRevision.current=post.revision;setEditing(true);}}><Pencil size={15}/> Редактировать</button><button type="button" disabled={busy} className="work-social-danger" onClick={remove}><Trash2 size={15}/> Удалить</button></>}
+   {editable&&<><button type="button" disabled={busy} onClick={()=>void perform(async()=>{const latest=inline?await workSocialApi.detail(organizationId,post.id):detail!;setAnchor(null);setReplyTo(null);applyDetail(latest);editRevision.current=latest.post.revision;setEditing(true);})}><Pencil size={15}/> Редактировать</button><button type="button" disabled={busy} className="work-social-danger" onClick={remove}><Trash2 size={15}/> Удалить</button></>}
    {canWrite&&!canReview&&post.status==='needs_fixes'&&<button type="button" className="work-create-button" disabled={busy||!post.body.trim()} onClick={submitPost}><RotateCcw size={15}/> Отправить на повторную проверку</button>}
    {canReview&&post.status!=='published'&&<><button type="button" className="work-social-approve" aria-pressed={post.status==='approved'} disabled={busy||!post.body.trim()||post.status==='approved'} onClick={()=>review('approved')}><CheckCircle2 size={16}/> Одобрить</button><button type="button" className="work-social-rework" aria-pressed={post.status==='needs_fixes'} disabled={busy||!post.body.trim()||post.status==='needs_fixes'} onClick={()=>review('needs_fixes')}><AlertTriangle size={16}/> На доработку</button><button type="button" aria-pressed={post.status==='rejected'} disabled={busy||!post.body.trim()||post.status==='rejected'} className="work-social-reject" onClick={()=>review('rejected')}><XCircle size={16}/> Не одобрить</button></>}
   </div>
-  {(savedTemplate||post.visual)&&<WorkSocialVisualEditor key={post.id+':'+(savedTemplate?.id??post.visual?.template)} post={post} organizationId={organizationId} templateId={savedTemplate?.id??post.visual!.template} brand={visualBrand} enabled={Boolean(savedTemplate)} canWrite={editable&&!busy} onSaved={next=>{applyDetail({post:next,comments:detail?.comments??[]});onChanged();}}/>}
+  {(savedTemplate||post.visual)&&<WorkSocialVisualEditor key={post.id+':'+(post.visual?.template??savedTemplate?.id)} post={post} organizationId={organizationId} templateId={post.visual?.template??savedTemplate!.id} brand={visualBrand} enabled={Boolean(savedTemplate&&(!post.visual||post.visual.template===savedTemplate.id))} canWrite={editable&&!busy} onSaved={next=>{applyDetail({post:next,comments:detail?.comments??[]});onChanged();}}/>}
  </>}
  {inline&&post&&!editing&&<button type="button" className="work-social-comment-toggle" aria-expanded={commentsOpen} onClick={()=>setCommentsOpen(v=>!v)}><MessageSquareText size={16}/> {commentsOpen?'Скрыть комментарии':'Комментарии'} ({commentsOpen&&!commentsLoading?detail?.comments.length??0:initialPost?.commentCount??detail?.comments.length??0})</button>}
  {post&&detail&&commentsOpen&&<section className="work-social-comments"><h3><MessageSquareText size={17}/> Комментарии <span>{detail.comments.length}</span></h3>

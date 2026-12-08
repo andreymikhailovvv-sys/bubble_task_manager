@@ -69,9 +69,9 @@ function visualInput(raw:unknown,actor:Actor,rubric:string){
  if(!visual)return fail(400,'Проверьте поля и рубрику макета');
  return storedVisual(visual);
 }
-async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,rubric:string){
+async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,rubric:string,visualPackage:string){
  if(!rubric)return '';
- rubric=canonicalSocialRubric(rubric);
+ if(visualPackage===SOCIAL_VISUAL_PACKAGE)rubric=canonicalSocialRubric(rubric);
  const key=socialRubricKey(rubric);
  const row=await tx.organizationSocialRubric.upsert({where:{organizationId_key:{organizationId,key}},create:{organizationId,key,name:rubric},update:{}});
  return row.name;
@@ -95,7 +95,7 @@ workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor)=>{
  const input=postInput(req.body??{}),organizationId=actor.organizationId,weekStart=socialWeek(input.postDate);
  const plan=await ensurePlan(tx,organizationId,weekStart);
  if(await tx.organizationSocialPost.count({where:{organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
- input.rubric=await rememberRubric(tx,organizationId,input.rubric);
+ input.rubric=await rememberRubric(tx,organizationId,input.rubric,actor.organization.socialVisualPackage);
  const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input,...visualInput(req.body?.visual,actor,input.rubric)}});
  await resetPlan(tx,organizationId,plan.id);await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'created');return {post:publicSocialPost(post)};
 }));
@@ -104,7 +104,7 @@ workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,a
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
  const input=postInput(req.body??{}),plan=await ensurePlan(tx,old.organizationId,socialWeek(input.postDate));
  if(plan.id!==old.planId&&await tx.organizationSocialPost.count({where:{organizationId:old.organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
- input.rubric=await rememberRubric(tx,old.organizationId,input.rubric);
+ input.rubric=await rememberRubric(tx,old.organizationId,input.rubric,actor.organization.socialVisualPackage);
  const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,...visualInput(req.body?.visual,actor,input.rubric),planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
  await resetPlan(tx,old.organizationId,old.planId);
  if(plan.id!==old.planId)await resetPlan(tx,old.organizationId,plan.id);
