@@ -18,14 +18,22 @@ export function socialTemplateFor(rubric:string){const key=socialRubricKey(canon
 type CommonVisual={brand:string;season:'normal'|'winter'};
 export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;value:string;unit:string;caption:string};
 export type SpaceThreeVisual=CommonVisual&{template:typeof SPACE_THREE_TEMPLATE;title:string;detail1:string;detail2:string;detail3:string};
+export type SocialPhotoCrop={zoom:number;x:number;y:number};
+export type SocialMarkerStyle='dark'|'light';
 export type SocialPhotoDetail={x:number;y:number;name:string;caption:string};
-export type SpaceDetailsVisual=CommonVisual&{template:typeof DETAILS_TEMPLATE;photo:string;details:SocialPhotoDetail[]};
-export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;thenPhoto:string;nowPhoto:string;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;changed:string;benefit:string};
+export type SpaceDetailsVisual=CommonVisual&{template:typeof DETAILS_TEMPLATE;photo:string;details:SocialPhotoDetail[];crop?:SocialPhotoCrop;markerStyle?:SocialMarkerStyle};
+export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;thenPhoto:string;nowPhoto:string;thenCrop?:SocialPhotoCrop;nowCrop?:SocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;changed:string;benefit:string};
 export type SocialVisual=SpaceNumberVisual|SpaceThreeVisual|SpaceDetailsVisual|SpaceThenNowVisual;
 export function isSocialPhoto(value:unknown):value is string{
  if(typeof value!=='string'||value.length>MAX_VISUAL_PHOTO_LENGTH||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value))return false;
  const encoded=value.slice(23);if(encoded.length%4!==0)return false;
  const bytes=Buffer.from(encoded,'base64');return bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217&&bytes.toString('base64')===encoded;
+}
+export function parseSocialPhotoCrop(value:unknown):SocialPhotoCrop|null{
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ const {zoom,x,y}=value as Record<string,unknown>;
+ if(typeof zoom!=='number'||typeof x!=='number'||typeof y!=='number'||!Number.isFinite(zoom)||!Number.isFinite(x)||!Number.isFinite(y)||zoom<1||zoom>2.5||x<0||x>1||y<0||y>1)return null;
+ return {zoom,x,y};
 }
 export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:string):SocialVisual|null{
  if(visualPackage!==SOCIAL_VISUAL_PACKAGE||!input||typeof input!=='object'||Array.isArray(input))return null;
@@ -53,12 +61,16 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
    if(typeof x!=='number'||typeof y!=='number'||!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1||typeof name!=='string'||!name.trim()||name.length>60||/[\r\n\t]/.test(name)||typeof caption!=='string'||caption.length>90||/[\r\n\t]/.test(caption)||v.details.length>3&&caption.trim())return null;
    details.push({x,y,name:name.trim(),caption:caption.trim()});
   }
-  return {template:DETAILS_TEMPLATE,photo:v.photo,details,brand,season};
+  const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop),markerStyle=v.markerStyle;
+  if(crop===null||markerStyle!==undefined&&markerStyle!=='light'&&markerStyle!=='dark')return null;
+  return {template:DETAILS_TEMPLATE,photo:v.photo,details,brand,season,...(crop?{crop}:{}),...(markerStyle?{markerStyle}:{})};
  }
  if(v.template===THEN_NOW_TEMPLATE){
   const thenTitle=field('thenTitle',60,true),nowTitle=field('nowTitle',60,true),thenCaption=field('thenCaption',100),nowCaption=field('nowCaption',100),changed=field('changed',150,true),benefit=field('benefit',150,true);
   if(!isSocialPhoto(v.thenPhoto)||!isSocialPhoto(v.nowPhoto)||thenTitle===null||nowTitle===null||thenCaption===null||nowCaption===null||changed===null||benefit===null)return null;
-  return {template:THEN_NOW_TEMPLATE,thenPhoto:v.thenPhoto,nowPhoto:v.nowPhoto,thenTitle,nowTitle,thenCaption,nowCaption,changed,benefit,brand,season};
+  const thenCrop=v.thenCrop===undefined?undefined:parseSocialPhotoCrop(v.thenCrop),nowCrop=v.nowCrop===undefined?undefined:parseSocialPhotoCrop(v.nowCrop);
+  if(thenCrop===null||nowCrop===null)return null;
+  return {template:THEN_NOW_TEMPLATE,thenPhoto:v.thenPhoto,nowPhoto:v.nowPhoto,thenTitle,nowTitle,thenCaption,nowCaption,changed,benefit,brand,season,...(thenCrop?{thenCrop}:{}),...(nowCrop?{nowCrop}:{})};
  }
  if(v.template===SPACE_THREE_TEMPLATE){
   const title=field('title',90,true),detail1=field('detail1',130,true),detail2=field('detail2',130,true),detail3=field('detail3',130,true);

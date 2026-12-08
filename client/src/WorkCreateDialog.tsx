@@ -3,7 +3,7 @@ import {X} from 'lucide-react';
 
 /** One native modal pattern for all Work creation flows. The browser handles
  * focus trapping, inert background and focus restoration. */
-export default function WorkCreateDialog({title,children,busy=false,error,onClose,admin=false}:{title:string;children:ReactNode;busy?:boolean;error?:string;onClose:()=>void;admin?:boolean}){
+export default function WorkCreateDialog({title,children,busy=false,error,onClose,admin=false,wide=false}:{title:string;children:ReactNode;busy?:boolean;error?:string;onClose:()=>void;admin?:boolean;wide?:boolean}){
  const ref=useRef<HTMLDialogElement>(null);
  const titleId=useId();
  useLayoutEffect(()=>{
@@ -11,8 +11,8 @@ export default function WorkCreateDialog({title,children,busy=false,error,onClos
    if(dialog&&!dialog.open)dialog.showModal();
    return()=>{if(dialog?.open)dialog.close();};
  },[]);
- return <dialog ref={ref} className={admin?"fixed inset-0 m-auto max-h-[90dvh] w-[min(540px,calc(100vw-32px))] overflow-auto rounded-2xl border border-slate-600 bg-slate-900 p-5 text-white shadow-2xl backdrop:bg-black/60":"work-create-dialog"} aria-labelledby={titleId}
-   onCancel={event=>{event.preventDefault();if(!busy)onClose();}}
+ return <dialog ref={ref} className={admin?"fixed inset-0 m-auto max-h-[90dvh] w-[min(540px,calc(100vw-32px))] overflow-auto rounded-2xl border border-slate-600 bg-slate-900 p-5 text-white shadow-2xl backdrop:bg-black/60":"work-create-dialog"+(wide?" work-social-visual-dialog":"")} aria-labelledby={titleId}
+   onCancel={event=>{event.preventDefault();event.stopPropagation();if(!busy)onClose();}}
    onKeyDown={event=>{if(event.key==='Escape')event.stopPropagation();}}>
    <div className={admin?"mb-4 flex items-center justify-between gap-3 text-lg font-semibold":"work-create-dialog-head"}><h2 id={titleId}>{title}</h2><button type="button" className={admin?"rounded-lg border border-slate-600 p-2":"work-create-close"} disabled={busy} onClick={onClose} aria-label="Закрыть окно"><X size={20}/></button></div>
    {children}

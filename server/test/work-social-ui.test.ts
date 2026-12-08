@@ -45,7 +45,7 @@ test('creation form embeds visual fields and saves visual with the same post inp
  const route=await readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8');
  const renderer=await readFile(new URL('../../client/src/lib/workSocialVisual.ts',import.meta.url),'utf8');
  assert.match(editor,/activeDraft&&<section/);
- assert.match(editor,/onChange=\{visual=>setInput/);
+ assert.match(editor,/onApply=\{visual=>setInput/);
  assert.match(route,/\.\.\.visualInput\(req.body\?\.visual,actor,input.rubric\)/);
  assert.match(renderer,/if\(v.season==='winter'\)/);
 });
@@ -53,7 +53,7 @@ test('creation form embeds visual fields and saves visual with the same post inp
 test('photo layouts preserve source photos outside weekly metadata and expose point controls',async()=>{
  const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
  const [fields,renderer,route]=await Promise.all([read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
- assert.match(fields,/getBoundingClientRect/);
+ assert.match(await read('WorkSocialVisualEditor.tsx'),/getBoundingClientRect/);
  assert.match(fields,/value.details.length<=3/);
  assert.match(fields,/Что изменилось/);
  assert.match(fields,/Что это дает/);
@@ -63,4 +63,21 @@ test('photo layouts preserve source photos outside weekly metadata and expose po
  const weekly=route.slice(route.indexOf("workSocialRouter.get(root+'/weeks/:weekStart'"),route.indexOf("workSocialRouter.get(root+'/team'"));
  assert.match(weekly,/visual:true/);
  assert.doesNotMatch(weekly,/visualPhotos:true/);
+});
+
+test('visual workspace has independent modal, pointer capture, crop sliders and stable rubric chips',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [visual,photo,editor,view,renderer,chip,css]=await Promise.all(['WorkSocialVisualEditor.tsx','WorkSocialPhotoFields.tsx','WorkSocialPostEditor.tsx','WorkSocialView.tsx','lib/workSocialVisual.ts','WorkSocialRubric.tsx','WorkSocial.css'].map(read));
+ assert.match(visual,/WorkCreateDialog wide/);
+ assert.match(visual,/setPointerCapture/);
+ assert.match(visual,/onPointerMove=\{pointerMove\}/);
+ assert.match(visual,/markerStyle:'light'/);
+ assert.match(visual,/hidden.length/);
+ assert.match(photo,/min=\{1\} max=\{2.5\}/);
+ assert.match(editor,/SocialVisualDraftDialog/);
+ assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}/);
+ assert.match(chip,/hash%5/);
+ assert.match(renderer,/drawSpaceBackground\(ctx\)/);
+ assert.match(renderer,/ctx.roundRect/);
+ assert.match(css,/work-social-visual-dialog/);
 });
