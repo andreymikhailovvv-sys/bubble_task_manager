@@ -3,6 +3,7 @@ import {CalendarDays,ChevronLeft,ChevronRight,Plus,RefreshCw,MessageSquareText,U
 import {workSocialApi,type WorkSocialMonth,type WorkSocialStatus,type WorkSocialSummary} from './lib/api';
 import {addSocialDays,socialMonday,socialMonthWeeks,socialMonthLabel,socialDateLabel,socialToday,shiftSocialMonth} from './lib/workSocialCalendar';
 import WorkSocialPostEditor,{SocialStatus,socialStatuses} from './WorkSocialPostEditor';
+import WorkSocialRubric from './WorkSocialRubric';
 import WorkSocialWeekDocument from './WorkSocialWeekDocument';
 import WorkSocialTeam from './WorkSocialTeam';
 import './WorkSocial.css';
@@ -13,7 +14,7 @@ const sorted=(posts:WorkSocialSummary[])=>[...posts].sort((a,b)=>a.postDate.loca
 function PostButton({post,onClick}:{post:WorkSocialSummary;onClick:()=>void}){
  return <button type="button" className={'work-social-post '+post.status} onClick={onClick} title={post.title}>
    <span className="work-social-post-heading">{post.postTime&&<small>{post.postTime}</small>}<strong>{post.title}</strong></span>
-   <span className="work-social-post-meta"><SocialStatus status={post.status} iconOnly/>{post.rubric&&<small>{post.rubric}</small>}{post.channel&&<small>{post.channel}</small>}{Boolean(post.commentCount)&&<small className="work-social-comment-count" title={'Комментариев: '+post.commentCount}><MessageSquareText size={13}/> {post.commentCount}</small>}</span>
+   <span className="work-social-post-meta"><SocialStatus status={post.status} iconOnly/><WorkSocialRubric rubric={post.rubric}/>{post.channel&&<small>{post.channel}</small>}{Boolean(post.commentCount)&&<small className="work-social-comment-count" title={'Комментариев: '+post.commentCount}><MessageSquareText size={13}/> {post.commentCount}</small>}</span>
  </button>;
 }
 export default function WorkSocialView({organizationId,currentUserId}:{organizationId:string;currentUserId:string}){

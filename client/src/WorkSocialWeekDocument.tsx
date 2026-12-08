@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {ArrowLeft,Plus,Send,CheckCircle2} from 'lucide-react';
 import {workSocialApi,type WorkSocialWeek} from './lib/api';
 import {addSocialDays,socialDateLabel} from './lib/workSocialCalendar';
+import WorkSocialRubric from './WorkSocialRubric';
 import WorkSocialPostEditor,{SocialStatus} from './WorkSocialPostEditor';
 const dayNames=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
 const planStatuses={draft:'В работе',ready_for_review:'Готов к проверке',reviewed:'Проверен'};
@@ -30,7 +31,7 @@ export default function WorkSocialWeekDocument({organizationId,currentUserId,wee
   </div>
   {error&&<p role="alert" className="work-company-error">{error}</p>}
   {!data?<p role="status">{loading?'Загружаем документ…':'Документ недоступен'}</p>:<div className="work-social-document-layout">
-   <nav className="work-social-outline" aria-label="Оглавление контент-плана"><strong>Оглавление</strong>{days.map((day,i)=><div key={day}><button type="button" onClick={()=>jump('social-day-'+day)}>{dayNames[i]} · {socialDateLabel(day)}</button>{posts.filter(p=>p.postDate===day).map(p=><button type="button" className="work-social-outline-post" key={p.id} onClick={()=>jump('social-post-'+p.id)}><span>{p.title}</span><SocialStatus status={p.status}/></button>)}</div>)}</nav>
+   <nav className="work-social-outline" aria-label="Оглавление контент-плана"><strong>Оглавление</strong>{days.map((day,i)=><div key={day}><button type="button" onClick={()=>jump('social-day-'+day)}>{dayNames[i]} · {socialDateLabel(day)}</button>{posts.filter(p=>p.postDate===day).map(p=><button type="button" className="work-social-outline-post" key={p.id} onClick={()=>jump('social-post-'+p.id)}><span>{p.title}</span><SocialStatus status={p.status}/><WorkSocialRubric rubric={p.rubric}/></button>)}</div>)}</nav>
    <div className="work-social-document-paper">
     <p className="work-social-muted">Публикации сгруппированы по дням. Выделите текст, чтобы оставить комментарий к фрагменту. Статусы меняются прямо в блоках публикаций.</p>
     {days.map((day,i)=><section className="work-social-document-day" id={'social-day-'+day} key={day}><div className="work-social-day-head"><h3>{dayNames[i]} · {socialDateLabel(day)}</h3>{data.canWrite&&<button type="button" onClick={()=>onAdd(day)}><Plus size={17}/> Добавить пост</button>}</div>

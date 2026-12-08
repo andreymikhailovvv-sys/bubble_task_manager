@@ -1,9 +1,10 @@
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
-import {MessageSquareText,Send,CheckCircle2,AlertTriangle,XCircle,Clock,CheckCheck,Pencil,Trash2,RotateCcw} from 'lucide-react';
+import {Image as ImageIcon,MessageSquareText,Send,CheckCircle2,AlertTriangle,XCircle,Clock,CheckCheck,Pencil,Trash2,RotateCcw} from 'lucide-react';
 import {workSocialApi,type WorkSocialStatus,type WorkSocialInput,type WorkSocialDetail,type WorkSocialComment,type WorkSocialCommentInput,type WorkSocialPost} from './lib/api';
 import {socialDateLabel} from './lib/workSocialCalendar';
+import WorkSocialRubric from './WorkSocialRubric';
 import WorkCreateDialog from './WorkCreateDialog';
-import WorkSocialVisualEditor,{SocialVisualFields} from './WorkSocialVisualEditor';
+import WorkSocialVisualEditor,{SocialVisualDraftDialog} from './WorkSocialVisualEditor';
 import {emptyVisual,templateForRubric,validSpaceVisual,visualTemplates} from './lib/workSocialVisual';
 
 export const socialStatuses:Record<WorkSocialStatus,string>={draft:'Черновик',in_review:'На проверке',needs_fixes:'На доработке',rejected:'Не одобрено',approved:'Одобрено',published:'Опубликовано'};
@@ -37,7 +38,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const [loading,setLoading]=useState(Boolean(postId&&!initialPost));
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [editing,setEditing]=useState(!postId);
- const [visualUploads,setVisualUploads]=useState(0);
+ const [visualOpen,setVisualOpen]=useState(false);
  const rubricListId=useId();
  const editRevision=useRef<number|null>(null);
  const [commentsOpen,setCommentsOpen]=useState(!inline),[commentsLoading,setCommentsLoading]=useState(false);
@@ -71,10 +72,10 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   return()=>{live=false;};
  },[organizationId,postId,inline,commentsOpen,initialPost?.commentCount,initialPost?.revision,editing]);
 
- const patch=(key:Exclude<keyof WorkSocialInput,'visual'>,value:string)=>setInput(prev=>({...prev,[key]:value,...(key==='rubric'&&templateForRubric(prev.rubric)?.id!==templateForRubric(value)?.id?{visual:undefined}:{})}));
+ const patch=(key:Exclude<keyof WorkSocialInput,'visual'>,value:string)=>{if(key==='rubric'&&visualPackage==='space-v1'&&templateForRubric(value)&&templateForRubric(input.rubric)?.id!==templateForRubric(value)?.id)setVisualOpen(true);setInput(prev=>({...prev,[key]:value,...(key==='rubric'&&templateForRubric(prev.rubric)?.id!==templateForRubric(value)?.id?{visual:undefined}:{})}));};
  const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const refresh=async()=>{if(postId)applyDetail(await workSocialApi.detail(organizationId,postId));};
- const save=(e:FormEvent)=>{e.preventDefault();if(visualUploads>0)return;if(invalidVisual){setError('Заполните обязательные поля макета или сбросьте изменения.');return;}void perform(async()=>{
+ const save=(e:FormEvent)=>{e.preventDefault();if(visualOpen)return;if(invalidVisual){setError('Заполните обязательные поля макета или сбросьте изменения.');return;}void perform(async()=>{
   if(post){const result=await workSocialApi.update(organizationId,post.id,input,editRevision.current??post.revision);if(inline){applyDetail({post:result.post,comments:detail?.comments??[]});setEditing(false);setAnchor(null);setReplyTo(null);}}
   else await workSocialApi.create(organizationId,input);
   onChanged(input.postDate);if(!inline)onClose();
@@ -107,17 +108,17 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  {editing?<form onSubmit={save} className="work-social-form">
   <label>Тема<input required maxLength={200} value={input.title} onChange={e=>patch('title',e.target.value)}/></label>
   <label>Рубрика<input list={rubricListId} maxLength={100} placeholder="Выберите или введите новую рубрику" value={input.rubric} onChange={e=>patch('rubric',e.target.value)}/><datalist id={rubricListId}>{[...new Set([...rubrics.map(r=>visualPackage==='space-v1'&&r.trim().toLocaleLowerCase('ru-RU')==='три детали'?'Интересные детали':r),...(visualPackage==='space-v1'?visualTemplates.map(t=>t.rubric):[])])].map(name=><option key={name} value={name}/>)}</datalist></label>
-  {activeDraft&&<section className="work-social-visual"><SocialVisualFields key={activeDraft.template} value={activeDraft} date={input.postDate} onUploadDelta={delta=>setVisualUploads(n=>Math.max(0,n+delta))} disabled={busy||!editable} onChange={visual=>setInput(prev=>({...prev,visual}))}/><div className="work-social-inline"><small>{input.visual?'Макет сохранится вместе с постом.':'Макет необязателен. Заполните поля, чтобы сохранить его вместе с постом.'}</small>{input.visual&&<button type="button" disabled={busy} onClick={()=>setInput(prev=>({...prev,visual:undefined}))}>Сбросить изменения макета</button>}</div>{invalidVisual&&<small>Заполните все обязательные поля макета.</small>}</section>}
+  {activeDraft&&<section className="work-social-visual"><button type="button" disabled={busy||!editable} onClick={()=>setVisualOpen(true)}><ImageIcon size={16}/> Визуальный контент · {input.visual||post?.visual?.template===activeDraft.template?'Редактировать макет':'Создать макет'}</button><small>{input.visual?'Макет сохранится вместе с постом.':'Макет необязателен.'}</small>{input.visual&&<button type="button" disabled={busy} onClick={()=>setInput(prev=>({...prev,visual:undefined}))}>Сбросить изменения макета</button>}</section>}
   <div className="work-social-fields"><label>Дата<input type="date" min="2000-01-01" max="2099-12-31" required value={input.postDate} onChange={e=>patch('postDate',e.target.value)}/></label>
   <label>Время<input type="time" value={input.postTime} onChange={e=>patch('postTime',e.target.value)}/></label>
   <label>Площадка / канал<input maxLength={100} placeholder="Telegram, VK…" value={input.channel} onChange={e=>patch('channel',e.target.value)}/></label></div>
   <label>Текст публикации<textarea rows={10} maxLength={30000} value={input.body} onChange={e=>patch('body',e.target.value)}/><small>{input.body.length.toLocaleString('ru-RU')} знаков</small></label>
   <label>Источники<textarea rows={3} maxLength={4000} value={input.source} onChange={e=>patch('source',e.target.value)}/></label>
-  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||visualUploads>0||invalidVisual||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+  <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||visualOpen||invalidVisual||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
   {post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current))&&<p role="alert" className="work-company-error">Публикация изменена другим сотрудником. Скопируйте свои изменения перед отменой и обновлением.</p>}
   {post&&post.status==='needs_fixes'&&<small>После сохранения отправьте пост на повторную проверку.</small>}{post&&post.status!=='draft'&&post.status!=='needs_fixes'&&<small>Изменения снимут предыдущий статус согласования.</small>}
  </form>:post&&<>
-  <h3>{post.title}</h3><div className="work-social-editor-meta"><span>{socialDateLabel(post.postDate)} {post.postTime}</span>{post.channel&&<span>{post.channel}</span>}{post.rubric&&<span className="work-social-rubric">{post.rubric}</span>}</div>
+  <h3>{post.title}</h3><div className="work-social-editor-meta"><span>{socialDateLabel(post.postDate)} {post.postTime}</span>{post.channel&&<span>{post.channel}</span>}<WorkSocialRubric rubric={post.rubric}/></div>
   <DocumentText post={post} comments={detail?.comments??[]} onAnchor={canWrite?value=>{setReplyTo(null);setAnchor(value);setCommentsOpen(true);}:undefined}/>
   {post.source&&<div className="work-social-source"><strong>Источники</strong><p>{post.source}</p></div>}
   {canWrite&&<small>Выделите фрагмент текста, чтобы оставить к нему замечание.</small>}
@@ -141,5 +142,6 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  </section>}
  </>}
  </div>;
- return inline?content:<WorkCreateDialog title={postId?'Публикация':'Новая публикация'} busy={busy} error={error} onClose={onClose}>{content}</WorkCreateDialog>;
+ const visualDialog=editing&&visualOpen&&activeDraft?<SocialVisualDraftDialog key={activeDraft.template} initial={activeDraft} date={input.postDate} onApply={visual=>setInput(prev=>({...prev,visual}))} onClose={()=>setVisualOpen(false)}/>:null;
+ return inline?<>{content}{visualDialog}</>:<WorkCreateDialog title={postId?'Публикация':'Новая публикация'} busy={busy} error={error} onClose={onClose}>{content}{visualDialog}</WorkCreateDialog>;
 }
