@@ -2186,6 +2186,7 @@ model OrganizationSocialPost {
   channel String @default("")
   rubric String @default("")
   visual Json?
+  visualPhotos Json?
   status String @default("draft")
   revision Int @default(1)
   contentRevision Int @default(1)
