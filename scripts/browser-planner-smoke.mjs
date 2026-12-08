@@ -345,7 +345,46 @@ try {
   assert.equal(wardrobeWrites,3);
   assert.deepEqual(wardrobe.selected,{planner:'cat',economic:'cat'});
   metrics.catWardrobe='free selection in both modules, original scale, independent ear timing, reduced motion PASS';
-  assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
+  // Geometry regression: use the real authenticated workspaces at laptop
+  // widths, not a standalone mock toolbar. Restore the original viewport.
+  async function checkLaptopToolbar(mode, widths) {
+    const selector=mode==='professional'?'.fullscreen-workspace-toolbar--one-row':'.tp-topbar';
+    const toolbar=page.locator(selector).first();
+    await toolbar.waitFor({state:'visible'});
+    for(const width of widths) {
+      await page.setViewportSize({width,height:768});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const layout=await toolbar.evaluate((root,mode)=>{
+        const selector=mode==='professional'
+          ? '.fullscreen-workspace-toolbar-main > *, .fullscreen-create-control > *, .fullscreen-workspace-toolbar-actions > *'
+          : '.tp-actions > *';
+        const bounds=root.getBoundingClientRect();
+        const items=[...root.querySelectorAll(selector)].map(el=>{
+          const rect=el.getBoundingClientRect();
+          return {name:el.className.toString().slice(0,100),left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,width:rect.width,height:rect.height};
+        }).filter(rect=>rect.width>0&&rect.height>0);
+        const outside=items.filter(r=>r.left<bounds.left-2||r.right>bounds.right+2||r.left<0||r.right>innerWidth+2);
+        const overlaps=[];
+        for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+          const a=items[i],b=items[j];
+          if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)overlaps.push([a.name,b.name]);
+        }
+        const sameRow=items.length>0&&Math.max(...items.map(r=>r.top))<Math.min(...items.map(r=>r.bottom));
+        return {outside,overlaps,sameRow,count:items.length};
+      },mode);
+      assert.ok(layout.count>=5,mode+' missing controls at '+width);
+      assert.deepEqual(layout.outside,[],mode+' controls outside toolbar at '+width);
+      assert.deepEqual(layout.overlaps,[],mode+' overlapping controls at '+width);
+      assert.ok(layout.sameRow,mode+' wrapped controls at '+width);
+    }
+    await page.setViewportSize({width:1440,height:900});
+  }
+  await checkLaptopToolbar('professional',[1024,1152,1280,1366,1440,1599]);
+  await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
+  await page.locator('.tp-actions .tp-settings-action').waitFor({state:'visible'});
+  await checkLaptopToolbar('simple',[900,1024,1152,1280,1366,1440,1599]);
+  metrics.laptopToolbars='professional and simple: visible non-overlapping single-row controls';
+  assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\\n'));
   console.log('[Browser smoke] PASS '+JSON.stringify({...metrics,mockedApiWrites:writes}));
 }catch(error){
   console.error('[Browser smoke] FAIL '+(error.stack??error));

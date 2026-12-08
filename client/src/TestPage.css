@@ -2629,3 +2629,33 @@ body:has(.tp-workspace) .standalone-group-manager button[type=submit]{background
 .tp-progress-detail-list{display:grid;gap:3px;margin-top:5px;}
 .tp-progress-detail-task{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;background:transparent;border:0;color:var(--tp-text);padding:5px 0;min-width:0;}
 .tp-progress-detail-task span{overflow-wrap:anywhere;min-width:0;}
+
+/* Compact desktop/laptop navigation. Keep the existing wide and mobile
+   layouts; the action rail must never wrap individual controls. */
+@media (min-width:721px) and (max-width:1599px) {
+  .tp-root.tp-workspace .tp-topbar {gap:8px;min-width:0;}
+  .tp-root.tp-workspace .tp-heading {flex:0 1 auto;min-width:0;}
+  .tp-root.tp-workspace .tp-heading>div {min-width:0;}
+  .tp-root.tp-workspace .tp-topbar h1 {overflow:hidden;text-overflow:ellipsis;}
+  .tp-root.tp-workspace .tp-actions {flex:1 1 auto;min-width:0;max-width:100%;flex-wrap:nowrap;gap:4px;}
+  .tp-root.tp-workspace .tp-global-search {flex:1 1 160px;width:auto;min-width:84px;max-width:300px;}
+  .tp-root.tp-workspace .tp-global-search .workspace-global-search-anchor {width:100%;min-width:0;}
+  .tp-root.tp-workspace .tp-actions>:not(.tp-global-search) {flex:0 0 auto;}
+  .tp-root.tp-workspace .tp-actions>button,
+  .tp-root.tp-workspace .tp-actions>a {position:relative;min-height:36px;padding:7px;gap:4px;white-space:nowrap;}
+  .tp-root.tp-workspace .tp-actions>button:not(.tp-top-credit)>span,
+  .tp-root.tp-workspace .tp-actions>a>span {display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .tp-root.tp-workspace .tp-actions>button:not(.tp-top-credit),
+  .tp-root.tp-workspace .tp-actions>a {width:36px;min-width:36px;}
+  .tp-root.tp-workspace .tp-actions .tp-top-credit {font-size:11px;}
+}
+@media (min-width:721px) and (max-width:1199px) {
+  .tp-root.tp-workspace .tp-actions .tp-global-add-button {position:relative;width:36px;min-width:36px;padding:0;justify-content:center;gap:0;}
+  .tp-root.tp-workspace .tp-actions .tp-global-add-button>span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .tp-root.tp-workspace .tp-actions .tp-global-add-button>svg:last-child {display:none;}
+  .tp-root.tp-workspace .tp-global-search .workspace-global-search-field>svg {margin-left:7px;}
+}
+@media (min-width:721px) and (max-width:1000px) {
+  /* Existing tablet heading stays above one continuous action row. */
+  .tp-root.tp-workspace .tp-actions {width:100%;flex:none;justify-content:flex-start;}
+}

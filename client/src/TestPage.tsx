@@ -774,7 +774,7 @@ export default function TestPage() {
             <TestPageCalendarAdd global onCreate={kind=>{if(!user){setAuthMode('login');return;}if(kind==='TASK')setTestTaskDialog({});else setEventDialog({day:today,kind});}}/>
             {user && <button type="button" className="tp-settings-action" aria-label="Настройки" title="Настройки" onClick={() => {setSettingsSection('home');setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>}
             {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionDailyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
-            {(!user||user.isGuest) && <><button className="auth-login-button" type="button" onClick={() => setAuthMode('login')}><LogIn size={16}/> Войти</button><button className="auth-register-button" type="button" onClick={() => setAuthMode('register')}><UserPlus size={16}/> Регистрация</button></>}
+            {(!user||user.isGuest) && <><button className="auth-login-button" type="button" title="Войти" onClick={() => setAuthMode('login')}><LogIn size={16}/> <span>Войти</span></button><button className="auth-register-button" type="button" title="Регистрация" onClick={() => setAuthMode('register')}><UserPlus size={16}/> <span>Регистрация</span></button></>}
             <a href="/about" aria-label="О сервисе" title="О сервисе"><CircleHelp size={16}/> <span>О сервисе</span></a>
             <button type="button" aria-label="Интеграции" title="Интеграции" onClick={() => setIntegrationOpen(true)}><SlidersHorizontal size={16}/><span>Интеграции</span></button>
           </div>

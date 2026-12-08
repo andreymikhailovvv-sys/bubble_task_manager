@@ -7258,11 +7258,12 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               onMouseLeave={() => { if (!isTourAddMenuOpen && !blockDragRef.current) setIsAddMenuOpen(false); }}>
               <button type="button"
                 data-tour="bubbles-fullscreen-create-task"
+                title="Добавить" aria-label="Добавить"
                 className="add-menu-trigger light-primary-action inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold"
                 aria-expanded={isAddMenuOpen || isTourAddMenuOpen}
                 aria-haspopup="menu"
                 onClick={() => setIsAddMenuOpen((prev) => !prev)}>
-                <Plus size={16} /> Добавить <ChevronDown size={14} />
+                <Plus size={16} /> <span>Добавить</span> <ChevronDown size={14} />
               </button>
               {isAddMenuOpen || isTourAddMenuOpen ? (
                 <div className="add-menu-popover topbar-dropdown absolute right-0 top-[calc(100%+0.5rem)] z-50 w-56 rounded-2xl border p-2 shadow-2xl" role="menu">
