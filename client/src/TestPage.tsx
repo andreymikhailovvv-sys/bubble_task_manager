@@ -881,7 +881,7 @@ export default function TestPage() {
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>
       {floatingChatTask&&<TestPageChat key={'task:'+user.id+':'+floatingChatTask.id}
-        floatingTask task={floatingChatTask} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!taskContextLoading}
+        floatingTask task={floatingChatTask} visible={assistantOpen&&!taskContextLoading} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}}
         activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
         onActivityChange={setTaskAssistantActivity} onClose={()=>setAssistantOpen(false)}
         onOpenTask={task=>{resetTaskChat();setAssistantOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else{setSubtaskFocusId(null);setFocusId(task.id);}}}
