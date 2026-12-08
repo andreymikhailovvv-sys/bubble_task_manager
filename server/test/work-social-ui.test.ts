@@ -81,3 +81,18 @@ test('visual workspace has independent modal, pointer capture, crop sliders and 
  assert.match(renderer,/ctx.roundRect/);
  assert.match(css,/work-social-visual-dialog/);
 });
+
+test('visual dialog fixes its chrome and isolates scrolling to settings; weekly days and posts are cards',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [dialog,visual,css,week,fields]=await Promise.all(['WorkCreateDialog.tsx','WorkSocialVisualEditor.tsx','WorkSocial.css','WorkSocialWeekDocument.tsx','WorkSocialPhotoFields.tsx'].map(read));
+ assert.match(dialog,/addEventListener\('wheel'/);
+ assert.match(css,/grid-template-rows:auto minmax\(0,1fr\)/);
+ assert.match(css,/overflow-y:auto;overscroll-behavior:contain/);
+ assert.match(css,/backdrop-filter:blur\(4px\)/);
+ assert.match(visual,/removeSelected/);
+ assert.match(visual,/archiveDragCoordinates/);
+ assert.doesNotMatch(visual,/Изменения макета не сохранены/);
+ assert.match(fields,/Что происходит/);
+ assert.match(week,/work-social-day-count/);
+ assert.match(css,/work-social-document-block\{padding:18px;border:1px solid/);
+});

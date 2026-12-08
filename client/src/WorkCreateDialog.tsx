@@ -9,8 +9,14 @@ export default function WorkCreateDialog({title,children,busy=false,error,onClos
  useLayoutEffect(()=>{
    const dialog=ref.current;
    if(dialog&&!dialog.open)dialog.showModal();
-   return()=>{if(dialog?.open)dialog.close();};
- },[]);
+   const wheel=(event:WheelEvent)=>{
+    if(!wide||!dialog?.open||event.ctrlKey)return;
+    const target=event.target;
+    if(!(target instanceof Element)||!dialog.contains(target)||!target.closest('.work-social-visual-controls'))event.preventDefault();
+   };
+   if(wide)document.addEventListener('wheel',wheel,{capture:true,passive:false});
+   return()=>{if(wide)document.removeEventListener('wheel',wheel,true);if(dialog?.open)dialog.close();};
+ },[wide]);
  return <dialog ref={ref} className={admin?"fixed inset-0 m-auto max-h-[90dvh] w-[min(540px,calc(100vw-32px))] overflow-auto rounded-2xl border border-slate-600 bg-slate-900 p-5 text-white shadow-2xl backdrop:bg-black/60":"work-create-dialog"+(wide?" work-social-visual-dialog":"")} aria-labelledby={titleId}
    onCancel={event=>{event.preventDefault();event.stopPropagation();if(!busy)onClose();}}
    onKeyDown={event=>{if(event.key==='Escape')event.stopPropagation();}}>

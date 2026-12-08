@@ -153,3 +153,37 @@ body[data-theme="dark"] .work-social-rubric-chip[data-color="7"]{--rubric-fg:#af
 
 .work-social-visual-dialog .work-social-visual-controls input[type=range]{cursor:pointer;width:100%}
 .work-social-visual-dialog .work-social-visual-preview>p{width:100%;margin:0}
+
+/* Fixed-height visual workspace. Only settings scroll. */
+html:has(dialog.work-social-visual-dialog[open]),body:has(dialog.work-social-visual-dialog[open]){overflow:hidden!important;overscroll-behavior:none}
+dialog.work-create-dialog.work-social-visual-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr);gap:0;box-sizing:border-box;width:min(1440px,calc(100vw - 32px));max-width:1440px;height:min(960px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);padding:0;overflow:hidden;overscroll-behavior:none;isolation:isolate}
+dialog.work-social-visual-dialog::backdrop{background:rgba(15,18,28,.32);backdrop-filter:blur(4px)}
+.work-social-visual-dialog>.work-create-dialog-head{position:relative;top:auto;margin:0;padding:14px 20px;min-height:60px;box-sizing:border-box;border-bottom:1px solid var(--work-border);background:var(--work-surface);z-index:2}
+.work-social-visual-dialog .work-social-visual-window{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:0;min-height:0;min-width:0;overflow:hidden}
+.work-social-visual-dialog .work-social-visual-fields{height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);gap:0;overflow:hidden}
+.work-social-visual-dialog .work-social-visual-grid{height:100%;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);gap:0;align-items:stretch;overflow:hidden}
+.work-social-visual-dialog .work-social-visual-preview{position:static;top:auto;min-height:0;min-width:0;margin:0;padding:16px;box-sizing:border-box;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:8px;align-items:stretch;justify-items:stretch;border:0;border-radius:0;background:var(--work-surface-raised);overflow:hidden;overscroll-behavior:none}
+.work-social-visual-stage{container-type:size;display:grid;place-items:center;min-height:0;min-width:0;overflow:hidden}
+.work-social-canvas-wrap{position:relative;width:min(100cqw,100cqh);aspect-ratio:1;min-width:0;min-height:0}
+.work-social-visual-dialog .work-social-visual-preview canvas{display:block;width:100%;height:100%;max-width:none;max-height:none;aspect-ratio:1;border-radius:12px;box-shadow:none}
+.work-social-visual-dialog .work-social-visual-preview>.work-social-inline{margin:0;min-height:34px}
+.work-social-visual-dialog .work-social-visual-controls{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0;min-height:0;height:100%;box-sizing:border-box;padding:18px 20px;margin:0;border:0;border-left:1px solid var(--work-border);border-radius:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:var(--work-surface);touch-action:pan-y}
+.work-social-visual-dialog .work-social-visual-controls>*{flex-shrink:0}
+.work-social-visual-dialog .work-social-visual-footer{position:relative;bottom:auto;z-index:2;padding:12px 20px;margin:0;min-height:60px;box-sizing:border-box;background:var(--work-surface);border-top:1px solid var(--work-border)}
+.work-social-visual-dialog .work-social-visual-window>p{padding:16px;margin:0}
+.work-social-visual-dialog .work-social-visual-preview>p{font-size:12px;line-height:1.35;max-height:44px;overflow:hidden}
+.work-social-editor .work-social-marker-delete:not(.work-create-button){position:absolute;z-index:1;transform:translate(8px,-100%);width:32px;height:32px;min-height:32px;padding:0;border-radius:9px;color:#a52d47;background:#fff;border:1px solid #d6dce7;box-shadow:0 2px 6px #0002}
+.work-social-editor .work-social-marker-delete:not(.work-create-button):hover{background:#fce8ed}
+.work-social-marker-sample.light{background:#fff;color:#19324b;border:1px solid #27415c;box-shadow:none}
+@media(max-width:850px){dialog.work-create-dialog.work-social-visual-dialog[open]{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}.work-social-visual-dialog>.work-create-dialog-head{padding:10px 12px;min-height:48px}.work-social-visual-dialog .work-social-visual-grid{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.work-social-visual-dialog .work-social-visual-preview{padding:8px}.work-social-visual-dialog .work-social-visual-controls{padding:12px;border-left:0;border-top:1px solid var(--work-border)}.work-social-visual-dialog .work-social-visual-footer{padding:8px 12px;min-height:50px}}
+/* Separate days and posts in the weekly document. */
+.work-social-document-paper{background:transparent;border:0;padding:0;gap:20px}
+.work-social-document-paper>.work-social-muted{margin:0;padding:12px 16px;background:var(--work-surface);border:1px solid var(--work-border);border-radius:12px}
+.work-social-document-day{border:1px solid var(--work-border);border-radius:16px;padding:14px;background:var(--work-surface-raised);gap:12px}
+.work-social-document-day>.work-social-day-head{padding:8px 10px 12px;border-bottom:1px solid var(--work-border);align-items:center;gap:10px}
+.work-social-day-title{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0}
+.work-social-day-title h3{margin:0;font-size:17px;font-weight:650}
+.work-social-day-count{color:var(--work-muted);font-size:12px;white-space:nowrap}
+.work-social-document-block{padding:18px;border:1px solid var(--work-border);border-radius:13px;background:var(--work-surface);min-width:0}
+.work-social-document-day>.work-social-muted{padding:8px 10px;margin:0}
+@media(max-width:650px){.work-social-document-day{padding:8px}.work-social-document-block{padding:12px}.work-social-document-day>.work-social-day-head{padding:6px 4px 10px;flex-wrap:wrap}}
