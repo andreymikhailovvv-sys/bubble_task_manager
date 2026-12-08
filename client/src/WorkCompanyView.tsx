@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, Check, Copy, Link2, Plus, ShieldCheck, Trash2, UserRoundPlus, UsersRound } from 'lucide-react';
 import { api, type WorkDepartment, type WorkInvitation, type WorkOrganization, type WorkRole, type WorkWorkspace, type WorkConfiguration } from './lib/api';
 import WorkStorageView from './WorkStorageView';
+import WorkSocialView from './WorkSocialView';
 import WorkScheduleView from './WorkScheduleView';
 import WorkProjectsView from './WorkProjectsView';
 import WorkOverviewDashboard from './WorkOverviewDashboard';
@@ -11,7 +12,7 @@ import WorkCreateDialog from './WorkCreateDialog';
 import WorkConfigurationPanel,{WorkRoleEditor,canManageRoles,hasPermission,roleValue,rolePayload} from './WorkConfigurationPanel';
 import WorkModuleSettings,{isWorkTabVisible} from './WorkModuleSettings';
 
-export type WorkSection = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'settings';
+export type WorkSection = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'settings';
 const labels: Record<WorkRole,string> = {
   OWNER:'Владелец', ADMIN:'Администратор', MANAGER:'Руководитель', MEMBER:'Сотрудник', VIEWER:'Наблюдатель'
 };
@@ -112,7 +113,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : section === 'schedule' ? 'Расписание' : section === 'storage' ? 'Файлы' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : section === 'schedule' ? 'Расписание' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
@@ -197,6 +198,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {roleManager&&!isWorkTabVisible(workspace.organization,'team')&&<div className="work-company-panel"><h2>Команда</h2><p>Вкладка скрыта из меню. Управление сотрудниками остаётся доступным администраторам.</p><button className="work-create-button" type="button" onClick={onOpenTeam}>Открыть команду</button></div>}
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
+    {section === 'social'&&isWorkTabVisible(workspace.organization,'social')&&<WorkSocialView organizationId={id} currentUserId={currentUserId}/>}
     {section === 'storage'&&isWorkTabVisible(workspace.organization,'storage')&&<WorkStorageView organizationId={id} canManage={hasPermission(workspace.organization,'storage.manage')}/>}
     {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} currentUserId={currentUserId} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}

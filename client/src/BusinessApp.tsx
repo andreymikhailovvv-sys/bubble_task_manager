@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, HardDrive, CalendarDays, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
+import { ArrowRight, MessageSquareText, HardDrive, CalendarDays, BriefcaseBusiness, CheckCircle2, ChevronRight, FolderKanban, LayoutDashboard, Layers3, LoaderCircle, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
 import { api, type CurrentUser, type WorkOrganization, type WorkModulePolicy } from './lib/api';
 import './BusinessApp.css';
 import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
@@ -9,13 +9,14 @@ import WorkQuickAi from './WorkQuickAi';
 import {isWorkTabVisible,isWorkChatEnabled} from './WorkModuleSettings';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
-type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'settings';
+type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'settings';
 type Phase = 'loading' | 'login' | 'ready' | 'forbidden' | 'setup' | 'error';
 type Access = { phase: Phase; user?: CurrentUser; message?: string };
 const sections = [
   { id: 'overview', title: 'Обзор', icon: LayoutDashboard, summary: 'Стартовая страница корпоративного пространства.' },
   { id: 'storage', title: 'Файлы', icon: HardDrive, summary: 'Документы и общие файлы организации.' },
   { id: 'schedule', title: 'Расписание', icon: CalendarDays, summary: 'Экскурсии, группы и служебные записи.' },
+  { id: 'social', title: 'Социальные сети', icon: MessageSquareText, summary: 'Контент-планы, редактура и календарь публикаций.' },
   { id: 'projects', title: 'Проекты', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
   { id: 'team', title: 'Команда', icon: UsersRound, summary: 'Сотрудники, подразделения и роли.' },
   { id: 'settings', title: 'Настройки', icon: Settings2, summary: 'Настройка корпоративных экранов и правил.' }
@@ -230,6 +231,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
                 <label><input type="checkbox" checked={!createPolicy.hiddenTabs.includes('team')} onChange={e=>setCreatePolicy(p=>({...p,hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}))}/> Команда в меню</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Расписание</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('storage')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'storage']:p.enabledModules.filter(k=>k!=='storage')}))}/> Файлы</label>
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('social')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'social']:p.enabledModules.filter(k=>k!=='social')}))}/> Социальные сети</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('ai')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'ai']:p.enabledModules.filter(k=>k!=='ai'),hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]}))}/> Общий чат с ИИ</label>
               </div><div>
                 <button disabled={organizationSaving||organizationName.trim().length<2}>
