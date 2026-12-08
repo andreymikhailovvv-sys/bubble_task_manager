@@ -1,11 +1,13 @@
-import type {WorkSocialVisual,WorkSocialPhotoCrop,WorkSocialMarkerStyle} from './api';
+import type {WorkSocialVisual,WorkSocialPhotoCrop,WorkSocialMarkerStyle,WorkSocialPassportIcon} from './api';
 
 export const spaceTemplate={id:'space-number-v1',rubric:'Космос в цифрах',width:1080,height:1080} as const;
 export const threeTemplate={id:'space-three-v1',rubric:'Три детали (архивный макет)',width:1080,height:1080} as const;
 export const detailsTemplate={id:'space-details-v1',rubric:'Интересные детали',width:1080,height:1080} as const;
 export const thenNowTemplate={id:'space-then-now-v1',rubric:'Тогда/сейчас',width:1080,height:1080} as const;
 export const archiveTemplate={id:'space-archive-v1',rubric:'Архивный кадр',width:1080,height:1080} as const;
-export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate,archiveTemplate] as const;
+export const passportTemplate={id:'space-passport-v1',rubric:'Паспорт экспоната',width:1080,height:1080} as const;
+export const passportIcons:readonly {id:WorkSocialPassportIcon;label:string}[]=[{"id":"calendar","label":"Год"},{"id":"weight","label":"Масса"},{"id":"ruler","label":"Размер"},{"id":"rocket","label":"Миссия"},{"id":"globe","label":"Страна"},{"id":"clock","label":"Время"},{"id":"gauge","label":"Скорость"},{"id":"user","label":"Создатель"},{"id":"star","label":"Особенность"},{"id":"info","label":"Информация"}];
+export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate,archiveTemplate,passportTemplate] as const;
 export const allVisualTemplates=[...visualTemplates,threeTemplate] as const;
 export type VisualTemplateId=WorkSocialVisual['template'];
 const rubricKey=(v:string)=>v.trim().replace(/\s+/gu,' ').normalize('NFC').toLocaleLowerCase('ru-RU');
@@ -17,6 +19,7 @@ export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual
   case 'space-number-v1':return {template,value:'',unit:'',caption:'',...common};
   case 'space-three-v1':return {template,title:'',detail1:'',detail2:'',detail3:'',...common};
   case 'space-details-v1':return {template,photo:'',title:'',details:[],...common};
+  case 'space-passport-v1':return {template,photo:'',title:'',items:[],facts:[''],...common};
   case 'space-archive-v1':return {template,photo:'',title:'',year:'',callouts:[],description:'',...common};
   case 'space-then-now-v1':return {template,thenPhoto:'',nowPhoto:'',thenTitle:'',nowTitle:'',thenCaption:'',nowCaption:'',thenYear:'',nowYear:'',changed:'',benefit:'',...common};
  }
@@ -24,8 +27,8 @@ export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual
 export const emptySpaceVisual=()=>emptyVisual(spaceTemplate.id);
 export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function isVisualPhoto(s:string){return s.length<=MAX_VISUAL_PHOTO_LENGTH&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(s);}
-export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1';}
-export function hasPhotoPayload(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-archive-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
+export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1';}
+export function hasPhotoPayload(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
 export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
 export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=2.5&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual){
@@ -33,13 +36,14 @@ export function validSpaceVisual(v:WorkSocialVisual){
  if(!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
+ if(v.template==='space-passport-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length>=1&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
  if(v.template==='space-archive-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&field(v.year,16,true)&&field(v.description,300,true)&&v.callouts.length<=3&&v.callouts.every(c=>field(c.text,90,true)&&[c.x,c.y,c.targetX,c.targetY].every(n=>Number.isFinite(n)&&n>=0&&n<=1));
- if(v.template==='space-details-v1')return field(v.title??'',90)&&validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90)&&(v.details.length<=3||!d.caption.trim()));
+ if(v.template==='space-details-v1')return field(v.title??'',90)&&validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90));
  return field(v.thenYear??'',16)&&field(v.nowYear??'',16)&&validPhotoCrop(v.thenCrop)&&validPhotoCrop(v.nowCrop)&&isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto)&&field(v.thenTitle,60,true)&&field(v.nowTitle,60,true)&&field(v.thenCaption,100)&&field(v.nowCaption,100)&&field(v.changed,150,true)&&field(v.benefit,150,true);
 }
 export function addVisualDetail(details:Extract<WorkSocialVisual,{template:'space-details-v1'}>['details'],x:number,y:number){
  if(details.length>=5||!Number.isFinite(x)||!Number.isFinite(y))return details;
- return [...details,{x:Math.min(1,Math.max(0,x)),y:Math.min(1,Math.max(0,y)),name:'',caption:''}].map(d=>details.length>=3?{...d,caption:''}:d);
+ return [...details,{x:Math.min(1,Math.max(0,x)),y:Math.min(1,Math.max(0,y)),name:'',caption:''}];
 }
 export function containedPhotoRect(iw:number,ih:number,x:number,y:number,w:number,h:number){
  const scale=Math.min(w/iw,h/ih),width=iw*scale,height=ih*scale;
@@ -144,15 +148,14 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
  };
  snow(240,48);snow(225,45,true);
  const palette=['#FFD99A','#B2E3FF','#FFC0B4','#BCEBD0','#FFF2D7'];
- // The three edges share a single cable; no repetitive loops or solid border.
+ // Short decorative corner accents, never a continuous border.
  const wire=(points:{x:number;y:number}[])=>{
   ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
   for(let i=1;i<points.length-1;i++){const p=points[i],n=points[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}
   ctx.lineTo(points[points.length-1].x,points[points.length-1].y);ctx.strokeStyle='rgba(113,155,150,.77)';ctx.lineWidth=2;ctx.stroke();
  };
- const top=Array.from({length:29},(_,i)=>({x:20+i*1040/28,y:22+18*Math.sin(i*.39)+6*Math.sin(i*.92)}));
- const side=(right:boolean)=>Array.from({length:26},(_,i)=>({x:(right?1060:20)+(right?-1:1)*(9+10*Math.sin(i*.55))*Math.min(1,i/2),y:top[right?28:0].y+i*1005/25}));
- wire(top);wire(side(false));wire(side(true));
+ const accents=[{x:12,y:12,angle:0},{x:1068,y:12,angle:Math.PI/2},{x:1068,y:1068,angle:Math.PI}];
+ const points=Array.from({length:13},(_,i)=>({x:i*15,y:12+9*Math.sin(i*.48)}));
  function bulb(x:number,y:number,i:number,angle:number){
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);
   const c=palette[(i*3+Math.floor(i/4))%palette.length],r=3.5+(i%3)*.65;
@@ -162,8 +165,10 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(0,5,r,r*1.35,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='rgba(255,255,255,.78)';ctx.beginPath();ctx.ellipse(-r*.25,3,1.1,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
  }
- for(let i=1;i<top.length-1;i+=2){const p=top[i];bulb(p.x,p.y+5,i,.2*Math.sin(i));}
- for(const right of [false,true]){const points=side(right);for(let i=2;i<points.length;i+=2){const p=points[i];bulb(p.x+(right?-3:3),p.y,i+(right?4:0),right?Math.PI/2:-Math.PI/2);}}
+ for(const [index,accent] of accents.entries()){
+  ctx.save();ctx.translate(accent.x,accent.y);ctx.rotate(accent.angle);wire(points);
+  for(let i=1;i<points.length;i+=3){const p=points[i];bulb(p.x,p.y+4,i+index*2,.18*Math.sin(i));}ctx.restore();
+ }
  for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
  ctx.restore();
 }
@@ -217,9 +222,9 @@ function renderDetails(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
   const row=Math.floor(i/3),inRow=Math.min(3,count-row*3),w=(920-gap*(inRow-1))/inRow;
   const x=80+(i%3)*(w+gap),y=top+row*(h+gap);
   card(ctx,x,y,w,h);marker(ctx,x+29,y+31,i+1,16,v.markerStyle);
-  const hasCaption=count<=3&&Boolean(d.caption);
-  ctx.fillStyle='#fff';textBlock(ctx,d.name||'Название детали',x+55,y+15,w-70,hasCaption?82:h-25,30,700);
-  if(hasCaption){ctx.fillStyle='#C9DEEE';textBlock(ctx,d.caption,x+18,y+105,w-36,h-120,26);}
+  const hasCaption=Boolean(d.caption),nameHeight=hasCaption?Math.min(74,h*.39):h-25,captionY=y+15+nameHeight+8;
+  ctx.fillStyle='#fff';textBlock(ctx,d.name||'Название детали',x+55,y+15,w-70,nameHeight, count>3?25:30,700);
+  if(hasCaption){ctx.fillStyle='#C9DEEE';textBlock(ctx,d.caption,x+18,captionY,w-36,Math.max(20,y+h-captionY-12),count>3?21:26);}
  });
 }
 function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages){
@@ -254,15 +259,45 @@ function renderArchive(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
  photoLabel(ctx,v.title,f,'title',true);photoLabel(ctx,v.year,f,'year');
  ctx.save();rounded(ctx,f.x,f.y,f.width,f.height);ctx.clip();
  v.callouts.forEach(c=>{const {box,target}=archiveCalloutGeometry(c),cx=box.x+box.width/2,cy=box.y+box.height/2;
-  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(target.x,target.y);ctx.strokeStyle='#18324B';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#FFFFFF';ctx.lineWidth=3;ctx.stroke();
-  ctx.beginPath();ctx.arc(target.x,target.y,8,0,Math.PI*2);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.strokeStyle='#18324B';ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(target.x,target.y);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='rgba(16,32,49,.55)';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle='#EAF5FF';ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.arc(target.x,target.y,7,0,Math.PI*2);ctx.fillStyle='#D7EDFF';ctx.fill();ctx.strokeStyle='#28465D';ctx.lineWidth=2;ctx.stroke();
  });
- v.callouts.forEach(c=>{const {box}=archiveCalloutGeometry(c);rounded(ctx,box.x,box.y,box.width,box.height);ctx.fillStyle='#F8FBFF';ctx.fill();ctx.strokeStyle='#B9D2E5';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#18324B';textBlock(ctx,c.text||'Доп. информация',box.x+12,box.y+12,box.width-24,box.height-24,24,600);});
+ v.callouts.forEach(c=>{const {box}=archiveCalloutGeometry(c);ctx.save();ctx.shadowColor='rgba(9,24,40,.25)';ctx.shadowBlur=12;ctx.shadowOffsetY=3;rounded(ctx,box.x,box.y,box.width,box.height);const bg=ctx.createLinearGradient(box.x,box.y,box.x,box.y+box.height);bg.addColorStop(0,'#FFFFFF');bg.addColorStop(1,'#E7F1F8');ctx.fillStyle=bg;ctx.fill();ctx.restore();rounded(ctx,box.x,box.y,box.width,box.height);ctx.strokeStyle='rgba(167,197,220,.85)';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#6A9EBD';ctx.fillRect(box.x+15,box.y+16,3,box.height-32);ctx.fillStyle='#18324B';textBlock(ctx,c.text||'Доп. информация',box.x+28,box.y+13,box.width-43,box.height-26,24,600);});
  ctx.restore();
  card(ctx,80,732,920,208);ctx.fillStyle='#A8D9EE';ctx.font='700 32px Arial, sans-serif';ctx.fillText('Что происходит?',104,752);ctx.fillRect(104,796,58,2);ctx.fillStyle='#FFFFFF';textBlock(ctx,v.description||'Добавьте объяснение',104,813,872,109,29);
 }
+
+function passportIcon(ctx:CanvasRenderingContext2D,id:WorkSocialPassportIcon,x:number,y:number){
+ ctx.save();ctx.translate(x,y);ctx.strokeStyle='#D7EFFF';ctx.fillStyle='#D7EFFF';ctx.lineWidth=2.3;ctx.lineCap='round';ctx.lineJoin='round';
+ const line=(...p:number[])=>{ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.stroke();};
+ const circle=(a:number,b:number,r:number)=>{ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.stroke();};
+ switch(id){
+  case 'calendar':ctx.strokeRect(-12,-10,24,22);line(-12,-3,12,-3);line(-6,-14,-6,-6);line(6,-14,6,-6);break;
+  case 'weight':circle(0,-10,4);line(-7,-6,-13,13,13,13,7,-6,-7,-6);break;
+  case 'ruler':ctx.rotate(-.65);ctx.strokeRect(-15,-6,30,12);for(const n of [-9,-3,3,9])line(n,-6,n,0);break;
+  case 'rocket':ctx.beginPath();ctx.moveTo(0,-15);ctx.quadraticCurveTo(13,-6,8,7);ctx.lineTo(-8,7);ctx.quadraticCurveTo(-13,-6,0,-15);ctx.stroke();circle(0,-3,3);line(-4,10,0,15,4,10);break;
+  case 'globe':circle(0,0,13);ctx.beginPath();ctx.ellipse(0,0,6,13,0,0,Math.PI*2);ctx.stroke();line(-12,0,12,0);break;
+  case 'clock':circle(0,0,13);line(0,-8,0,0,7,4);break;
+  case 'gauge':ctx.beginPath();ctx.arc(0,4,13,Math.PI,0);ctx.stroke();line(-13,4,13,4);line(0,4,7,-5);break;
+  case 'user':circle(0,-6,5);ctx.beginPath();ctx.arc(0,13,11,Math.PI,0);ctx.stroke();break;
+  case 'star':ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?6:14;if(!i)ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);else ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();ctx.stroke();break;
+  default:circle(0,0,13);line(0,-1,0,7);ctx.beginPath();ctx.arc(0,-6,1.3,0,Math.PI*2);ctx.fill();
+ }ctx.restore();
+}
+function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>,images:VisualImages){
+ const ctx=photoBase(canvas,'ПАСПОРТ ЭКСПОНАТА',v.brand),frame={x:80,y:170,width:430,height:540};
+ drawPhoto(ctx,images.photo,frame,v.crop);photoLabel(ctx,v.title,frame,'title');
+ const gap=10,n=Math.max(1,v.items.length),h=(540-gap*(n-1))/n;
+ v.items.forEach((item,i)=>{const x=526,y=170+i*(h+gap),w=474;card(ctx,x,y,w,h);
+  const iconY=y+h/2;rounded(ctx,x+12,iconY-23,46,46);ctx.fillStyle='rgba(139,192,226,.18)';ctx.fill();passportIcon(ctx,item.icon,x+35,iconY);
+  ctx.fillStyle='#A8D9EE';textBlock(ctx,item.label,x+72,y+9,138,h-18,24,700);
+  ctx.fillStyle='#FFFFFF';textBlock(ctx,item.value,x+218,y+9,w-231,h-18,25,500);
+ });
+ const facts=v.facts.length,fw=(920-gap*(facts-1))/Math.max(1,facts);
+ v.facts.forEach((fact,i)=>{const x=80+i*(fw+gap);card(ctx,x,730,fw,210);ctx.fillStyle='#FFFFFF';textBlock(ctx,fact||'Интересный факт',x+18,748,fw-36,174,30);});
+}
 export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
- if(v.template==='space-details-v1'||v.template==='space-archive-v1')return {photo:v.photo?await loadVisualPhoto(v.photo):undefined};
+ if(v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1')return {photo:v.photo?await loadVisualPhoto(v.photo):undefined};
  if(v.template==='space-then-now-v1'){const [thenPhoto,nowPhoto]=await Promise.all([v.thenPhoto?loadVisualPhoto(v.thenPhoto):undefined,v.nowPhoto?loadVisualPhoto(v.nowPhoto):undefined]);return {thenPhoto,nowPhoto};}
  return {};
 }
@@ -271,6 +306,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  else if(v.template==='space-three-v1')renderThree(canvas,v);
  else if(v.template==='space-details-v1')renderDetails(canvas,v,images);
  else if(v.template==='space-then-now-v1')renderThenNow(canvas,v,images);
- else renderArchive(canvas,v,images);
+ else if(v.template==='space-archive-v1')renderArchive(canvas,v,images);
+ else renderPassport(canvas,v,images);
  if(v.season==='winter'){const ctx=canvas.getContext('2d');if(ctx)renderWinterOverlay(ctx);}
 }

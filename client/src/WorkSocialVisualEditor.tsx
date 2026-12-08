@@ -4,7 +4,7 @@ import {workSocialApi,type WorkSocialPost,type WorkSocialVisual} from './lib/api
 import {emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,isPhotoTemplate,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates} from './lib/workSocialVisual';
 
 import WorkCreateDialog from './WorkCreateDialog';
-import {DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields,ArchivePhotoFields} from './WorkSocialPhotoFields';
+import {DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields,ArchivePhotoFields,PassportPhotoFields} from './WorkSocialPhotoFields';
 
 export function SocialVisualFields({value,onChange,disabled=false,date,showDownload=true,onUploadDelta,onReady}:{value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean;onUploadDelta?:(delta:number)=>void;onReady?:(ready:boolean)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -49,9 +49,9 @@ export function SocialVisualFields({value,onChange,disabled=false,date,showDownl
  }
  function pointerEnd(e:PointerEvent<HTMLCanvasElement>){if(drag.current?.pointerId!==e.pointerId)return;drag.current=null;setCursor('grab');if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
  function removeSelected(){if(selected===null||disabled)return;if(value.template==='space-details-v1')onChange({...value,details:value.details.filter((_,i)=>i!==selected)});else if(value.template==='space-archive-v1')onChange({...value,callouts:value.callouts.filter((_,i)=>i!==selected)});setSelected(null);setMoving(null);}
- const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
+ const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
  const source2=value.template==='space-then-now-v1'?value.nowPhoto:'';
- const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
+ const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
  const ready=valid&&imagesReady&&!imageLoading&&!hidden.length;
  useEffect(()=>{onReady?.(ready);},[ready,onReady]);
  useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2]);
@@ -69,7 +69,7 @@ export function SocialVisualFields({value,onChange,disabled=false,date,showDownl
     <label>Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label>Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
     <label>Дополнительная информация<input disabled={disabled} maxLength={160} placeholder="Первая космическая скорость" value={value.caption} onChange={e=>onChange({...value,caption:e.target.value})}/><small>{value.caption.length}/160</small></label>
-   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} moving={moving} onMoving={setMoving} onSelected={setSelected}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-archive-v1'?<ArchivePhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} selected={selected} onSelected={setSelected}/>:<>
+   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} moving={moving} onMoving={setMoving} onSelected={setSelected}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-archive-v1'?<ArchivePhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} selected={selected} onSelected={setSelected}/>:value.template==='space-passport-v1'?<PassportPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:<>
     <label>Название экспоната / темы<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
     {(['detail1','detail2','detail3'] as const).map((key,i)=><label key={key}>Деталь {i+1}<input disabled={disabled} maxLength={130} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value})}/><small>{value[key].length}/130</small></label>)}
    </>}

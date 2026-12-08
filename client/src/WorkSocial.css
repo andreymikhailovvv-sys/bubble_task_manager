@@ -191,3 +191,7 @@ dialog.work-social-visual-dialog::backdrop{background:rgba(15,18,28,.32);backdro
 .work-social-post-icons{display:flex;align-items:center;gap:8px;min-height:18px;margin:3px 4px 0;padding-top:5px;border-top:1px solid var(--work-border)}
 .work-social-post-icons .work-social-status{padding:0}
 .work-social-post-icons:empty{min-height:0;padding-top:0;border-top:0;margin:0}
+
+.work-social-passport-item{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.work-social-visual-controls select{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--work-control-border);border-radius:10px;background:var(--work-input);color:var(--work-text);font:inherit}
+.work-social-post-icons{align-self:stretch}

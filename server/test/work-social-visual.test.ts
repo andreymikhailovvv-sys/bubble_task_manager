@@ -50,7 +50,7 @@ test('VDNH branding is isolated to exact organization name',()=>{
 const jpeg='data:image/jpeg;base64,'+Buffer.from([255,216,255,217]).toString('base64');
 const point={x:.25,y:.75,name:'Антенна',caption:'Передаёт сигнал'};
 const details={template:'space-details-v1' as const,photo:jpeg,details:[point],brand:'Центр «Космонавтика и авиация»',season:'winter' as const};
-test('interesting details accepts one to five points and captions only up to three',()=>{
+test('interesting details accepts one to five points and preserves captions at every point count',()=>{
  assert.equal(canonicalSocialRubric('Три детали'),'Интересные детали');
  assert.equal(templateForRubric('Три детали')?.id,'space-details-v1');
  assert.deepEqual(parseSocialVisual(details,'space-v1','Интересные детали'),details);
@@ -59,12 +59,12 @@ test('interesting details accepts one to five points and captions only up to thr
  assert.equal(parseSocialVisual({...details,details:Array.from({length:6},()=>point)},'space-v1'),null);
  assert.equal(parseSocialVisual({...details,details:[{...point,x:1.01}]},'space-v1'),null);
  assert.equal(parseSocialVisual({...details,details:[{...point,y:NaN}]},'space-v1'),null);
- assert.equal(parseSocialVisual({...details,details:Array.from({length:4},()=>point)},'space-v1'),null);
+ assert.deepEqual(parseSocialVisual({...details,details:Array.from({length:4},()=>point)},'space-v1'),{...details,details:Array.from({length:4},()=>point)});
  const five={...details,details:Array.from({length:5},()=>({...point,caption:''}))};
  assert.deepEqual(parseSocialVisual(five,'space-v1'),five);
  assert.equal(validSpaceVisual(five),true);
  const four=addVisualDetail([point,point,point],.4,.8);
- assert.equal(four.length,4);assert.ok(four.every(p=>p.caption===''));
+ assert.equal(four.length,4);assert.deepEqual(four.slice(0,3),[point,point,point]);assert.equal(four[3].caption,'');
  assert.deepEqual(containedPhotoRect(1000,500,0,0,500,500),{x:0,y:125,width:500,height:250});
 });
 test('then-now requires two photos, titles and both comparison panels',()=>{
@@ -152,4 +152,11 @@ test('comparison years are optional for old records and saved for new layouts',(
  assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
  assert.equal(validSpaceVisual(input),true);
  assert.equal(parseSocialVisual({...input,nowYear:'x'.repeat(17)},'space-v1'),null);
+});
+
+test('passport accepts photo, six bounded icon rows and one to three facts',()=>{
+ const input={template:'space-passport-v1' as const,photo:jpeg,title:'Экспонат',items:[{icon:'calendar' as const,label:'Год',value:'1961'}],facts:['Исторический факт'],brand:'Космос',season:'winter' as const};
+ assert.equal(templateForRubric('Паспорт экспоната')?.id,input.template);assert.deepEqual(parseSocialVisual(input,'space-v1','Паспорт экспоната'),input);assert.equal(validSpaceVisual(input),true);
+ assert.equal(parseSocialVisual({...input,items:Array(7).fill(input.items[0])},'space-v1'),null);assert.equal(parseSocialVisual({...input,facts:[]},'space-v1'),null);assert.equal(parseSocialVisual({...input,facts:Array(4).fill('Факт')},'space-v1'),null);assert.equal(parseSocialVisual({...input,items:[{...input.items[0],icon:'unknown'}]},'space-v1'),null);
+ const stored=splitSocialVisual(input);assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),input);
 });

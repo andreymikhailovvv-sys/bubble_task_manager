@@ -54,7 +54,7 @@ test('photo layouts preserve source photos outside weekly metadata and expose po
  const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
  const [fields,renderer,route]=await Promise.all([read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
  assert.match(await read('WorkSocialVisualEditor.tsx'),/getBoundingClientRect/);
- assert.match(fields,/value.details.length<=3/);
+ assert.match(fields,/Короткая подпись/);
  assert.match(fields,/Что изменилось/);
  assert.match(fields,/Что это дает/);
  assert.match(renderer,/containedPhotoRect/);

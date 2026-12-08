@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import {MapPin,Trash2,Upload,Move} from 'lucide-react';
 import type {WorkSocialVisual,WorkSocialPhotoCrop} from './lib/api';
-import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop} from './lib/workSocialVisual';
+import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop,passportIcons} from './lib/workSocialVisual';
 type Details=Extract<WorkSocialVisual,{template:'space-details-v1'}>;
 type Archive=Extract<WorkSocialVisual,{template:'space-archive-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
@@ -35,11 +35,11 @@ export function DetailsPhotoFields({value,onChange,disabled,onUploadDelta,moving
   <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>{if(value.details.length&&!window.confirm('Заменить фотографию и сбросить метки?'))return;onChange({...value,photo,details:[],crop:{...defaultPhotoCrop}});onMoving(null);onSelected(null);}}/>
   {value.photo&&<><small>{moving!==null?'Нажмите на фото слева, чтобы перенести метку '+(moving+1):'Нажмите на фото слева, чтобы добавить метку, или перетащите её мышью.'}</small>
    <div className="work-social-inline"><strong>{value.details.length}/5 деталей</strong>{value.details.length<5&&<button type="button" disabled={disabled} onClick={()=>{onChange({...value,details:addVisualDetail(value.details,.5,.5)});onMoving(value.details.length);onSelected(value.details.length);}}><MapPin size={15}/> Добавить метку</button>}</div>
-   {value.details.length===3&&<small>При добавлении четвёртой детали дополнительные подписи будут очищены: останутся только названия.</small>}
+   {value.details.length>3&&<small>Подписи сохраняются. При четырёх или пяти деталях размер текста подбирается автоматически.</small>}
    {value.details.map((d,i)=><div className="work-social-photo-detail" key={i}>
     <div className="work-social-inline"><strong>Деталь {i+1}</strong><button type="button" disabled={disabled} aria-pressed={moving===i} onClick={()=>onMoving(moving===i?null:i)}><Move size={14}/> Переместить</button><button type="button" disabled={disabled} aria-label={'Удалить деталь '+(i+1)} onClick={()=>{onChange({...value,details:value.details.filter((_,j)=>j!==i)});onMoving(null);onSelected(null);}}><Trash2 size={14}/></button></div>
     <label>Название<input disabled={disabled} maxLength={60} value={d.name} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,name:e.target.value}:item)})}/></label>
-    {value.details.length<=3&&<label>Короткая подпись<input disabled={disabled} maxLength={90} value={d.caption} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,caption:e.target.value}:item)})}/></label>}
+    {<label>Короткая подпись<input disabled={disabled} maxLength={90} value={d.caption} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,caption:e.target.value}:item)})}/></label>}
     {moving===i&&<div className="work-social-marker-coordinates"><label>По горизонтали, %<input type="number" min={0} max={100} step={1} value={Math.round(d.x*100)} disabled={disabled} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,x:Math.max(0,Math.min(100,Number(e.target.value)))/100}:item)})}/></label><label>По вертикали, %<input type="number" min={0} max={100} step={1} value={Math.round(d.y*100)} disabled={disabled} onChange={e=>onChange({...value,details:value.details.map((item,j)=>j===i?{...item,y:Math.max(0,Math.min(100,Number(e.target.value)))/100}:item)})}/></label></div>}
    </div>)}
   </>}
@@ -72,5 +72,21 @@ export function ArchivePhotoFields({value,onChange,disabled,onUploadDelta,select
    {selected===i&&<div className="work-social-marker-coordinates">{(['x','y','targetX','targetY'] as const).map((k,j)=><label key={k}>{['Плашка X','Плашка Y','Точка X','Точка Y'][j]}<input type="range" min={0} max={1} step={.01} disabled={disabled} value={c[k]} onChange={e=>patch(i,{[k]:Number(e.target.value)})}/></label>)}</div>}</div>)}
   </>}
   <label>Что происходит<input disabled={disabled} maxLength={300} value={value.description} onChange={e=>onChange({...value,description:e.target.value})}/><small>{value.description.length}/300</small></label>
+ </div>;
+}
+
+export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Extract<WorkSocialVisual,{template:'space-passport-v1'}>;onChange:(v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+ const patch=(i:number,data:Partial<typeof value.items[number]>)=>onChange({...value,items:value.items.map((item,j)=>i===j?{...item,...data}:item)});
+ return <div className="work-social-photo-fields">
+  <label>Название экспоната<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
+  <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:{...defaultPhotoCrop}})}/>
+  {value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
+  <div className="work-social-inline"><strong>Характеристики · {value.items.length}/6</strong><button type="button" disabled={disabled||value.items.length>=6} onClick={()=>onChange({...value,items:[...value.items,{icon:'info',label:'',value:''}]})}>＋ Добавить пункт</button></div>
+  {value.items.map((item,i)=><div className="work-social-photo-detail" key={i}><div className="work-social-inline"><strong>Пункт {i+1}</strong><button type="button" disabled={disabled} aria-label={'Удалить пункт '+(i+1)} onClick={()=>onChange({...value,items:value.items.filter((_,j)=>j!==i)})}><Trash2 size={15}/></button></div>
+   <label>Иконка<select disabled={disabled} value={item.icon} onChange={e=>{const icon=passportIcons.find(k=>k.id===e.target.value);if(icon)patch(i,{icon:icon.id});}}>{passportIcons.map(icon=><option key={icon.id} value={icon.id}>{icon.label}</option>)}</select></label>
+   <div className="work-social-passport-item"><label>Название<input disabled={disabled} maxLength={48} value={item.label} onChange={e=>patch(i,{label:e.target.value})}/></label><label>Пояснение<input disabled={disabled} maxLength={90} value={item.value} onChange={e=>patch(i,{value:e.target.value})}/></label></div>
+  </div>)}
+  <div className="work-social-inline"><strong>Интересные факты · {value.facts.length}/3</strong><button type="button" disabled={disabled||value.facts.length>=3} onClick={()=>onChange({...value,facts:[...value.facts,'']})}>＋ Добавить факт</button></div>
+  {value.facts.map((fact,i)=><div className="work-social-photo-detail" key={i}><label>Факт {i+1}<textarea rows={2} maxLength={150} disabled={disabled} value={fact} onChange={e=>onChange({...value,facts:value.facts.map((f,j)=>i===j?e.target.value.replace(/[\r\n\t]/g,' '):f)})}/></label>{value.facts.length>1&&<button type="button" disabled={disabled} onClick={()=>onChange({...value,facts:value.facts.filter((_,j)=>j!==i)})}><Trash2 size={14}/> Удалить</button>}</div>)}
  </div>;
 }
