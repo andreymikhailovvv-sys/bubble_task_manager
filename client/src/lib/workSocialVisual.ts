@@ -4,7 +4,8 @@ export const spaceTemplate={id:'space-number-v1',rubric:'Космос в циф�
 export const threeTemplate={id:'space-three-v1',rubric:'Три детали (архивный макет)',width:1080,height:1080} as const;
 export const detailsTemplate={id:'space-details-v1',rubric:'Интересные детали',width:1080,height:1080} as const;
 export const thenNowTemplate={id:'space-then-now-v1',rubric:'Тогда/сейчас',width:1080,height:1080} as const;
-export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate] as const;
+export const archiveTemplate={id:'space-archive-v1',rubric:'Архивный кадр',width:1080,height:1080} as const;
+export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate,archiveTemplate] as const;
 export const allVisualTemplates=[...visualTemplates,threeTemplate] as const;
 export type VisualTemplateId=WorkSocialVisual['template'];
 const rubricKey=(v:string)=>v.trim().replace(/\s+/gu,' ').normalize('NFC').toLocaleLowerCase('ru-RU');
@@ -15,15 +16,16 @@ export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual
  switch(template){
   case 'space-number-v1':return {template,value:'',unit:'',caption:'',...common};
   case 'space-three-v1':return {template,title:'',detail1:'',detail2:'',detail3:'',...common};
-  case 'space-details-v1':return {template,photo:'',details:[],...common};
-  case 'space-then-now-v1':return {template,thenPhoto:'',nowPhoto:'',thenTitle:'',nowTitle:'',thenCaption:'',nowCaption:'',changed:'',benefit:'',...common};
+  case 'space-details-v1':return {template,photo:'',title:'',details:[],...common};
+  case 'space-archive-v1':return {template,photo:'',title:'',year:'',callouts:[],description:'',...common};
+  case 'space-then-now-v1':return {template,thenPhoto:'',nowPhoto:'',thenTitle:'',nowTitle:'',thenCaption:'',nowCaption:'',thenYear:'',nowYear:'',changed:'',benefit:'',...common};
  }
 }
 export const emptySpaceVisual=()=>emptyVisual(spaceTemplate.id);
 export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function isVisualPhoto(s:string){return s.length<=MAX_VISUAL_PHOTO_LENGTH&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(s);}
-export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1';}
-export function hasPhotoPayload(v:WorkSocialVisual){return v.template==='space-details-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
+export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1';}
+export function hasPhotoPayload(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-archive-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
 export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
 export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=2.5&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual){
@@ -31,8 +33,9 @@ export function validSpaceVisual(v:WorkSocialVisual){
  if(!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
- if(v.template==='space-details-v1')return validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90)&&(v.details.length<=3||!d.caption.trim()));
- return validPhotoCrop(v.thenCrop)&&validPhotoCrop(v.nowCrop)&&isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto)&&field(v.thenTitle,60,true)&&field(v.nowTitle,60,true)&&field(v.thenCaption,100)&&field(v.nowCaption,100)&&field(v.changed,150,true)&&field(v.benefit,150,true);
+ if(v.template==='space-archive-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&field(v.year,16,true)&&field(v.description,300,true)&&v.callouts.length<=3&&v.callouts.every(c=>field(c.text,90,true)&&[c.x,c.y,c.targetX,c.targetY].every(n=>Number.isFinite(n)&&n>=0&&n<=1));
+ if(v.template==='space-details-v1')return field(v.title??'',90)&&validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&field(d.name,60,true)&&field(d.caption,90)&&(v.details.length<=3||!d.caption.trim()));
+ return field(v.thenYear??'',16)&&field(v.nowYear??'',16)&&validPhotoCrop(v.thenCrop)&&validPhotoCrop(v.nowCrop)&&isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto)&&field(v.thenTitle,60,true)&&field(v.nowTitle,60,true)&&field(v.thenCaption,100)&&field(v.nowCaption,100)&&field(v.changed,150,true)&&field(v.benefit,150,true);
 }
 export function addVisualDetail(details:Extract<WorkSocialVisual,{template:'space-details-v1'}>['details'],x:number,y:number){
  if(details.length>=5||!Number.isFinite(x)||!Number.isFinite(y))return details;
@@ -221,7 +224,7 @@ function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
  });
 }
 export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
- if(v.template==='space-details-v1')return {photo:v.photo?await loadVisualPhoto(v.photo):undefined};
+ if(v.template==='space-details-v1'||v.template==='space-archive-v1')return {photo:v.photo?await loadVisualPhoto(v.photo):undefined};
  if(v.template==='space-then-now-v1'){const [thenPhoto,nowPhoto]=await Promise.all([v.thenPhoto?loadVisualPhoto(v.thenPhoto):undefined,v.nowPhoto?loadVisualPhoto(v.nowPhoto):undefined]);return {thenPhoto,nowPhoto};}
  return {};
 }
@@ -229,6 +232,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  if(v.template==='space-number-v1')renderNumber(canvas,v);
  else if(v.template==='space-three-v1')renderThree(canvas,v);
  else if(v.template==='space-details-v1')renderDetails(canvas,v,images);
- else renderThenNow(canvas,v,images);
+ else if(v.template==='space-then-now-v1')renderThenNow(canvas,v,images);
+ else renderArchive(canvas,v,images);
  if(v.season==='winter'){const ctx=canvas.getContext('2d');if(ctx)renderWinterOverlay(ctx);}
 }

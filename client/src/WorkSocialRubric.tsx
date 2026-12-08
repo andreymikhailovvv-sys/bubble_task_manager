@@ -1,6 +1,6 @@
 export function rubricColor(rubric:string){
  const key=rubric.trim().replace(/\s+/gu,' ').normalize('NFC').toLocaleLowerCase('ru-RU');
- const known=['космос в цифрах','интересные детали','тогда/сейчас'];
+ const known=['космос в цифрах','интересные детали','тогда/сейчас','архивный кадр'];
  if(key==='три детали')return 1;
  const index=known.indexOf(key);if(index>=0)return index;
  let hash=0;for(const c of key)hash=(Math.imul(hash,31)+c.charCodeAt(0))>>>0;
