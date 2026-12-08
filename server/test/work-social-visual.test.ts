@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame} from '../../client/src/lib/workSocialVisual.js';
+import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -118,4 +118,38 @@ test('photo styles round-trip, reject invalid zoom and keep old records compatib
  const comparison={template:'space-then-now-v1' as const,thenPhoto:jpeg,nowPhoto:jpeg,thenTitle:'Тогда',nowTitle:'Сейчас',thenCaption:'',nowCaption:'',changed:'Размер',benefit:'Удобство',brand:'',season:'normal' as const,thenCrop:crop,nowCrop:{zoom:1,x:0,y:1}};
  assert.deepEqual(parseSocialVisual(comparison,'space-v1'),comparison);
  assert.equal(validSpaceVisual(comparison),true);
+});
+
+test('archive annotations validate and round-trip with separately stored photos',()=>{
+ const input={template:'space-archive-v1' as const,photo:jpeg,title:'Архивный снимок',year:'1961',description:'Подготовка к полёту',callouts:[{text:'Антенна',x:.2,y:.4,targetX:.7,targetY:.8}],brand:'Космос',season:'winter' as const};
+ assert.equal(templateForRubric('Архивный кадр')?.id,'space-archive-v1');
+ assert.equal(socialTemplateFor('Архивный кадр'),'space-archive-v1');
+ assert.deepEqual(parseSocialVisual(input,'space-v1','Архивный кадр'),input);
+ assert.equal(validSpaceVisual(input),true);
+ assert.equal(parseSocialVisual({...input,callouts:Array(4).fill(input.callouts[0])},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,callouts:[{...input.callouts[0],targetY:1.1}]},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,description:''},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,callouts:[]},'space-v1')?.template,'space-archive-v1');
+ assert.equal(parseSocialVisual(input,'space-v1','Тогда/сейчас'),null);
+ const stored=splitSocialVisual(input);assert.equal('photo' in stored.visual&&stored.visual.photo,'');
+ assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),input);
+ const withTitle={...details,title:'Скафандр'};
+ assert.deepEqual(parseSocialVisual(withTitle,'space-v1'),withTitle);
+ assert.equal(parseSocialVisual({...withTitle,title:'x'.repeat(91)},'space-v1'),null);
+});
+test('archive box and point drag coordinates stay in the image and round-trip',()=>{
+ for(const x of [0,.5,1])for(const y of [0,.5,1]){
+  const g=archiveCalloutGeometry({x,y,targetX:x,targetY:y});
+  assert.ok(pointInPhotoFrame(archivePhotoFrame,g.box.x,g.box.y));
+  assert.ok(pointInPhotoFrame(archivePhotoFrame,g.box.x+g.box.width,g.box.y+g.box.height));
+  assert.deepEqual(archiveDragCoordinates('box',g.box.x+g.box.width/2,g.box.y+g.box.height/2),{x,y});
+  assert.deepEqual(archiveDragCoordinates('target',g.target.x,g.target.y),{targetX:x,targetY:y});
+ }
+ assert.deepEqual(archiveDragCoordinates('target',-100,2000),{targetX:0,targetY:1});
+});
+test('comparison years are optional for old records and saved for new layouts',()=>{
+ const input={template:'space-then-now-v1' as const,thenPhoto:jpeg,nowPhoto:jpeg,thenTitle:'Тогда',nowTitle:'Сейчас',thenCaption:'Старая подпись',nowCaption:'',changed:'Размер',benefit:'Удобство',brand:'',season:'normal' as const,thenYear:'1961',nowYear:'2026'};
+ assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
+ assert.equal(validSpaceVisual(input),true);
+ assert.equal(parseSocialVisual({...input,nowYear:'x'.repeat(17)},'space-v1'),null);
 });
