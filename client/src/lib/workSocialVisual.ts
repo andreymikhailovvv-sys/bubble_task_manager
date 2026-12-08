@@ -208,9 +208,9 @@ function renderDetails(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
  const ctx=photoBase(canvas,'ИНТЕРЕСНЫЕ ДЕТАЛИ',v.brand);
  const count=v.details.length,frame=detailsPhotoFrame(count);
  const rect=drawPhoto(ctx,images.photo,frame,v.crop);
- if(rect){ctx.save();rounded(ctx,frame.x,frame.y,frame.width,frame.height);ctx.clip();v.details.forEach((d,i)=>{const p=photoPoint(rect,d.x,d.y);if(pointInPhotoFrame(frame,p.x,p.y))marker(ctx,p.x,p.y,i+1,23,v.markerStyle);});ctx.restore();}
  photoLabel(ctx,v.title??'',frame,'title');
- const top=frame.y+frame.height+16,available=950-top,gap=12,columns=Math.min(count,3),rows=Math.ceil(count/3);
+ if(rect){ctx.save();rounded(ctx,frame.x,frame.y,frame.width,frame.height);ctx.clip();v.details.forEach((d,i)=>{const p=photoPoint(rect,d.x,d.y);if(pointInPhotoFrame(frame,p.x,p.y))marker(ctx,p.x,p.y,i+1,23,v.markerStyle);});ctx.restore();}
+ const top=frame.y+frame.height+16,available=950-top,gap=12,rows=Math.ceil(count/3);
  if(!count)return;
  const h=(available-gap*(rows-1))/rows;
  v.details.forEach((d,i)=>{
@@ -251,6 +251,7 @@ export function archiveDragCoordinates(kind:'box'|'target',x:number,y:number){
 function renderArchive(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-archive-v1'}>,images:VisualImages){
  const ctx=photoBase(canvas,'АРХИВНЫЙ КАДР',v.brand),f=archivePhotoFrame;
  drawPhoto(ctx,images.photo,f,v.crop);
+ photoLabel(ctx,v.title,f,'title',true);photoLabel(ctx,v.year,f,'year');
  ctx.save();rounded(ctx,f.x,f.y,f.width,f.height);ctx.clip();
  v.callouts.forEach(c=>{const {box,target}=archiveCalloutGeometry(c),cx=box.x+box.width/2,cy=box.y+box.height/2;
   ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(target.x,target.y);ctx.strokeStyle='#18324B';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle='#FFFFFF';ctx.lineWidth=3;ctx.stroke();
@@ -258,7 +259,6 @@ function renderArchive(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
  });
  v.callouts.forEach(c=>{const {box}=archiveCalloutGeometry(c);rounded(ctx,box.x,box.y,box.width,box.height);ctx.fillStyle='#F8FBFF';ctx.fill();ctx.strokeStyle='#B9D2E5';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#18324B';textBlock(ctx,c.text||'Доп. информация',box.x+12,box.y+12,box.width-24,box.height-24,24,600);});
  ctx.restore();
- photoLabel(ctx,v.title,f,'title',true);photoLabel(ctx,v.year,f,'year');
  card(ctx,80,732,920,208);ctx.fillStyle='#A8D9EE';ctx.font='700 32px Arial, sans-serif';ctx.fillText('Что происходит?',104,752);ctx.fillRect(104,796,58,2);ctx.fillStyle='#FFFFFF';textBlock(ctx,v.description||'Добавьте объяснение',104,813,872,109,29);
 }
 export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
