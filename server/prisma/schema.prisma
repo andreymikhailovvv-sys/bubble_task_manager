@@ -244,6 +244,7 @@ model Organization {
   scheduleLayouts Json @default("{}")
   socialPlans OrganizationSocialPlan[]
   socialVisualPackage String @default("")
+  socialVisualBranding Json @default("{}")
   socialRubrics OrganizationSocialRubric[]
   storageFolders OrganizationStorageFolder[]
   storageFiles OrganizationStorageFile[]
