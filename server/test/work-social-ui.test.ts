@@ -17,3 +17,15 @@ test('module is integrated with tenant tabs, settings, and permissions',async()=
  assert.match(role,/social\.review/);
  assert.match(admin,/'social'/);
 });
+
+test('week opens a document with full post editors and owner-managed roles',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [view,week,editor,team]=await Promise.all(['WorkSocialView.tsx','WorkSocialWeekDocument.tsx','WorkSocialPostEditor.tsx','WorkSocialTeam.tsx'].map(read));
+ assert.match(view,/work-social-week-link/);
+ assert.match(view,/commentCount/);
+ assert.match(view,/canManageRoles/);
+ assert.match(week,/WorkSocialPostEditor inline initialPost/);
+ assert.match(editor,/range\.cloneRange\(\)/);
+ assert.match(editor,/Проверено/);
+ assert.match(team,/workSocialApi\.setRole/);
+});

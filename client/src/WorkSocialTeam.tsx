@@ -1,0 +1,10 @@
+import {useEffect,useState} from 'react';
+import {workSocialApi,type WorkSocialMember,type WorkSocialRole} from './lib/api';
+import WorkCreateDialog from './WorkCreateDialog';
+const labels:Record<WorkSocialRole,string>={viewer:'Наблюдатель',author:'Автор',editor:'Редактор'};
+export default function WorkSocialTeam({organizationId,onClose}:{organizationId:string;onClose:()=>void}){
+ const [members,setMembers]=useState<WorkSocialMember[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{let live=true;void workSocialApi.team(organizationId).then(r=>{if(live)setMembers(r.members);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Не удалось загрузить команду');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[organizationId]);
+ const change=async(member:WorkSocialMember,role:WorkSocialRole)=>{if(busy||member.role===role)return;setBusy(true);setError('');try{await workSocialApi.setRole(organizationId,member.id,role);setMembers(old=>old.map(m=>m.id===member.id?{...m,role}:m));}catch(e){setError(e instanceof Error?e.message:'Не удалось назначить роль');}finally{setBusy(false);}};
+ return <WorkCreateDialog title="Авторы и редакторы" busy={busy} error={error} onClose={onClose}><div className="work-social-team"><p>Роли действуют только в модуле «Социальные сети» и не меняют должности или права в других разделах.</p><p><strong>Автор:</strong> пишет и исправляет посты, комментирует и отправляет на проверку. <strong>Редактор:</strong> также проверяет тексты и назначает статусы. <strong>Наблюдатель:</strong> только читает при наличии доступа.</p>{loading?<p role="status">Загружаем сотрудников…</p>:members.map(m=><div className="work-social-team-row" key={m.id}><div><strong>{m.name}</strong>{m.isOwner&&<small>Владелец · постоянные права редактора</small>}</div><select aria-label={'Роль: '+m.name} value={m.role} disabled={busy||m.isOwner} onChange={e=>void change(m,e.target.value as WorkSocialRole)}>{Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>)}</div></WorkCreateDialog>;
+}

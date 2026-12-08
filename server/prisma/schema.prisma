@@ -297,6 +297,7 @@ model OrganizationMember {
   userId         String
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   role           OrganizationRole @default(MEMBER)
+  socialRole     String           @default("viewer")
   customRoleId String?
   customRole OrganizationCustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
   departmentId   String?
