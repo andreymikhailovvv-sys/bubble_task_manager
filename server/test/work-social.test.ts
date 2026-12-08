@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview} from '../src/lib/work-social.js';
+import {parseWorkPermissions,effectiveWorkPermissions} from '../src/lib/work-permissions.js';
+import {parseWorkKeys,WORK_MODULES,workModuleEnabled} from '../src/lib/work-modules.js';
+test('calendar uses Monday and date-only values across leap years and month boundaries',()=>{
+ assert.equal(socialDate('2028-02-29'),'2028-02-29');assert.equal(socialDate('2026-02-29'),null);
+ assert.equal(socialWeek('2027-01-01'),'2026-12-28');
+ assert.deepEqual(socialMonth('2026-12'),{start:'2026-11-30',end:'2027-01-04'});
+ assert.equal(socialMonth('2026-13'),null);
+});
+test('review cannot bypass submission or change a published post',()=>{
+ assert.equal(canSocialReview('draft','approved'),false);
+ assert.equal(canSocialReview('in_review','approved'),true);
+ assert.equal(canSocialReview('in_review','needs_fixes'),true);
+ assert.equal(canSocialReview('approved','published'),true);
+ assert.equal(canSocialReview('published','draft'),false);
+});
+test('anchor coordinates match the exact saved text including UTF-16',()=>{
+ const body='🚀 Космос';
+ assert.equal(validSocialAnchor(body,3,9,'Космос'),true);
+ assert.equal(validSocialAnchor(body,2,9,'Космос'),false);
+ assert.equal(validSocialAnchor(body,-1,9,body),false);
+});
+test('module is opt in and permissions have dependencies',()=>{
+ assert.deepEqual(parseWorkKeys(['social'],WORK_MODULES),['social']);
+ assert.equal(workModuleEnabled(['projects'],'social'),false);
+ assert.equal(parseWorkPermissions(['social.review']),null);
+ assert.equal(parseWorkPermissions(['social.read','social.review']),null);
+ assert.deepEqual(parseWorkPermissions(['social.review','social.write','social.read']),['social.read','social.write','social.review']);
+ assert.equal(effectiveWorkPermissions({organizationId:'a',role:'MEMBER'}).includes('social.review'),false);
+});
