@@ -95,8 +95,8 @@ const confirmVerification = async (input: { tokenHash?: string; userId?: string;
           // trial. This transaction consumes the confirmation token atomically.
           trialCreditsPendingEmailVerification: false,
           aiTrialGrantedAt: now,
-          aiBonusCreditsMilli: { increment: creditsToMilli(100) },
-          aiCredits: { increment: 100 }
+          aiBonusCreditsMilli: { increment: creditsToMilli(300) },
+          aiCredits: { increment: 300 }
         } : {})
       } });
       // A used link cannot leave behind a working code, or vice versa.

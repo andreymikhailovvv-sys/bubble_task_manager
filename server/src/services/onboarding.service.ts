@@ -19,14 +19,11 @@ const getCurrentWeekDate = (firstLaunchAt: Date, dayOffset: number, hourUtc: num
 
 const calcScore = (importance: number, urgency: number) => Number((importance * 0.6 + urgency * 0.4).toFixed(2));
 
-// Stable, account-owned ID: never complete a user's unrelated task by its title.
-export const onboardingEntryTaskId = (userId: string) => 'onboarding-entry:' + userId;
-
 export const onboardingService = {
   async completeWorkspaceEntry(userId: string, client: PrismaTransaction = prisma) {
-    await client.task.updateMany({
-      where: { id: onboardingEntryTaskId(userId), userId, status: 'TODO' },
-      data: { status: 'DONE' }
+    await client.plannerAchievementEvent.createMany({
+      data: [{userId, kind:'workspaceEntry', key:'first'}],
+      skipDuplicates:true
     });
   },
   async ensureDefaultsForNewUser(userId: string, firstLaunchAt = new Date(), client: PrismaTransaction = prisma) {
@@ -88,21 +85,6 @@ export const onboardingService = {
       }
     };
 
-    await client.task.create({
-      data: {
-        id: onboardingEntryTaskId(userId),
-        title: 'Обучение: Зайти в Планировыч',
-        description: 'Открыть рабочее пространство Планировыча. Задача завершится автоматически при входе.',
-        userId,
-        sphereId: sphereByKey.personal.id,
-        importance: 3,
-        urgency: 3,
-        priorityScore: calcScore(3, 3),
-        dueDate: null,
-        notifyBeforeMinutes: null,
-        aiNotificationsEnabled: false
-      }
-    });
 
     await createTask({
       title: 'Обучение: Добавить первую задачу',

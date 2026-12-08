@@ -73,9 +73,9 @@ if (isGoogleAuthEnabled) {
                   googleSub,
                   name: displayName,
                   avatarUrl,
-                  aiCredits: 100,
+                  aiCredits: 300,
                   aiIncludedCreditsMilli: 0,
-                  aiBonusCreditsMilli: creditsToMilli(100),
+                  aiBonusCreditsMilli: creditsToMilli(300),
                   aiCreditsPeriod: currentAiCreditsPeriod(),
                   aiTrialGrantedAt: new Date()
                 }

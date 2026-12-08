@@ -3,6 +3,11 @@ export type AchievementProgress={level:number;activatedAt:string;tasks:number;su
 export type AchievementChange={title:string;before:number;after:number;total:number};
 export function achievementItems(progress:AchievementProgress|null):AchievementItem[]{
  if(progress?.items?.length)return progress.items;
+ if(!progress)return [
+ {key:'workspaceEntry',title:'Зайти в Планировыч AI',target:1,value:0},
+ {key:'firstTask',title:'Создать первую задачу',target:1,value:0},
+ {key:'firstHabit',title:'Создать первую привычку',target:1,value:0}
+ ];
  return [
  {key:'tasks',title:'Выполнить 5 задач',target:5,value:progress?.tasks??0},
  {key:'subtasks',title:'Выполнить 10 подзадач',target:10,value:progress?.subtasks??0},

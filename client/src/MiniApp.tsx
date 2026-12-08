@@ -4726,7 +4726,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               <div className="miniapp-workspace-utilities-panel relative inline-flex shrink-0 items-center gap-1"
                 role={undefined}
                 aria-label="Управление сервисом">
-              <button type="button" onClick={() => { if (currentUser?.isGuest && isWebRuntime) { setIsCreditPurchaseOpen(false); openAuthModal('register'); } else { setCreditPopoverView('purchase'); setIsCreditPurchaseOpen((open) => !open); } }} data-subscription-limit={activeSubscription ? true : undefined} className="miniapp-credit-badge inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 100 ИИ-кредитов' : 'Купить AI-кредиты'} aria-label={activeSubscription ? `Дневной лимит ИИ: ${subscriptionDailyRemaining(currentUser?.subscriptionLimit) ?? '…'}%` : `AI-кредиты: ${aiCredits}`} aria-expanded={isCreditPurchaseOpen}>
+              <button type="button" onClick={() => { if (currentUser?.isGuest && isWebRuntime) { setIsCreditPurchaseOpen(false); openAuthModal('register'); } else { setCreditPopoverView('purchase'); setIsCreditPurchaseOpen((open) => !open); } }} data-subscription-limit={activeSubscription ? true : undefined} className="miniapp-credit-badge inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 300 ИИ-кредитов' : 'Купить AI-кредиты'} aria-label={activeSubscription ? `Дневной лимит ИИ: ${subscriptionDailyRemaining(currentUser?.subscriptionLimit) ?? '…'}%` : `AI-кредиты: ${aiCredits}`} aria-expanded={isCreditPurchaseOpen}>
                 {activeSubscription ? <SubscriptionDailyRing limit={currentUser?.subscriptionLimit} compact/> : <>
                   <Coins size={15} />
                   {displayMode === 'timeline' ? <span className="miniapp-utility-menu-label">Кредиты</span> : null}
@@ -6513,7 +6513,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               <h2 id="miniapp-auth-title" className="text-lg font-semibold">{authModalMode === 'login' ? 'Вход в аккаунт' : 'Регистрация'}</h2>
               <button type="button" onClick={closeAuthModal} disabled={authSubmitting} className="rounded-full p-2 text-slate-300 hover:bg-slate-800" aria-label="Закрыть"><X size={18} /></button>
             </div>
-            {authModalMode === 'register' && currentUser?.isGuest ? <p className="mb-3 rounded-xl border border-violet-400/40 bg-violet-500/10 p-3 text-xs text-violet-100">Подтвердите почту после регистрации, чтобы получить 100 пробных ИИ-кредитов. Гостевые задачи сохранятся.</p> : null}
+            {authModalMode === 'register' && currentUser?.isGuest ? <p className="mb-3 rounded-xl border border-violet-400/40 bg-violet-500/10 p-3 text-xs text-violet-100">Подтвердите почту после регистрации, чтобы получить 300 пробных ИИ-кредитов. Гостевые задачи сохранятся.</p> : null}
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void submitAuth(); }}>
               <label className="block space-y-1 text-xs text-slate-300">
                 <span>{authModalMode === 'register' ? 'Логин' : 'Логин или подтверждённая почта'}</span>

@@ -8,6 +8,7 @@ test('achievement migration excludes history and preserves unique post-launch ta
  const activation=await prisma.plannerAchievementLevel.findUniqueOrThrow({where:{level:1}});
  const user=await prisma.user.create({data:{email:'achievement-'+randomUUID()+'@example.test',timeZone:'UTC'}});
  try{
+   await prisma.plannerAchievementProgress.create({data:{userId:user.id,level:2,startedAt:activation.activatedAt}});
    const task=await prisma.task.create({data:{userId:user.id,title:'Root'}});
    const subtask=await prisma.task.create({data:{userId:user.id,title:'Child',parentTaskId:task.id}});
    const event=await prisma.task.create({data:{userId:user.id,title:'Event',taskType:'EVENT'}});
@@ -49,14 +50,14 @@ test('unlock is per-account, preserves completed rewards and deduplicates new no
  const activation=await prisma.plannerAchievementLevel.findUniqueOrThrow({where:{level:1}});
  const user=await prisma.user.create({data:{email:'achievement-levels-'+randomUUID()+'@example.test',timeZone:'UTC'}});
  try{
-   await prisma.plannerAchievementProgress.create({data:{userId:user.id,level:1,startedAt:activation.activatedAt,bestHabitStreak:10}});
+   await prisma.plannerAchievementProgress.create({data:{userId:user.id,level:2,startedAt:activation.activatedAt,bestHabitStreak:10}});
    for(let i=0;i<15;i++){
      const task=await prisma.task.create({data:{userId:user.id,title:'Task '+i}});
      await prisma.plannerAchievementTask.create({data:{userId:user.id,level:1,taskId:task.id,isSubtask:i>=5}});
    }
    const first=await getPlannerAchievements(user.id);
-   assert.equal(first.level,2);
-   assert.equal(first.previousCompleted?.level,1);
+   assert.equal(first.level,3);
+   assert.equal(first.previousCompleted?.level,2);
    assert.equal(first.tasks,5);
    assert.equal(first.items.find(i=>i.key==='tasks')?.value,0);
    const grantCount=await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:{startsWith:'achievement:'}}});
@@ -69,5 +70,26 @@ test('unlock is per-account, preserves completed rewards and deduplicates new no
    const next=await getPlannerAchievements(user.id);
    assert.equal(next.items.find(i=>i.key==='notes')?.value,1);
    assert.equal((await prisma.user.findUniqueOrThrow({where:{id:user.id}})).aiBonusCreditsMilli,user.aiBonusCreditsMilli);
+ }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
+});
+
+test('intro uses durable first actions, not starter tasks, and unlocks once',async()=>{
+ const user=await prisma.user.create({data:{email:'intro-'+randomUUID()+'@example.test',timeZone:'UTC'}});
+ try{
+   await prisma.task.create({data:{userId:user.id,title:'Обучение: Добавить первую задачу'}});
+   await prisma.plannerAchievementEvent.create({data:{userId:user.id,kind:'workspaceEntry',key:'first'}});
+   const before=await getPlannerAchievements(user.id);
+   assert.equal(before.level,1);
+   assert.deepEqual(before.items.map(i=>i.value),[1,0,0]);
+   const task=await prisma.task.create({data:{userId:user.id,title:'My task'}});
+   await prisma.task.delete({where:{id:task.id}});
+   const middle=await getPlannerAchievements(user.id);
+   assert.deepEqual(middle.items.map(i=>i.value),[1,1,0]);
+   await prisma.habit.create({data:{userId:user.id,name:'My habit'}});
+   const after=await getPlannerAchievements(user.id);
+   assert.equal(after.level,2);
+   assert.deepEqual(after.previousCompleted?.items.map(i=>i.value),[1,1,1]);
+   await getPlannerAchievements(user.id);
+   assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:{startsWith:'achievement:intro:'}}}),3);
  }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
 });

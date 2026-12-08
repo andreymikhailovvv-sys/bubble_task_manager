@@ -177,7 +177,7 @@ test('new password registrations cannot receive their trial before verifying a u
   assert.match(registration, /aiCredits: 0/);
   assert.match(registration, /aiBonusCreditsMilli: 0/);
   assert.match(mail, /trialCreditsPendingEmailVerification: false/);
-  assert.match(mail, /aiBonusCreditsMilli: \{ increment: creditsToMilli\(100\) \}/);
+  assert.match(mail, /aiBonusCreditsMilli: \{ increment: creditsToMilli\(300\) \}/);
   assert.match(mail, /aiTrialGrantedAt: now/);
   assert.match(schema, /trialCreditsPendingEmailVerification Boolean @default\(false\)/);
   assert.match(migration, /DEFAULT false/);

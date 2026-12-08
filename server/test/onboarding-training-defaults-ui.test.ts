@@ -80,15 +80,13 @@ test('basic offer and all active guides defer cookie and notification prompts', 
   assert.match(css, /body\[data-defer-training-notices\] \.cookie-banner \{ display:none!important; \}/);
 });
 
-test('starter entry task is undated and completed by the authenticated workspace list, using its own ID',async()=>{
+test('workspace entry records an achievement and no longer seeds an entry task',async()=>{
   const [source,controller]=await Promise.all([
     read('../src/services/onboarding.service.ts'),
     read('../src/controllers/task.controller.ts')
   ]);
-  assert.match(source,/title: 'Обучение: Зайти в Планировыч'[\s\S]*?dueDate: null,[\s\S]*?notifyBeforeMinutes: null/);
-  const titles=[...source.matchAll(/title: '([^'\n]+)'/g)].map(match=>match[1]);
-  assert.ok(titles.length>=8);
-  assert.ok(titles.every(title=>title.startsWith('Обучение: ')));
-  assert.match(source,/where: \{ id: onboardingEntryTaskId\(userId\), userId, status: 'TODO' \},[\s\S]*?data: \{ status: 'DONE' \}/);
+  assert.doesNotMatch(source,/title: 'Обучение: Зайти в Планировыч'/);
+  assert.match(source,/kind:'workspaceEntry', key:'first'/);
+  assert.match(source,/skipDuplicates:true/);
   assert.match(controller,/await onboardingService\.completeWorkspaceEntry\(req\.user!\.id\);\s*const data = await taskService\.list/);
 });

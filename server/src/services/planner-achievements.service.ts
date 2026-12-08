@@ -3,7 +3,7 @@ import {grantRatingOnce} from './ai-request-rating.service.js';
 import type {EfficiencyBucketKey} from './efficiency-rating.service.js';
 import {prisma} from '../db/prisma.js';
 
-type Metric='tasks'|'subtasks'|'combined'|'habitStreak'|'habitDays'|'notes'|'recurrences'|'aiProposals'|'rating';
+type Metric='workspaceEntry'|'firstTask'|'firstHabit'|'tasks'|'subtasks'|'combined'|'habitStreak'|'habitDays'|'notes'|'recurrences'|'aiProposals'|'rating';
 type Definition={key:Metric;title:string;target:number;bonus:number;bucket:EfficiencyBucketKey};
 const task=(target:number,bonus:number):Definition=>({key:'tasks',title:'Выполнить '+target+' задач',target,bonus,bucket:'task'});
 const sub=(target:number,bonus:number):Definition=>({key:'subtasks',title:'Выполнить '+target+' подзадач',target,bonus,bucket:'task'});
@@ -13,6 +13,7 @@ const ai=(target:number,bonus:number):Definition=>({key:'aiProposals',title:'П�
 const repeat=(target:number,bonus:number):Definition=>({key:'recurrences',title:'Выполнить '+target+' повторений регулярных задач',target,bonus,bucket:'task'});
 const rating=(target:number,bonus:number):Definition=>({key:'rating',title:'Достичь рейтинга эффективности '+target+'%',target,bonus,bucket:'task'});
 export const ACHIEVEMENT_LEVELS:readonly (readonly Definition[])[]=[
+ [{key:'workspaceEntry',title:'Зайти в Планировыч AI',target:1,bonus:3,bucket:'task'},{key:'firstTask',title:'Создать первую задачу',target:1,bonus:4,bucket:'task'},{key:'firstHabit',title:'Создать первую привычку',target:1,bonus:5,bucket:'habit'}],
  [task(5,3),sub(10,4),streak(10,5)],
  [task(10,4),{key:'notes',title:'Создать 5 заметок',target:5,bonus:5,bucket:'task'},habits(15,6)],
  [sub(20,5),ai(5,6),streak(14,7)],
@@ -80,7 +81,7 @@ export function scheduledStreak(days:readonly Day[],start:string,today:string){
  return Math.min(best,50);
 }
 const savedValues=(value:Prisma.JsonValue):Record<string,number>=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter((entry):entry is [string,number]=>typeof entry[1]==='number')):{};
-const rewardKey=(level:number,key:Metric)=>'achievement:'+level+':'+(key==='habitStreak'?'habit-streak':key);
+const rewardKey=(level:number,key:Metric)=>'achievement:'+(level===1?'intro':level-1)+':'+(key==='habitStreak'?'habit-streak':key);
 function itemsFor(level:number,values:Record<string,number>){
  return ACHIEVEMENT_LEVELS[level-1].map(({key,title,target})=>({key,title,target,value:Math.min(target,Math.max(0,values[key]??0))}));
 }
@@ -92,7 +93,7 @@ export async function getPlannerAchievements(userId:string){
    let tz=user.timeZone||'UTC';try{localKey(activation.activatedAt,tz);}catch{tz='UTC';}
    const now=new Date(),today=localKey(now,tz),launch=localKey(activation.activatedAt,tz);
    let progress=await tx.plannerAchievementProgress.findFirst({where:{userId},orderBy:{level:'desc'}});
-   if(!progress)progress=await tx.plannerAchievementProgress.create({data:{userId,level:1,startedAt:activation.activatedAt}});
+   if(!progress)progress=await tx.plannerAchievementProgress.create({data:{userId,level:1,startedAt:now}});
    const rows=await tx.habitCompletion.findMany({where:{userId,source:'MANUAL',createdAt:{gte:activation.activatedAt},completedAt:{gte:activation.activatedAt,lte:now},dateKey:{gte:launch,lte:today}},select:{habitId:true,dateKey:true,amount:true,targetAtCompletion:true,createdAt:true,completedAt:true,habit:{select:{recurrenceType:true,weekdays:true,intervalDays:true,createdAt:true}}}});
    const historical=new Map<string,{day:Day;amount:number;target:number}>();
    for(const row of rows){
@@ -115,8 +116,10 @@ export async function getPlannerAchievements(userId:string){
        tx.plannerAchievementEvent.groupBy({by:['kind'],where:{userId,occurredAt:{gte:start}},_count:{_all:true}})
      ]);
      const counts=Object.fromEntries(events.map(row=>[row.kind,row._count._all]));
+     const intro=level===1?await tx.plannerAchievementEvent.findMany({where:{userId,kind:{in:['workspaceEntry','firstTask','firstHabit']}},select:{kind:true}}):[];
+     const introKinds=new Set(intro.map(e=>e.kind));
      const series=scheduledStreak(days,localKey(start,tz),today);
-     const liveValues:Record<Metric,number>={tasks,subtasks,combined:tasks+subtasks,notes:counts.notes??0,aiProposals:counts.aiProposals??0,recurrences:counts.recurrences??0,habitDays:counts.habitDays??0,habitStreak:Math.max(series,progress.bestHabitStreak,level===1?longestNewHabitStreak(rows):0),rating:Math.floor(progress.peakRating)};
+     const liveValues:Record<Metric,number>={workspaceEntry:Number(introKinds.has('workspaceEntry')),firstTask:Number(introKinds.has('firstTask')),firstHabit:Number(introKinds.has('firstHabit')),tasks,subtasks,combined:tasks+subtasks,notes:counts.notes??0,aiProposals:counts.aiProposals??0,recurrences:counts.recurrences??0,habitDays:counts.habitDays??0,habitStreak:Math.max(series,progress.bestHabitStreak,level===2?longestNewHabitStreak(rows.filter(row=>row.createdAt>=start)):0),rating:Math.floor(progress.peakRating)};
      const values=savedValues(progress.values);
      for(const def of ACHIEVEMENT_LEVELS[level-1])values[def.key]=Math.min(def.target,Math.max(values[def.key]??0,liveValues[def.key]));
      const complete=ACHIEVEMENT_LEVELS[level-1].every(d=>values[d.key]>=d.target);
@@ -125,8 +128,8 @@ export async function getPlannerAchievements(userId:string){
      progress=await tx.plannerAchievementProgress.create({data:{userId,level:level+1,startedAt:now}});
    }
    const all=await tx.plannerAchievementProgress.findMany({where:{userId},orderBy:{level:'asc'}});
-   const first=all.find(p=>p.level===1)!;
-   const legacy=savedValues(first.values);
+   const first=all.find(p=>p.level===2);
+   const legacy=first?savedValues(first.values):{};
    const previous=all.find(p=>p.level===progress.level-1);
    const rewards=all.flatMap(p=>itemsFor(p.level,savedValues(p.values)).filter(i=>i.value>=i.target).map(i=>({level:p.level,def:ACHIEVEMENT_LEVELS[p.level-1].find(d=>d.key===i.key)!})));
    return {level:progress.level,activatedAt:progress.startedAt.toISOString(),tasks:legacy.tasks??0,subtasks:legacy.subtasks??0,habitStreak:legacy.habitStreak??0,items:itemsFor(progress.level,savedValues(progress.values)),finished:progress.level===ACHIEVEMENT_LEVELS.length&&!!progress.completedAt,previousCompleted:previous?{level:previous.level,items:itemsFor(previous.level,savedValues(previous.values))}:null,rewards};
