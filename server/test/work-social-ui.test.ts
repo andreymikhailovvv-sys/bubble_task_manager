@@ -39,3 +39,13 @@ test('review actions and rubric suggestions are shared by document and calendar'
  assert.match(editor,/datalist/);
  assert.match(week,/data\?\.canWrite&&data.plan\?\.status!=='reviewed'/);
 });
+
+test('creation form embeds visual fields and saves visual with the same post input',async()=>{
+ const editor=await readFile(new URL('../../client/src/WorkSocialPostEditor.tsx',import.meta.url),'utf8');
+ const route=await readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8');
+ const renderer=await readFile(new URL('../../client/src/lib/workSocialVisual.ts',import.meta.url),'utf8');
+ assert.match(editor,/activeDraft&&<section/);
+ assert.match(editor,/onChange=\{visual=>setInput/);
+ assert.match(route,/\.\.\.visualInput\(req.body\?\.visual,actor,input.rubric\)/);
+ assert.match(renderer,/if\(v.season==='winter'\)/);
+});

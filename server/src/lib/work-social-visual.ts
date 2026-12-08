@@ -8,8 +8,7 @@ export function socialRubricKey(value:string){return normalizeSocialRubric(value
 export function socialVisualBrand(organizationName:string){
  return socialRubricKey(organizationName)==='вднх'?'Центр «Космонавтика и авиация»':'';
 }
-const templates:Record<string,string>={[socialRubricKey(SPACE_RUBRIC)]:SPACE_NUMBER_TEMPLATE,[socialRubricKey(THREE_RUBRIC)]:SPACE_THREE_TEMPLATE};
-export function socialTemplateFor(rubric:string){return templates[socialRubricKey(rubric)]??null;}
+export function socialTemplateFor(rubric:string){const key=socialRubricKey(rubric);return key===socialRubricKey(SPACE_RUBRIC)?SPACE_NUMBER_TEMPLATE:key===socialRubricKey(THREE_RUBRIC)?SPACE_THREE_TEMPLATE:null;}
 type CommonVisual={brand:string;season:'normal'|'winter'};
 export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;value:string;unit:string;caption:string};
 export type SpaceThreeVisual=CommonVisual&{template:typeof SPACE_THREE_TEMPLATE;title:string;detail1:string;detail2:string;detail3:string};
