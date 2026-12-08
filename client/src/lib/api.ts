@@ -1250,7 +1250,8 @@ export type WorkSocialPhotoDetail={x:number;y:number;name:string;caption:string}
 export type WorkSocialArchiveCallout={text:string;x:number;y:number;targetX:number;targetY:number};
 export type WorkSocialPassportIcon='calendar'|'weight'|'ruler'|'rocket'|'globe'|'clock'|'gauge'|'user'|'star'|'info';
 export type WorkSocialPassportItem={icon:WorkSocialPassportIcon;label:string;value:string};
-export type WorkSocialVisual=({template:'space-number-v1';value:string;unit:string;caption:string}|{template:'space-three-v1';title:string;detail1:string;detail2:string;detail3:string}|{template:'space-details-v1';photo:string;title?:string;details:WorkSocialPhotoDetail[];crop?:WorkSocialPhotoCrop;markerStyle?:WorkSocialMarkerStyle}|{template:'space-then-now-v1';thenPhoto:string;nowPhoto:string;thenCrop?:WorkSocialPhotoCrop;nowCrop?:WorkSocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;thenYear?:string;nowYear?:string;changed:string;benefit:string}|{template:'space-archive-v1';photo:string;crop?:WorkSocialPhotoCrop;title:string;year:string;callouts:WorkSocialArchiveCallout[];description:string}|{template:'space-passport-v1';photo:string;crop?:WorkSocialPhotoCrop;title:string;items:WorkSocialPassportItem[];facts:string[]})&{brand:string;season?:WorkSocialVisualSeason};
+export type WorkSocialVisual=({template:'space-number-v1';value:string;unit:string;caption:string}|{template:'space-three-v1';title:string;detail1:string;detail2:string;detail3:string}|{template:'space-details-v1';photo:string;title?:string;details:WorkSocialPhotoDetail[];crop?:WorkSocialPhotoCrop;markerStyle?:WorkSocialMarkerStyle}|{template:'space-then-now-v1';thenPhoto:string;nowPhoto:string;thenCrop?:WorkSocialPhotoCrop;nowCrop?:WorkSocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;thenYear?:string;nowYear?:string;changed:string;benefit:string}|{template:'space-archive-v1';photo:string;crop?:WorkSocialPhotoCrop;title:string;year:string;callouts:WorkSocialArchiveCallout[];description:string}|{template:'space-passport-v1';photo:string;crop?:WorkSocialPhotoCrop;title:string;items:WorkSocialPassportItem[];facts:string[]})&{brand:string;season?:WorkSocialVisualSeason;logo?:string};
+export type WorkSocialBranding={brand:string;logo:string;suggestion:string};
 export type WorkSocialMonth=WorkSocialAccess&{rubrics:string[];visualPackage:string;visualBrand:string;plans:WorkSocialPlan[];posts:WorkSocialSummary[]};
 export type WorkSocialWeek=WorkSocialAccess&{rubrics:string[];visualPackage:string;visualBrand:string;plan:WorkSocialPlan|null;posts:WorkSocialPost[]};
 export type WorkSocialDetail={post:WorkSocialPost;comments:WorkSocialComment[]};
@@ -1259,6 +1260,8 @@ const socialUrl=(id:string)=>'/api/business/organizations/'+encodeURIComponent(i
 const socialPostUrl=(id:string,post:string)=>socialUrl(id)+'/posts/'+encodeURIComponent(post);
 const socialWrite=<T>(url:string,method:string,body:unknown)=>request<T>(url,{method,body:JSON.stringify(body)});
 export const workSocialApi={
+ branding:(id:string)=>request<WorkSocialBranding>(socialUrl(id)+'/visual-branding',{cache:'no-store'}),
+ saveBranding:(id:string,input:Partial<Pick<WorkSocialBranding,'brand'|'logo'>>)=>socialWrite<WorkSocialBranding>(socialUrl(id)+'/visual-branding','PATCH',input),
  month:(id:string,month:string)=>request<WorkSocialMonth>(socialUrl(id)+'?'+new URLSearchParams({month}),{cache:'no-store'}),
  weekDetail:(id:string,start:string)=>request<WorkSocialWeek>(socialUrl(id)+'/weeks/'+encodeURIComponent(start),{cache:'no-store'}),
  setVisualPackage:(id:string,visualPackage:string)=>socialWrite<{visualPackage:string}>(socialUrl(id)+'/visual-package','PATCH',{visualPackage}),

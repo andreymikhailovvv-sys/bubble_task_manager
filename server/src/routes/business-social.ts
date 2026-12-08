@@ -5,7 +5,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
-import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,type SocialVisual} from '../lib/work-social-visual.js';
+import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,canSubmitSocialWeek,canFinishSocialWeek,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
@@ -76,14 +76,29 @@ async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,
  const row=await tx.organizationSocialRubric.upsert({where:{organizationId_key:{organizationId,key}},create:{organizationId,key,name:rubric},update:{}});
  return row.name;
 }
+async function brandFor(organizationId:string,name:string){const row=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{socialVisualBranding:true}});return socialBranding(row.socialVisualBranding).brand||socialVisualBrand(name);}
 async function rubricsFor(organizationId:string){return (await prisma.organizationSocialRubric.findMany({where:{organizationId},select:{name:true},orderBy:{name:'asc'},take:500})).map(row=>row.name);}
+workSocialRouter.get(root+'/visual-branding',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.read');
+ if(actor.organization.socialVisualPackage!==SOCIAL_VISUAL_PACKAGE)return fail(409,'Макеты не подключены');
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}});
+ const saved=socialBranding(row.socialVisualBranding);res.json({...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
+}));
+workSocialRouter.patch(root+'/visual-branding',write('social.write',async(tx,req,actor)=>{
+ if(actor.organization.socialVisualPackage!==SOCIAL_VISUAL_PACKAGE)return fail(409,'Макеты не подключены');
+ const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}}),saved=socialBranding(row.socialVisualBranding);
+ if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\r\n\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
+ if(req.body?.logo!==undefined){if(req.body.logo!==''&&!isSocialLogo(req.body.logo))return fail(400,'Некорректный логотип');saved.logo=req.body.logo;}
+ await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:saved}});
+ await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');return {...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND};
+}));
 workSocialRouter.get(root,handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
  const range=socialMonth(req.query.month);if(!range)return fail(400,'Укажите месяц в формате ГГГГ-ММ');
  const plans=await prisma.organizationSocialPlan.findMany({where:{organizationId,weekStart:{gte:range.start,lt:range.end}},select:{id:true,weekStart:true,status:true},orderBy:{weekStart:'asc'}});
  const posts=await prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:range.start,lt:range.end}},select:{id:true,planId:true,postDate:true,postTime:true,title:true,status:true,channel:true,rubric:true,authorName:true,revision:true,_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:2001});
  if(posts.length>2000)return fail(409,'Слишком много публикаций за период');
- res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:socialVisualBrand(actor.organization.name),...actor.editorial});
+ res.json({plans,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:await brandFor(organizationId,actor.organization.name),...actor.editorial});
 }));
 workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  await access(prisma,req,'social.read');
@@ -185,7 +200,7 @@ workSocialRouter.get(root+'/weeks/:weekStart',handle(async(req,res)=>{
   prisma.organizationSocialPost.findMany({where:{organizationId,postDate:{gte:weekStart,lt:socialAddDays(weekStart,7)}},select:{id:true,organizationId:true,planId:true,authorUserId:true,authorName:true,postDate:true,postTime:true,title:true,body:true,source:true,channel:true,rubric:true,visual:true,status:true,revision:true,contentRevision:true,createdAt:true,updatedAt:true,_count:{select:{comments:true}}},orderBy:[{postDate:'asc'},{postTime:'asc'},{createdAt:'asc'}],take:301})
  ]);
  if(posts.length>300)return fail(409,'Слишком много публикаций за неделю');
- res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:socialVisualBrand(actor.organization.name),...actor.editorial});
+ res.json({plan,posts:posts.map(({_count,...post})=>({...post,commentCount:_count.comments})),rubrics:await rubricsFor(organizationId),visualPackage:actor.organization.socialVisualPackage,visualBrand:await brandFor(organizationId,actor.organization.name),...actor.editorial});
 }));
 workSocialRouter.get(root+'/team',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');
