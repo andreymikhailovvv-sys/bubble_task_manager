@@ -96,3 +96,12 @@ test('visual dialog fixes its chrome and isolates scrolling to settings; weekly 
  assert.match(week,/work-social-day-count/);
  assert.match(css,/work-social-document-block\{padding:18px;border:1px solid/);
 });
+
+test('review actions ignore empty bodies and footer contains calendar icons under rubric',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [editor,week,view,fields,renderer,route]=await Promise.all([read('WorkSocialPostEditor.tsx'),read('WorkSocialWeekDocument.tsx'),read('WorkSocialView.tsx'),read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
+ assert.doesNotMatch(editor,/busy\|\|!post.body.trim/);assert.doesNotMatch(week,/p.body.trim/);
+ assert.match(route,/weeks\/:weekStart\/review',write\('social.review'/);
+ assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}.*work-social-post-icons/);
+ assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/const accents=/);
+});

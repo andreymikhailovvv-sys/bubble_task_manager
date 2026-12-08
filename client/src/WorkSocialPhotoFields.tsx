@@ -76,7 +76,7 @@ export function ArchivePhotoFields({value,onChange,disabled,onUploadDelta,select
 }
 
 export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Extract<WorkSocialVisual,{template:'space-passport-v1'}>;onChange:(v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
- const patch=(i:number,data:Partial<typeof value.items[number]>)=>onChange({...value,items:value.items.map((item,j)=>i===j?{...item,...data}:item)});
+ const patch=(i:number,data:Partial<(typeof value.items)[number]>)=>onChange({...value,items:value.items.map((item,j)=>i===j?{...item,...data}:item)});
  return <div className="work-social-photo-fields">
   <label>Название экспоната<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
   <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:{...defaultPhotoCrop}})}/>
