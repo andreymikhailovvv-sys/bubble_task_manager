@@ -83,7 +83,9 @@ test('welcome URL serves a fully rendered lightweight landing page', async () =>
   const body = await response.text();
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /text\/html/);
-  assert.match(body, /Хаоса больше нет/);
+  assert.match(body, /ТВОЙ ЛИЧНЫЙ АССИСТЕНТ/);
+  assert.match(body, /Меньше держать в голове/);
+  assert.match(body, /Порядок в финансах/);
   assert.match(body, /rel="canonical" href="https:\/\/planirovych\.ru\/"/);
   assert.match(body, /data-enter-app/);
   assert.doesNotMatch(body, /<div id="root">/);
