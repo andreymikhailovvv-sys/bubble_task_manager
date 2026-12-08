@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import {socialDate,socialMonth,socialWeek,validSocialAnchor,canSocialReview,socialAccess} from '../src/lib/work-social.js';
 import {parseWorkPermissions,effectiveWorkPermissions} from '../src/lib/work-permissions.js';
 import {parseWorkKeys,WORK_MODULES,workModuleEnabled} from '../src/lib/work-modules.js';
@@ -41,4 +42,13 @@ test('editorial roles are independent of corporate roles and only owner manages 
  assert.equal(socialAccess({role:'VIEWER',socialRole:'editor'},false).canReview,true);
  assert.equal(socialAccess({role:'VIEWER',socialRole:'editor'},false).canManageRoles,false);
  assert.equal(socialAccess({role:'VIEWER',socialRole:'viewer'},false).canRead,false);
+});
+
+test('editorial role belongs to membership and matches the migration, not invitation',async()=>{
+ const schema=await readFile(new URL('../prisma/schema.prisma',import.meta.url),'utf8');
+ const migration=await readFile(new URL('../prisma/migrations/20261208110000_work_social_editorial_roles/migration.sql',import.meta.url),'utf8');
+ const model=(name:string)=>schema.split('model '+name+' {')[1]?.split('\n}')[0]??'';
+ assert.match(model('OrganizationMember'),/socialRole\s+String\s+@default\("viewer"\)/);
+ assert.doesNotMatch(model('OrganizationInvitation'),/socialRole/);
+ assert.match(migration,/ALTER TABLE "OrganizationMember" ADD COLUMN "socialRole"/);
 });
