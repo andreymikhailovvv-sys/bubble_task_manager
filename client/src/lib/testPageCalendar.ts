@@ -38,3 +38,11 @@ export function calendarInstant(local:string,timeZone:string) {
   }
   throw new Error('Это время не существует в выбранном часовом поясе');
 }
+
+/** Position within the actual local hour/quarter, even when rows have unequal heights. */
+export function calendarNowPosition(now:Date,timeZone:string,mode:CalendarMode){
+  const local=calendarLocalValue(now.toISOString(),timeZone);
+  const hour=local.slice(11,13),minute=Number(local.slice(14,16));
+  const step=mode==='day'?15:60;
+  return {day:local.slice(0,10),time:local.slice(11),slot:hour+':'+String(Math.floor(minute/step)*step).padStart(2,'0'),percent:(minute%step)/step*100};
+}

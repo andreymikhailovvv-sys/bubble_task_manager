@@ -4224,12 +4224,14 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
     const targetScrollTop = Math.min(maxScrollTop, Math.max(0, container.scrollHeight * dayRatio - container.clientHeight / 2));
     requestAnimationFrame(() => {
-      timelineAutoScrollTargetRef.current = targetScrollTop;
-      container.scrollTop = targetScrollTop;
-      timelineLastScrollTopRef.current = targetScrollTop;
+      const marker=timelineOnly?container.querySelector<HTMLElement>('[data-simple-timeline-now]'):null;
+      const actualTarget=marker?Math.min(maxScrollTop,Math.max(0,container.scrollTop+marker.getBoundingClientRect().top-container.getBoundingClientRect().top-container.clientHeight/2)):targetScrollTop;
+      timelineAutoScrollTargetRef.current = actualTarget;
+      container.scrollTop = actualTarget;
+      timelineLastScrollTopRef.current = actualTarget;
       setIsTimelineToolbarHidden(false);
     });
-  }, [isTimelineMode, timelineViewMode, timelineAnchorDate]);
+  }, [isTimelineMode, timelineViewMode, timelineAnchorDate, timelineOnly]);
 
   useEffect(() => {
     if (!isTimelineMode || timelineViewMode !== 'month') return;
@@ -6733,7 +6735,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                             >
                               {isToday && hour === lineHour ? (
                                 <span
-                                  className="pointer-events-none absolute left-0 right-0 border-t border-red-500"
+                                  data-simple-timeline-now={timelineOnly||undefined}
+                                  className="pointer-events-none absolute left-0 right-0 z-10 border-t border-red-500"
                                   style={{ top: `${lineOffsetPercent}%` }}
                                 />
                               ) : null}
@@ -6761,7 +6764,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     <div key={hourGroup.hour} data-tour={hourGroup.hour === 10 ? 'timeline-hour' : undefined} className="timeline-day-row grid grid-cols-[70px_minmax(0,1fr)] border-b last:border-b-0">
                       <div className="timeline-grid-time border-r px-2 py-2 text-xs">{String(hourGroup.hour).padStart(2, '0')}:00</div>
                       <div className="timeline-day-slot-group relative">
-                        {isCurrentDay && hourGroup.hour === lineHour ? (
+                        {!timelineOnly && isCurrentDay && hourGroup.hour === lineHour ? (
                           <span
                             className="pointer-events-none absolute left-0 right-0 z-10 border-t border-red-500"
                             style={{ top: `${lineOffsetPercent}%` }}
@@ -6804,6 +6807,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                               highlightTimelineDropTarget(null);
                             }}
                           >
+                            {timelineOnly&&isCurrentDay&&hourGroup.hour===lineHour&&quarter.minute===Math.floor(now.getMinutes()/15)*15&&<span data-simple-timeline-now className="pointer-events-none absolute left-0 right-0 z-10 border-t border-red-500" style={{top:`${(now.getMinutes()%15)/15*100}%`}}/>}
                             <span className="timeline-day-quarter-label pointer-events-none absolute right-2 top-1 text-[10px]">:{String(quarter.minute).padStart(2, '0')}</span>
                             {quarter.tasks.length > 0 || (quarter.minute === 0 && getTimelineHabitsForDateHour(timelineAnchorDate, hourGroup.hour).length > 0) ? (
                               <div className="space-y-1.5 pr-9">
