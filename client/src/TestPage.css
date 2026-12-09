@@ -2490,6 +2490,9 @@ body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh
 .tp-root:is(.tp-dark,.tp-light) :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-habit-new,.tp-action-create,.tp-action-edit,.tp-action-complete,.tp-action-feature,.tp-action-shared,.tp-action-delete,.tp-account-edit,.tp-account-logout,.tp-description-notes-button,.tp-focus-actions>.tp-secondary,.tp-focus-filter>button,.tp-title-pencil,.tp-focus-attach-button,.tp-focus-complete,.tp-subtask-complete,.tp-task-settings-danger,.tp-timeline-pick,.tp-ask-ai,.tp-save-close,.tp-account-edit-actions button[type=submit],.standalone-notes-create,.standalone-group-add,.standalone-notes-icon-button[aria-label="Создать заметку"],.tp-chat-compose>button[type=submit],.tp-shared-setting-actions #tp-task-shared.on){
  background:var(--tp-paint,var(--tp-create))!important;border-color:var(--tp-paint-border,var(--tp-create))!important;color:var(--tp-ink,#fff)!important;
  filter:none!important;box-shadow:var(--tp-action-shadow,none)!important;
+ /* Optional state paint is assigned only by the scoped simple workspace skin. */
+ background:var(--tp-interactive-paint,var(--tp-paint,var(--tp-create)))!important;
+ box-shadow:var(--tp-interactive-shadow,var(--tp-action-shadow,none))!important;
  transition:background .16s,border-color .16s,box-shadow .16s,transform .16s;
 }
 /* Do not brighten a white-on-color control: preserve its text contrast. */
@@ -3144,7 +3147,9 @@ body:has(.tp-workspace) .notes-editor-panel{
     background:var(--tp-list-card-hover);
   }
   body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-habit-new,.tp-action-create,.tp-action-edit,.tp-action-complete,.tp-action-feature,.tp-action-shared,.tp-action-delete,.tp-account-edit,.tp-account-logout,.tp-description-notes-button,.tp-ask-ai,.tp-save-close,.standalone-notes-create,.standalone-group-add):not(:disabled):not([aria-disabled=true]):not([aria-busy=true]):not(.tp-proposal-cancel):not(.tp-focus-delete):hover {
-    background:color-mix(in srgb,var(--tp-paint,var(--tp-create)) 91%,#000)!important;
+    --tp-interactive-paint:color-mix(in srgb,var(--tp-paint,var(--tp-create)) 91%,#000);
+    --tp-interactive-shadow:none;
+    background:var(--tp-interactive-paint)!important;
     --tp-action-shadow:none;box-shadow:none!important;translate:none;transform:none;filter:none!important;
   }
   .tp-root.tp-workspace .tp-actions .tp-settings-action:not(:disabled):hover{
@@ -3152,8 +3157,10 @@ body:has(.tp-workspace) .notes-editor-panel{
   }
 }
 body:has(.tp-workspace) .tp-root :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-habit-new,.tp-action-create,.tp-action-edit,.tp-action-complete,.tp-action-feature,.tp-action-shared,.tp-action-delete,.standalone-notes-create):not(:disabled):not([aria-disabled=true]):not([aria-busy=true]):not(.tp-proposal-cancel):not(.tp-focus-delete):active{
-  background:color-mix(in srgb,var(--tp-paint,var(--tp-create)) 82%,#000)!important;
-  translate:none;transform:none;box-shadow:inset 0 1px 3px #0003!important;
+  --tp-interactive-paint:color-mix(in srgb,var(--tp-paint,var(--tp-create)) 82%,#000);
+  --tp-interactive-shadow:inset 0 1px 3px #0003;
+  background:var(--tp-interactive-paint)!important;
+  translate:none;transform:none;box-shadow:var(--tp-interactive-shadow)!important;
 }
 .tp-root.tp-workspace :is(.tp-nav button,.tp-progress-card,.tp-settings-action,.tp-overview-period-switch>button):not(:disabled):active{
   translate:none;transform:none;box-shadow:inset 0 1px 3px #0002;

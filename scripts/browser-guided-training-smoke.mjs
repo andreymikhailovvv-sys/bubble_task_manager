@@ -523,6 +523,7 @@ try {
     assert.equal(settingsPaint.background,panelPaint,'Settings neutral fill');
     assert.equal(settingsPaint.color,textPaint,'Settings text');
     await assertFilled(period.locator('button[aria-pressed=true]'),brand,'Selected period');
+    await inlineCreate.scrollIntoViewIfNeeded();
     const inline=await assertFilled(inlineCreate,brand,'Inline create');
     const before=await inlineCreate.boundingBox();
     await inlineCreate.hover();
