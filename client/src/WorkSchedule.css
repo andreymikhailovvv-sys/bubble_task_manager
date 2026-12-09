@@ -247,3 +247,8 @@
 .work-sheet-full-value{position:fixed;z-index:10000;max-width:min(360px,calc(100vw - 16px));max-height:168px;overflow:auto;pointer-events:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 12px;border:1px solid var(--work-border,#cbd5e1);border-radius:10px;background:var(--work-surface,#fff);color:var(--work-text,#172033);box-shadow:0 6px 24px #0003;font-size:13px;line-height:1.45}
 .work-sheet-append-row td{padding:8px!important;background:var(--work-surface-raised)}
 .work-sheet-append-row button{font-size:12px;padding:5px 12px}
+
+/* Selected periods are filled, not tinted text on a similarly colored background. */
+.work-root .work-period-grid button.selected,.work-root .work-period-grid button.selected:not(:disabled):hover{
+ background:var(--work-primary);color:var(--work-on-primary);
+}

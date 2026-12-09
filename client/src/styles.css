@@ -17371,30 +17371,30 @@ body:has([data-classic-timeline-frame]) *::-webkit-scrollbar-button {display:non
 
 /* Dedicated simplified calendar only: Lavender Graphite. Professional workspace is unchanged. */
 [data-classic-timeline-frame] {
- --timeline-canvas-bg:#17161d;--timeline-canvas-border:#423d50;--timeline-canvas-shadow:none;
- --timeline-toolbar-bg:#211f29;--timeline-panel-bg:#211f29;--timeline-panel-border:#423d50;
- --timeline-control-bg:#2b2835;--timeline-control-border:#423d50;
- --timeline-grid-border:#423d50;--timeline-cell-bg:#211f29;--timeline-cell-muted-bg:#1b1922;
- --timeline-weekend-bg:#272430;--timeline-today-bg:#353045;--timeline-hover-bg:#2b2835;
- --accent:#c5b5f1;--accent-strong:#6650a4;--accent-soft:#c5b5f11f;
- --timeline-chip-text:#f1edf6;--timeline-chip-meta:#bcb5c9;
- --panel-bg:#211f29;--card-bg:#211f29;--panel-border:#423d50;--popover-bg:#211f29;--muted-bg:#2b2835;
- --text-primary:#f1edf6;--text-muted:#bcb5c9;--text-subtle:#bcb5c9;--field-bg:#1b1922;--field-border:#423d50;
- --input-bg:#1b1922;--success:#9dd6b6;--danger:#f3acb7;--warning:#ebc197;
- background:#17161d;color:#f1edf6;
+ --timeline-canvas-bg:#0b0c0e;--timeline-canvas-border:#3a3f46;--timeline-canvas-shadow:none;
+ --timeline-toolbar-bg:#181a1d;--timeline-panel-bg:#181a1d;--timeline-panel-border:#3a3f46;
+ --timeline-control-bg:#23262a;--timeline-control-border:#3a3f46;
+ --timeline-grid-border:#3a3f46;--timeline-cell-bg:#181a1d;--timeline-cell-muted-bg:#141619;
+ --timeline-weekend-bg:#202327;--timeline-today-bg:#24354a;--timeline-hover-bg:#23262a;
+ --accent:#a8c9fa;--accent-strong:#285ba6;--accent-soft:#c5b5f11f;
+ --timeline-chip-text:#f2f4f6;--timeline-chip-meta:#b9c0c9;
+ --panel-bg:#181a1d;--card-bg:#181a1d;--panel-border:#3a3f46;--popover-bg:#181a1d;--muted-bg:#23262a;
+ --text-primary:#f2f4f6;--text-muted:#b9c0c9;--text-subtle:#b9c0c9;--field-bg:#141619;--field-border:#3a3f46;
+ --input-bg:#141619;--success:#9dd6b6;--danger:#f3acb7;--warning:#ebc197;
+ background:#0b0c0e;color:#f2f4f6;
 }
 body[data-theme='light'] [data-classic-timeline-frame]{
- --timeline-canvas-bg:#f5f3f8;--timeline-canvas-border:#ded9e6;
- --timeline-toolbar-bg:#fff;--timeline-panel-bg:#fff;--timeline-panel-border:#ded9e6;
- --timeline-control-bg:#eeebf3;--timeline-control-border:#ded9e6;
- --timeline-grid-border:#ded9e6;--timeline-cell-bg:#fff;--timeline-cell-muted-bg:#f9f7fb;
- --timeline-weekend-bg:#f5f3f8;--timeline-today-bg:#eeebf3;--timeline-hover-bg:#fff;
- --accent:#6650a4;--accent-strong:#6650a4;--accent-soft:#6650a414;
- --timeline-chip-text:#282432;--timeline-chip-meta:#625a6c;
- --panel-bg:#fff;--card-bg:#fff;--panel-border:#ded9e6;--popover-bg:#fff;--muted-bg:#eeebf3;
- --text-primary:#282432;--text-muted:#625a6c;--text-subtle:#625a6c;--field-bg:#f9f7fb;--field-border:#ded9e6;
- --input-bg:#f9f7fb;--success:#247653;--danger:#b63d4d;--warning:#955d23;
- background:#f5f3f8;color:#282432;
+ --timeline-canvas-bg:#fff;--timeline-canvas-border:#dce1e6;
+ --timeline-toolbar-bg:#fff;--timeline-panel-bg:#fff;--timeline-panel-border:#dce1e6;
+ --timeline-control-bg:#edf0f3;--timeline-control-border:#dce1e6;
+ --timeline-grid-border:#dce1e6;--timeline-cell-bg:#fff;--timeline-cell-muted-bg:#f7f8fa;
+ --timeline-weekend-bg:#fafbfc;--timeline-today-bg:#edf5ff;--timeline-hover-bg:#fff;
+ --accent:#285ba6;--accent-strong:#285ba6;--accent-soft:#6650a414;
+ --timeline-chip-text:#20242a;--timeline-chip-meta:#515b67;
+ --panel-bg:#fff;--card-bg:#fff;--panel-border:#dce1e6;--popover-bg:#fff;--muted-bg:#edf0f3;
+ --text-primary:#20242a;--text-muted:#515b67;--text-subtle:#515b67;--field-bg:#f7f8fa;--field-border:#dce1e6;
+ --input-bg:#f7f8fa;--success:#247653;--danger:#b63d4d;--warning:#955d23;
+ background:#fff;color:#20242a;
 }
 [data-classic-timeline-frame] :is(.timeline-canvas,.timeline-toolbar,.timeline-panel,.timeline-overdue-panel){box-shadow:none;backdrop-filter:none;border-color:var(--timeline-grid-border);border-radius:12px;}
 [data-classic-timeline-frame] .timeline-toolbar{background:var(--timeline-toolbar-bg);}
