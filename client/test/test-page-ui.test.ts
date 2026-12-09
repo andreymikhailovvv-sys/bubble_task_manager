@@ -809,3 +809,23 @@ test('simple calendar current-time line and overdue surfaces preserve interactio
  assert.match(styles,/--tp-overdue-card-hover:#402b37/);
  assert.match(styles,/\.tp-overdue-dialog-list>\.tp-overdue-line:hover/);
 });
+
+test('simple workspace refresh is isolated and retains semantic progress and accessible interaction states', () => {
+  const skin = styles.slice(styles.indexOf('/* Simple workspace visual refresh'));
+  assert.ok(skin.startsWith('/* Simple workspace visual refresh'));
+  assert.match(skin, /body:has\(\.tp-workspace\) \.tp-root\.tp-light/);
+  assert.match(skin, /body:has\(\.tp-workspace\) \.tp-root\.tp-dark/);
+  assert.match(skin, /--tp-brand:#6240c2/);
+  assert.match(skin, /\.tp-achievement\.is-complete \.tp-progress-track span\{background:var\(--tp-positive\)/);
+  assert.match(skin, /:focus-visible/);
+  assert.match(skin, /:active/);
+  assert.match(skin, /:disabled/);
+  assert.match(skin, /aria-busy=true/);
+  assert.match(skin, /prefers-reduced-motion:reduce/);
+  assert.doesNotMatch(skin, /--tp-(?:complete|delete|shared):/);
+  const calendarSkin = read('../src/styles.css').split('/* Simple workspace\'s existing calendar iframe:')[1];
+  assert.ok(calendarSkin);
+  assert.match(calendarSkin, /body\[data-theme='light'\] \[data-classic-timeline-frame\]/);
+  assert.match(calendarSkin, /--accent-strong:#6240c2/);
+  assert.match(calendarSkin, /--accent-strong:#6945c5/);
+});
