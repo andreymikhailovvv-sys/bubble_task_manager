@@ -7,7 +7,7 @@ import { noteHtmlToPlainText, noteValueToEditorHtml } from '../lib/notes';
 import { NotesEditor } from './NotesEditor';
 import { PlanikMascot } from './PlanikMascot';
 import { useMascotIdentity } from './MascotPresence';
-import { StandaloneNoteGroupManager, noteGroupStyle } from './StandaloneNoteGroupManager';
+import { StandaloneNoteGroupManager, noteGroupStyle, simpleNoteGroupColor } from './StandaloneNoteGroupManager';
 
 type Props = { userId: string; requestedNote?: { id: string; serial: number } | null; mode?: 'widget' | 'mobile' | 'inline'; editorOutsideInline?: boolean; onClose?: () => void; onRequestedNoteDismissed?: () => void; mobileSafeAreaTop?: number; mobileSafeAreaBottom?: number; telegramMiniApp?: boolean; compactWidget?: boolean };
 const sortNotes = (items: StandaloneNote[]) =>
@@ -18,6 +18,8 @@ const getErrorMessage = (error: unknown) => error instanceof Error ? error.messa
 
 export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget', editorOutsideInline = false, onClose, onRequestedNoteDismissed, mobileSafeAreaTop = 0, mobileSafeAreaBottom = 0, telegramMiniApp = false, compactWidget = false }: Props) {
   const managedMascot = useMascotIdentity();
+  const simplePalette=mode==='inline'&&editorOutsideInline;
+  const groupStyle=(group:StandaloneNoteGroup)=>noteGroupStyle(simplePalette?simpleNoteGroupColor(group.color,group.id):group.color);
   const [notes, setNotes] = useState<StandaloneNote[]>([]);
   const [groups, setGroups] = useState<StandaloneNoteGroup[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
@@ -538,7 +540,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
                                     {selected ? <Check size={15} /> : null}
                                   </span>
                                   <span className="standalone-group-color-dot h-2.5 w-2.5 shrink-0 rounded-full"
-                                    style={noteGroupStyle(group.color)} />
+                                    style={groupStyle(group)} />
                                   <span className="standalone-notes-filter-group-title">{group.name}</span>
                                 </button>
                               );
@@ -573,7 +575,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
                 <button type="button" className={'standalone-group-chip ' + (selectedGroup === 'ungrouped' ? 'standalone-group-chip-active' : '')}
                   aria-pressed={selectedGroup === 'ungrouped'} onClick={() => setSelectedGroup('ungrouped')}>Без группы</button>
                 {groups.map(group => (
-                  <button type="button" key={group.id} style={noteGroupStyle(group.color)}
+                  <button type="button" key={group.id} style={groupStyle(group)}
                     className={'standalone-group-chip standalone-group-chip-colored ' + (selectedGroup === group.id ? 'standalone-group-chip-active' : '')}
                     aria-pressed={selectedGroup === group.id} onClick={() => setSelectedGroup(group.id)}>
                     <span className="standalone-group-color-dot h-2.5 w-2.5 shrink-0 rounded-full" />
@@ -607,7 +609,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
                       <button type="button" className="standalone-note-open min-w-0 flex-1 px-4 pb-2 pt-4 text-left" onClick={() => openEditor(note)} aria-label={'Открыть заметку «' + titleOf(note) + '»'}>
                         {groupFor(note) ? (
                           <span className="standalone-group-note-label mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
-                            style={noteGroupStyle(groupFor(note)!.color)}>
+                            style={groupStyle(groupFor(note)!)}>
                             <span className="standalone-group-color-dot h-2 w-2 rounded-full shrink-0"/><span className="truncate">{groupFor(note)!.name}</span>
                           </span>
                         ) : null}
@@ -645,7 +647,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
             <button type="button" className="standalone-group-picker-option flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm" onClick={() => void assignGroup(groupPicker.noteId, null)}>Без группы {pickerNoteGroupId === null ? <Check size={15} className="shrink-0"/> : null}</button>
             {groups.map(group => (
               <button type="button" key={group.id} className="standalone-group-picker-option flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm"
-                onClick={() => void assignGroup(groupPicker.noteId, group.id)} style={noteGroupStyle(group.color)}>
+                onClick={() => void assignGroup(groupPicker.noteId, group.id)} style={groupStyle(group)}>
                 <span className="standalone-group-color-dot h-3 w-3 shrink-0 rounded-full"/><span className="min-w-0 flex-1 truncate">{group.name}</span>
                 {pickerNoteGroupId === group.id ? <Check size={15} className="shrink-0"/> : null}
               </button>
@@ -659,7 +661,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
           </div>
         </div>, document.body) : null}
       <TestPageWindowPresence enabled={editorOutsideInline}>{groupManager ? (
-        <StandaloneNoteGroupManager key={groupManager + (groupCreateForNoteId ?? '')} groups={groups} startNew={groupManager === 'new'}
+        <StandaloneNoteGroupManager simplePalette={simplePalette} key={groupManager + (groupCreateForNoteId ?? '')} groups={groups} startNew={groupManager === 'new'}
           onClose={() => { setGroupManager(null); setGroupCreateForNoteId(null); }}
           onCreate={createGroup} onUpdate={updateGroup} onDelete={deleteGroup}
           onCreated={(created) => {
@@ -694,7 +696,7 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
               />
               <button type="button"
                 className="standalone-note-editor-group inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold"
-                style={groupFor(editing) ? noteGroupStyle(groupFor(editing)!.color) : undefined}
+                style={groupFor(editing) ? groupStyle(groupFor(editing)!) : undefined}
                 aria-label="Выбрать группу заметки" title="Выбрать или создать группу"
                 onClick={(event) => showGroupPicker(editing.id, event.currentTarget)}>
                 {groupFor(editing) ? <span className="standalone-group-color-dot h-2.5 w-2.5 shrink-0 rounded-full"/> : <Tags size={14}/>}

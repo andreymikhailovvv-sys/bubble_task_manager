@@ -1,7 +1,7 @@
-/** Lavender Graphite category presets from the approved design reference.
+/** Neutral workspace category presets.
  * These are defaults only. Never rewrite a saved sector/habit color. */
-export const SIMPLE_SECTOR_COLORS = ['#5277a8','#8a73b8','#43867f','#b67a46','#b6668a','#568665'] as const;
-export const SIMPLE_HABIT_COLORS = ['#43825e','#4d7fa6','#8a73b8','#ad7845','#b55d76','#9b802f'] as const;
+export const SIMPLE_SECTOR_COLORS = ['#3874ad','#258b87','#43865e','#b67a46','#b6668a','#64748b'] as const;
+export const SIMPLE_HABIT_COLORS = ['#43825e','#4d7fa6','#258b87','#ad7845','#b55d76','#9b802f'] as const;
 const FALLBACK_COLOR = '#4d7fa6';
 function rgb(hex:string): number[] {
   const valid = /^#[0-9a-f]{6}$/i.test(hex) ? hex : FALLBACK_COLOR;
@@ -18,8 +18,8 @@ export function contrastRatio(a:string,b:string):number {
 /** Only the displayed ring changes; its hue is retained as far as contrast allows. */
 export function habitRingColor(color:string,theme:'light'|'dark'):string {
   const base=/^#[0-9a-f]{6}$/i.test(color)?color:FALLBACK_COLOR;
-  const track=theme==='light'?'#ded9e6':'#423d50';
-  const surface=theme==='light'?'#ffffff':'#211f29';
+  const track=theme==='light'?'#dce1e6':'#3a3f46';
+  const surface=theme==='light'?'#ffffff':'#181a1d';
   const valid=(c:string)=>contrastRatio(c,track)>=3.2&&contrastRatio(c,surface)>=3.2;
   if(valid(base))return base;
   const source=rgb(base),toward=theme==='light'?0:255;

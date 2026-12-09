@@ -14,10 +14,32 @@ export const NOTE_GROUP_COLOR_OPTIONS = [
   { value: '#e11d48', label: 'Коралловый' },
   { value: '#64748b', label: 'Серо-синий' }
 ] as const;
+const SIMPLE_NOTE_GROUP_OPTIONS = [
+  {value:'#2675b9',label:'Синий'},
+  {value:'#0891b2',label:'Бирюзовый'},
+  {value:'#d97706',label:'Янтарный'},
+  {value:'#db2777',label:'Розовый'},
+  {value:'#059669',label:'Изумрудный'},
+  {value:'#e11d48',label:'Коралловый'},
+  {value:'#64748b',label:'Серо-синий'}
+] as const;
+// Legacy violet groups retain their saved color in other interfaces. In the
+// simple workspace only, give them a stable non-violet presentation.
+export function simpleNoteGroupColor(color:string,id:string){
+  const valid=/^#[0-9a-f]{6}$/i.test(color);
+  if(valid){
+    const [r,g,b]=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+    // Blue-purple and violet hues; preserve ordinary blue, pink and neutrals.
+    if(!(b>g*1.18&&r>g*1.08&&b>r*1.06))return color;
+  }
+  let hash=0;for(const char of id)hash=(Math.imul(hash,31)+char.charCodeAt(0))>>>0;
+  return SIMPLE_NOTE_GROUP_OPTIONS[hash%SIMPLE_NOTE_GROUP_OPTIONS.length].value;
+}
 export const noteGroupStyle = (color: string) => ({ '--note-group-color': color } as CSSProperties);
 
 type Props = {
   groups: StandaloneNoteGroup[];
+  simplePalette?: boolean;
   startNew: boolean;
   onClose: () => void;
   onCreate: (data: { name: string; color: string }) => Promise<StandaloneNoteGroup>;
@@ -26,26 +48,28 @@ type Props = {
   onDelete: (group: StandaloneNoteGroup) => Promise<void>;
 };
 
-export function StandaloneNoteGroupManager({ groups, startNew, onClose, onCreate, onCreated, onUpdate, onDelete }: Props) {
+export function StandaloneNoteGroupManager({ groups, startNew, onClose, onCreate, onCreated, onUpdate, onDelete, simplePalette=false }: Props) {
   const exiting=useTestPageWindowExiting();
   const [editedId, setEditedId] = useState<string | null>(null);
   const [formVisible, setFormVisible] = useState(startNew);
   const [name, setName] = useState('');
-  const [color, setColor] = useState<string>(NOTE_GROUP_COLOR_OPTIONS[0].value);
+  const options=simplePalette?SIMPLE_NOTE_GROUP_OPTIONS:NOTE_GROUP_COLOR_OPTIONS;
+  const nextColor=()=>options[groups.length%options.length].value;
+  const [color, setColor] = useState<string>(simplePalette?nextColor():NOTE_GROUP_COLOR_OPTIONS[0].value);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const startCreate = () => {
     setEditedId(null);
     setName('');
-    setColor(NOTE_GROUP_COLOR_OPTIONS[0].value);
+    setColor(simplePalette?nextColor():NOTE_GROUP_COLOR_OPTIONS[0].value);
     setFormVisible(true);
     setError(null);
   };
   const startEdit = (group: StandaloneNoteGroup) => {
     setEditedId(group.id);
     setName(group.name);
-    setColor(group.color);
+    setColor(simplePalette?simpleNoteGroupColor(group.color,group.id):group.color);
     setFormVisible(true);
     setError(null);
   };
@@ -100,7 +124,7 @@ export function StandaloneNoteGroupManager({ groups, startNew, onClose, onCreate
           {groups.map((group) => (
             <div key={group.id} className="standalone-group-manager-row flex items-center justify-between gap-3 rounded-xl border p-2.5">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="standalone-group-color-dot h-3.5 w-3.5 shrink-0 rounded-full" style={noteGroupStyle(group.color)} />
+                <span className="standalone-group-color-dot h-3.5 w-3.5 shrink-0 rounded-full" style={noteGroupStyle(simplePalette?simpleNoteGroupColor(group.color,group.id):group.color)} />
                 <span className="truncate text-sm font-semibold text-primary">{group.name}</span>
                 {group.sphereId ? <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted" title="Группа связана с сектором"><Layers3 size={12}/> Сектор</span> : null}
               </div>
@@ -122,7 +146,7 @@ export function StandaloneNoteGroupManager({ groups, startNew, onClose, onCreate
                 placeholder="Например, Идеи" className="standalone-note-title-input w-full rounded-xl border px-3 py-2 text-sm"/>
               <p className="text-xs font-semibold text-muted">Цвет группы</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Цвет группы">
-                {NOTE_GROUP_COLOR_OPTIONS.map(option => (
+                {options.map(option => (
                   <button key={option.value} type="button" style={noteGroupStyle(option.value)}
                     className={'standalone-group-swatch h-9 w-9 rounded-full ' + (color === option.value ? 'standalone-group-swatch-selected' : '')}
                     title={option.label} aria-label={option.label} aria-pressed={color === option.value}

@@ -634,3 +634,19 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 
 .work-root .work-join .work-create-dialog::backdrop,.work-join .work-create-dialog::backdrop{backdrop-filter:blur(7px)}
 .work-root .work-credential-values{display:grid;gap:12px;margin:12px 0}.work-root .work-credential-values label{display:grid;gap:6px}.work-root .work-credential-values input{width:100%;padding:10px;border:1px solid var(--work-border);border-radius:8px;color:var(--work-text);background:var(--work-surface-raised);font-family:monospace}
+
+/* Work shares the neutral canvas hierarchy, not the personal workspace layout. */
+.work-root :is(.work-hero,.work-placeholder){background:var(--work-surface);border-color:var(--work-border);}
+.work-root .work-hero h2 span{color:var(--work-success);}
+.work-root .work-core{background:var(--work-success-soft);color:var(--work-success);box-shadow:none;}
+.work-root .work-overview-metrics article{--work-metric-tone:var(--work-info);background:color-mix(in srgb,var(--work-metric-tone) 13%,var(--work-surface));border-color:color-mix(in srgb,var(--work-metric-tone) 32%,var(--work-border));}
+.work-root .work-overview-metrics article:nth-child(3){--work-metric-tone:var(--work-warning);}
+.work-root .work-overview-metrics article:nth-child(4){--work-metric-tone:var(--work-success);}
+.work-root .work-overview-metrics article svg{color:var(--work-metric-tone);}
+.work-root .work-overview-metrics article span{font-size:13px;color:var(--work-text);}
+.work-root .work-simple-complete{background:var(--work-success-solid);border-color:var(--work-success-solid);color:#fff;}
+.work-root .work-simple-icon:is([title="Настройки задачи"],[title="Добавить подзадачу"]){
+ background:var(--work-primary);border-color:var(--work-primary);color:var(--work-on-primary);
+}
+.work-root .work-simple-icon:is([title="Настройки задачи"],[title="Добавить подзадачу"]):hover{background:var(--work-primary-hover);}
+.work-root .work-org-create button:hover:not(:disabled){background:var(--work-primary-hover);color:var(--work-on-primary);}
