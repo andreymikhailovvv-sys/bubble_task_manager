@@ -312,7 +312,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         </div>
         {message.role==='assistant'&&refs(message.content,tasks).length>0&&<div className="tp-task-references">
           {refs(message.content,tasks).map(ref=><button type="button" key={ref.id}
-            className={'tp-chat-task-reference'+(ref.status==='DONE'?' is-done':'')} onClick={()=>onOpenTask(taskRefs.get(ref.id)||ref)}><ArrowUpRight size={12}/><span>{ref.title}</span></button>)}
+            className={'tp-chat-task-reference'+(ref.status==='DONE'?' is-done':'')} title={ref.title} onClick={()=>onOpenTask(taskRefs.get(ref.id)||ref)}><ArrowUpRight size={12}/><span>{ref.title}</span></button>)}
         </div>}
         {message.role==='assistant'&&message.taskProposal&&
           <TestPageTaskProposal key={message.taskProposal.id} initial={message.taskProposal} spheres={spheres} onApplied={onDataChanged}/>}

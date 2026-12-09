@@ -588,8 +588,9 @@ export default function TestPage() {
       }
       if(!markingDone){
         setReopeningTaskId(task.id);
-        setTasks(current=>current.map(item=>item.id===task.id?{...item,status:savedTask.status??'TODO'}:item));
+        // Animate the completed row before it leaves a completed-only list.
         await new Promise<void>(resolve=>window.setTimeout(resolve,380));
+        setTasks(current=>current.map(item=>item.id===task.id?{...item,status:savedTask.status??'TODO'}:item));
       }
       const freshTasks = await refresh();
       if(markingDone && task.parentTaskId && freshTasks){
@@ -678,7 +679,7 @@ export default function TestPage() {
       <div className="tp-task-main">
         <button type="button" className="tp-task-open" onClick={()=>{setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
         <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task)):sectorChip(task)}
-          {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={!inheritedOverdue.has(task.id)&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
+          {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={(isDone(task)||!inheritedOverdue.has(task.id))&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
           const progress=subtaskProgress.get(task.id)!;
           return <span className="tp-task-subtask-progress">
