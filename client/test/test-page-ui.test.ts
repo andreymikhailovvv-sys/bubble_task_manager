@@ -796,3 +796,16 @@ test('simple calendar keeps weekly time slots mounted, message refs stay near th
  assert.match(styles,/\.tp-chat-turn.mine>\.tp-chat-message.mine\{\s*width:auto;max-width:100%/);
  assert.match(styles,/\.tp-root :is\(\.tp-overview-task-list,\.tp-upcoming-list,\.tp-sector-list\)>\.tp-task-row\{[\s\S]*?border:1px solid var\(--tp-list-card-border\);border-radius:11px/);
 });
+
+test('simple calendar current-time line and overdue surfaces preserve interaction',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx');
+ assert.match(calendar,/calendarNowPosition\(now,timeZone,mode\)/);
+ assert.match(calendar,/day===nowPosition.day&&time===nowPosition.slot/);
+ assert.match(calendar,/\[mode,anchor,timeZone,todayRequest\]/);
+ assert.match(calendar,/grid.scrollTop=Math.max/);
+ assert.match(calendar,/data-calendar-kind=\{kind\}/);
+ assert.match(styles,/\.tp-calendar-now\{[^}]*pointer-events:none/);
+ assert.match(styles,/--tp-overdue-card-hover:#ffe2e7/);
+ assert.match(styles,/--tp-overdue-card-hover:#402b37/);
+ assert.match(styles,/\.tp-overdue-dialog-list>\.tp-overdue-line:hover/);
+});

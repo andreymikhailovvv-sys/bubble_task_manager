@@ -1,8 +1,8 @@
 import { SharedTaskIcon } from './TestPageCollaboration';
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
-import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ListTree, Repeat } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
-import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, type CalendarMode } from './lib/testPageCalendar';
+import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, calendarNowPosition, type CalendarMode } from './lib/testPageCalendar';
 import { overdueLabel } from './lib/testPageDeadlines';
 import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
@@ -10,12 +10,29 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
   items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string,kind:CalendarCreateKind)=>void;
   onMove:(task:Task,dueDate:string)=>Promise<void>;compact?:boolean;
 }){
-  const today=calendarKey(new Date(),timeZone);
+  const [now,setNow]=useState(()=>new Date());
+  const today=calendarKey(now,timeZone);
+  useEffect(()=>{const timer=window.setInterval(()=>setNow(new Date()),15000);return ()=>window.clearInterval(timer);},[]);
   const [anchor,setAnchor]=useState(today),[mode,setMode]=useState<CalendarMode>(compact?'week':'month');
   const [dragging,setDragging]=useState<string|null>(null),[error,setError]=useState(''),[moving,setMoving]=useState(false);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [arrival,setArrival]=useState<string|null>(null);
   const calendarRef=useRef<HTMLDivElement>(null);
+  const gridRef=useRef<HTMLDivElement>(null);
+  const [todayRequest,setTodayRequest]=useState(0);
+  const nowPosition=calendarNowPosition(now,timeZone,mode);
+  // Only scroll when entering a view or explicitly returning to today, never on a clock tick.
+  useLayoutEffect(()=>{
+    if(mode==='month')return;
+    const frame=requestAnimationFrame(()=>{
+      const grid=gridRef.current;
+      const marker=grid?.querySelector<HTMLElement>('[data-tp-calendar-now]');
+      if(!grid||!marker)return;
+      const top=grid.scrollTop+marker.getBoundingClientRect().top-grid.getBoundingClientRect().top;
+      grid.scrollTop=Math.max(0,top-grid.clientHeight/2);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[mode,anchor,timeZone,todayRequest]);
   const dragOrigin=useRef<DOMRect|null>(null);
   const draggingId=useRef<string|null>(null);
   const days=calendarDays(anchor,mode);
@@ -73,22 +90,24 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
     finally{setMoving(false);}
   };
   const renderEntry=(task:Task)=>{
-          const color=task.taskType==='EVENT'?'#d97706':task.taskType==='REMINDER'?'#0284c7':task.status!=='DONE'&&Date.parse(task.dueDate!)<Date.now()?'#e11d48':spheres.find(s=>s.id===task.sphereId)?.color||'#64748b';
-          const Icon=task.taskType==='EVENT'?CalendarDays:task.taskType==='REMINDER'?Bell:CheckCircle2;
+          const kind=task.taskType==='EVENT'?'event':task.taskType==='REMINDER'?'reminder':task.parentTaskId?'subtask':'task';
+          const late=task.status!=='DONE'&&Date.parse(task.dueDate!)<now.getTime()&&(kind==='task'||kind==='subtask');
+          const color=kind==='event'?'#d97706':kind==='reminder'?'#0284c7':kind==='subtask'?'#64748b':late?'#e11d48':spheres.find(s=>s.id===task.sphereId)?.color||'#64748b';
+          const Icon=kind==='event'?CalendarDays:kind==='reminder'?Bell:kind==='subtask'?ListTree:CheckCircle2;
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
-          return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')+(dragging===task.id?' is-being-dragged':'')+(arrival===task.id?' is-arrived':'')} data-tp-calendar-task={task.id} style={{'--tp-calendar-task-color':color} as CSSProperties} title={task.title} onClick={()=>onOpen(task)}
+          return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')+(dragging===task.id?' is-being-dragged':'')+(arrival===task.id?' is-arrived':'')} data-tp-calendar-task={task.id} data-calendar-kind={kind} data-calendar-overdue={late||undefined} style={{'--tp-calendar-task-color':color} as CSSProperties} title={task.title} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{dragOrigin.current=event.currentTarget.getBoundingClientRect();setArrival(null);draggingId.current=task.id;event.dataTransfer.setData('text/task-id',task.id);event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={clearDrag}>
-            <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{task.status!=='DONE'&&Date.parse(task.dueDate!)<Date.now()&&(!task.taskType||task.taskType==='TASK')?overdueLabel(task.dueDate!):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
+            <span className="tp-calendar-entry-mark" style={{background:color}}/><Icon size={13}/><span><small>{late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
   };
   return <div ref={calendarRef} className={'tp-calendar'+(compact?' tp-calendar-compact':'')+(dragging?' is-dragging':'')} aria-label="Календарь задач и событий">
     <div className="tp-calendar-toolbar">
       <div className="tp-calendar-navigation"><button type="button" aria-label="Предыдущий период" onClick={()=>setAnchor(k=>calendarMove(k,mode,-1))}><ChevronLeft size={17}/></button><strong>{title}</strong><button type="button" aria-label="Следующий период" onClick={()=>setAnchor(k=>calendarMove(k,mode,1))}><ChevronRight size={17}/></button></div>
       <div className="tp-calendar-modes" role="group" aria-label="Масштаб календаря">{(['day','week','month'] as const).map((value,index)=><button type="button" key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{['День','Неделя','Месяц'][index]}</button>)}</div>
-      <button type="button" className="tp-calendar-today" onClick={()=>setAnchor(today)}>Сегодня</button>
+      <button type="button" className="tp-calendar-today" onClick={()=>{setAnchor(today);setTodayRequest(value=>value+1);}}>Сегодня</button>
     </div>
     {error&&<p role="alert" className="tp-alert">{error}</p>}
-    <div className={'tp-calendar-grid tp-calendar-'+mode}>
+    <div ref={gridRef} className={'tp-calendar-grid tp-calendar-'+mode}>
       {days.map(day=><section key={day} data-calendar-day={day} className={'tp-calendar-cell'+(day===today?' is-today':'')+(mode==='month'&&day.slice(0,7)!==anchor.slice(0,7)?' is-outside':'')+(dragging?' is-drop-ready':'')+(dropTarget===day?' is-drop-active':'')}
         onClick={event=>{if(mode==='month'&&!(event.target instanceof Element&&event.target.closest('button,.tp-calendar-add')))openDay(day);}} onDragOver={event=>{if(canDrop(event)){event.preventDefault();event.dataTransfer.dropEffect='move';setDropTarget(day);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDropTarget(current=>current===day||current?.startsWith(day+'T')?null:current);}} onDrop={event=>{if(!canDrop(event))return;event.preventDefault();void drop(day);}}>
         <div className="tp-calendar-date"><button type="button" onClick={()=>openDay(day)} aria-label={'Открыть '+dateLabel(day,{day:'numeric',month:'long'})}><span>{dateLabel(day,{weekday:'short'})}</span><b>{Number(day.slice(8))}</b></button>
@@ -97,6 +116,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           onDragOver={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();event.dataTransfer.dropEffect='move';setDropTarget(day+'T'+time);}}
           onDrop={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();void drop(day,time);}}>
           <span className="tp-calendar-slot-label">{time}</span>
+          {day===nowPosition.day&&time===nowPosition.slot&&<span className="tp-calendar-now" data-tp-calendar-now style={{top:nowPosition.percent+'%'}} aria-label={'Текущее время '+nowPosition.time}><span>{nowPosition.time}</span></span>}
           {(slotGroups.get(day+'T'+time)||[]).map(renderEntry)}
         </div>)}</div>}
         {mode==='month'&&(groups.get(day)?.length||0)>3&&<button type="button" className="tp-calendar-more" onClick={()=>openDay(day)}>Ещё {groups.get(day)!.length-3} задач</button>}

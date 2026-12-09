@@ -2967,3 +2967,48 @@ body:has(.tp-workspace.tp-dark) .workspace-global-search-hit:is(:hover,.workspac
  .tp-root .tp-calendar-week>.tp-calendar-cell{display:grid;grid-template-rows:subgrid;grid-row:span 25;row-gap:3px;}
  .tp-root .tp-calendar-week .tp-calendar-time-slots{display:contents;}
 }
+
+/* Time views scroll independently from the dashboard; the marker never
+   intercepts drag/drop or clicks, and follows the height of its own slot. */
+.tp-root .tp-calendar-grid:is(.tp-calendar-day,.tp-calendar-week){
+ max-height: min(65dvh,720px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+.tp-root .tp-calendar-time-slots>.tp-calendar-drop-slot{position:relative;}
+.tp-root.tp-light{--tp-now-line:#c52d49;--tp-overdue-card:#fff0f2;--tp-overdue-card-hover:#ffe2e7;--tp-overdue-card-border:#eed9df;--tp-overdue-card-hover-border:#d9aab6;}
+.tp-root.tp-dark{--tp-now-line:#fb7185;--tp-overdue-card:#30242e;--tp-overdue-card-hover:#402b37;--tp-overdue-card-border:#49343f;--tp-overdue-card-hover-border:#79515e;}
+.tp-root .tp-calendar-now{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--tp-now-line);z-index:3;pointer-events:none;color:var(--tp-now-line);}
+.tp-root .tp-calendar-now>span{position:absolute;right:3px;bottom:2px;padding:1px 4px;border-radius:4px;background:var(--tp-panel);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;}
+.tp-root .tp-calendar-now::before{content:'';position:absolute;left:0;top:-4px;width:6px;height:6px;border-radius:50%;background:var(--tp-now-line);}
+/* Same type semantics as the professional timeline: sector tasks, neutral
+   subtasks, amber events and blue reminders; overdue remains a separate state. */
+.tp-root:is(.tp-light,.tp-dark) .tp-calendar-entry[data-calendar-kind=subtask]{--tp-calendar-color-strength:12%;--tp-calendar-edge-strength:40%;border-style:dashed;}
+.tp-root.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]{--tp-calendar-color-strength:32%;--tp-calendar-edge-strength:65%;}
+.tp-root .tp-calendar-entry[data-calendar-kind=subtask] .tp-calendar-entry-mark{width:2px;}
+.tp-root .tp-calendar-entry[data-calendar-overdue=true] small{color:var(--tp-late);opacity:1;}
+.tp-root .tp-calendar-entry[data-tp-calendar-task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 28%,var(--tp-panel));}
+.tp-root.tp-dark .tp-calendar-entry[data-tp-calendar-task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 44%,var(--tp-panel));}
+/* Overdue is a soft semantic surface rather than a red outline. The modal
+   wraps the row and its postpone action in one card, not nested cards. */
+.tp-root:is(.tp-light,.tp-dark) :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list,.tp-overdue-dialog-list)>.tp-task-row.is-overdue,
+.tp-root:is(.tp-light,.tp-dark) .tp-overdue-dialog-list>.tp-overdue-line{
+ background:var(--tp-overdue-card);border:1px solid var(--tp-overdue-card-border);box-shadow:none;
+ transition:background .15s,border-color .15s;
+}
+.tp-root:is(.tp-light,.tp-dark) :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list,.tp-overdue-dialog-list)>.tp-task-row.is-overdue:hover,
+.tp-root:is(.tp-light,.tp-dark) .tp-overdue-dialog-list>.tp-overdue-line:hover{
+ background:var(--tp-overdue-card-hover);border-color:var(--tp-overdue-card-hover-border);
+}
+.tp-root .tp-overdue-dialog-list>.tp-overdue-line,.tp-root .tp-overdue-dialog-list>.tp-task-row{
+ margin:6px 0;padding:10px 11px;min-width:0;min-height:54px;border-radius:11px;
+}
+.tp-root .tp-overdue-dialog-list>.tp-task-row:not(.is-overdue){background:var(--tp-list-card);border:1px solid var(--tp-list-card-border);}
+.tp-root .tp-overdue-dialog-list>.tp-task-row:not(.is-overdue):hover{background:var(--tp-list-card-hover);}
+.tp-root:is(.tp-light,.tp-dark) .tp-overdue-line>.tp-task-row.is-overdue{background:transparent;border:0;box-shadow:none;padding:0;margin:0;}
+@media(prefers-reduced-motion:reduce){.tp-root .tp-overdue-dialog-list>.tp-overdue-line,.tp-root .tp-overdue-dialog-list>.tp-task-row{transition:none;}}
+/* Elevate workspace cards, not every nested control or dialog. */
+.tp-root.tp-light .tp-main :is(.tp-card,.tp-habits-card,.tp-rating-card,.tp-achievements-card,.tp-sector-list){
+ box-shadow:0 4px 15px rgba(32,55,80,.075),0 1px 3px rgba(32,55,80,.045);
+}
+.tp-root.tp-dark .tp-main :is(.tp-card,.tp-habits-card,.tp-rating-card,.tp-achievements-card,.tp-sector-list){
+ box-shadow:0 5px 18px rgba(0,0,0,.28),0 1px 4px rgba(0,0,0,.15);
+}
