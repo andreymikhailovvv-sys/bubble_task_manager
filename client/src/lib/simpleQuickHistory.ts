@@ -1,6 +1,17 @@
 import type { ChatMessage } from './types';
 import { orderAiChatMessagesChronologically } from './ai-chat-reconciliation';
 export const QUICK_CHAT_ID='quick-ai-requests';
+export const SIMPLE_CHAT_LIMIT=50;
+/** One-time display reset per account/browser; do not erase shared persisted history. */
+export function simpleHistorySince(userId:string,storage?:Pick<Storage,'getItem'|'setItem'>,now=new Date()):string{
+ const key='btm:'+userId+':simple-chat-reset-20261209';
+ const value=now.toISOString();
+ try{const store=storage??window.localStorage;const saved=store.getItem(key);if(saved&&Number.isFinite(Date.parse(saved)))return saved;store.setItem(key,value);}catch{/* restricted storage */}
+ return value;
+}
+export function afterSimpleHistoryReset(messages:ChatMessage[],since:string|null):ChatMessage[]{
+ return since?messages.filter(message=>Number.isFinite(Date.parse(message.createdAt||''))&&Date.parse(message.createdAt!)>=Date.parse(since)):messages;
+}
 const plain=(message:ChatMessage)=>message.content.split('\n\n📎 Файлы: ')[0].trim();
 const timestamp=(message:ChatMessage)=>Date.parse(message.createdAt||'');
 /**
@@ -22,6 +33,6 @@ export function reconcileSimpleQuickHistory(local:ChatMessage[],remote:ChatMessa
  const ids=new Set(merged.map(item=>item.id).filter(Boolean));
  // A lagging/empty response must not erase the existing conversation.
  for(const [index,item] of local.entries())if(!used.has(index)&&(!item.id||!ids.has(item.id)))merged.push(item);
- const result=orderAiChatMessagesChronologically(merged).slice(-100);
+ const result=orderAiChatMessagesChronologically(merged).slice(-SIMPLE_CHAT_LIMIT);
  return JSON.stringify(result)===JSON.stringify(local)?local:result;
 }

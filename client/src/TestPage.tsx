@@ -30,7 +30,7 @@ import { TestPageTaskDialog } from './TestPageTaskDialog';
 import { TestPageSubtaskFocus } from './TestPageSubtaskFocus';
 import { TestPageHabits } from './TestPageHabits';
 import { TestPageRating } from './TestPageRating';
-import { inheritedOverdueByParent, effectiveTaskDue, inheritedOverdueLabel, type TaskFilterState, defaultTaskFilters, taskFilterCount, matchesTaskFilters } from './lib/simpleTaskFilters';
+import { inheritedOverdueByParent, effectiveTaskDue, inheritedOverdueLabel, type TaskFilterState, defaultTaskFilters, taskFilterCount, matchesTaskFilters, compareTaskImportance } from './lib/simpleTaskFilters';
 import { TestPageLocalDetails } from './TestPageLocalDetails';
 import { TestPageCalendar, type CalendarCreateKind } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
@@ -327,13 +327,13 @@ export default function TestPage() {
   const resetOverviewFilters=()=>{setOverviewFilters(defaultTaskFilters());setOverviewQuery('');};
   const resetAllFilters=()=>{setSphereFilter('all');setStatusFilter('active');setDeadlineFilter('all');setImportanceFilter('all');setQuery('');};
   const overviewSearchTasks = useMemo(()=>rootTasks.filter(task=>matchesTaskFilters(task,overviewFilters,effectiveTaskDue(task,inheritedOverdue),clock,timeZone)&&(!overviewQuery.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),overviewQuery)))
-    .sort((a,b)=>Number(isDone(a))-Number(isDone(b))||effectiveSort(a,b)),[rootTasks,overviewFilters,inheritedOverdue,clock,timeZone,overviewQuery]);
+    .sort((a,b)=>Number(isDone(a))-Number(isDone(b))||compareTaskImportance(a,b,overviewFilters.importance)||effectiveSort(a,b)),[rootTasks,overviewFilters,inheritedOverdue,clock,timeZone,overviewQuery]);
   const overviewMatchesPeriod=(task:Task)=>overviewFilters.deadline!=='all'||matchesDeadline(effectiveDue(task),isDone(task),overviewPeriod,clock,timeZone)||(!isDone(task)&&!task.parentTaskId&&inheritedOverdue.has(task.id)&&overviewPeriod!=='tomorrow');
   const overviewTasks=overviewSearchTasks.filter(overviewMatchesPeriod);
-  const upcomingSubtasks=useMemo(()=>subtasks.filter(task=>matchesTaskFilters(task,overviewFilters,task.dueDate,clock,timeZone)&&(overviewFilters.deadline!=='all'||matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone))).sort(sortByDate),[subtasks,overviewFilters,overviewPeriod,clock,timeZone]);
+  const upcomingSubtasks=useMemo(()=>subtasks.filter(task=>matchesTaskFilters(task,overviewFilters,task.dueDate,clock,timeZone)&&(overviewFilters.deadline!=='all'||matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone))).sort((a,b)=>compareTaskImportance(a,b,overviewFilters.importance)||sortByDate(a,b)),[subtasks,overviewFilters,overviewPeriod,clock,timeZone]);
   const deferredQuery=useDeferredValue(query);
   const visibleTasks = useMemo(()=>rootTasks.filter(task=>matchesTaskFilters(task,{sphere:sphereFilter,status:statusFilter,deadline:deadlineFilter,importance:importanceFilter},effectiveTaskDue(task,inheritedOverdue),clock,timeZone)&&(!deferredQuery.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),deferredQuery)))
-    .sort((a,b)=>Number(isDone(a))-Number(isDone(b))||effectiveSort(a,b)),[rootTasks,sphereFilter,statusFilter,deadlineFilter,importanceFilter,inheritedOverdue,clock,timeZone,deferredQuery]);
+    .sort((a,b)=>Number(isDone(a))-Number(isDone(b))||compareTaskImportance(a,b,importanceFilter)||effectiveSort(a,b)),[rootTasks,sphereFilter,statusFilter,deadlineFilter,importanceFilter,inheritedOverdue,clock,timeZone,deferredQuery]);
   const focusTask = focusId ? taskLookup.get(focusId) : undefined;
   const subtaskFocus = subtaskFocusId ? taskLookup.get(subtaskFocusId) : undefined;
   const floatingChatTask=!USE_LEGACY_TASK_CHAT&&focusChatId&&(focusTask?.id===focusChatId||subtaskFocus?.id===focusChatId)?taskLookup.get(focusChatId):undefined;
@@ -752,7 +752,7 @@ export default function TestPage() {
       if(failures)setError('Не удалось перенести '+failures+' задач. Успешные переносы сохранены.');
     }catch(cause){setError(errorText(cause));}finally{postponeGuard.current=false;setPostponing(null);setPostponedIds([]);}
   };
-  const importanceOptions=[{value:'all',label:'Вся важность'},...([1,2,3,4,5].map(value=>({value:String(value),label:'Важность '+value,color:FOCUS_IMPORTANCE_COLORS[value]})))];
+  const importanceOptions=[{value:'all',label:'По сроку'},{value:'desc',label:'Сначала важные'},{value:'asc',label:'Сначала менее важные'}];
   const sectorChip=(task:Task,pick=false)=>{
     const sector=spheres.find(s=>s.id===task.sphereId);
     if(pick)return <button type="button" className="tp-sector-chip tp-sector-marker-chip" style={{'--tp-sector-color':sector?.color} as CSSProperties} onClick={()=>setSectorPickTaskId(task.id)} title="Выбрать сектор">{sector?.name||'Без сектора'} <ChevronDown size={12}/></button>;
@@ -865,7 +865,7 @@ export default function TestPage() {
                 className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu"
                 options={[{value:'active',label:'Активные'},{value:'all',label:'Все статусы'},{value:'done',label:'Выполненные'}]}/>
               <CustomSelect value={deadlineFilter} onChange={value=>setDeadlineFilter(value as DeadlineFilter)} ariaLabel="Фильтр по времени" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={[{value:'all',label:'Все сроки'},{value:'today',label:'Сегодня'},{value:'tomorrow',label:'Завтра'},{value:'week',label:'Ближайшие 7 дней'},{value:'month',label:'Ближайшие 30 дней'},{value:'overdue',label:'Просрочено'},{value:'none',label:'Без срока'}]}/>
-              <CustomSelect value={importanceFilter} onChange={setImportanceFilter} ariaLabel="Фильтр по важности" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={importanceOptions}/>
+              <CustomSelect value={importanceFilter} onChange={setImportanceFilter} ariaLabel="Сортировка по важности" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={importanceOptions}/>
               <button type="button" className="tp-secondary tp-reset-filters" disabled={!allFilterCount} onClick={resetAllFilters}>Сбросить{allFilterCount>0&&<b className="tp-filter-count">{allFilterCount}</b>}</button>
             </div>
             {tasksCalendar?calendar(tasks.filter(task=>matchesTaskFilters(task,allFilters,effectiveDue(task),clock,timeZone)&&(!query.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),query)))):<>
@@ -895,7 +895,7 @@ export default function TestPage() {
     </div>
     {user&&achievementCelebration&&<AchievementCelebration key={achievementCelebration.sequence} progress={achievementCelebration} theme={theme} onClose={()=>setAchievementQueue(queue=>queue.slice(1))}/>}
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
-      <TestPageChat key={user.id+':'+Boolean(user.isGuest)} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
+      <TestPageChat historyOwnerId={user.id} key={user.id+':'+Boolean(user.isGuest)} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false);setSettingsSection('checkup'); setSettingsOpen(true); }}
@@ -926,7 +926,7 @@ export default function TestPage() {
       <label>Сектор<select aria-label="Сектор" value={overviewFilters.sphere} onChange={e=>setOverviewFilters(f=>({...f,sphere:e.target.value}))}><option value="all">Все сектора</option><option value="none">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>Статус<select aria-label="Статус" value={overviewFilters.status} onChange={e=>setOverviewFilters(f=>({...f,status:e.target.value}))}><option value="active">Активные</option><option value="all">Все статусы</option><option value="done">Выполненные</option></select></label>
       <label>Срок<select aria-label="Срок" value={overviewFilters.deadline} onChange={e=>setOverviewFilters(f=>({...f,deadline:e.target.value as DeadlineFilter}))}>{[{value:'all',label:'Выбранный период'},{value:'today',label:'Сегодня'},{value:'tomorrow',label:'Завтра'},{value:'week',label:'Ближайшие 7 дней'},{value:'month',label:'Ближайшие 30 дней'},{value:'overdue',label:'Просрочено'},{value:'none',label:'Без срока'}].map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
-      <label>Важность<select aria-label="Важность" value={overviewFilters.importance} onChange={e=>setOverviewFilters(f=>({...f,importance:e.target.value}))}>{importanceOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+      <label>Сортировка по важности<select aria-label="Важность" value={overviewFilters.importance} onChange={e=>setOverviewFilters(f=>({...f,importance:e.target.value}))}>{importanceOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
       <div className="tp-parent-completion-actions"><button type="button" className="tp-secondary" onClick={resetOverviewFilters}>Сбросить всё</button><button type="button" className="tp-primary tp-action-edit" onClick={()=>setOverviewFiltersOpen(false)}>Готово</button></div></div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{sectorPickTaskId&&taskLookup.get(sectorPickTaskId)&&<div className="tp-overlay tp-sector-pick-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setSectorPickTaskId(null);}}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Выбрать сектор"><header><h2>Выбрать сектор</h2><button type="button" aria-label="Закрыть" onClick={()=>setSectorPickTaskId(null)}><X size={19}/></button></header><div className="tp-dialog-content tp-sector-pick-list">{[{id:'',name:'Без сектора',color:'#64748b'},...spheres].map(s=><button type="button" key={s.id} aria-pressed={(taskLookup.get(sectorPickTaskId)?.sphereId||'')===s.id} disabled={busy} onClick={async()=>{setBusy(true);try{const saved=await api.updateTask(sectorPickTaskId,{sphereId:s.id||null});setTasks(items=>items.map(t=>t.id===saved.id?{...t,sphereId:saved.sphereId}:t));setSectorPickTaskId(null);await refresh();}catch(cause){setError(errorText(cause));}finally{setBusy(false);}}}><span className="tp-sector-marker" style={{background:s.color}}/>{s.name}{(taskLookup.get(sectorPickTaskId)?.sphereId||'')===s.id&&<Check size={16}/>}</button>)}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{deadlineTaskId&&taskLookup.get(deadlineTaskId)&&<TestPageDeadlineDialog key={deadlineTaskId} task={taskLookup.get(deadlineTaskId)!} timeZone={timeZone} tasks={tasks} spheres={spheres} onSave={value=>updateDueDate(taskLookup.get(deadlineTaskId)!,value)} onClose={()=>setDeadlineTaskId(null)}/>}</TestPageWindowPresence>

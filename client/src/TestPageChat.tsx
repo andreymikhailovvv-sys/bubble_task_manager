@@ -9,7 +9,7 @@ import { AiProgress } from './components/AiProgress';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { formatCreditsSpent } from './lib/credits';
-import { reconcileSimpleQuickHistory, QUICK_CHAT_ID } from './lib/simpleQuickHistory';
+import { reconcileSimpleQuickHistory, QUICK_CHAT_ID, SIMPLE_CHAT_LIMIT, simpleHistorySince, afterSimpleHistoryReset } from './lib/simpleQuickHistory';
 import { TelegramMessageQuickShare } from './components/TelegramMessageQuickShare';
 import { VoiceInputButton } from './components/VoiceInputButton';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
@@ -24,6 +24,7 @@ import { serializeAiReply, AiReplyPreview, AiReplyAction, type AiReplyTarget } f
 type SystemNotice={id:string;eventKey?:string;taskId?:string|null;content:string;readAt?:string|null;createdAt:string};
 type Props = {
   guest?: boolean;
+  historyOwnerId?: string;
   onRegister?: () => void;
   notifications?: SystemNotice[];
   onOpenNotification?: (notification:SystemNotice)=>void;
@@ -52,23 +53,25 @@ function refs(content:string, tasks:Task[]):Task[] {
 }
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,historyOwnerId}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
   const [messages,setMessageState]=useState<ChatMessage[]>([]);
+  const [historySince]=useState(()=>!task&&!guest&&historyOwnerId?simpleHistorySince(historyOwnerId):null);
   // Limit retained/rendered conversation rows independently of the server's
   // token-based context selection. Never delete persisted conversation data.
   const setMessages=useCallback((update:ChatMessage[]|((current:ChatMessage[])=>ChatMessage[]))=>{
     setMessageState(current=>{
       const next=typeof update==='function'?update(current):update;
-      return next.length>100?next.slice(-100):next;
+      return next.length>SIMPLE_CHAT_LIMIT?next.slice(-SIMPLE_CHAT_LIMIT):next;
     });
   },[]);
-  const followBottom=useRef(true);
+  const anchoredTurn=useRef<string|null>(null);
+  const tailRef=useRef<HTMLDivElement|null>(null);
   // Notices are display-only: do not send them as assistant/user conversation turns.
   const noticeTimeline=useMemo(()=>{
-    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)).slice(-100);
+    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].filter(item=>!historySince||Date.parse(item.createdAt)>=Date.parse(historySince)).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)).slice(-SIMPLE_CHAT_LIMIT);
     const buckets:SystemNotice[][]=Array.from({length:messages.length+1},()=>[]);
     let cursor=0;
     messages.forEach((message,index)=>{
@@ -78,7 +81,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     });
     buckets[messages.length].push(...ordered.slice(cursor));
     return {buckets,lastId:ordered[ordered.length-1]?.id};
-  },[task,notifications,messages]);
+  },[task,notifications,messages,historySince]);
   const optimisticIds=useRef(new Set<string>());
   const historyReady=useRef(false);
   const historyVersion=useRef(0);
@@ -145,9 +148,9 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   },[task?.id]);
 
   useEffect(()=>{
-    if(task||!incomingMessage)return;
+    if(task||!incomingMessage||!afterSimpleHistoryReset([incomingMessage],historySince).length)return;
     setMessages(current=>current.some(item=>item.id&&item.id===incomingMessage.id)?current:[...current,incomingMessage]);
-  },[incomingMessage,task?.id]);
+  },[incomingMessage,task?.id,historySince]);
   // Quick requests share the same persisted dialog as classic Planner and Android.
   // Never apply a read started before a send, or replace the transcript on a failed read.
   useEffect(()=>{
@@ -158,9 +161,9 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       pending=true;const version=historyVersion.current;
       if(!historyReady.current)setLoading(true);
       try{
-        const {messages:remote}=await api.getGeneralAssistantHistory();
+        const {messages:remote}=await api.getGeneralAssistantHistory({simpleSince:historySince??undefined});
         if(!active||inFlight.current||version!==historyVersion.current)return;
-        setMessages(current=>reconcileSimpleQuickHistory(current,remote,optimisticIds.current));
+        setMessages(current=>reconcileSimpleQuickHistory(current,afterSimpleHistoryReset(remote,historySince),optimisticIds.current));
         historyReady.current=true;
       }catch(cause){if(active&&!historyReady.current)setError(messageError(cause));}
       finally{pending=false;if(active)setLoading(false);}
@@ -168,22 +171,30 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     void pull();const timer=window.setInterval(pull,10000);
     window.addEventListener('focus',pull);
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
-  },[task?.id,visible,guest]);
+  },[task?.id,visible,guest,historySince]);
 
-  // Capture the reader's scroll intent before content grows, not after.
-  // Streaming follows the bottom while the user is at the newest message.
+  // Open saved history at its end once. During a response never follow the
+  // changing bottom; pin the new question near the top and grow text downward.
   useLayoutEffect(()=>{
-    if(visible){followBottom.current=true;if(listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;}
-  },[visible,task?.id]);
+    if(visible&&!loading&&!streamTurn&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
+  },[visible,loading,task?.id]);
   useLayoutEffect(()=>{
-    if(visible&&followBottom.current&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
-  },[visible,messages,busy,loading,noticeTimeline.lastId,streamText,progress]);
-  const onListScroll=()=>{const list=listRef.current;if(list)followBottom.current=list.scrollHeight-list.scrollTop-list.clientHeight<150;};
+    const list=listRef.current,tail=tailRef.current;
+    if(!visible||!list||!tail)return;
+    const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
+    if(!anchor||!streamTurn){tail.style.height='0px';return;}
+    // Only the blank tail shrinks as the response grows. The question and
+    // answer top remain fixed. A reader can scroll manually at any time.
+    tail.style.height=Math.max(0,list.clientHeight-(tail.offsetTop-anchor.offsetTop)+12)+'px';
+    if(anchoredTurn.current!==streamTurn.key){
+      anchoredTurn.current=streamTurn.key;
+      list.scrollTop=Math.max(0,anchor.offsetTop-12);
+    }
+  },[visible,messages,streamTurn,streamText,busy,progress,noticeTimeline.lastId]);
   const taskRefs=useMemo(()=>new Map(tasks.map(task=>[task.id,task])),[tasks]);
   const submit=async (message=draft)=>{
     const question=message.trim();
     if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
-    followBottom.current=true;
     if(guest){
       const id=crypto.randomUUID(),createdAt=new Date().toISOString();
       setMessages(old=>[...old,{id,role:'user',createdAt,content:question||'Прикреплённые файлы'},{id:'guest-registration:'+id,role:'assistant',createdAt,content:'Авторизуйтесь, чтобы получить 300 тестовых кредитов. Зарегистрируйтесь и подтвердите почту.'}]);
@@ -249,12 +260,12 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           mailSendDraft:answer.mailSendDraft||undefined
         };
         if(responseMessage.id)optimisticIds.current.add(responseMessage.id);
-        const latest=await api.getGeneralAssistantHistory().catch(()=>null);
+        const latest=await api.getGeneralAssistantHistory({simpleSince:historySince??undefined}).catch(()=>null);
         setStreamTurn(current=>current?.key===streamKey?{...current,answer:answer.answer}:current);
         setStreamText('');
         setMessages(old=>{
           const next=[...old,responseMessage];
-          return latest?reconcileSimpleQuickHistory(next,latest.messages,optimisticIds.current):next;
+          return latest?reconcileSimpleQuickHistory(next,afterSimpleHistoryReset(latest.messages,historySince),optimisticIds.current):next;
         });
         if(latest)historyReady.current=true;
         onDataChanged();
@@ -263,45 +274,27 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     }catch(cause){setStreamTurn(null);optimisticIds.current.delete(requestId);setMessages(current=>current.filter(item=>item.id!==requestId));setDraft(question);setPendingFiles(sendingFiles);setError(messageError(cause));}
     finally{inFlight.current=false;setBusy(false);setUploadProgress(null);setStreamText('');}
   };
-  const copy=async(content:string,index:number)=>{
+  const copy=useCallback(async(content:string,index:number)=>{
     try{await navigator.clipboard.writeText(content);setCopied(index);}catch{setError('Не удалось скопировать сообщение.');}
-  };
+  },[]);
   // Match the final server message to the same React key as the preview. Neither
   // preview text nor its UI key is written into the conversation history.
+  const anchorIndex=useMemo(()=>streamTurn?messages.reduce((found,message,index)=>message.role==='user'&&(message.id===streamTurn.userId||message.content===streamTurn.question)?index:found,-1):-1,[messages,streamTurn]);
   const finalStreamIndex=useMemo(()=>{
-    if(!streamTurn||streamTurn.answer===undefined)return -1;
-    const userIndex=messages.reduce((found,message,index)=>message.role==='user'&&(message.id===streamTurn.userId||message.content===streamTurn.question)?index:found,-1);
-    return userIndex<0?-1:messages.findIndex((message,index)=>index>userIndex&&message.role==='assistant'&&message.content===streamTurn.answer);
-  },[messages,streamTurn]);
+    if(!streamTurn||streamTurn.answer===undefined||anchorIndex<0)return -1;
+    return messages.findIndex((message,index)=>index>anchorIndex&&message.role==='assistant'&&message.content===streamTurn.answer);
+  },[messages,streamTurn,anchorIndex]);
   const showStream=busy&&!!streamText&&!!streamTurn&&finalStreamIndex<0;
   const renderNotice=(item:SystemNotice)=><button type="button" className="tp-chat-system-notice" key={'notice:'+item.id}
     onClick={()=>onOpenNotification?.(item)} title="Открыть уведомление">
     <span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{item.content}</strong>
     <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
   </button>;
-  const modalTask=!!task&&!floatingTask;
-  const title=modalTask?'ИИ по задаче':'Планик AI';
-  const visibility=useTestPageVisibility(visible);
-  useEffect(()=>{if(!visible||busy)setDragActive(false);},[visible,busy]);
-  return <>
-    {modalTask&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
-    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(modalTask?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={modalTask}
-      onDragOver={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect=busy?'none':'copy';if(!busy)setDragActive(true);}}
-      onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setDragActive(false);}}
-      onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setDragActive(false);if(!busy)addFiles(Array.from(event.dataTransfer.files));}}>
-      {dragActive&&<div className="tp-chat-drop-overlay"><Plus size={32}/>Перетащите файлы, чтобы прикрепить</div>}
-      <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong><small title={task?.title}>{task?task.title:'Помощник по задачам'}</small></div>
-        <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
-          aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
-        <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>
-      </header>
-    <div className="tp-chat-list" ref={listRef} onScroll={onListScroll}>
-      {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
-      {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{modalTask?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
-        <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
-      {messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
+  // Typing and streamed deltas must not re-render Markdown, attachments or
+  // proposal controls for all previously rendered messages.
+  const transcript=useMemo(()=>messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
         {noticeTimeline.buckets[index].map(renderNotice)}
-        <article key="reply" className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
+        <div key="reply" className={'tp-chat-turn'+(message.role==='user'?' mine':'')} data-tp-turn-anchor={index===anchorIndex?'true':undefined}><article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
           <WorkAiMessageBody content={splitAiMessageAttachments(message.content.replace(TASK_REF,'').trim()).text}/>
@@ -324,16 +317,39 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         {message.role==='assistant'&&message.mailSendDraft&&<MailInlineSendCard draft={message.mailSendDraft}/>}
         {!activeSubscription&&message.role==='assistant'&&message.creditsSpentMilli!=null&&message.creditsSpentMilli>0&&
           <div className="tp-message-credit-cost">{formatCreditsSpent(message.creditsSpentMilli)}</div>}
-        {guest&&message.id?.startsWith('guest-registration:')?<button type="button" className="tp-primary" onClick={onRegister}>Зарегистрироваться</button>:!guest&&<div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
+        {guest&&message.id?.startsWith('guest-registration:')?<button type="button" className="tp-primary" onClick={onRegister}>Зарегистрироваться</button>:null}
+      </article>{!guest&&<div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
           <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>}
-      </article></Fragment>)}
+      </div></Fragment>),[messages,noticeTimeline,anchorIndex,finalStreamIndex,streamTurn?.key,guest,task,tasks,spheres,taskRefs,copied,activeSubscription,onRegister,onOpenTask,onDataChanged,onOpenNotification,copy]);
+  const modalTask=!!task&&!floatingTask;
+  const title=modalTask?'ИИ по задаче':'Планик AI';
+  const visibility=useTestPageVisibility(visible);
+  useEffect(()=>{if(!visible||busy)setDragActive(false);},[visible,busy]);
+  return <>
+    {modalTask&&<div className="tp-chat-modal-backdrop" aria-hidden="true" onMouseDown={onClose}/>}
+    <aside hidden={!visibility.present} data-tp-exiting={visibility.exiting?'true':undefined} data-chat-capabilities-open={capabilitiesOpen?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',visibility.exiting);}} className={'tp-assistant '+(modalTask?'tp-task-chat':'')} role="dialog" aria-label={title} aria-modal={modalTask}
+      onDragOver={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect=busy?'none':'copy';if(!busy)setDragActive(true);}}
+      onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setDragActive(false);}}
+      onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setDragActive(false);if(!busy)addFiles(Array.from(event.dataTransfer.files));}}>
+      {dragActive&&<div className="tp-chat-drop-overlay"><Plus size={32}/>Перетащите файлы, чтобы прикрепить</div>}
+      <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong><small title={task?.title}>{task?task.title:'Помощник по задачам'}</small></div>
+        <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
+          aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
+        <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>
+      </header>
+    <div className="tp-chat-list" ref={listRef}>
+      {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
+      {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{modalTask?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
+        <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
+      {transcript}
       {noticeTimeline.buckets[messages.length].map(renderNotice)}
-      {showStream&&<Fragment key={streamTurn!.key}><article key="reply" className="tp-chat-message is-streaming" aria-live="off">
+      {showStream&&<Fragment key={streamTurn!.key}><div key="reply" className="tp-chat-turn"><article className="tp-chat-message is-streaming" aria-live="off">
         <div className="tp-message-top"><span>ИИ</span></div>
         <div className="tp-message-body"><AiStreamingMessageBody content={streamText}/></div>
-      </article></Fragment>}
+      </article></div></Fragment>}
       {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/></div>}
       {error&&<p className="tp-alert" role="alert">{error}</p>}
+      <div className="tp-chat-tail" ref={tailRef} aria-hidden="true"/>
     </div>
     {replyTo&&<div className="tp-reply-zone"><AiReplyPreview target={replyTo} onDismiss={()=>setReplyTo(null)} compact/></div>}
     {!!pendingFiles.length&&<div className="tp-chat-attachments">

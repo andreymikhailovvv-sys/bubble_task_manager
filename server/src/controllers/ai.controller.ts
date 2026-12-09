@@ -214,9 +214,12 @@ export const aiController = {
   getGeneralAssistantHistory: async (req: Request, res: Response) => {
     try {
       const userTimeZone = await resolveUserTimeZone(req);
+      const simpleHistory=req.query.simpleHistory==='1';
+      const since=simpleHistory&&typeof req.query.simpleSince==='string'?new Date(req.query.simpleSince):undefined;
       const messages = await aiAssistantService.listGeneralDialog({
         userId: req.user!.id,
-        userTimeZone
+        userTimeZone,
+        ...(simpleHistory?{limit:50,since:since&&Number.isFinite(since.getTime())?since:undefined}:{})
       });
       res.json({ messages });
     } catch (error) {

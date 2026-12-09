@@ -576,8 +576,8 @@ test('simple focus uses author filtering, shared timeline preview and drag-and-d
 test('simple chat uses the durable quick history and no hover launcher',()=>{
  const chat=read('../src/TestPageChat.tsx');
  assert.match(chat,/chatId:QUICK_CHAT_ID/);
- assert.match(chat,/api.getGeneralAssistantHistory\(\)/);
- assert.match(chat,/reconcileSimpleQuickHistory\(current,remote,optimisticIds.current\)/);
+ assert.match(chat,/api.getGeneralAssistantHistory\(\{simpleSince:historySince\?\?undefined\}\)/);
+ assert.match(chat,/reconcileSimpleQuickHistory\(current,afterSimpleHistoryReset\(remote,historySince\),optimisticIds.current\)/);
  assert.match(testPage,/incomingMessage=\{manualCheckup\}/);
  assert.doesNotMatch(testPage,/assistantCloseTimer|assistantHover/);
  assert.doesNotMatch(styles,/\.tp-root \.tp-shell\{max-width:none/);
@@ -748,9 +748,9 @@ test('simple workspace new focus, chat and filter contracts',()=>{
  assert.match(testPage,/tp-parent-completion-actions/);
  assert.match(testPage,/deleteTestTask\(undefined,focusTask\)/);
  assert.match(subtask,/navigate\(onDelete\)/);
- assert.match(chat,/next.length>100\?next.slice\(-100\):next/);
- assert.match(chat,/followBottom.current&&listRef.current/);
- assert.match(chat,/onScroll=\{onListScroll\}/);
+ assert.match(chat,/next.length>SIMPLE_CHAT_LIMIT\?next.slice\(-SIMPLE_CHAT_LIMIT\):next/);
+ assert.match(chat,/anchoredTurn.current!==streamTurn.key/);
+ assert.match(chat,/list.scrollTop=Math.max\(0,anchor.offsetTop-12\)/);
  assert.match(chat,/simpleWorkspace:true/);
  assert.match(proposals,/tp-finance-proposal/);
  assert.match(proposals,/tp-proposal-cancel/);
@@ -762,4 +762,23 @@ test('overview filter controls have explicit accessible names independent of opt
  for(const [label,key] of [['Сектор','sphere'],['Статус','status'],['Срок','deadline'],['Важность','importance']]){
    assert.ok(testPage.includes('<select aria-label="'+label+'" value={overviewFilters.'+key+'}'));
  }
+});
+
+test('simple calendar slots, chat downward growth and semantic buttons use the correct contracts',()=>{
+ const chat=read('../src/TestPageChat.tsx'),calendar=read('../src/TestPageCalendar.tsx'),history=read('../src/lib/simpleQuickHistory.ts');
+ assert.match(history,/SIMPLE_CHAT_LIMIT=50/);
+ assert.match(history,/simple-chat-reset-20261209/);
+ assert.match(chat,/const transcript=useMemo/);
+ assert.match(chat,/<\/article>\{!guest&&<div className="ai-message-forward-actions tp-message-actions"/);
+ assert.doesNotMatch(chat,/followBottom|onListScroll/);
+ assert.match(chat,/tail.style.height=Math.max/);
+ assert.match(calendar,/void drop\(day,time\)/);
+ assert.match(calendar,/calendarInstant\(day\+\(time\?'T'\+time/);
+ assert.match(calendar,/node.animate/);
+ assert.match(styles,/--tp-paint:transparent;--tp-ink:var\(--tp-delete-text\);--tp-paint-border:var\(--tp-delete-text\)/);
+ assert.match(styles,/button:is\(\.standalone-notes-create[^\n]*\n[\s\S]*?--tp-paint:var\(--tp-brand\)/);
+ assert.match(styles,/\.workspace-global-search-hit:is\(:hover,\.workspace-global-search-hit-active\)/);
+ assert.doesNotMatch(styles,/--tp-finance-surface/);
+ assert.match(testPage,/compareTaskImportance\(a,b,overviewFilters.importance\)/);
+ assert.match(testPage,/compareTaskImportance\(a,b,importanceFilter\)/);
 });

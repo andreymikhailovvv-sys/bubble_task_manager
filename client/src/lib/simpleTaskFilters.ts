@@ -25,6 +25,11 @@ export function inheritedOverdueLabel(info:InheritedOverdue,now:Date){
 export function matchesTaskFilters(task:Task,f:TaskFilterState,due:string|null|undefined,now:Date,timeZone:string){
  if(f.sphere!=='all'&&(task.sphereId||'none')!==f.sphere)return false;
  if(f.status==='active'&&task.status==='DONE'||f.status==='done'&&task.status!=='DONE')return false;
- if(f.importance!=='all'&&String(task.importance??3)!==f.importance)return false;
  return matchesDeadline(due,task.status==='DONE',f.deadline,now,timeZone);
+}
+
+/** Sort without dropping any importance levels. Preserve the existing deadline order for ties. */
+export function compareTaskImportance(a:Task,b:Task,order:string){
+ const difference=(a.importance??3)-(b.importance??3);
+ return order==='desc'?-difference:order==='asc'?difference:0;
 }
