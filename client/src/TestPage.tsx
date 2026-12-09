@@ -30,7 +30,7 @@ import { TestPageTaskDialog } from './TestPageTaskDialog';
 import { TestPageSubtaskFocus } from './TestPageSubtaskFocus';
 import { TestPageHabits } from './TestPageHabits';
 import { TestPageRating } from './TestPageRating';
-import { TestPagePostponeMenu } from './TestPagePostponeMenu';
+import { inheritedOverdueByParent, effectiveTaskDue, inheritedOverdueLabel, type TaskFilterState, defaultTaskFilters, taskFilterCount, matchesTaskFilters } from './lib/simpleTaskFilters';
 import { TestPageLocalDetails } from './TestPageLocalDetails';
 import { TestPageCalendar, type CalendarCreateKind } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
@@ -55,8 +55,6 @@ import './TestPage.css';
 
 type Section = 'overview' | 'tasks' | 'calendar' | 'sectors' | 'notes';
 type AuthMode = 'login' | 'register';
-// Keep the overdue overview and its actions available for a later release.
-const SHOW_OVERDUE_OVERVIEW = false;
 // Retain the former full-size task chat for possible future reuse.
 const USE_LEGACY_TASK_CHAT: boolean = false;
 const TASK_CONTEXT_INTRO_MS = 2500;
@@ -122,6 +120,11 @@ export default function TestPage() {
   const [postponedIds,setPostponedIds]=useState<string[]>([]);
   const postponeGuard=useRef(false);
   const [overdueOpen,setOverdueOpen]=useState(false);
+  const [overviewFiltersOpen,setOverviewFiltersOpen]=useState(false);
+  const [overviewFilters,setOverviewFilters]=useState<TaskFilterState>(defaultTaskFilters);
+  const [importanceFilter,setImportanceFilter]=useState('all');
+  const [sectorPickTaskId,setSectorPickTaskId]=useState<string|null>(null);
+  const [reopeningTaskId,setReopeningTaskId]=useState<string|null>(null);
   const [deadlineFilter,setDeadlineFilter]=useState<DeadlineFilter>('all');
   const [clock,setClock]=useState(()=>new Date());
   useEffect(()=>{const timer=window.setInterval(()=>setClock(new Date()),30000);return()=>window.clearInterval(timer);},[]);
@@ -313,21 +316,24 @@ export default function TestPage() {
   const todayDone = todayTasks.filter(isDone).length;
   const totalDone = rootTasks.filter(isDone).length;
   const searchRootTasks=useMemo(()=>tasks.filter(task=>!task.parentTaskId),[tasks]);
-  const activeTasks = useMemo(()=>rootTasks.filter(task => !isDone(task)).sort(sortByDate),[rootTasks]);
+  const inheritedOverdue=useMemo(()=>inheritedOverdueByParent(subtasks,clock),[subtasks,clock]);
+  const effectiveDue=(task:Task)=>effectiveTaskDue(task,inheritedOverdue);
+  const effectiveSort=(a:Task,b:Task)=>(Date.parse(effectiveDue(a)||'')||Infinity)-(Date.parse(effectiveDue(b)||'')||Infinity);
+  const taskIsOverdue=(task:Task)=>!isDone(task)&&!!effectiveDue(task)&&Date.parse(effectiveDue(task)!)<clock.getTime();
   const overviewPeriodLabel={today:'Сегодня',tomorrow:'Завтра',week:'На неделю'}[overviewPeriod];
-  const overviewSearchTasks = useMemo(()=>overviewQuery.trim()
-    ? activeTasks.filter(task => matchesWorkspaceText(task.title+' '+(task.description||''),overviewQuery))
-    : activeTasks,[activeTasks,overviewQuery]);
-  const overviewTasks = useMemo(()=>overviewSearchTasks.filter(task=>matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone)),[overviewSearchTasks,overviewPeriod,clock,timeZone]);
-  const upcomingSubtasks = useMemo(()=>subtasks.filter(task=>!isDone(task)&&matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone)).sort(sortByDate),[subtasks,overviewPeriod,clock,timeZone]);
+  const overviewFilterCount=taskFilterCount(overviewFilters)+(overviewQuery.trim()?1:0);
+  const allFilters:TaskFilterState={sphere:sphereFilter,status:statusFilter,deadline:deadlineFilter,importance:importanceFilter};
+  const allFilterCount=taskFilterCount(allFilters)+(query.trim()?1:0);
+  const resetOverviewFilters=()=>{setOverviewFilters(defaultTaskFilters());setOverviewQuery('');};
+  const resetAllFilters=()=>{setSphereFilter('all');setStatusFilter('active');setDeadlineFilter('all');setImportanceFilter('all');setQuery('');};
+  const overviewSearchTasks = useMemo(()=>rootTasks.filter(task=>matchesTaskFilters(task,overviewFilters,effectiveTaskDue(task,inheritedOverdue),clock,timeZone)&&(!overviewQuery.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),overviewQuery)))
+    .sort((a,b)=>Number(isDone(a))-Number(isDone(b))||effectiveSort(a,b)),[rootTasks,overviewFilters,inheritedOverdue,clock,timeZone,overviewQuery]);
+  const overviewMatchesPeriod=(task:Task)=>overviewFilters.deadline!=='all'||matchesDeadline(effectiveDue(task),isDone(task),overviewPeriod,clock,timeZone)||(!isDone(task)&&!task.parentTaskId&&inheritedOverdue.has(task.id)&&overviewPeriod!=='tomorrow');
+  const overviewTasks=overviewSearchTasks.filter(overviewMatchesPeriod);
+  const upcomingSubtasks=useMemo(()=>subtasks.filter(task=>matchesTaskFilters(task,overviewFilters,task.dueDate,clock,timeZone)&&(overviewFilters.deadline!=='all'||matchesDeadline(task.dueDate,isDone(task),overviewPeriod,clock,timeZone))).sort(sortByDate),[subtasks,overviewFilters,overviewPeriod,clock,timeZone]);
   const deferredQuery=useDeferredValue(query);
-  const visibleTasks = useMemo(()=>rootTasks.filter(task => {
-    if (sphereFilter !== 'all' && (task.sphereId || 'none') !== sphereFilter) return false;
-    if (statusFilter === 'active' && isDone(task)) return false;
-    if (statusFilter === 'done' && !isDone(task)) return false;
-    if (!matchesDeadline(task.dueDate,isDone(task),deadlineFilter,clock,timeZone)) return false;
-    return !deferredQuery.trim() || matchesWorkspaceText(task.title+' '+(task.description||''),deferredQuery);
-  }).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || sortByDate(a, b)),[rootTasks,sphereFilter,statusFilter,deadlineFilter,clock,timeZone,deferredQuery]);
+  const visibleTasks = useMemo(()=>rootTasks.filter(task=>matchesTaskFilters(task,{sphere:sphereFilter,status:statusFilter,deadline:deadlineFilter,importance:importanceFilter},effectiveTaskDue(task,inheritedOverdue),clock,timeZone)&&(!deferredQuery.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),deferredQuery)))
+    .sort((a,b)=>Number(isDone(a))-Number(isDone(b))||effectiveSort(a,b)),[rootTasks,sphereFilter,statusFilter,deadlineFilter,importanceFilter,inheritedOverdue,clock,timeZone,deferredQuery]);
   const focusTask = focusId ? taskLookup.get(focusId) : undefined;
   const subtaskFocus = subtaskFocusId ? taskLookup.get(subtaskFocusId) : undefined;
   const floatingChatTask=!USE_LEGACY_TASK_CHAT&&focusChatId&&(focusTask?.id===focusChatId||subtaskFocus?.id===focusChatId)?taskLookup.get(focusChatId):undefined;
@@ -539,8 +545,8 @@ export default function TestPage() {
       await refresh();
     }finally{setBusy(false);}
   };
-  const deleteTestTask = async (scope?:'me'|'all') => {
-    const task=testTaskDialog?.task;
+  const deleteTestTask = async (scope?:'me'|'all',target?:Task) => {
+    const task=target??testTaskDialog?.task;
     if(!task)return;
     if(task.isCollaborative&&task.collaborationOwner&&!task.parentTaskId&&!scope){setCollaborationDelete(task);return;}
     if(!scope&&!window.confirm('Удалить «'+task.title+'»?'))return;
@@ -548,7 +554,7 @@ export default function TestPage() {
     try{
       await api.deleteTask(task.id,scope??'me');
       setCollaborationDelete(null);
-      setTestTaskDialog(null);
+      if(testTaskDialog?.task?.id===task.id)setTestTaskDialog(null);
       if(focusId===task.id)setFocusId(null);
       if(subtaskFocusId===task.id)setSubtaskFocusId(null);
       await refresh();
@@ -563,7 +569,7 @@ export default function TestPage() {
     completionInFlightRef.current=true;
     try {
       const markingDone=!isDone(task);
-      await api.updateTask(task.id, {
+      const savedTask=await api.updateTask(task.id, {
         status: markingDone ? 'DONE' : 'TODO',
         ...(task.isCollaborative ? { collaborationScope: scope ?? 'me' } : {})
       });
@@ -580,13 +586,18 @@ export default function TestPage() {
         if (focusId===task.id) setFocusId(null);
         if (subtaskFocusId===task.id) setSubtaskFocusId(null);
       }
+      if(!markingDone){
+        setReopeningTaskId(task.id);
+        setTasks(current=>current.map(item=>item.id===task.id?{...item,status:savedTask.status??'TODO'}:item));
+        await new Promise<void>(resolve=>window.setTimeout(resolve,380));
+      }
       const freshTasks = await refresh();
       if(markingDone && task.parentTaskId && freshTasks){
         const parent = parentCompletionCandidate(freshTasks, task.id);
         if(parent)setParentCompletionId(parent.id);
       }
     } catch (cause) { setError(errorText(cause)); }
-    finally {setCompletingTaskId(null);completionInFlightRef.current=false;}
+    finally {setCompletingTaskId(null);setReopeningTaskId(null);completionInFlightRef.current=false;}
   };
   const saveSphere = async (payload: Partial<Sphere>) => {
     try {
@@ -652,9 +663,13 @@ export default function TestPage() {
     finally { setCreditsBusy(false); }
   };
 
-  const deadlineLabel=(task:Task)=>isOverdue(task)&&task.dueDate?overdueLabel(task.dueDate,clock):dateLabel(task.dueDate,timeZone);
+  const deadlineLabel=(task:Task,inherit=true)=>{
+    const info=!task.parentTaskId&&!isDone(task)&&inherit?inheritedOverdue.get(task.id):undefined;
+    if(info)return inheritedOverdueLabel(info,clock);
+    return isOverdue(task)&&task.dueDate?overdueLabel(task.dueDate,clock):dateLabel(task.dueDate,timeZone);
+  };
   const taskRow = (task: Task, compact = false, insideParent=false) => (
-    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (isOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
+    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
         aria-label={isDone(task) ? 'Вернуть задачу в работу' : 'Выполнить задачу'}>
@@ -663,7 +678,7 @@ export default function TestPage() {
       <div className="tp-task-main">
         <button type="button" className="tp-task-open" onClick={()=>{setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
         <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task)):sectorChip(task)}
-          {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled)} onClick={()=>setDeadlineTaskId(task.id)} title="Изменить или очистить срок">{isOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
+          {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={!inheritedOverdue.has(task.id)&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
           const progress=subtaskProgress.get(task.id)!;
           return <span className="tp-task-subtask-progress">
@@ -714,8 +729,9 @@ export default function TestPage() {
     setDeadlineTaskId(null);
     await refresh();
   };
-  const overdueItems=useMemo(()=>overdueOpen||SHOW_OVERDUE_OVERVIEW?[...rootTasks,...subtasks].filter(task=>!task.aiMonitoringEnabled&&isOverdue(task)).sort(sortByDate):[],[rootTasks,subtasks,clock,overdueOpen]);
-  const postpone=async(items:Task[],kind:PostponeOption|'all')=>{
+  const overdueItems=useMemo(()=>[...rootTasks,...subtasks].filter(task=>!isDone(task)&&!!task.dueDate&&Date.parse(task.dueDate)<clock.getTime()).sort(sortByDate),[rootTasks,subtasks,clock]);
+  const canPostpone=(task:Task)=>!task.aiMonitoringEnabled&&!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled);
+  const postpone=async(items:Task[],kind:PostponeOption|'all'|'smart')=>{
     if(postponeGuard.current)return;
     postponeGuard.current=true;setPostponing(kind==='all'?'all':items[0]?.id||null);setError('');
     const now=new Date();let failures=0;const moved:string[]=[];
@@ -724,9 +740,9 @@ export default function TestPage() {
       const fresh=await api.getTasks(),byId=new Map(fresh.map(task=>[task.id,task]));
       for(const item of items){
         const task=byId.get(item.id);
-        if(!task?.dueDate||task.aiMonitoringEnabled||!isTask(task)||isDone(task)||Date.parse(task.dueDate)>=now.getTime())continue;
+        if(!task?.dueDate||task.aiMonitoringEnabled||(task.parentTaskId&&byId.get(task.parentTaskId)?.aiMonitoringEnabled)||!isTask(task)||isDone(task)||Date.parse(task.dueDate)>=now.getTime())continue;
         try{
-          const dueDate=kind==='all'?nextDeadlineAtSameTime(task.dueDate,now,timeZone):postponeDeadline(task.dueDate,kind,now,timeZone);
+          const dueDate=(kind==='all'||kind==='smart')?nextDeadlineAtSameTime(task.dueDate,now,timeZone):postponeDeadline(task.dueDate,kind,now,timeZone);
           await api.updateTask(task.id,{dueDate});moved.push(task.id);
         }catch{failures++;}
       }
@@ -735,8 +751,10 @@ export default function TestPage() {
       if(failures)setError('Не удалось перенести '+failures+' задач. Успешные переносы сохранены.');
     }catch(cause){setError(errorText(cause));}finally{postponeGuard.current=false;setPostponing(null);setPostponedIds([]);}
   };
-  const sectorChip=(task:Task)=>{
+  const importanceOptions=[{value:'all',label:'Вся важность'},...([1,2,3,4,5].map(value=>({value:String(value),label:'Важность '+value,color:FOCUS_IMPORTANCE_COLORS[value]})))];
+  const sectorChip=(task:Task,pick=false)=>{
     const sector=spheres.find(s=>s.id===task.sphereId);
+    if(pick)return <button type="button" className="tp-sector-chip tp-sector-marker-chip" style={{'--tp-sector-color':sector?.color} as CSSProperties} onClick={()=>setSectorPickTaskId(task.id)} title="Выбрать сектор">{sector?.name||'Без сектора'} <ChevronDown size={12}/></button>;
     return sector?<button type="button" className="tp-sector-chip tp-sector-marker-chip" style={{'--tp-sector-color':sector.color} as CSSProperties} onClick={()=>{setOverdueOpen(false);setSectorEditor(sector);}} title="Настройки сектора">{sector.name}</button>:<span className="tp-sector-chip tp-sector-marker-chip">Без сектора</span>;
   };
   const parentChip=(task:Task,openParent?:()=>void)=>{
@@ -744,8 +762,8 @@ export default function TestPage() {
     const sector=spheres.find(s=>s.id===parent?.sphereId);
     return parent?<button type="button" className="tp-parent-chip tp-sector-chip" style={{'--tp-sector-color':sector?.color} as CSSProperties} onClick={()=>{if(openParent){openParent();return;}setOverdueOpen(false);setSubtaskFocusId(null);setFocusId(parent.id);}} title="Открыть основную задачу">{parent.title}</button>:<span className="tp-parent-chip">Подзадача</span>;
   };
-  const overdueRow=(task:Task)=><div key={task.id} className={'tp-overdue-line'+(postponedIds.includes(task.id)?' tp-postponed-exit':'')}>{taskRow(task,!!task.parentTaskId)}<div className="tp-overdue-actions"><TestPagePostponeMenu disabled={!!postponing} onSelect={option=>void postpone([task],option)}/></div></div>;
-  const bulkPostpone=()=> <div className="tp-bulk-postpone"><button type="button" disabled={!!postponing||!overdueItems.length} onClick={()=>void postpone(overdueItems,'all')}>{postponing==='all'?'Переносим…':'Отложить все'}</button><TestPageLocalDetails label="Как работает перенос" className="tp-bulk-help" buttonClassName="tp-bulk-help-button" trigger={<CircleHelp size={15}/>}><p>{BULK_POSTPONE_HELP}</p></TestPageLocalDetails></div>;
+  const overdueRow=(task:Task)=><div key={task.id} className={'tp-overdue-line'+(postponedIds.includes(task.id)?' tp-postponed-exit':'')}>{taskRow(task,!!task.parentTaskId)}<div className="tp-overdue-actions"><button type="button" className="tp-secondary tp-overdue-postpone" disabled={!!postponing||!canPostpone(task)} title={canPostpone(task)?BULK_POSTPONE_HELP:'Срок управляется автомониторингом'} onClick={()=>void postpone([task],'smart')}>Отложить</button></div></div>;
+  const bulkPostpone=()=> <div className="tp-bulk-postpone"><button type="button" disabled={!!postponing||!overdueItems.some(canPostpone)} onClick={()=>void postpone(overdueItems,'all')}>{postponing==='all'?'Переносим…':'Отложить все'}</button><TestPageLocalDetails label="Как работает перенос" className="tp-bulk-help" buttonClassName="tp-bulk-help-button" trigger={<CircleHelp size={15}/>}><p>{BULK_POSTPONE_HELP}</p></TestPageLocalDetails></div>;
 
   return <div data-theme={theme} className={'tp-root tp-workspace ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
     <div className="tp-shell">
@@ -805,7 +823,7 @@ export default function TestPage() {
             </div>
             <TestPageHabits key={user.id} timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
             <TestPageRating user={user}/>
-            {SHOW_OVERDUE_OVERVIEW&&overdueItems.length>0&&<section className="tp-card tp-overdue-card"><div className="tp-card-head"><div><h2>Просрочено</h2><p>{overdueItems.length} задач и подзадач</p></div>{bulkPostpone()}</div>{overdueItems.slice(0,6).map(overdueRow)}{overdueItems.length>6&&<button type="button" className="tp-overdue-all" onClick={()=>setOverdueOpen(true)}>Посмотреть все ({overdueItems.length}) <ChevronRight size={15}/></button>}</section>}
+
             <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>
             <div className="tp-board">
               <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>{overviewPeriodLabel} · Ваши приоритеты</p></div>
@@ -819,10 +837,12 @@ export default function TestPage() {
                   <button type="button" className="tp-overview-search-toggle" aria-label="Поиск в моих задачах"
                     title="Поиск в моих задачах" aria-expanded={overviewSearchOpen}
                     onClick={()=>{setOverviewSearchOpen(current=>!current);setOverviewQuery('');}}><Search size={18}/></button>
+                  <button type="button" className="tp-overview-filter-trigger" onClick={()=>setOverviewFiltersOpen(true)} aria-label="Фильтры обзора"><SlidersHorizontal size={16}/> Фильтры{overviewFilterCount>0&&<b className="tp-filter-count">{overviewFilterCount}</b>}</button>
                   <button type="button" onClick={() => setSection('tasks')}>Все задачи <ChevronRight size={16}/></button>
+                  <button type="button" className="tp-overdue-indicator" onClick={()=>setOverdueOpen(true)} aria-label={'Просрочено: '+overdueItems.length}><Clock3 size={15}/> Просрочено <b>{overdueItems.length}</b></button>
                 </div></div>
 
-                {overviewCalendar==='tasks'?calendar([...overviewSearchTasks,...subtasks.filter(item=>!overviewQuery.trim()||matchesWorkspaceText(item.title+' '+(item.description||''),overviewQuery)),...tasks.filter(item=>item.taskType==='EVENT'||item.taskType==='REMINDER')],true):<>
+                {overviewCalendar==='tasks'?calendar([...overviewSearchTasks,...subtasks.filter(item=>matchesTaskFilters(item,overviewFilters,item.dueDate,clock,timeZone)&&(!overviewQuery.trim()||matchesWorkspaceText(item.title+' '+(item.description||''),overviewQuery))),...tasks.filter(item=>(item.taskType==='EVENT'||item.taskType==='REMINDER')&&matchesTaskFilters(item,overviewFilters,item.dueDate,clock,timeZone))],true):<>
                 <div className="tp-overview-task-list">{overviewTasks.slice(0,6).map(task=>taskRow(task))}</div>
                 {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Нет активных задач на выбранный период.'}</p>}
                 <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button></>}
@@ -844,8 +864,10 @@ export default function TestPage() {
                 className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu"
                 options={[{value:'active',label:'Активные'},{value:'all',label:'Все статусы'},{value:'done',label:'Выполненные'}]}/>
               <CustomSelect value={deadlineFilter} onChange={value=>setDeadlineFilter(value as DeadlineFilter)} ariaLabel="Фильтр по времени" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={[{value:'all',label:'Все сроки'},{value:'today',label:'Сегодня'},{value:'tomorrow',label:'Завтра'},{value:'week',label:'Ближайшие 7 дней'},{value:'month',label:'Ближайшие 30 дней'},{value:'overdue',label:'Просрочено'},{value:'none',label:'Без срока'}]}/>
+              <CustomSelect value={importanceFilter} onChange={setImportanceFilter} ariaLabel="Фильтр по важности" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={importanceOptions}/>
+              <button type="button" className="tp-secondary tp-reset-filters" disabled={!allFilterCount} onClick={resetAllFilters}>Сбросить{allFilterCount>0&&<b className="tp-filter-count">{allFilterCount}</b>}</button>
             </div>
-            {tasksCalendar?calendar(tasks.filter(task=>(sphereFilter==='all'||(task.sphereId||'none')===sphereFilter)&&(statusFilter==='all'||(statusFilter==='done'?isDone(task):!isDone(task)))&&matchesDeadline(task.dueDate,isDone(task),deadlineFilter,clock,timeZone)&&(!query.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),query)))):<>
+            {tasksCalendar?calendar(tasks.filter(task=>matchesTaskFilters(task,allFilters,effectiveDue(task),clock,timeZone)&&(!query.trim()||matchesWorkspaceText(task.title+' '+(task.description||''),query)))):<>
             {spheres.filter(sphere => sphereFilter === 'all' || sphereFilter === sphere.id).map(sphere => {
               const bySector = visibleTasks.filter(task => task.sphereId === sphere.id);
               if (!bySector.length) return null;
@@ -899,12 +921,19 @@ export default function TestPage() {
       aria-label="Открыть системное уведомление">
       {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
     </button>,document.body)}
+    <TestPageWindowPresence>{overviewFiltersOpen&&<div className="tp-overlay tp-overview-filter-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverviewFiltersOpen(false);}}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Фильтры обзора"><header><h2>Фильтры задач{overviewFilterCount>0&&' · '+overviewFilterCount}</h2><button type="button" aria-label="Закрыть" onClick={()=>setOverviewFiltersOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overview-filter-fields">
+      <label>Сектор<select value={overviewFilters.sphere} onChange={e=>setOverviewFilters(f=>({...f,sphere:e.target.value}))}><option value="all">Все сектора</option><option value="none">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <label>Статус<select value={overviewFilters.status} onChange={e=>setOverviewFilters(f=>({...f,status:e.target.value}))}><option value="active">Активные</option><option value="all">Все статусы</option><option value="done">Выполненные</option></select></label>
+      <label>Срок<select value={overviewFilters.deadline} onChange={e=>setOverviewFilters(f=>({...f,deadline:e.target.value as DeadlineFilter}))}>{[{value:'all',label:'Выбранный период'},{value:'today',label:'Сегодня'},{value:'tomorrow',label:'Завтра'},{value:'week',label:'Ближайшие 7 дней'},{value:'month',label:'Ближайшие 30 дней'},{value:'overdue',label:'Просрочено'},{value:'none',label:'Без срока'}].map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+      <label>Важность<select value={overviewFilters.importance} onChange={e=>setOverviewFilters(f=>({...f,importance:e.target.value}))}>{importanceOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+      <div className="tp-parent-completion-actions"><button type="button" className="tp-secondary" onClick={resetOverviewFilters}>Сбросить всё</button><button type="button" className="tp-primary tp-action-edit" onClick={()=>setOverviewFiltersOpen(false)}>Готово</button></div></div></section></div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{sectorPickTaskId&&taskLookup.get(sectorPickTaskId)&&<div className="tp-overlay tp-sector-pick-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setSectorPickTaskId(null);}}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Выбрать сектор"><header><h2>Выбрать сектор</h2><button type="button" aria-label="Закрыть" onClick={()=>setSectorPickTaskId(null)}><X size={19}/></button></header><div className="tp-dialog-content tp-sector-pick-list">{[{id:'',name:'Без сектора',color:'#64748b'},...spheres].map(s=><button type="button" key={s.id} aria-pressed={(taskLookup.get(sectorPickTaskId)?.sphereId||'')===s.id} disabled={busy} onClick={async()=>{setBusy(true);try{const saved=await api.updateTask(sectorPickTaskId,{sphereId:s.id||null});setTasks(items=>items.map(t=>t.id===saved.id?{...t,sphereId:saved.sphereId}:t));setSectorPickTaskId(null);await refresh();}catch(cause){setError(errorText(cause));}finally{setBusy(false);}}}><span className="tp-sector-marker" style={{background:s.color}}/>{s.name}{(taskLookup.get(sectorPickTaskId)?.sphereId||'')===s.id&&<Check size={16}/>}</button>)}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{deadlineTaskId&&taskLookup.get(deadlineTaskId)&&<TestPageDeadlineDialog key={deadlineTaskId} task={taskLookup.get(deadlineTaskId)!} timeZone={timeZone} tasks={tasks} spheres={spheres} onSave={value=>updateDueDate(taskLookup.get(deadlineTaskId)!,value)} onClose={()=>setDeadlineTaskId(null)}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{upcomingOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setUpcomingOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все ближайшие подзадачи"><header><div><h2>Ближайшие подзадачи</h2><p>{upcomingSubtasks.length} подзадач</p></div><button type="button" aria-label="Закрыть" onClick={()=>setUpcomingOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overdue-dialog-list">{upcomingSubtasks.slice(0,upcomingLimit).map(task=>taskRow(task,true))}{!upcomingSubtasks.length&&<p>Нет подзадач на выбранный период.</p>}{upcomingLimit<upcomingSubtasks.length&&<button type="button" className="tp-secondary" onClick={()=>setUpcomingLimit(value=>value+40)}>Показать ещё</button>}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{overdueOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverdueOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все просроченные задачи и подзадачи"><header><div><h2>Все просроченные</h2><p>{overdueItems.length} задач и подзадач</p></div><div className="tp-overdue-header-actions">{bulkPostpone()}<button type="button" onClick={()=>setOverdueOpen(false)} aria-label="Закрыть"><X size={19}/></button></div></header><div className="tp-dialog-content tp-overdue-dialog-list">{overdueItems.map(overdueRow)}{!overdueItems.length&&<p>Просроченных задач нет.</p>}</div></section></div>}</TestPageWindowPresence>
-    <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
+    <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')+(reopeningTaskId===focusTask.id?' is-reopening':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
       <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><div className="tp-focus-title-line">{titleEdit?.id===focusTask.id?<form className="tp-focus-title-edit" onSubmit={event=>{event.preventDefault();void saveFocusTitle();}}><input autoFocus aria-label="Название задачи" maxLength={180} value={titleEdit.value} onChange={event=>setTitleEdit({id:focusTask.id,value:event.target.value})} onKeyDown={event=>{if(event.key==='Escape')setTitleEdit(null);}}/><button type="submit" disabled={titleSaving||!titleEdit.value.trim()} aria-label="Сохранить название"><Check size={17}/></button><button type="button" disabled={titleSaving} onClick={()=>setTitleEdit(null)} aria-label="Отменить редактирование"><X size={17}/></button></form>:<><h2>{focusTask.title}<SharedTaskIcon task={focusTask}/></h2><button className="tp-title-pencil" type="button" aria-label="Изменить название задачи" title="Изменить название" onClick={()=>setTitleEdit({id:focusTask.id,value:focusTask.title})}><Pencil size={15}/></button></>}</div>
-        <div className="tp-focus-meta">{sectorChip(focusTask)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<button type="button" className="tp-focus-date" disabled={focusTask.aiMonitoringEnabled} onClick={()=>setDeadlineTaskId(focusTask.id)} title="Изменить или очистить срок">{deadlineLabel(focusTask)}</button></div></div>
+        <div className="tp-focus-meta">{sectorChip(focusTask,true)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<button type="button" className="tp-focus-date" disabled={focusTask.aiMonitoringEnabled} onClick={()=>setDeadlineTaskId(focusTask.id)} title="Изменить или очистить срок">{deadlineLabel(focusTask,false)}</button></div></div>
         <div className="tp-focus-header-actions">
           <button type="button" className={'tp-focus-complete'+(isDone(focusTask)?' is-complete':'')}
             disabled={completingTaskId===focusTask.id}
@@ -940,7 +969,7 @@ export default function TestPage() {
       </div>
       <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
       </div>
-      <div className="tp-focus-actions"><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
+      <div className="tp-focus-actions"><button className="tp-secondary tp-focus-delete" type="button" disabled={busy} onClick={()=>void saveFocusDescription().then(()=>deleteTestTask(undefined,focusTask)).catch(cause=>setError(errorText(cause)))}><Trash2 size={16}/> Удалить</button><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
         <button className="tp-primary tp-ask-ai tp-action-feature tp-action-soft" type="button" onClick={() => { void saveFocusDescription().then(() => { if(activeFocusRef.current===focusTask.id)openTaskChat(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>
@@ -949,7 +978,7 @@ export default function TestPage() {
       value={focusDescription} onChange={editFocusDescription} showSaveAction
       onClose={()=>{void saveFocusDescription().then(()=>setFocusNotesOpen(false)).catch(cause=>setError(errorText(cause)));}}/>}</TestPageWindowPresence>
     <TestPageWindowPresence exitMs={100}>{subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
-      task={subtaskFocus} completing={completingTaskId===subtaskFocus.id}
+      task={subtaskFocus} completing={completingTaskId===subtaskFocus.id} reopening={reopeningTaskId===subtaskFocus.id}
       parentTask={subtaskFocus.parentTaskId ? taskLookup.get(subtaskFocus.parentTaskId) : undefined}
       userId={user.id} timeZone={timeZone} renderParentChip={openParent=>parentChip(subtaskFocus,openParent)} onOpenParent={()=>{if(subtaskFocus.parentTaskId){setSubtaskFocusId(null);setFocusId(subtaskFocus.parentTaskId);}}} onOpenDeadline={()=>setDeadlineTaskId(subtaskFocus.id)}
       onClose={()=>setSubtaskFocusId(null)}
@@ -958,7 +987,7 @@ export default function TestPage() {
         setTasks(current=>current.map(task=>task.id===saved.id?{...task,description:saved.description}:task));
       }}
       onToggleComplete={async()=>{await setComplete(subtaskFocus);}}
-      onSettings={()=>setTestTaskDialog({task:subtaskFocus})}
+      onSettings={()=>setTestTaskDialog({task:subtaskFocus})} onDelete={()=>deleteTestTask(undefined,subtaskFocus)}
       onOpenComments={subtaskFocus.isCollaborative?()=>setCommentsId(subtaskFocus.id):undefined}
       onAskAi={()=>{if(activeSubtaskFocusRef.current===subtaskFocus.id)openTaskChat(subtaskFocus.id);}}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{USE_LEGACY_TASK_CHAT && focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
@@ -976,19 +1005,19 @@ export default function TestPage() {
         <header><div><span className="tp-eyebrow">ВСЕ ПОДЗАДАЧИ ВЫПОЛНЕНЫ</span><h2>Завершить основную задачу?</h2></div>
           <button type="button" aria-label="Закрыть" onClick={()=>setParentCompletionId(null)}><X size={19}/></button></header>
         <div className="tp-dialog-content"><p>Все подзадачи задачи «{taskLookup.get(parentCompletionId)?.title}» выполнены.</p>
-          <button type="button" className="tp-secondary" onClick={()=>setParentCompletionId(null)}>Оставить в работе</button>
+          <div className="tp-parent-completion-actions"><button type="button" className="tp-secondary" onClick={()=>setParentCompletionId(null)}>Оставить в работе</button>
           <button type="button" className="tp-primary tp-action-complete" onClick={()=>{
             const parent=taskLookup.get(parentCompletionId);
             setParentCompletionId(null);
             if(parent&&!isDone(parent)&&!subtasks.some(item=>item.parentTaskId===parent.id&&!isDone(item)))void setComplete(parent);
-          }}><Check size={16}/> Завершить задачу</button>
+          }}><Check size={16}/> Завершить задачу</button></div>
         </div>
       </section>
     </div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{collaborationId&&taskLookup.get(collaborationId)&&<TestPageCollaboration key={collaborationId} task={taskLookup.get(collaborationId)!} onClose={()=>setCollaborationId(null)} onChanged={refresh}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{commentsId&&taskLookup.get(commentsId)&&<TestPageSubtaskComments key={commentsId} task={taskLookup.get(commentsId)!} onClose={()=>setCommentsId(null)} onChanged={refresh}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{inviteToken&&!loading&&!authMode&&<TestPageInvitation key={inviteToken} token={inviteToken} spheres={spheres} authenticated={!!user&&!user.isGuest} onLogin={()=>setAuthMode('login')} onClose={closeInvite} onAccepted={async id=>{closeInvite();await refresh();setFocusId(id);}}/>}</TestPageWindowPresence>
-    <TestPageWindowPresence>{collaborationDelete&&<div className="tp-overlay tp-collaboration-overlay"><section className="tp-dialog tp-collaboration-dialog" role="dialog" aria-modal="true" aria-label="Удаление совместной задачи"><header><h2>Удалить совместную задачу?</h2><button type="button" aria-label="Закрыть" onClick={()=>setCollaborationDelete(null)}><X size={19}/></button></header><div className="tp-dialog-content"><p>{collaborationDelete.title}</p><button type="button" className="tp-secondary tp-action-delete" disabled={busy} onClick={()=>void deleteTestTask('me').catch(cause=>setError(errorText(cause)))}>Удалить только у меня</button><button type="button" className="tp-task-settings-danger" disabled={busy} onClick={()=>{if(window.confirm('Удалить задачу у всех участников?'))void deleteTestTask('all').catch(cause=>setError(errorText(cause)));}}>Удалить у всех</button></div></section></div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{collaborationDelete&&<div className="tp-overlay tp-collaboration-overlay"><section className="tp-dialog tp-collaboration-dialog" role="dialog" aria-modal="true" aria-label="Удаление совместной задачи"><header><h2>Удалить совместную задачу?</h2><button type="button" aria-label="Закрыть" onClick={()=>setCollaborationDelete(null)}><X size={19}/></button></header><div className="tp-dialog-content"><p>{collaborationDelete.title}</p><button type="button" className="tp-secondary tp-action-delete" disabled={busy} onClick={()=>void deleteTestTask('me',collaborationDelete).catch(cause=>setError(errorText(cause)))}>Удалить только у меня</button><button type="button" className="tp-task-settings-danger" disabled={busy} onClick={()=>{if(window.confirm('Удалить задачу у всех участников?'))void deleteTestTask('all',collaborationDelete).catch(cause=>setError(errorText(cause)));}}>Удалить у всех</button></div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{collaborationComplete && <div className="tp-overlay"><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить совместную задачу"><header><div><span className="tp-eyebrow">СОВМЕСТНАЯ ЗАДАЧА</span><h2>Завершение задачи</h2></div><button type="button" onClick={() => setCollaborationComplete(null)} aria-label="Закрыть"><X size={19}/></button></header><div className="tp-dialog-content"><p>Для кого завершить задачу «{collaborationComplete.title}»?</p><button type="button" className="tp-secondary tp-action-complete" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'me'); }}>Только для меня</button><button type="button" className="tp-primary tp-action-complete" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'all'); }}>Для всех участников</button></div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}

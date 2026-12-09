@@ -916,3 +916,6 @@ body:has(.econ-miniapp-dialog-layer.econ-light) .miniapp-shell .miniapp-bottom-n
 .econ-limit-badge:hover{border-color:var(--ec-orange2)}
 .econ-limit-ring{width:17px;height:17px;border-radius:50%;mask:radial-gradient(farthest-side,transparent 56%,#000 59%);flex:none}
 .econ-form-actions button[data-complete]{color:var(--ec-orange2);border:1px solid var(--ec-border);background:transparent}
+
+/* A mouse click is not keyboard focus. Preserve the existing keyboard ring. */
+.econ-root :is(button,[role=button]):focus:not(:focus-visible){outline:none;}

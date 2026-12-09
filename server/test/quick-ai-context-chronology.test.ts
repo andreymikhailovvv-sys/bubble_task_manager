@@ -94,3 +94,11 @@ test('the quick prompt excludes monitoring broadcasts without hiding them from t
     (prisma.generalAiMessage.findMany as any) = original;
   }
 });
+
+test('simple quick chat selects recent history using the task chat token limits without changing classic quick chat',()=>{
+ const controller=readFileSync(new URL('../src/controllers/ai.controller.ts',import.meta.url),'utf8');
+ const service=readFileSync(new URL('../src/services/ai-assistant.service.ts',import.meta.url),'utf8');
+ assert.match(controller,/simpleWorkspace = isQuickChat && req.body\?\.clientSurface === 'web' && req.body\?\.simpleWorkspace === true/);
+ assert.match(controller,/simpleWorkspace \? serverQuickHistory : serverQuickHistory.slice\(-20\)/);
+ assert.match(service,/selectRecentTaskChatHistory\(normalizedHistory,resolveTaskChatActiveHistoryLimits\(!!input.attachments\?\.length\)\)\.messages/);
+});

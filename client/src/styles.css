@@ -17405,3 +17405,7 @@ body[data-theme='light'] [data-classic-timeline-frame]{
 [data-classic-timeline-frame] :is(.timeline-month-cell-today,.timeline-week-header-today,.timeline-week-cell-today){border-color:var(--timeline-control-border);--tw-ring-color:transparent;}
 [data-classic-timeline-frame] .timeline-task-ai-icon{filter:none;}
 @media(prefers-reduced-motion:reduce){[data-classic-timeline-frame] .timeline-task-chip{transition:none;translate:none;}}
+
+/* Pointer interaction must not leave the browser's rectangular focus outline.
+   Explicit keyboard focus-visible and drag/drop states remain intact. */
+:is(button,[role=button]):focus:not(:focus-visible){outline:none;}
