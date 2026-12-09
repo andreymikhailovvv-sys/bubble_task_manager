@@ -17414,7 +17414,7 @@ body[data-theme='light'] [data-classic-timeline-frame]{
    drop targets; the professional timeline retains its own palette. */
 [data-classic-timeline-frame]{--simple-calendar-chip:#22272e;--simple-calendar-drop:#24374c;--simple-calendar-drop-active:#315477;--simple-calendar-drop-edge:#8ebdf5;}
 body[data-theme='light'] [data-classic-timeline-frame]{--simple-calendar-chip:#f2f5f8;--simple-calendar-drop:#edf5ff;--simple-calendar-drop-active:#d6e8fc;--simple-calendar-drop-edge:#285ba6;}
-[data-classic-timeline-frame] :is(.timeline-task-chip,.timeline-event-chip,.timeline-reminder-chip){background-color:var(--simple-calendar-chip)!important;color:var(--timeline-chip-text)!important;box-shadow:none!important;}
+[data-classic-timeline-frame] :is(.timeline-task-chip,.timeline-event-chip,.timeline-reminder-chip){color:var(--timeline-chip-text)!important;box-shadow:none!important;}
 [data-classic-timeline-frame] .timeline-canvas[data-timeline-dragging=true] .timeline-drop-target{
  background:var(--simple-calendar-drop)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--simple-calendar-drop-edge) 24%,transparent);
 }
@@ -17422,3 +17422,7 @@ body[data-theme='light'] [data-classic-timeline-frame]{--simple-calendar-chip:#f
  background:var(--simple-calendar-drop-active)!important;box-shadow:inset 0 0 0 2px var(--simple-calendar-drop-edge)!important;outline:none!important;
 }
 [data-classic-timeline-frame] .timeline-task-chip[draggable=true]:active{cursor:grabbing;}
+
+/* Avoid pointer interception during native week drag; the time cell itself
+   accepts the drop, including when a task or habit already occupies it. */
+[data-classic-timeline-frame] .timeline-canvas[data-timeline-dragging=true] .timeline-week-cell>*{pointer-events:none;}

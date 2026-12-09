@@ -123,6 +123,9 @@ try {
     else if(path==='/api/task-shares/smoke-invite-token')payload={title:tasks[0].title,description:tasks[0].description,subtaskCount:0,ownerName:user.name};
     else if(path==='/api/task-shares/smoke-invite-token/accept'&&method==='POST')payload={taskId:tasks[0].id};
     else if(path==='/api/tasks')payload=tasks;
+    else if(tasks[6]&&path==='/api/tasks/'+tasks[6].id&&method==='PATCH'&&typeof request.postDataJSON()?.dueDate==='string'){
+      Object.assign(tasks[6],request.postDataJSON());payload=tasks[6];
+    }
     else if(/^\/api\/tasks\/[^/]+\/attachments$/.test(path))payload=[];
     else if(path==='/api/spheres')payload=spheres;
     else if(path==='/api/habits'||path==='/api/notes'||path==='/api/note-groups')payload=[];
@@ -594,8 +597,18 @@ try {
   await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible'});
   quickHistory.push({id:'pre-reset-old',role:'assistant',content:'Старая переписка до очистки',createdAt:startedAt},{id:'smoke-checkup',role:'assistant',content:'Плановый ИИ-чекап из истории',createdAt:new Date().toISOString()});
+  const longUserText='Длинное сообщение пользователя: '+('Проверяем перенос текста и ширину сообщения. '.repeat(12)).trim();
+  quickHistory.push({id:'smoke-long-user',role:'user',content:longUserText,createdAt:new Date().toISOString()},
+    {id:'smoke-inline-ref',role:'assistant',content:'Первый шаг [[task_ref='+tasks[0].id+']]\nВторой шаг без ссылки',createdAt:new Date(Date.now()+1).toISOString()});
   await simpleLauncher.click();
   await simpleChat.getByText('Плановый ИИ-чекап из истории',{exact:true}).waitFor();
+  const userBubble=simpleChat.locator('.tp-chat-turn.mine > .tp-chat-message').filter({hasText:'Длинное сообщение пользователя:'});
+  await userBubble.waitFor();
+  assert.ok(await userBubble.evaluate(node=>{const body=node.querySelector('.tp-message-body');return body&&body.scrollWidth<=body.clientWidth+2&&node.scrollWidth<=node.clientWidth+2&&node.getBoundingClientRect().width>100;}),'User message must wrap without clipping');
+  const inlineRef=simpleChat.locator('.tp-chat-message').filter({hasText:'Первый шаг'});
+  const linkedButton=inlineRef.getByRole('button',{name:tasks[0].title,exact:true});
+  await linkedButton.waitFor();
+  assert.ok(await inlineRef.evaluate(node=>{const link=node.querySelector('.tp-task-references');const next=[...node.querySelectorAll('div')].find(el=>el.textContent==='Второй шаг без ссылки');return !!link&&!!next&&!!(link.compareDocumentPosition(next)&Node.DOCUMENT_POSITION_FOLLOWING);}), 'Task link should precede the next text line');
   assert.equal(await simpleChat.getByText('Старая переписка до очистки',{exact:true}).count(),0);
   await simpleChat.getByText('Системное уведомление из истории',{exact:true}).waitFor();
   await simpleChat.locator('textarea').fill('Проверка сохранения сообщения');
@@ -626,6 +639,25 @@ try {
   const groupPaint=await readPaint(page.locator('.tp-notes-area .standalone-group-add'));
   assert.equal(groupPaint.background,white,'New group must use neutral surface');
   console.log('[Simple note controls] PASS');
+  if(tasks[6]){
+    tasks[6].dueDate=new Date().toISOString();
+    await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
+    await page.locator('.tp-overview-task-list').waitFor();
+    await page.getByRole('group',{name:'Вид задач',exact:true}).getByRole('button',{name:'Календарь',exact:true}).click();
+    const week=page.locator('.tp-calendar-compact .tp-calendar-week');
+    const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
+    await card.waitFor();
+    const original=tasks[6].dueDate;
+    const source=await card.evaluate(node=>({day:node.closest('[data-calendar-day]').dataset.calendarDay,time:node.closest('[data-calendar-drop-time]').dataset.calendarDropTime}));
+    const hour=Number(source.time.slice(0,2));
+    const nextTime=String(hour===23?22:hour+1).padStart(2,'0')+':00';
+    const target=week.locator('[data-calendar-day="'+source.day+'"] [data-calendar-drop-time="'+nextTime+'"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.dragTo(target);
+    await page.waitForFunction(({id,time})=>document.querySelector('[data-tp-calendar-task="'+id+'"]')?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time,{id:tasks[6].id,time:nextTime});
+    assert.notEqual(tasks[6].dueDate,original,'Week drag must persist the actual new deadline');
+    console.log('[Simple weekly drag] PASS: precise hour drop persisted');
+  }
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
 }catch(error){
   console.error('[Guided browser] FAIL '+(error.stack??error));

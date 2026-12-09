@@ -19,8 +19,8 @@ export function TestPageRating({ user }: { user: CurrentUser }) {
     { key:'focus', name: 'Концентрация', score: user.efficiencyFocusScore ?? 0, Icon: Sparkles, actions:[['Каждые 5 минут активного режима фокуса','+0,75'],['Завершение задачи в фокусе','+4'],['Завершение подзадачи в фокусе','+1,2'],['Запрос к ИИ в фокусе','+0,1']] }
   ];
   return <section className="tp-card tp-rating-card" aria-label="Рейтинг эффективности">
-    <div className="tp-rating-title-row">
-      <div className="tp-card-eyebrow"><Star size={17}/> Рейтинг эффективности</div>
+    <div className="tp-rating-title-row tp-card-head tp-rating-heading">
+      <h2><Star size={19}/> Рейтинг эффективности</h2>
     </div>
     <div className="tp-rating-content">
       <div className="tp-rating-summary">
