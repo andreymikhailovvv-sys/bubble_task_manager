@@ -1,3 +1,4 @@
+import { parseTaskReferencesInLine, type AiTaskReference } from './lib/aiTaskReferences';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { ClassicTimelineReminderDialog } from './components/ClassicTimelineReminderDialog';
 import { announcePlanikSend } from './components/PlanikSendGesture';
@@ -531,33 +532,6 @@ function areTaskAiMessagesEqual(a: TaskAiMessage[], b: TaskAiMessage[]) {
   );
 }
 
-type AiTaskReference = {
-  taskId: string;
-  label: string;
-};
-
-const TASK_REF_PATTERN = /\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]/g;
-
-
-function parseTaskReferencesInLine(content: string): Array<{ type: 'text'; value: string } | { type: 'taskRef'; reference: AiTaskReference }> {
-  const chunks: Array<{ type: 'text'; value: string } | { type: 'taskRef'; reference: AiTaskReference }> = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  TASK_REF_PATTERN.lastIndex = 0;
-  while ((match = TASK_REF_PATTERN.exec(content)) !== null) {
-    const [full, rawTaskIdEq, rawTaskIdLegacy, rawLabelLegacy] = match;
-    const textBefore = content.slice(lastIndex, match.index);
-    if (textBefore) chunks.push({ type: 'text', value: textBefore });
-    const taskId = (rawTaskIdEq || rawTaskIdLegacy || '').trim();
-    const label = (rawLabelLegacy || '').trim() || 'Открыть задачу';
-    if (taskId && label) chunks.push({ type: 'taskRef', reference: { taskId, label } });
-    lastIndex = match.index + full.length;
-  }
-  const tail = content.slice(lastIndex);
-  if (tail) chunks.push({ type: 'text', value: tail });
-  TASK_REF_PATTERN.lastIndex = 0;
-  return chunks;
-}
 function normalizeAiMessageContent(content: string): string {
   const trimmed = content.trim();
   if (!trimmed.startsWith('{') || !trimmed.includes('"answer"')) return content;
@@ -5456,7 +5430,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     const isHoverCardVisible = draggedTimelineTaskId === null && !options?.disableHoverCard && timelineHoverCard?.taskId === task.id;
     return (
       <motion.button
-        layout={!draggedTimelineTaskId}
+        layout={!timelineOnly&&!draggedTimelineTaskId}
         layoutDependency={task.dueDate + ':' + isCompletingInTimeline + ':' + isCompletingOutsideTimeline}
         key={timelineProjectionKey(task)}
         type="button"
@@ -6730,6 +6704,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                                 isToday ? 'timeline-week-cell-today border-l border-r' : ''
                               } ${isTimelineDragging ? 'timeline-drop-target transition-colors' : ''}`}
                               data-timeline-drop-slot="week"
+                              data-timeline-drop-hour={hour}
+                              data-timeline-drop-date={day.key}
                               onDragOver={(event) => {
                                 if (!event.dataTransfer.types.includes('text/task-id')) return;
                                 event.preventDefault();
@@ -6747,8 +6723,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                               onDrop={async (event) => {
                                 if (!event.dataTransfer.types.includes('text/task-id')) return;
                                 event.preventDefault();
+                                event.stopPropagation();
                                 highlightTimelineDropTarget(null);
-                                const taskId = draggedTimelineTaskId ?? event.dataTransfer.getData('text/task-id');
+                                const taskId = event.dataTransfer.getData('text/task-id') || draggedTimelineTaskId;
                                 setDraggedTimelineTaskId(taskId || null);
                                 await handleTimelineTaskDrop({ date: day.date, hour, ...(timelineOnly?{minute:0}:{}) }, taskId || null);
                                 setDraggedTimelineTaskId(null);

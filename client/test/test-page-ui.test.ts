@@ -782,3 +782,17 @@ test('simple calendar slots, chat downward growth and semantic buttons use the c
  assert.match(testPage,/compareTaskImportance\(a,b,overviewFilters.importance\)/);
  assert.match(testPage,/compareTaskImportance\(a,b,importanceFilter\)/);
 });
+
+test('simple calendar keeps weekly time slots mounted, message refs stay near their source line and cards have discrete surfaces',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx'),chat=read('../src/TestPageChat.tsx'),body=read('../src/components/WorkAiMessageBody.tsx'),rating=read('../src/TestPageRating.tsx');
+ assert.match(calendar,/draggingId\.current=task.id/);
+ assert.match(calendar,/mode==='month'\?\(groups.get\(day\)\|\|\[\]\).slice\(0,3\).map\(renderEntry\):<div className="tp-calendar-time-slots"/);
+ assert.doesNotMatch(calendar,/dragging&&mode!=='month'/);
+ assert.match(calendar,/slotGroups.get\(day\+'T'\+time\)/);
+ assert.match(body,/parseTaskReferencesInLine\(line\)/);
+ assert.match(chat,/renderTaskReference=\{message.role==='assistant'\?renderTaskReference:undefined\}/);
+ assert.doesNotMatch(chat,/refs\(message.content,tasks\)/);
+ assert.match(rating,/<div className="tp-rating-title-row tp-card-head tp-rating-heading">/);
+ assert.match(styles,/\.tp-chat-turn.mine>\.tp-chat-message.mine\{\s*width:auto;max-width:100%/);
+ assert.match(styles,/\.tp-root :is\(\.tp-overview-task-list,\.tp-upcoming-list,\.tp-sector-list\)>\.tp-task-row\{[\s\S]*?border:1px solid var\(--tp-list-card-border\);border-radius:11px/);
+});

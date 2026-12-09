@@ -12,6 +12,7 @@ import { formatCreditsSpent } from './lib/credits';
 import { reconcileSimpleQuickHistory, QUICK_CHAT_ID, SIMPLE_CHAT_LIMIT, simpleHistorySince, afterSimpleHistoryReset } from './lib/simpleQuickHistory';
 import { TelegramMessageQuickShare } from './components/TelegramMessageQuickShare';
 import { VoiceInputButton } from './components/VoiceInputButton';
+import type { AiTaskReference } from './lib/aiTaskReferences';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
 import { TestPageTaskProposal, TestPageFinanceProposal } from './TestPageProposalCards';
 import { TestPageCapabilities } from './TestPageCapabilities';
@@ -45,12 +46,6 @@ type Props = {
   incomingFiles?: File[] | null;
 };
 const model: AiChatModel = 'gpt-6-luna';
-const TASK_REF = /\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]/g;
-function refs(content:string, tasks:Task[]):Task[] {
-  const ids=new Set<string>();
-  for(const m of content.matchAll(new RegExp(TASK_REF.source,'g'))){ids.add((m[1]||m[2]||'').trim());}
-  return tasks.filter(task=>ids.has(task.id));
-}
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
 export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,historyOwnerId}:Props) {
@@ -292,21 +287,22 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   </button>;
   // Typing and streamed deltas must not re-render Markdown, attachments or
   // proposal controls for all previously rendered messages.
+  const renderTaskReference=(reference:AiTaskReference,key:string)=>{
+    const task=taskRefs.get(reference.taskId);
+    if(!task)return null;
+    return <button type="button" key={key} className={'tp-chat-task-reference'+(task.status==='DONE'?' is-done':'')} title={task.title} onClick={()=>onOpenTask(task)}><ArrowUpRight size={12}/><span>{task.title}</span></button>;
+  };
   const transcript=useMemo(()=>messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
         {noticeTimeline.buckets[index].map(renderNotice)}
         <div key="reply" className={'tp-chat-turn'+(message.role==='user'?' mine':'')} data-tp-turn-anchor={index===anchorIndex?'true':undefined}><article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
-          <WorkAiMessageBody content={splitAiMessageAttachments(message.content.replace(TASK_REF,'').trim()).text}/>
+          <WorkAiMessageBody content={splitAiMessageAttachments(message.content.trim()).text} renderTaskReference={message.role==='assistant'?renderTaskReference:undefined}/>
           {message.role==='user'&&(()=>{
             const {names}=splitAiMessageAttachments(message.content);
             return names.length?<AiMessageAttachments names={names} previews={message.attachmentPreviews} messageId={message.id}/>:null;
           })()}
         </div>
-        {message.role==='assistant'&&refs(message.content,tasks).length>0&&<div className="tp-task-references">
-          {refs(message.content,tasks).map(ref=><button type="button" key={ref.id}
-            className={'tp-chat-task-reference'+(ref.status==='DONE'?' is-done':'')} title={ref.title} onClick={()=>onOpenTask(taskRefs.get(ref.id)||ref)}><ArrowUpRight size={12}/><span>{ref.title}</span></button>)}
-        </div>}
         {message.role==='assistant'&&message.taskProposal&&
           <TestPageTaskProposal key={message.taskProposal.id} initial={message.taskProposal} spheres={spheres} onApplied={onDataChanged}/>}
         {message.role==='assistant'&&message.economicProposals?.map(proposal=>

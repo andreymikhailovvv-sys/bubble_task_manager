@@ -2890,3 +2890,80 @@ body:has(.tp-workspace.tp-dark) .workspace-global-search-hit:is(:hover,.workspac
 .tp-root .tp-chat-list .tp-chat-tail{flex:0 0 auto;height:0;min-height:0;pointer-events:none;margin-top:-12px;}
 @media(max-width:700px){.tp-root .tp-chat-list .tp-chat-turn:not(.mine),.tp-root .tp-task-chat .tp-chat-list .tp-chat-turn:not(.mine){width:92%;}.tp-root .tp-task-chat .tp-chat-list .tp-chat-turn.mine{max-width:84%;}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-calendar-cell.is-drop-ready{transition:none;}}
+
+/* Individual task cards, not dividers. Only the overview and task lists
+   use these surfaces; focus/dialog rows retain their existing layout. */
+.tp-root.tp-light{--tp-list-card:#f2f6fa;--tp-list-card-border:#dce4ec;--tp-list-card-hover:#eaf1f8;--tp-note-surface:#edf3f9;--tp-note-border:#d4e0eb;--tp-note-shadow:0 2px 6px rgba(32,55,80,.055);}
+.tp-root.tp-dark{--tp-list-card:#232830;--tp-list-card-border:#3a424e;--tp-list-card-hover:#29333e;--tp-note-surface:#252d37;--tp-note-border:#3e4c5c;--tp-note-shadow:0 2px 6px #0002;}
+.tp-root :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list)>.tp-task-row{
+ margin:6px 0;padding:10px 11px;min-width:0;min-height:54px;
+ border:1px solid var(--tp-list-card-border);border-radius:11px;background:var(--tp-list-card);
+ transition:background .15s,border-color .15s;
+}
+.tp-root :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list)>.tp-task-row.is-overdue{
+ background:color-mix(in srgb,var(--tp-delete) 8%,var(--tp-list-card));
+ border-color:color-mix(in srgb,var(--tp-delete-text) 35%,var(--tp-list-card-border));
+}
+.tp-root :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list)>.tp-task-row:not(.is-overdue):hover{
+ background:var(--tp-list-card-hover);border-color:color-mix(in srgb,var(--tp-edit-text) 25%,var(--tp-list-card-border));
+}
+.tp-root .tp-rating-heading h2{display:flex;align-items:center;gap:9px;color:var(--tp-text);}
+.tp-root .tp-rating-heading h2 svg{color:var(--tp-accent);flex:none;}
+/* Color calendar entries with their sector/event/reminder/overdue hue,
+   like the professional timeline, but keep neutral high-contrast text. */
+.tp-root.tp-light{--tp-calendar-color-strength:19%;--tp-calendar-edge-strength:60%;}
+.tp-root.tp-dark{--tp-calendar-color-strength:35%;--tp-calendar-edge-strength:70%;}
+.tp-root:is(.tp-light,.tp-dark) .tp-calendar-entry[data-tp-calendar-task],
+.tp-root:is(.tp-light,.tp-dark) .tp-calendar-entry[data-tp-calendar-task].is-done{
+ background:color-mix(in srgb,var(--tp-calendar-task-color,#64748b) var(--tp-calendar-color-strength),var(--tp-panel));
+ border-color:color-mix(in srgb,var(--tp-calendar-task-color,#64748b) var(--tp-calendar-edge-strength),var(--tp-border));
+ color:var(--tp-text);
+}
+.tp-root .tp-calendar-entry[data-tp-calendar-task] small{color:var(--tp-text);opacity:.85;}
+.tp-root .tp-calendar-entry[data-tp-calendar-task]:hover{border-color:var(--tp-calendar-task-color);}
+.tp-root .tp-calendar-time-slots{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;}
+.tp-root .tp-calendar-grid:not(.tp-calendar-month) .tp-calendar-cell{min-width:0;}
+.tp-root .tp-calendar-time-slots>.tp-calendar-drop-slot{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:2px;min-width:0;min-height:36px;
+ padding:3px;border:1px solid var(--tp-border);border-radius:6px;background:var(--tp-panel);text-align:left;
+}
+.tp-root .tp-calendar-day .tp-calendar-time-slots>.tp-calendar-drop-slot{min-height:29px;}
+.tp-root .tp-calendar-slot-label{font-size:10px;color:var(--tp-muted);font-variant-numeric:tabular-nums;}
+.tp-root .tp-calendar.is-dragging .tp-calendar-time-slots>.tp-calendar-drop-slot{background:var(--tp-drop-surface);border-color:color-mix(in srgb,var(--tp-edit-text) 26%,var(--tp-border));}
+.tp-root .tp-calendar-time-slots>.tp-calendar-drop-slot.is-drop-active{background:var(--tp-drop-active)!important;border-color:var(--tp-edit-text)!important;}
+.tp-root .tp-calendar-time-slots .tp-calendar-entry{margin:0;}
+/* Remove cyclic fit-content/100%-width sizing of user bubbles. The article
+   owns its intrinsic width; its sibling action strip cannot clip the text. */
+.tp-root .tp-chat-list .tp-chat-turn.mine{display:grid;grid-template-columns:minmax(0,1fr);width:max-content;max-width:84%;min-width:0;align-items:stretch;}
+.tp-root .tp-chat-list .tp-chat-turn.mine>.tp-chat-message.mine{
+ width:auto;max-width:100%;min-width:0;min-height:0;overflow:visible;justify-self:stretch;align-self:stretch;box-sizing:border-box;
+}
+.tp-root .tp-chat-list .tp-chat-turn.mine>.tp-message-actions{justify-self:end;align-self:start;min-width:0;max-width:100%;width:auto;flex-wrap:wrap;}
+.tp-root .tp-chat-list .tp-chat-turn.mine .tp-message-body{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;}
+.tp-root .tp-message-body .tp-task-references{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0 7px;white-space:normal;}
+/* Note hover is painted on the rounded article, not the rectangular
+   full-size inner button. Keep the existing footer and keyboard focus. */
+.tp-root:is(.tp-dark,.tp-light) .tp-notes-area .standalone-note-card{
+ background:var(--tp-note-surface);border-color:var(--tp-note-border);border-radius:16px;overflow:hidden;
+ background-clip:padding-box;box-shadow:var(--tp-note-shadow);
+ transition:background .15s,border-color .15s,box-shadow .15s;
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-notes-area .standalone-note-card:hover{
+ background:color-mix(in srgb,var(--tp-note-surface) 94%,var(--tp-edit-text));border-color:color-mix(in srgb,var(--tp-edit-text) 45%,var(--tp-note-border));
+ box-shadow:0 3px 9px color-mix(in srgb,var(--tp-edit-text) 12%,transparent);transform:none;
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-notes-area .standalone-note-card>.standalone-note-open{
+ border-radius:15px 15px 0 0;background:transparent!important;outline:none!important;box-shadow:none!important;
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-notes-area .standalone-note-card:has(>.standalone-note-open:focus-visible){
+ box-shadow:0 0 0 2px var(--tp-edit-text);
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-notes-area .standalone-note-card-footer{background:transparent;}
+@media(prefers-reduced-motion:reduce){.tp-root :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list)>.tp-task-row,.tp-root .tp-notes-area .standalone-note-card{transition:none;}}
+
+/* Match the full timeline's aligned hour rows in the compact week. */
+@supports(grid-template-rows:subgrid){
+ .tp-root .tp-calendar-week{grid-template-rows:auto repeat(24,minmax(36px,auto));row-gap:3px;}
+ .tp-root .tp-calendar-week>.tp-calendar-cell{display:grid;grid-template-rows:subgrid;grid-row:span 25;row-gap:3px;}
+ .tp-root .tp-calendar-week .tp-calendar-time-slots{display:contents;}
+}
