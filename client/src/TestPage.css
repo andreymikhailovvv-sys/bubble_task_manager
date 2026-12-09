@@ -2490,6 +2490,9 @@ body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh
 .tp-root:is(.tp-dark,.tp-light) :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-habit-new,.tp-action-create,.tp-action-edit,.tp-action-complete,.tp-action-feature,.tp-action-shared,.tp-action-delete,.tp-account-edit,.tp-account-logout,.tp-description-notes-button,.tp-focus-actions>.tp-secondary,.tp-focus-filter>button,.tp-title-pencil,.tp-focus-attach-button,.tp-focus-complete,.tp-subtask-complete,.tp-task-settings-danger,.tp-timeline-pick,.tp-ask-ai,.tp-save-close,.tp-account-edit-actions button[type=submit],.standalone-notes-create,.standalone-group-add,.standalone-notes-icon-button[aria-label="Создать заметку"],.tp-chat-compose>button[type=submit],.tp-shared-setting-actions #tp-task-shared.on){
  background:var(--tp-paint,var(--tp-create))!important;border-color:var(--tp-paint-border,var(--tp-create))!important;color:var(--tp-ink,#fff)!important;
  filter:none!important;box-shadow:var(--tp-action-shadow,none)!important;
+ /* Optional state paint is assigned only by the scoped simple workspace skin. */
+ background:var(--tp-interactive-paint,var(--tp-paint,var(--tp-create)))!important;
+ box-shadow:var(--tp-interactive-shadow,var(--tp-action-shadow,none))!important;
  transition:background .16s,border-color .16s,box-shadow .16s,transform .16s;
 }
 /* Do not brighten a white-on-color control: preserve its text contrast. */
@@ -3011,4 +3014,168 @@ body:has(.tp-workspace.tp-dark) .workspace-global-search-hit:is(:hover,.workspac
 }
 .tp-root.tp-dark .tp-main :is(.tp-card,.tp-habits-card,.tp-rating-card,.tp-achievements-card,.tp-sector-list){
  box-shadow:0 5px 18px rgba(0,0,0,.28),0 1px 4px rgba(0,0,0,.15);
+}
+
+/* Simple workspace visual refresh — only the existing simple route and its
+   portals. Keep component geometry, navigation, saved category hues, and
+   semantic success / danger / sharing roles intact. */
+body:has(.tp-workspace.tp-light),
+body:has(.tp-workspace) .tp-root.tp-light {
+  --tp-bg:#f3f1fa; --tp-panel:#fff; --tp-panel2:#eeebf7; --tp-input:#f8f7fc;
+  --tp-text:#232033; --tp-muted:#59556c; --tp-border:#dfdbea;
+  --tp-brand:#6240c2; --tp-brand-text:#5633b2;
+  --tp-create:#6240c2; --tp-edit:#6240c2; --tp-accent:#6240c2; --tp-accent-strong:#5633b2;
+  --tp-create-text:#5633b2; --tp-edit-text:#5633b2; --tp-control:#6240c2;
+  --tp-button-bg:var(--tp-brand); --tp-button-text:#fff;
+  --tp-list-card:#f8f7fc; --tp-list-card-border:#e4e0ee; --tp-list-card-hover:#f0ecfa;
+  --tp-note-surface:#f9f8fd; --tp-note-border:#e2ddef;
+  --tp-calendar-entry-surface:#f5f2fb; --tp-calendar-entry-border:#e1dbef;
+  --tp-drop-surface:#f1ebfc; --tp-drop-active:#e2d5fa;
+  --tp-scroll-track:#f0edf7; --tp-scroll-thumb:#a49abf;
+  --tp-skin-selected:#e9e1fa; --tp-skin-selected-edge:#d6c9f3;
+  --tp-skin-shadow:0 2px 6px #30204d08,0 6px 20px #30204d09;
+  --tp-skin-hero:linear-gradient(112deg,#fff 8%,#f0eafa 57%,#d7c8f6 100%);
+  --tp-skin-art:#6b45cb; --tp-skin-art-edge:#a88ce7; --tp-skin-art-back:#c7b5ee;
+  --tp-workspace-background:#f3f1fa;
+}
+body:has(.tp-workspace.tp-dark),
+body:has(.tp-workspace) .tp-root.tp-dark {
+  --tp-bg:#171421; --tp-panel:#211d2c; --tp-panel2:#2b2639; --tp-input:#1b1726;
+  --tp-text:#f3effa; --tp-muted:#bbb3cc; --tp-border:#40374f;
+  --tp-brand:#6945c5; --tp-brand-text:#d0bfff;
+  --tp-create:#6945c5; --tp-edit:#6945c5; --tp-accent:#bda7fa; --tp-accent-strong:#cbb8ff;
+  --tp-create-text:#d0bfff; --tp-edit-text:#d0bfff; --tp-control:#cbb8ff;
+  --tp-button-bg:var(--tp-brand); --tp-button-text:#fff;
+  --tp-list-card:#272234; --tp-list-card-border:#40374f; --tp-list-card-hover:#332b44;
+  --tp-note-surface:#292338; --tp-note-border:#463b58;
+  --tp-calendar-entry-surface:#2b2538; --tp-calendar-entry-border:#483e5a;
+  --tp-drop-surface:#35294a; --tp-drop-active:#51406c;
+  --tp-scroll-track:#1b1726; --tp-scroll-thumb:#75668d;
+  --tp-skin-selected:#382b51; --tp-skin-selected-edge:#594579;
+  --tp-skin-shadow:0 2px 5px #0002,0 6px 18px #0002;
+  --tp-skin-hero:linear-gradient(112deg,#211d2c 10%,#302642 65%,#493365 100%);
+  --tp-skin-art:#6945c5; --tp-skin-art-edge:#9e81e6; --tp-skin-art-back:#57416f;
+  --tp-workspace-background:#171421;
+}
+html:has(.tp-workspace.tp-light){background:#f3f1fa;}
+html:has(.tp-workspace.tp-dark){background:#171421;}
+body:has(.tp-workspace) .tp-root {
+  --text-primary:var(--tp-text); --text-secondary:var(--tp-muted); --text-muted:var(--tp-muted);
+  --surface-primary:var(--tp-panel); --surface-secondary:var(--tp-panel2);
+  --border-color:var(--tp-border); --accent:var(--tp-accent); --focus-ring:var(--tp-control);
+  --panel-bg:var(--tp-panel); --card-bg:var(--tp-panel); --panel-border:var(--tp-border);
+  --popover-bg:var(--tp-panel); --field-bg:var(--tp-input); --input-bg:var(--tp-input);
+  --field-border:var(--tp-border); --muted-bg:var(--tp-panel2);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+.tp-root.tp-workspace .tp-sidebar {
+  background:color-mix(in srgb,var(--tp-panel) 64%,var(--tp-bg))!important;
+}
+@media(min-width:901px){
+  .tp-root.tp-workspace .tp-sidebar{border-right:1px solid var(--tp-border);}
+}
+.tp-root.tp-workspace .tp-brand-icon {
+  background:var(--tp-brand);color:#fff;border-radius:11px;box-shadow:none;
+}
+.tp-root.tp-workspace .tp-brand strong {font-weight:650;letter-spacing:-.4px;}
+.tp-root.tp-workspace .tp-sidebar-caption {font-weight:600;letter-spacing:.7px;}
+.tp-root.tp-workspace .tp-nav button {border-radius:9px;font-weight:550;transition:background .15s,color .15s,border-color .15s;}
+.tp-root.tp-workspace .tp-nav button.selected {
+  background:var(--tp-skin-selected);color:var(--tp-brand-text);border-color:var(--tp-skin-selected-edge);font-weight:650;
+}
+.tp-root.tp-workspace .tp-nav button:not(.selected):hover {background:var(--tp-panel2);color:var(--tp-text);}
+.tp-root.tp-workspace .tp-topbar h1 {font-weight:650;letter-spacing:-.7px;}
+.tp-root.tp-workspace :is(.tp-card-head h2,.tp-section-heading h2,.tp-rating-heading h2,.tp-sector-heading h3,.tp-sector-card h3) {font-weight:650;letter-spacing:-.25px;}
+.tp-root.tp-workspace .tp-actions>:is(button,a):not(.tp-settings-action),
+.tp-root.tp-workspace .tp-global-search .workspace-global-search-field {border-radius:9px;}
+.tp-root.tp-workspace .tp-actions .tp-settings-action {
+  background:var(--tp-panel)!important;border-color:var(--tp-border)!important;color:var(--tp-text)!important;
+  border-radius:9px;
+}
+.tp-root.tp-workspace .tp-global-search .workspace-global-search-field:focus-within{
+  border-color:var(--tp-control)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--tp-control) 20%,transparent);
+}
+
+/* Retain the original hero and its collapse action. One gradient is enough;
+   the existing illustration is recolored, not replaced with a new asset. */
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-hero,.tp-welcome){
+  background:var(--tp-skin-hero);border-color:var(--tp-skin-selected-edge);border-radius:15px;
+  box-shadow:var(--tp-skin-shadow);
+}
+.tp-root.tp-workspace :is(.tp-hero,.tp-welcome) h2{
+  font-size:clamp(27px,3vw,37px);font-weight:680;letter-spacing:-.9px;
+}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-hero,.tp-welcome) h2 em{color:var(--tp-brand-text);}
+.tp-root.tp-workspace .tp-hero-main{
+  background:var(--tp-skin-art);color:#fff;border:2px solid var(--tp-skin-art-edge);
+  border-radius:30px;box-shadow:0 9px 20px #29184b24;transform:rotate(-9deg);
+}
+.tp-root.tp-workspace .tp-orbit{border-color:var(--tp-skin-art-edge);opacity:.5;}
+.tp-root.tp-workspace .tp-art-satellite,
+.tp-root.tp-workspace .tp-art-satellite.big{background:var(--tp-skin-art-back);border:1px solid var(--tp-skin-art-edge);box-shadow:none;}
+.tp-root.tp-workspace .tp-kicker>svg{color:var(--tp-brand-text);}
+.tp-root.tp-workspace .tp-hero button.tp-hero-add{border-radius:9px;}
+
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-card,.tp-habits-card,.tp-rating-card,.tp-achievements-card,.tp-sector-list){
+  background:var(--tp-panel);border-color:var(--tp-border);border-radius:14px;box-shadow:var(--tp-skin-shadow);
+}
+.tp-root.tp-workspace .tp-progress-head strong {font-weight:680;font-variant-numeric:tabular-nums;}
+.tp-root.tp-workspace .tp-progress-head b {font-weight:650;font-variant-numeric:tabular-nums;}
+.tp-root.tp-workspace .tp-progress-local:nth-child(2) .tp-progress-head b{color:var(--tp-positive);}
+.tp-root.tp-workspace .tp-progress-track{background:var(--tp-panel2);}
+.tp-root.tp-workspace .tp-progress-track span{background:var(--tp-brand);}
+.tp-root.tp-workspace .tp-progress-local:nth-child(2) .tp-progress-track span,
+.tp-root.tp-workspace .tp-achievement.is-complete .tp-progress-track span{background:var(--tp-positive);}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-rating-fill{stroke:var(--tp-accent);}
+.tp-root.tp-workspace :is(.tp-filters,.tp-overview-period-switch,.tp-calendar,.tp-sector-card,.tp-habit-item,.tp-rating-detail){border-radius:10px;}
+.tp-root.tp-workspace .tp-notes-area .standalone-note-card {border-radius:12px;box-shadow:none;}
+.tp-root.tp-workspace .tp-notes-area .standalone-note-card>.standalone-note-open {border-radius:11px 11px 0 0;}
+body:has(.tp-workspace) .notes-editor-panel{
+  --panel-bg:var(--tp-panel);--card-bg:var(--tp-panel);--panel-border:var(--tp-border);
+  --popover-bg:var(--tp-panel);--field-bg:var(--tp-input);--field-border:var(--tp-border);
+  --text-primary:var(--tp-text);--text-muted:var(--tp-muted);--accent:var(--tp-accent);
+}
+
+/* Interactive paint changes do not move the pointer target. Preserve
+   existing drag/resize gestures, loaders and reduced-motion behavior. */
+@media(hover:hover) and (pointer:fine){
+  .tp-root.tp-workspace .tp-progress-local>.tp-progress-card:hover,
+  .tp-root.tp-workspace .tp-progress-local>.tp-progress-card[aria-expanded=true],
+  .tp-root.tp-workspace .tp-rating-detail:hover,
+  .tp-root.tp-workspace .tp-notes-area .standalone-note-card:hover{
+    translate:none;transform:none;box-shadow:none;border-color:var(--tp-skin-selected-edge);
+    background:var(--tp-list-card-hover);
+  }
+  body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-habit-new,.tp-action-create,.tp-action-edit,.tp-action-complete,.tp-action-feature,.tp-action-shared,.tp-action-delete,.tp-account-edit,.tp-account-logout,.tp-description-notes-button,.tp-ask-ai,.tp-save-close,.standalone-notes-create,.standalone-group-add):not(:disabled):not([aria-disabled=true]):not([aria-busy=true]):not(.tp-proposal-cancel):not(.tp-focus-delete):hover {
+    --tp-interactive-paint:color-mix(in srgb,var(--tp-paint,var(--tp-create)) 91%,#000);
+    --tp-interactive-shadow:none;
+    background:var(--tp-interactive-paint)!important;
+    --tp-action-shadow:none;box-shadow:none!important;translate:none;transform:none;filter:none!important;
+  }
+  .tp-root.tp-workspace .tp-actions .tp-settings-action:not(:disabled):hover{
+    background:var(--tp-panel2)!important;border-color:var(--tp-skin-selected-edge)!important;
+  }
+}
+body:has(.tp-workspace) .tp-root :is(.tp-primary,.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-habit-new,.tp-action-create,.tp-action-edit,.tp-action-complete,.tp-action-feature,.tp-action-shared,.tp-action-delete,.standalone-notes-create):not(:disabled):not([aria-disabled=true]):not([aria-busy=true]):not(.tp-proposal-cancel):not(.tp-focus-delete):active{
+  --tp-interactive-paint:color-mix(in srgb,var(--tp-paint,var(--tp-create)) 82%,#000);
+  --tp-interactive-shadow:inset 0 1px 3px #0003;
+  background:var(--tp-interactive-paint)!important;
+  translate:none;transform:none;box-shadow:var(--tp-interactive-shadow)!important;
+}
+.tp-root.tp-workspace :is(.tp-nav button,.tp-progress-card,.tp-settings-action,.tp-overview-period-switch>button):not(:disabled):active{
+  translate:none;transform:none;box-shadow:inset 0 1px 3px #0002;
+}
+body:has(.tp-workspace) .tp-root :is(button,a[href],input,textarea,select,[role=button],[role=tab],[contenteditable=true]):not(.standalone-note-open):focus-visible,
+body:has(.tp-workspace) :is(.notes-editor-panel,.tp-dropdown-menu) :is(button,a,input,textarea,[role=option],[contenteditable=true]):focus-visible{
+  outline:2px solid var(--tp-control)!important;outline-offset:2px;
+}
+body:has(.tp-workspace) .tp-root :is(button,input,textarea,select):disabled:not(.tp-mascot),
+body:has(.tp-workspace) .tp-root button[aria-disabled=true]:not(.tp-mascot){
+  opacity:.55;cursor:not-allowed;filter:none!important;translate:none;transform:none;
+}
+body:has(.tp-workspace) .tp-root button:is([aria-busy=true],:has(.tp-spin)){cursor:progress;}
+.tp-root.tp-workspace .tp-loading{color:var(--tp-muted);}
+.tp-root.tp-workspace .tp-loading>.tp-spin{color:var(--tp-accent);}
+@media(prefers-reduced-motion:reduce){
+  body:has(.tp-workspace) .tp-root :is(.tp-nav button,.tp-primary,.tp-hero-add,.tp-progress-card,.tp-rating-detail,.standalone-note-card){transition:none!important;}
 }
