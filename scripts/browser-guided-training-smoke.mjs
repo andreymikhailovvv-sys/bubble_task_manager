@@ -466,7 +466,9 @@ try {
   }
   await page.getByRole('button',{name:'Фильтры обзора',exact:true}).click();
   const filters=page.getByRole('dialog',{name:'Фильтры обзора'});
-  await filters.getByLabel('Важность',{exact:true}).selectOption('5');
+  const importanceControl=filters.getByRole('combobox',{name:'Важность',exact:true});
+  await importanceControl.selectOption('5');
+  assert.equal(await importanceControl.inputValue(),'5');
   await filters.getByRole('button',{name:'Готово',exact:true}).click();
   await filters.waitFor({state:'hidden'});
   assert.equal(await myRows.filter({hasText:tasks[0].title}).count(),0);

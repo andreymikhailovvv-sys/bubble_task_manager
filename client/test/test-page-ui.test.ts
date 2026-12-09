@@ -297,7 +297,7 @@ test('Task and subtask descriptions accept explicit multiline Enter in Focus and
 test('Tasks search shares the keyboard-layout-aware matching from workspace search', () => {
   const search=read('../src/lib/workspaceSearch.ts');
   assert.match(testPage, /const deferredQuery=useDeferredValue\(query\)/);
-  assert.match(testPage, /return !deferredQuery\.trim\(\) \|\| matchesWorkspaceText\(task\.title\+' '\+\(task\.description\|\|''\),deferredQuery\)/);
+  assert.match(testPage, /!deferredQuery\.trim\(\)\s*\|\|\s*matchesWorkspaceText\(task\.title\+' '\+\(task\.description\|\|''\),deferredQuery\)/);
   assert.match(search, /const EN_LAYOUT/);
   assert.match(search, /const RU_LAYOUT/);
   assert.match(search, /export function matchesWorkspaceText/);
@@ -756,4 +756,10 @@ test('simple workspace new focus, chat and filter contracts',()=>{
  assert.match(proposals,/tp-proposal-cancel/);
  assert.match(styles,/\.tp-parent-completion-actions\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
  assert.doesNotMatch(styles,/button:not\(:disabled\):not\(\[aria-disabled=true\]\):hover\{[^}]*outline:/);
+});
+
+test('overview filter controls have explicit accessible names independent of option text',()=>{
+ for(const [label,key] of [['Сектор','sphere'],['Статус','status'],['Срок','deadline'],['Важность','importance']]){
+   assert.ok(testPage.includes('<select aria-label="'+label+'" value={overviewFilters.'+key+'}'));
+ }
 });
