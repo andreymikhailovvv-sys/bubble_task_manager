@@ -467,11 +467,11 @@ try {
   await page.getByRole('button',{name:'Фильтры обзора',exact:true}).click();
   const filters=page.getByRole('dialog',{name:'Фильтры обзора'});
   const importanceControl=filters.getByRole('combobox',{name:'Важность',exact:true});
-  await importanceControl.selectOption('5');
-  assert.equal(await importanceControl.inputValue(),'5');
+  await importanceControl.selectOption('desc');
+  assert.equal(await importanceControl.inputValue(),'desc');
   await filters.getByRole('button',{name:'Готово',exact:true}).click();
   await filters.waitFor({state:'hidden'});
-  assert.equal(await myRows.filter({hasText:tasks[0].title}).count(),0);
+  await myRows.filter({hasText:tasks[0].title}).waitFor(); // sorting must not hide less-important tasks
   assert.equal(await page.locator('.tp-overview-filter-trigger .tp-filter-count').innerText(),'1');
   await page.getByRole('button',{name:'Фильтры обзора',exact:true}).click();
   await filters.getByRole('button',{name:'Сбросить всё',exact:true}).click();
@@ -527,6 +527,9 @@ try {
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
   const focus=page.getByRole('dialog',{name:'Фокус задачи'});
+  const deletePaint=await readPaint(focus.getByRole('button',{name:'Удалить',exact:true}));
+  assert.equal(deletePaint.color,'rgb(182, 61, 77)','focus delete must be red');
+  assert.equal(deletePaint.background,'rgba(0, 0, 0, 0)','focus delete must be unfilled');
   await focus.getByRole('button',{name:'Настроить задачу',exact:true}).click();
   const taskSettings=page.getByRole('dialog',{name:'Настройки задачи'});
   await taskSettings.locator('#tp-task-shared').click();
@@ -590,9 +593,10 @@ try {
   smokeNotices.push({id:'smoke-system-notice',eventKey:'monitoring:smoke',content:'Системное уведомление из истории',createdAt:new Date().toISOString(),readAt:new Date().toISOString()});
   await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible'});
-  quickHistory.push({id:'smoke-checkup',role:'assistant',content:'Плановый ИИ-чекап из истории',createdAt:new Date().toISOString()});
+  quickHistory.push({id:'pre-reset-old',role:'assistant',content:'Старая переписка до очистки',createdAt:startedAt},{id:'smoke-checkup',role:'assistant',content:'Плановый ИИ-чекап из истории',createdAt:new Date().toISOString()});
   await simpleLauncher.click();
   await simpleChat.getByText('Плановый ИИ-чекап из истории',{exact:true}).waitFor();
+  assert.equal(await simpleChat.getByText('Старая переписка до очистки',{exact:true}).count(),0);
   await simpleChat.getByText('Системное уведомление из истории',{exact:true}).waitFor();
   await simpleChat.locator('textarea').fill('Проверка сохранения сообщения');
   await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
@@ -609,7 +613,19 @@ try {
   assert.equal(await simpleChat.getByText('Ответ из сохранённой истории',{exact:true}).count(),1);
   await simpleChat.getByText('Системное уведомление из истории',{exact:true}).waitFor();
   assert.equal(await simpleChat.locator('.tp-chat-system-notice').count(),1);
-  console.log('[Simple quick chat] PASS: persisted history, checkup, click dismissal and reload');
+  assert.equal(await simpleChat.locator('.tp-chat-message .tp-message-actions').count(),0,'Actions must be below the message, not in its card');
+  assert.ok(await simpleChat.locator('.tp-chat-turn > .tp-message-actions').count()>0);
+  console.log('[Simple quick chat] PASS: reset old history, persisted new messages, external actions, checkup and reload');
+  await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
+  await simpleChat.waitFor({state:'hidden'});
+  await page.locator('.tp-sidebar').getByRole('button',{name:'Заметки',exact:true}).click();
+  const noteCreate=page.locator('.tp-notes-area .standalone-notes-create').first();
+  await noteCreate.waitFor({state:'visible'});
+  await page.mouse.move(1,1);
+  await assertFilled(noteCreate,violet,'New note');
+  const groupPaint=await readPaint(page.locator('.tp-notes-area .standalone-group-add'));
+  assert.equal(groupPaint.background,white,'New group must use neutral surface');
+  console.log('[Simple note controls] PASS');
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
 }catch(error){
   console.error('[Guided browser] FAIL '+(error.stack??error));

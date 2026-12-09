@@ -959,8 +959,8 @@ export const api = {
       body: JSON.stringify({ ...payload, history: stripAiChatDisplayPreviews(payload.history), userTimeZone: resolveUserTimeZone() })
     }),
   askAiChatStreaming,
-  getGeneralAssistantHistory: () =>
-    request<{ messages: ChatMessage[] }>(`/api/ai-general-chat?userTimeZone=${encodeURIComponent(resolveUserTimeZone())}`),
+  getGeneralAssistantHistory: (options?:{simpleSince?:string}) =>
+    request<{ messages: ChatMessage[] }>(`/api/ai-general-chat?userTimeZone=${encodeURIComponent(resolveUserTimeZone())}${options?'&simpleHistory=1'+(options.simpleSince?'&simpleSince='+encodeURIComponent(options.simpleSince):''):''}`),
   askGeneralAssistant: (payload: { question: string }) =>
     request<{
       taskProposal?: import('./types').AiTaskProposal | null;

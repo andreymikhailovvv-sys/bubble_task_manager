@@ -1120,6 +1120,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const timelineHoverTimer = useRef<number | null>(null);
   const timelineLastScrollAt = useRef(0);
   const timelineDropTarget = useRef<HTMLElement | null>(null);
+  const simpleTimelineDragOrigin = useRef<DOMRect | null>(null);
   useEffect(() => {
     if (!timelineReminderMenu) return;
     const close = () => setTimelineReminderMenu(null);
@@ -5486,6 +5487,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         onDragStartCapture={(event) => {
           if (!canDragTask) return;
           cancelTimelineHover();
+          if(timelineOnly)simpleTimelineDragOrigin.current=event.currentTarget.getBoundingClientRect();
           setDraggedTimelineTaskId(task.id);
           options?.onDragStart?.();
           event.dataTransfer.effectAllowed = 'move';
@@ -5826,12 +5828,22 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     }
 
     const nextDueDateIso = nextDueDate.toISOString();
+    const origin=timelineOnly?simpleTimelineDragOrigin.current:null;
+    simpleTimelineDragOrigin.current=null;
     setTasks((prev) => prev.map((item) => (
       item.id === taskId
         ? { ...item, dueDate: nextDueDateIso, updatedAt: new Date().toISOString() }
         : item
     )));
 
+    if(origin&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const node=Array.from(document.querySelectorAll<HTMLElement>('[data-classic-timeline-frame] [data-timeline-task-id]')).find(el=>el.dataset.timelineTaskId===taskId);
+        if(!node||typeof node.animate!=='function')return;
+        const to=node.getBoundingClientRect();
+        node.animate([{translate:(origin.left-to.left)+'px '+(origin.top-to.top)+'px',opacity:.65},{translate:'0px 0px',opacity:1}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});
+      }));
+    }
     try {
       await api.updateTask(taskId, { dueDate: nextDueDateIso });
     } catch {
@@ -6738,7 +6750,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                                 highlightTimelineDropTarget(null);
                                 const taskId = draggedTimelineTaskId ?? event.dataTransfer.getData('text/task-id');
                                 setDraggedTimelineTaskId(taskId || null);
-                                await handleTimelineTaskDrop({ date: day.date, hour }, taskId || null);
+                                await handleTimelineTaskDrop({ date: day.date, hour, ...(timelineOnly?{minute:0}:{}) }, taskId || null);
                                 setDraggedTimelineTaskId(null);
                               }}
                             >

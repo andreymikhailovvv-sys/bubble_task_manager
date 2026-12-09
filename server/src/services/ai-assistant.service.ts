@@ -1951,7 +1951,7 @@ export const aiAssistantService = {
     }
   },
 
-  listGeneralDialog: async (input: { userId: string; since?: Date; userTimeZone?: string; excludeMonitoringMessages?: boolean }): Promise<ChatMessage[]> => {
+  listGeneralDialog: async (input: { userId: string; since?: Date; userTimeZone?: string; excludeMonitoringMessages?: boolean; limit?: number }): Promise<ChatMessage[]> => {
     const messages = await prisma.generalAiMessage.findMany({
       where: {
         userId: input.userId,
@@ -1959,7 +1959,7 @@ export const aiAssistantService = {
         ...(input.since ? { createdAt: { gte: input.since } } : {})
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 100,
+      take: Math.min(100,Math.max(1,input.limit??100)),
       select: { id: true, createdAt: true, role: true, content: true, creditsSpentMilli: true, aiTaskProposalId: true, monitoringTaskId: true, webSearchUsed: true, webSources: true, webCitations: true, telegramSendDraft: true, telegramReadDraft: true, mailSendDraft: true, generatedDocument: true, economicProposalIds: true }
     });
     messages.reverse();

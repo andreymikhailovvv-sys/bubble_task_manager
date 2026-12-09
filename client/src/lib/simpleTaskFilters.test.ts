@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Task} from './types';
-import {defaultTaskFilters,effectiveTaskDue,inheritedOverdueByParent,inheritedOverdueLabel,matchesTaskFilters,taskFilterCount} from './simpleTaskFilters';
+import {compareTaskImportance,defaultTaskFilters,effectiveTaskDue,inheritedOverdueByParent,inheritedOverdueLabel,matchesTaskFilters,taskFilterCount} from './simpleTaskFilters';
 const now=new Date('2026-12-09T12:00:00Z');
 const task=(id:string,data:Partial<Task>={}):Task=>({id,title:id,importance:3,urgency:3,priorityScore:9,status:'TODO',...data});
 test('oldest unfinished overdue child determines displayed parent deadline without mutating tasks',()=>{
@@ -16,13 +16,17 @@ test('oldest unfinished overdue child determines displayed parent deadline witho
  assert.match(inheritedOverdueLabel(map.get(parent.id)!,now),/2 подзадачи просрочены/);
  assert.equal(inheritedOverdueLabel({count:1,due:children[0].dueDate!},now),'1 подзадача просрочена на 2 часа');
 });
-test('filters count only explicit choices and match effective due plus importance and status',()=>{
+test('filters count explicit choices; importance is ordering rather than exclusion',()=>{
  const parent=task('parent',{sphereId:'s',importance:5});
  const defaultFilters=defaultTaskFilters();
  assert.equal(taskFilterCount(defaultFilters),0);
- const filters={...defaultFilters,sphere:'s',deadline:'overdue' as const,importance:'5'};
+ const filters={...defaultFilters,sphere:'s',deadline:'overdue' as const,importance:'desc'};
  assert.equal(taskFilterCount(filters),3);
  assert.equal(matchesTaskFilters(parent,filters,'2026-12-09T10:00:00Z',now,'Europe/Riga'),true);
- assert.equal(matchesTaskFilters({...parent,importance:2},filters,'2026-12-09T10:00:00Z',now,'Europe/Riga'),false);
+ assert.equal(matchesTaskFilters({...parent,importance:2},filters,'2026-12-09T10:00:00Z',now,'Europe/Riga'),true);
+ const entries=[task('low',{importance:1}),task('high',{importance:5}),task('medium',{importance:3})];
+ assert.deepEqual([...entries].sort((a,b)=>compareTaskImportance(a,b,'desc')).map(t=>t.id),['high','medium','low']);
+ assert.deepEqual([...entries].sort((a,b)=>compareTaskImportance(a,b,'asc')).map(t=>t.id),['low','medium','high']);
+ assert.equal(compareTaskImportance(entries[0],entries[1],'all'),0);
  assert.equal(matchesTaskFilters({...parent,status:'DONE'},filters,'2026-12-09T10:00:00Z',now,'Europe/Riga'),false);
 });
