@@ -451,6 +451,34 @@ try {
     await myRows.filter({hasText:tasks[3].title}).waitFor();
     await period.getByRole('button',{name:'Сегодня',exact:true}).click();
   }
+  // The actual overdue list is separate from the overview. The fixture's first
+  // task and its first child have just passed their deadlines.
+  if(tasks[4]){
+    const parentRow=page.locator('.tp-overview-task-list .tp-task-row').filter({hasText:tasks[0].title});
+    await parentRow.locator('.tp-row-deadline').getByText(/1 подзадача просрочена/).waitFor();
+    assert.ok(await parentRow.evaluate(node=>node.classList.contains('is-overdue')));
+    await page.locator('.tp-overdue-indicator').click();
+    const overdue=page.getByRole('dialog',{name:'Все просроченные задачи и подзадачи'});
+    await overdue.getByText(tasks[4].title,{exact:true}).waitFor();
+    assert.ok(await overdue.getByRole('button',{name:'Отложить',exact:true}).count()>0);
+    await overdue.getByRole('button',{name:'Закрыть',exact:true}).click();
+    await overdue.waitFor({state:'hidden'});
+  }
+  await page.getByRole('button',{name:'Фильтры обзора',exact:true}).click();
+  const filters=page.getByRole('dialog',{name:'Фильтры обзора'});
+  const importanceControl=filters.getByRole('combobox',{name:'Важность',exact:true});
+  await importanceControl.selectOption('5');
+  assert.equal(await importanceControl.inputValue(),'5');
+  await filters.getByRole('button',{name:'Готово',exact:true}).click();
+  await filters.waitFor({state:'hidden'});
+  assert.equal(await myRows.filter({hasText:tasks[0].title}).count(),0);
+  assert.equal(await page.locator('.tp-overview-filter-trigger .tp-filter-count').innerText(),'1');
+  await page.getByRole('button',{name:'Фильтры обзора',exact:true}).click();
+  await filters.getByRole('button',{name:'Сбросить всё',exact:true}).click();
+  await filters.getByRole('button',{name:'Готово',exact:true}).click();
+  await filters.waitFor({state:'hidden'});
+  await myRows.filter({hasText:tasks[0].title}).waitFor();
+  console.log('[Simple overdue and filters] PASS');
   await page.locator('.tp-global-add-button').click();
   await page.getByRole('button',{name:'Напоминание',exact:true}).click();
   const reminder=page.getByRole('dialog',{name:'Напоминание',exact:true});

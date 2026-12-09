@@ -2,7 +2,7 @@ import { SharedTaskIcon } from './TestPageCollaboration';
 import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Loader2, MessageCircle, Settings2, Sparkles, X } from 'lucide-react';
+import { Check, Loader2, MessageCircle, Settings2, Sparkles, Trash2, X } from 'lucide-react';
 import type { Task } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { ResizableDescriptionSurface } from './components/ResizableDescriptionSurface';
@@ -15,6 +15,7 @@ type Props={
   userId:string;
   timeZone:string;
   completing?:boolean;
+  reopening?:boolean;
   renderParentChip?:(openParent:()=>void)=>ReactNode;
   onOpenParent?:()=>void;
   onOpenDeadline?:()=>void;
@@ -22,6 +23,7 @@ type Props={
   onSaveDescription:(description:string)=>Promise<void>;
   onToggleComplete:()=>Promise<void>;
   onSettings:()=>void;
+  onDelete:()=>Promise<void>;
   onAskAi:()=>void;
   onOpenComments?:()=>void;
 };
@@ -30,8 +32,8 @@ const dateLabel=(date:string|null|undefined,timeZone:string)=>{
   try{return new Date(date).toLocaleDateString('ru-RU',{timeZone,day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});}
   catch{return 'Без срока';}
 };
-export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,renderParentChip,onOpenParent,onOpenDeadline,onClose,onSaveDescription,
-  onToggleComplete,onSettings,onAskAi,onOpenComments}:Props) {
+export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing=false,reopening=false,renderParentChip,onOpenParent,onOpenDeadline,onClose,onSaveDescription,
+  onToggleComplete,onSettings,onDelete,onAskAi,onOpenComments}:Props) {
   const [description,setDescription]=useState(task.description||'');
   const descriptionRef=useRef(task.description||'');
   const [saving,setSaving]=useState(false);
@@ -81,7 +83,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
   return <div className="tp-overlay tp-subtask-focus-overlay" onMouseDown={event=>{
     if(event.target===event.currentTarget)void navigate(onClose);
   }}>
-    <section className={'tp-dialog tp-subtask-focus-dialog'+(completing?' is-completing':'')}
+    <section className={'tp-dialog tp-subtask-focus-dialog'+(completing?' is-completing':'')+(reopening?' is-reopening':'')}
       role="dialog" aria-modal="true" aria-label="Подзадача">
       <header><div className="tp-subtask-focus-heading">
         <span className="tp-eyebrow">ПОДЗАДАЧА</span>
@@ -112,6 +114,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
         showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
+        <button type="button" className="tp-secondary tp-focus-delete" disabled={saving||completing} onClick={()=>void navigate(onDelete)}><Trash2 size={16}/> Удалить</button>
         {onOpenComments&&<button type="button" className="tp-secondary tp-action-shared" disabled={saving} onClick={()=>void navigate(onOpenComments)}><MessageCircle size={16}/> Комментарии{task.unreadCommentCount?' ('+task.unreadCommentCount+')':''}</button>}
         <button type="button" className="tp-secondary" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>

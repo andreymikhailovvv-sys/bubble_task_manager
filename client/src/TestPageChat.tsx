@@ -1,5 +1,5 @@
 import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Check, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api, type AiChatProgressStatus, type TaskAiProgressStatus } from './lib/api';
 import { prepareAiChatImageFile } from './lib/ai-image-upload';
@@ -56,10 +56,19 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
-  const [messages,setMessages]=useState<ChatMessage[]>([]);
+  const [messages,setMessageState]=useState<ChatMessage[]>([]);
+  // Limit retained/rendered conversation rows independently of the server's
+  // token-based context selection. Never delete persisted conversation data.
+  const setMessages=useCallback((update:ChatMessage[]|((current:ChatMessage[])=>ChatMessage[]))=>{
+    setMessageState(current=>{
+      const next=typeof update==='function'?update(current):update;
+      return next.length>100?next.slice(-100):next;
+    });
+  },[]);
+  const followBottom=useRef(true);
   // Notices are display-only: do not send them as assistant/user conversation turns.
   const noticeTimeline=useMemo(()=>{
-    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)).slice(-100);
     const buckets:SystemNotice[][]=Array.from({length:messages.length+1},()=>[]);
     let cursor=0;
     messages.forEach((message,index)=>{
@@ -161,19 +170,20 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
   },[task?.id,visible,guest]);
 
-  // Layout-time positioning prevents the first paint from starting at the top.
+  // Capture the reader's scroll intent before content grows, not after.
+  // Streaming follows the bottom while the user is at the newest message.
   useLayoutEffect(()=>{
-    if(visible&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
-  },[visible,messages.length,busy,loading,noticeTimeline.lastId]);
-  useEffect(()=>{
-    if(!visible||!busy||!listRef.current)return;
-    const list=listRef.current;
-    if(list.scrollHeight-list.scrollTop-list.clientHeight<150)list.scrollTop=list.scrollHeight;
-  },[streamText,visible,busy]);
+    if(visible){followBottom.current=true;if(listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;}
+  },[visible,task?.id]);
+  useLayoutEffect(()=>{
+    if(visible&&followBottom.current&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
+  },[visible,messages,busy,loading,noticeTimeline.lastId,streamText,progress]);
+  const onListScroll=()=>{const list=listRef.current;if(list)followBottom.current=list.scrollHeight-list.scrollTop-list.clientHeight<150;};
   const taskRefs=useMemo(()=>new Map(tasks.map(task=>[task.id,task])),[tasks]);
   const submit=async (message=draft)=>{
     const question=message.trim();
     if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
+    followBottom.current=true;
     if(guest){
       const id=crypto.randomUUID(),createdAt=new Date().toISOString();
       setMessages(old=>[...old,{id,role:'user',createdAt,content:question||'Прикреплённые файлы'},{id:'guest-registration:'+id,role:'assistant',createdAt,content:'Авторизуйтесь, чтобы получить 300 тестовых кредитов. Зарегистрируйтесь и подтвердите почту.'}]);
@@ -225,7 +235,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         }else setMessages(old=>[...old,responseMessage]);
         onDataChanged();
       }else{
-        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',attachments},
+        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',simpleWorkspace:true,attachments},
           {onStatus:setProgress,onUploadProgress:setUploadProgress,
             ...textStream});
         const responseMessage:ChatMessage={
@@ -285,7 +295,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
         <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>
       </header>
-    <div className="tp-chat-list" ref={listRef}>
+    <div className="tp-chat-list" ref={listRef} onScroll={onListScroll}>
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
       {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{modalTask?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
         <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
@@ -302,7 +312,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         </div>
         {message.role==='assistant'&&refs(message.content,tasks).length>0&&<div className="tp-task-references">
           {refs(message.content,tasks).map(ref=><button type="button" key={ref.id}
-            onClick={()=>onOpenTask(taskRefs.get(ref.id)||ref)}><ArrowUpRight size={14}/>{ref.title}</button>)}
+            className={'tp-chat-task-reference'+(ref.status==='DONE'?' is-done':'')} title={ref.title} onClick={()=>onOpenTask(taskRefs.get(ref.id)||ref)}><ArrowUpRight size={12}/><span>{ref.title}</span></button>)}
         </div>}
         {message.role==='assistant'&&message.taskProposal&&
           <TestPageTaskProposal key={message.taskProposal.id} initial={message.taskProposal} spheres={spheres} onApplied={onDataChanged}/>}

@@ -26,7 +26,7 @@ import type { AiChatProgressStatus } from './ai-chat-progress.js';
 import { estimateAiChatTokens, formatAiChatMemory, prepareAiChatSmartContext } from './ai-chat-memory.service.js';
 import { isDynamicTextBillingEnabled, refundDynamicResponsesCall, runDynamicResponsesCall, settleDynamicResponsesCall, type DynamicResponsesCall, type DynamicTextFeature } from './dynamic-responses-billing.service.js';
 import { calculateAffordableOutputTokens, calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordAiCreditCharge, recordOpenAiTranscriptionUsage, recordOpenAiUsageShadow, type OpenAiTranscriptionUsage } from './ai-usage-metering.service.js';
-import { buildTaskChatContext, isTaskChatContextV2Enabled, type TaskChatContextDiagnostics } from './task-chat-context.service.js';
+import { buildTaskChatContext, isTaskChatContextV2Enabled, selectRecentTaskChatHistory, type TaskChatContextDiagnostics } from './task-chat-context.service.js';
 import { formatTaskChatMemory, isTaskChatMemoryEnabled, resolveTaskChatActiveHistoryLimits, TASK_CHAT_MEMORY_TARGET_MAX_MESSAGES, TASK_CHAT_MEMORY_TARGET_TOKEN_BUDGET, TASK_CHAT_MEMORY_TRIGGER_MAX_MESSAGES, TASK_CHAT_MEMORY_TRIGGER_TOKEN_BUDGET, updateTaskChatMemoryIfNeeded, type TaskChatContextMessage } from './task-chat-memory.service.js';
 import { TASK_MONITOR_FOLLOWUP_TOOL, TASK_MONITOR_CANCEL_FOLLOWUP_TOOL, createMonitoringTrigger, cancelMonitoringTrigger, ensureMonitoringFallbackTrigger } from './task-monitoring-trigger.service.js';
 import { TASK_MONITOR_ACTION_TOOLS, executeTaskMonitoringAction } from './task-monitoring-actions.service.js';
@@ -370,6 +370,7 @@ type AskAiChatInput = AskGeneralAssistantInput & {
   projectId?: string;
   chatId?: string;
   clientSurface?: 'web' | 'miniapp';
+  simpleWorkspace?: boolean;
   requestId?: string;
   attachments?: ChatAttachment[];
   fileReferences?: AiFileHistoryReference[];
@@ -1431,6 +1432,11 @@ export const aiAssistantService = {
       const normalizedHistory = normalizeGeneralHistory(input.history);
       const quick = input.chatId === 'quick-ai-requests' || (!input.chatId && input.projectTitle === 'Личный проект' && input.chatTitle === 'Быстрые запросы');
       let history = normalizedHistory.slice(quick ? -20 : -24);
+      // The simplified quick chat uses the same active-history limits and
+      // token estimator as task chats, including the attachment-specific cap.
+      if(quick && input.simpleWorkspace && input.clientSurface==='web'){
+        history=selectRecentTaskChatHistory(normalizedHistory,resolveTaskChatActiveHistoryLimits(!!input.attachments?.length)).messages;
+      }
       let memoryBlock = '';
       let context: AiChatContextDiagnostics = { contextMode: quick ? 'quick' : 'legacy', memoryRevision: null, memoryCompactionTriggered: false, memoryCompactionBatches: 0, memoryCaughtUp: true, fallback: false, fallbackReason: null, unsummarizedMessages: history.length, unsummarizedEstimatedTokens: history.reduce((sum, item) => sum + estimateAiChatTokens(item.content), 0) };
       if (!quick && process.env.AI_CHAT_SMART_CONTEXT_ENABLED === 'true') {

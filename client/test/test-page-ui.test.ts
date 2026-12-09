@@ -297,7 +297,7 @@ test('Task and subtask descriptions accept explicit multiline Enter in Focus and
 test('Tasks search shares the keyboard-layout-aware matching from workspace search', () => {
   const search=read('../src/lib/workspaceSearch.ts');
   assert.match(testPage, /const deferredQuery=useDeferredValue\(query\)/);
-  assert.match(testPage, /return !deferredQuery\.trim\(\) \|\| matchesWorkspaceText\(task\.title\+' '\+\(task\.description\|\|''\),deferredQuery\)/);
+  assert.match(testPage, /!deferredQuery\.trim\(\)\s*\|\|\s*matchesWorkspaceText\(task\.title\+' '\+\(task\.description\|\|''\),deferredQuery\)/);
   assert.match(search, /const EN_LAYOUT/);
   assert.match(search, /const RU_LAYOUT/);
   assert.match(search, /export function matchesWorkspaceText/);
@@ -469,7 +469,7 @@ test('calendar refinement restores minimal scrollbars and uses real classic time
  assert.match(main,/isClassicTimelineFrame\s*\? <App timelineOnly \/>\s*: isTestPageRoute\s*\? <TestPage \/>/);
  assert.match(testPage,/classicTimeline=1/);
  assert.match(testPage,/tp-calendar-view-switch/);
- assert.match(testPage,/tp-overdue-card/);
+ assert.match(testPage,/tp-overdue-indicator/);
 });
 
 test('current recurring occurrence can move without changing its schedule',()=>{
@@ -482,15 +482,15 @@ test('current recurring occurrence can move without changing its schedule',()=>{
  assert.match(app,/!timelineOnly&&<>.*isTimelineOptimizePreviewEnabled/);
 });
 
-test('overdue overview limits rows and keeps bulk rescheduling, task chips and filters functional',()=>{
- assert.match(testPage,/overdueItems.slice\(0,6\).map\(overdueRow\)/);
- assert.match(testPage,/overdueItems.length>6/);
+test('overdue indicator opens the full list and keeps smart rescheduling, task chips and filters functional',()=>{
+ assert.match(testPage,/overdueItems.map\(overdueRow\)/);
+ assert.match(testPage,/postpone\(\[task\],'smart'\)/);
  assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
  assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
  assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task\)\):sectorChip\(task\)/);
- assert.match(testPage,/matchesDeadline\(task.dueDate,isDone\(task\),deadlineFilter/);
+ assert.match(testPage,/matchesTaskFilters\(task,\{sphere:sphereFilter,status:statusFilter,deadline:deadlineFilter,importance:importanceFilter\}/);
  assert.match(read('../src/TestPageAchievements.tsx'),/tp-achievements-card/);
- assert.match(read('../src/TestPagePostponeMenu.tsx'),/createPortal/);
+ assert.match(testPage,/canPostpone\(task\)/);
  assert.match(read('../src/TestPageSubtaskFocus.tsx'),/navigate\(onOpenParent\)/);
  assert.match(testPage,/SubscriptionDailyRing/);
  assert.match(styles,/scrollbar-gutter:stable/);
@@ -591,8 +591,8 @@ test('simplified workspace uses one canvas, stacked overview cards and a dark no
  assert.match(styles,/body:has\(\.tp-workspace\)\{background:var\(--tp-workspace-background\)/);
  assert.match(styles,/\.tp-root\.tp-workspace \.tp-shell,\.tp-root\.tp-workspace \.tp-main,\.tp-root\.tp-workspace \.tp-sidebar\{background:transparent/);
  assert.match(styles,/\.tp-root \.tp-shell \{display:flex;max-width:1790px/);
- assert.match(testPage,/const SHOW_OVERDUE_OVERVIEW = false;/);
- assert.match(testPage,/SHOW_OVERDUE_OVERVIEW&&overdueItems.length>0&&<section/);
+ assert.doesNotMatch(testPage,/SHOW_OVERDUE_OVERVIEW/);
+ assert.match(testPage,/tp-overdue-indicator[^>]*onClick=\{\(\)=>setOverdueOpen\(true\)\}/);
  assert.match(testPage,/<TestPageRating[\s\S]*?tp-overview-tasks-card[\s\S]*?tp-upcoming-card/);
  assert.match(styles,/\.tp-root\.tp-workspace \.tp-board\{grid-template-columns:minmax\(0,1fr\)/);
  assert.doesNotMatch(styles,/\.tp-upcoming-list\{height:0/);
@@ -625,7 +625,7 @@ test('settings descriptions, inline mode menu, expanded checkups and attachment 
  assert.match(attachments,/upload\(Array\.from\(event\.dataTransfer\.files\)\)/);
  assert.match(styles,/\.tp-focus-attach-button\.is-dragging/);
  assert.match(testPage,/tp-focus-scroll-body/);
- assert.match(testPage,/overdueOpen\|\|SHOW_OVERDUE_OVERVIEW\?/);
+ assert.match(testPage,/overdueItems=useMemo\(\(\)=>\[\.\.\.rootTasks,\.\.\.subtasks\]/);
  assert.match(testPage,/notifications=\{systemNotices\}/);
  const chat=read('../src/TestPageChat.tsx');
  assert.match(chat,/noticeTimeline\.buckets\[messages\.length\]\.map\(renderNotice\)/);
@@ -663,8 +663,8 @@ test('task conversations use Planik floating panel, preserve task API and reset 
 
 test('simple overview defaults to week and filters both task lists in account time zone',()=>{
  assert.match(testPage,/useState<'today'\|'tomorrow'\|'week'>\('week'\)/);
- assert.match(testPage,/overviewSearchTasks\.filter\(task=>matchesDeadline\(task\.dueDate,isDone\(task\),overviewPeriod,clock,timeZone\)/);
- assert.match(testPage,/subtasks\.filter\(task=>!isDone\(task\)&&matchesDeadline\(task\.dueDate,isDone\(task\),overviewPeriod,clock,timeZone\)/);
+ assert.match(testPage,/matchesDeadline\(effectiveDue\(task\),isDone\(task\),overviewPeriod,clock,timeZone\)/);
+ assert.match(testPage,/subtasks\.filter\(task=>matchesTaskFilters\(task,overviewFilters,task.dueDate,clock,timeZone\)/);
  assert.match(testPage,/aria-label="Период задач на обзоре"/);
  assert.match(testPage,/calendar\(\[\.\.\.overviewSearchTasks/);
 });
@@ -731,8 +731,35 @@ test('neutral canvas retains filled high-contrast actions and colored note group
  assert.match(layer,/\.tp-habit-new\)\{\s*--tp-paint:var\(--tp-brand\);--tp-ink:#fff/);
  assert.match(layer,/\.tp-rating-fill\{stroke:var\(--tp-positive\)/);
  assert.match(layer,/\.tp-settings-action\{\s*background:var\(--tp-edit\)!important;[^}]*color:#fff!important/);
- assert.match(layer,/\.tp-calendar-entry\{background:var\(--tp-note-surface\)/);
+ assert.match(layer,/\.tp-calendar-entry\{background:var\(--tp-panel2\)/);
  assert.match(layer,/\.standalone-note-card\{\s*background:var\(--tp-note-surface\)/);
  assert.match(layer,/\.standalone-group-chip-colored\{\s*background:color-mix\(in srgb,var\(--note-group-color\)/);
  assert.match(read('../src/components/StandaloneNotesWorkspace.tsx'),/simpleNoteGroupColor\(group.color,group.id\)/);
+});
+
+test('simple workspace new focus, chat and filter contracts',()=>{
+ const chat=read('../src/TestPageChat.tsx'),subtask=read('../src/TestPageSubtaskFocus.tsx'),proposals=read('../src/TestPageProposalCards.tsx');
+ assert.match(testPage,/overviewFilterCount=taskFilterCount/);
+ assert.match(testPage,/allFilterCount=taskFilterCount/);
+ assert.match(testPage,/onClick=\{resetOverviewFilters\}/);
+ assert.match(testPage,/onClick=\{resetAllFilters\}/);
+ assert.match(testPage,/sectorChip\(focusTask,true\)/);
+ assert.match(testPage,/setSectorPickTaskId\(task.id\)/);
+ assert.match(testPage,/tp-parent-completion-actions/);
+ assert.match(testPage,/deleteTestTask\(undefined,focusTask\)/);
+ assert.match(subtask,/navigate\(onDelete\)/);
+ assert.match(chat,/next.length>100\?next.slice\(-100\):next/);
+ assert.match(chat,/followBottom.current&&listRef.current/);
+ assert.match(chat,/onScroll=\{onListScroll\}/);
+ assert.match(chat,/simpleWorkspace:true/);
+ assert.match(proposals,/tp-finance-proposal/);
+ assert.match(proposals,/tp-proposal-cancel/);
+ assert.match(styles,/\.tp-parent-completion-actions\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.doesNotMatch(styles,/button:not\(:disabled\):not\(\[aria-disabled=true\]\):hover\{[^}]*outline:/);
+});
+
+test('overview filter controls have explicit accessible names independent of option text',()=>{
+ for(const [label,key] of [['Сектор','sphere'],['Статус','status'],['Срок','deadline'],['Важность','importance']]){
+   assert.ok(testPage.includes('<select aria-label="'+label+'" value={overviewFilters.'+key+'}'));
+ }
 });

@@ -197,10 +197,10 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}
     <div className="tp-proposal-actions">
       {['PENDING','APPLIED'].includes(proposal.status)&&proposal.operations.some(x=>x.editable)&&
-        <button type="button" className="tp-secondary tp-action-edit tp-action-soft" disabled={busy} onClick={()=>setEditing(true)}><Pencil size={15}/> Изменить</button>}
+        <button type="button" className="tp-secondary tp-action-edit" disabled={busy} onClick={()=>setEditing(true)}><Pencil size={15}/> Изменить</button>}
       {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy||(checkup&&!selected.length)} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
-        <button className="tp-secondary tp-action-delete tp-action-soft" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отклонить</button></>}
-      {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-edit tp-action-soft" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
+        <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
+      {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
     </div>
     {!checkup&&!telegram&&<label className="tp-autoapply"><input type="checkbox" checked={autoApply} disabled={busy} onChange={e=>void toggle(e.target.checked)}/>Применять новые изменения автоматически</label>}
     {editing&&<EditModal title="Изменить задачи" onClose={()=>setEditing(false)} onSave={()=>void edit()} busy={busy}>
@@ -281,7 +281,7 @@ export function TestPageFinanceProposal({initial,onApplied}:{initial:EconomicAiP
     try{const answer=await economicRead<{autoApply:boolean}>('/preferences','PUT',{autoApply:next});setAutoApply(answer.autoApply);}
     catch(cause){setError(messageOf(cause));}finally{setBusy(false);}
   };
-  return <div className="tp-proposal" data-test-finance-proposal={proposal.id}>
+  return <div className="tp-proposal tp-finance-proposal" data-test-finance-proposal={proposal.id}>
     <div className="tp-proposal-head"><Coins size={19}/><div><strong>{proposal.entity==='operation'?'Финансовая операция':'Изменение финансов'}</strong><small>{statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
     <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':'Редактирование'}</small><strong>{proposal.title}</strong>
       {proposal.description&&<span>{proposal.description}</span>}
@@ -289,10 +289,10 @@ export function TestPageFinanceProposal({initial,onApplied}:{initial:EconomicAiP
     </div></div></div>
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}
     <div className="tp-proposal-actions">
-      {['PENDING','APPLIED'].includes(proposal.status)&&<button className="tp-secondary tp-action-edit tp-action-soft" onClick={()=>setEditing(true)} disabled={busy}><Pencil size={15}/>Изменить</button>}
+      {['PENDING','APPLIED'].includes(proposal.status)&&<button className="tp-secondary tp-action-edit" onClick={()=>setEditing(true)} disabled={busy}><Pencil size={15}/>Изменить</button>}
       {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
-        <button className="tp-secondary tp-action-delete tp-action-soft" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отклонить</button></>}
-      {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-edit tp-action-soft" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
+        <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
+      {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
     </div>
     <label className="tp-autoapply"><input type="checkbox" checked={autoApply} disabled={busy} onChange={e=>void toggle(e.target.checked)}/>Применять финансовые изменения автоматически</label>
     {editing&&<EditModal title="Изменить финансовую операцию" onClose={()=>setEditing(false)} onSave={()=>void save()} busy={busy}>

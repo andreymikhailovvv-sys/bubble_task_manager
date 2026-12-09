@@ -149,8 +149,9 @@ export const aiController = {
       const serverQuickHistory = isQuickChat
         ? await aiAssistantService.listGeneralDialog({ userId: req.user!.id, excludeMonitoringMessages: true })
         : [];
+      const simpleWorkspace = isQuickChat && req.body?.clientSurface === 'web' && req.body?.simpleWorkspace === true;
       const promptHistory = isQuickChat && serverQuickHistory.length > 0
-        ? serverQuickHistory.slice(-20)
+        ? (simpleWorkspace ? serverQuickHistory : serverQuickHistory.slice(-20))
         : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : history);
       const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : undefined;
       // Persist uploads under the authenticated user and this message ID.
@@ -162,7 +163,7 @@ export const aiController = {
       const telegramContext = telegramContinuation
         ? await consumeTelegramAiReadRequest(req.user!.id, null, req.body.telegramRead) : null;
       const result = await aiAssistantService.askAiChat({ userId: req.user!.id, question: telegramContext ?? question, history: promptHistory,
-        model: requestedModel, userTimeZone, projectTitle, chatTitle, projectId, chatId, clientSurface,
+        model: requestedModel, userTimeZone, projectTitle, chatTitle, projectId, chatId, clientSurface, simpleWorkspace,
         requestId, attachments: Array.isArray(req.body?.attachments) ? req.body.attachments : [],
         fileReferences, currentMessageId: req.body?.clientRequestId,
         onDiagnosticsPrepared: (diagnostics) => { traceDiagnostics = diagnostics; },

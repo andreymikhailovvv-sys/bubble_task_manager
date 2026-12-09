@@ -2340,7 +2340,7 @@ body:has(.tp-workspace.tp-dark) .notes-editor-panel .notes-editor-list-option:ho
 .tp-root .tp-task-row.is-overdue .tp-row-deadline{color:#b43e53;}
 .tp-root.tp-dark .tp-task-row.is-overdue .tp-row-deadline{color:#e89ca8;}
 @media(hover:hover) and (pointer:fine){
- .tp-root button:not(:disabled):not([aria-disabled=true]):hover{cursor:pointer;outline:1px solid color-mix(in srgb,currentColor 30%,transparent);outline-offset:-1px;}
+ .tp-root button:not(:disabled):not([aria-disabled=true]):hover{cursor:pointer;}
  .tp-root :is(.tp-primary,.tp-secondary,.tp-action-create,.tp-action-edit,.tp-action-delete,.tp-action-complete,.tp-action-shared,.tp-description-notes-button,.tp-focus-filter>button,.tp-focus-attach-button,.tp-focus-complete,.tp-subtask-complete,.tp-global-add-button,.tp-add-inline,.tp-focus-add-subtask,.tp-save-close):not(:disabled):hover{filter:none!important;}
  .tp-root.tp-light .tp-settings-index>button:not(:disabled):hover{background:#f8f6ff;border-color:var(--tp-accent);}
  .tp-root button:not(:disabled):active{filter:brightness(.93);}
@@ -2664,12 +2664,12 @@ body:has(.tp-workspace) .standalone-group-manager button[type=submit]{background
    Purple is reserved for primary task/habit creation; all other roles use blue,
    green, rose or amber. The same rules cover floating portal roots. */
 .tp-root,body:has(.tp-workspace){
- --tp-brand:#6650a4;--tp-brand-text:#c9b8fa;--tp-note-surface:#182b3d;--tp-note-border:#35506b;
+ --tp-brand:#6650a4;--tp-brand-text:#c9b8fa;--tp-note-surface:#1c2025;--tp-note-border:#3a424c;
  --tp-rating-color-weight:22%;--tp-rating-border-weight:48%;
  --tp-overlay-tint:rgba(0,0,0,.38);
 }
 .tp-root.tp-light,body:has(.tp-workspace.tp-light){
- --tp-brand-text:#6650a4;--tp-note-surface:#eaf3fb;--tp-note-border:#bfd5e9;
+ --tp-brand-text:#6650a4;--tp-note-surface:#fafcfe;--tp-note-border:#dce4ec;
  --tp-rating-color-weight:17%;--tp-rating-border-weight:40%;
  --tp-overlay-tint:rgba(20,25,32,.24);
 }
@@ -2693,8 +2693,7 @@ body:has(.tp-workspace) .standalone-group-manager button[type=submit]{background
 .tp-root:is(.tp-dark,.tp-light) .tp-rating-fill{stroke:var(--tp-positive);}
 .tp-root:is(.tp-dark,.tp-light) .tp-rating-ai{--tp-rating-color:var(--tp-feature-text);}
 .tp-root:is(.tp-dark,.tp-light) .tp-rating-local .tp-rating-detail{
- background:color-mix(in srgb,var(--tp-rating-color) var(--tp-rating-color-weight),var(--tp-panel));
- border-color:color-mix(in srgb,var(--tp-rating-color) var(--tp-rating-border-weight),var(--tp-border));
+ background:var(--tp-panel);border-color:var(--tp-border);
 }
 .tp-root .tp-rating-local .tp-rating-detail-label{font-size:13px;}
 .tp-root .tp-rating-local .tp-rating-detail strong{font-size:14px;}
@@ -2720,9 +2719,9 @@ body:has(.tp-workspace) .standalone-group-manager button[type=submit]{background
 }
 .tp-root:is(.tp-dark,.tp-light) :is(.tp-calendar,.tp-calendar-grid,.tp-calendar-cell,.tp-calendar-day .tp-calendar-cell){background:var(--tp-panel);}
 .tp-root:is(.tp-dark,.tp-light) .tp-calendar-cell.is-today{border-color:var(--tp-edit-text);}
-.tp-root:is(.tp-dark,.tp-light) .tp-calendar-entry{background:var(--tp-note-surface);border-color:var(--tp-note-border);color:var(--tp-text);}
+.tp-root:is(.tp-dark,.tp-light) .tp-calendar-entry{background:var(--tp-panel2);border-color:var(--tp-border);color:var(--tp-text);}
 .tp-root:is(.tp-dark,.tp-light) .tp-calendar-entry:hover{background:var(--tp-edit-soft);border-color:var(--tp-edit-text);}
-.tp-root .tp-calendar-entry.is-done{background:var(--tp-complete-soft);}
+.tp-root .tp-calendar-entry.is-done{background:var(--tp-panel2);}
 .tp-root .tp-calendar-entry small,.tp-root .tp-calendar-entry svg{color:var(--tp-muted);}
 .tp-root:is(.tp-dark,.tp-light) .tp-notes-area .standalone-note-card{
  background:var(--tp-note-surface);color:var(--tp-text);border-color:var(--tp-note-border);
@@ -2749,3 +2748,86 @@ body:has(.tp-workspace) :is(.standalone-group-manager,.standalone-group-picker,.
 body:has(.tp-workspace) .tp-dropdown-menu[data-theme] :is(.custom-select-option:hover,.custom-select-option-active){
  background:var(--tp-edit-soft)!important;color:var(--tp-edit-text)!important;
 }
+
+/* December workspace refinements: restrained surfaces, intentional hover and
+   action states. Keep keyboard focus distinct from mouse hover. */
+.tp-root.tp-light .tp-board>.tp-card,.tp-root.tp-light :is(.tp-habits-card,.tp-rating-card,.tp-achievements-card,.tp-sector-list){
+ background:#fbfcfe;border-color:#dbe3ec;box-shadow:0 3px 14px rgba(32,55,80,.055);
+}
+.tp-root.tp-dark .tp-board>.tp-card,.tp-root.tp-dark :is(.tp-habits-card,.tp-rating-card,.tp-achievements-card,.tp-sector-list){
+ background:var(--tp-panel);border-color:var(--tp-border);box-shadow:0 4px 16px #0002;
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-rating-local .tp-rating-detail{background:var(--tp-panel);border-color:var(--tp-border);}
+.tp-root .tp-rating-local .tp-rating-detail-label svg{color:var(--tp-rating-color);width:18px;height:18px;}
+.tp-root:is(.tp-dark,.tp-light) .tp-calendar-entry:hover{background:var(--tp-panel);border-color:var(--tp-edit-text);}
+.tp-root:is(.tp-dark,.tp-light) .tp-notes-area :is(.standalone-notes-create,.standalone-notes-icon-button[aria-label="Создать заметку"]){
+ background:var(--tp-brand)!important;color:#fff!important;border-color:var(--tp-brand)!important;
+}
+body:has(.tp-workspace) .workspace-global-search-hit-active{
+ background:var(--tp-edit-soft);border-color:var(--tp-edit-text);
+}
+.tp-root .tp-overview-tasks-head{flex-wrap:wrap;}
+.tp-root .tp-overview-task-tools{flex-wrap:wrap;justify-content:flex-end;min-width:0;}
+.tp-root .tp-overview-task-tools .tp-overdue-indicator{
+ display:inline-flex;align-items:center;gap:5px;border:1px solid var(--tp-delete-text);
+ background:var(--tp-delete-soft);color:var(--tp-delete-text);border-radius:9px;white-space:nowrap;font-weight:700;
+}
+.tp-root .tp-overdue-indicator b,.tp-root .tp-filter-count{font-variant-numeric:tabular-nums;min-width:18px;height:18px;display:inline-grid;place-items:center;border-radius:20px;padding:0 4px;background:var(--tp-edit);color:#fff;font-size:10px;}
+.tp-root .tp-overdue-indicator b{background:var(--tp-delete);color:#fff;}
+.tp-root .tp-overdue-postpone{white-space:nowrap;color:var(--tp-edit-text);background:var(--tp-edit-soft);border-color:var(--tp-border);}
+.tp-root .tp-overview-filter-trigger{display:inline-flex;align-items:center;gap:5px;}
+.tp-root .tp-reset-filters{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:43px;white-space:nowrap;}
+.tp-root .tp-overview-filter-overlay{z-index:530;}
+.tp-root .tp-sector-pick-overlay{z-index:570;}
+.tp-root .tp-overview-filter-fields{display:grid;gap:12px;}
+.tp-root .tp-overview-filter-fields label{display:grid;gap:5px;font-weight:650;font-size:13px;}
+.tp-root .tp-overview-filter-fields select{width:100%;min-height:40px;padding:8px 10px;background:var(--tp-input);border:1px solid var(--tp-border);border-radius:9px;color:var(--tp-text);}
+.tp-root .tp-sector-pick-list{display:grid;gap:6px;}
+.tp-root .tp-sector-pick-list button{display:flex;align-items:center;gap:9px;text-align:left;min-height:40px;padding:8px 12px;border:1px solid var(--tp-border);border-radius:10px;background:var(--tp-panel);color:var(--tp-text);}
+.tp-root .tp-sector-pick-list button[aria-pressed=true]{background:var(--tp-edit-soft);border-color:var(--tp-edit-text);}
+.tp-root .tp-sector-pick-list button svg:last-child{margin-left:auto;color:var(--tp-edit-text);}
+.tp-root .tp-parent-completion-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;}
+.tp-root .tp-parent-completion-actions button{width:100%;min-width:0;justify-content:center;white-space:normal;line-height:1.25;min-height:42px;text-align:center;padding:8px;}
+.tp-root:is(.tp-dark,.tp-light) :is(.tp-focus-actions>.tp-focus-delete,.tp-task-settings-actions>.tp-task-settings-danger){
+ background:transparent!important;color:var(--tp-delete-text)!important;border:1px solid var(--tp-delete-text)!important;box-shadow:none!important;margin-right:auto;
+}
+.tp-root:is(.tp-dark,.tp-light) :is(.tp-focus-actions>.tp-focus-delete,.tp-task-settings-actions>.tp-task-settings-danger):hover:not(:disabled){background:var(--tp-delete-soft)!important;}
+.tp-root .tp-task-row.is-reopening,.tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog).is-reopening{animation:tp-reopen-task .38s ease-out both;}
+@keyframes tp-reopen-task{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--tp-edit-text) 45%,transparent);transform:scale(.985);}45%{box-shadow:0 0 0 4px color-mix(in srgb,var(--tp-edit-text) 25%,transparent);transform:scale(1);}100%{box-shadow:0 0 0 0 transparent;transform:none;}}
+@media(prefers-reduced-motion:reduce){.tp-root .tp-task-row.is-reopening,.tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog).is-reopening{animation:none;}}
+/* Keep the progress label and message boxes within the scrolling column. */
+.tp-root .tp-chat-list{overflow-x:hidden;overflow-anchor:none;min-width:0;}
+.tp-root .tp-chat-list>*{flex-shrink:0;min-width:0;max-width:100%;}
+.tp-root .tp-chat-message,.tp-root .tp-message-body{overflow-wrap:anywhere;word-break:normal;}
+.tp-root .tp-ai-progress,.tp-root .tp-ai-progress :is(.ai-progress-group,.miniapp-ai-progress,.miniapp-ai-progress-details){
+ min-width:0;max-width:100%;width:100%;box-sizing:border-box;
+}
+.tp-root .tp-ai-progress .miniapp-ai-progress-details{flex:1;}
+.tp-root .tp-ai-progress .miniapp-ai-progress-text{white-space:normal;overflow-wrap:anywhere;word-break:normal;min-width:0;max-width:100%;line-height:1.35;}
+.tp-root .tp-task-references button.tp-chat-task-reference{
+ display:inline-flex;width:fit-content;max-width:min(100%,192px);min-height:0;gap:4px;padding:4px 8px;
+ border:0;border-radius:999px;background:#176e84;color:#fff;font-size:11px;line-height:1.3;font-weight:650;
+}
+.tp-root .tp-task-references button.tp-chat-task-reference svg{flex:none;color:currentColor;}
+.tp-root .tp-task-references button.tp-chat-task-reference span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tp-root .tp-task-references button.tp-chat-task-reference.is-done span{text-decoration:line-through;}
+.tp-root .tp-task-references button.tp-chat-task-reference:hover{background:#125b6e;}
+.tp-root .tp-proposal-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:stretch;}
+.tp-root .tp-proposal-actions button{display:inline-flex;flex:1 1 76px;justify-content:center;align-items:center;gap:4px;min-width:0;min-height:34px;padding:6px 7px;font-size:11px;line-height:1.2;white-space:normal;text-align:center;}
+.tp-root .tp-proposal-actions button svg{width:13px;height:13px;flex:none;}
+.tp-root:is(.tp-dark,.tp-light) .tp-proposal-actions .tp-action-edit{
+ background:var(--tp-edit)!important;border-color:var(--tp-edit)!important;color:#fff!important;
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-proposal-actions .tp-proposal-cancel{
+ background:transparent!important;border:1px solid var(--tp-delete-text)!important;color:var(--tp-delete-text)!important;
+}
+.tp-root:is(.tp-dark,.tp-light) .tp-proposal-actions .tp-proposal-cancel:hover:not(:disabled){background:var(--tp-delete-soft)!important;}
+.tp-root.tp-light{--tp-finance-surface:#fff8e9;--tp-finance-border:#dfc795;--tp-finance-ink:#805517;}
+.tp-root.tp-dark{--tp-finance-surface:#30271b;--tp-finance-border:#806139;--tp-finance-ink:#f3cb83;}
+.tp-root:is(.tp-dark,.tp-light) .tp-finance-proposal{background:var(--tp-finance-surface);border-color:var(--tp-finance-border);color:var(--tp-text);}
+.tp-root:is(.tp-dark,.tp-light) .tp-finance-proposal .tp-proposal-item{background:var(--tp-panel);border-color:var(--tp-finance-border);}
+.tp-root .tp-finance-proposal :is(.tp-proposal-head>svg:first-child,.tp-proposal-item small){color:var(--tp-finance-ink);}
+.tp-root .tp-all-habit-row{border-radius:10px;padding:10px 8px;}
+.tp-root .tp-all-habit-row:hover:not(:focus-visible){outline:none!important;background:var(--tp-panel2);}
+.tp-root:is(.tp-light,.tp-dark) .tp-all-habit-row:focus-visible,
+.tp-root:is(.tp-light,.tp-dark) .tp-all-habit-row:focus-visible:hover{outline:none!important;box-shadow:inset 0 0 0 2px var(--tp-control);}
