@@ -462,8 +462,16 @@ try {
   // Validate actual browser paint, not merely a token in the CSS source.
   const readPaint=locator=>locator.evaluate(node=>{const style=getComputedStyle(node);return {background:style.backgroundColor,color:style.color,shadow:style.boxShadow,filter:style.filter};});
   const filledCreate=page.locator('.tp-global-add-button');
-  const softCreate=page.locator('.tp-overview-tasks-card .tp-add-inline');
-  for(const [theme,label,ink,panel] of [['dark','Тёмная','rgb(208, 191, 248)','#211f29'],['light','Светлая','rgb(102, 80, 164)','#fff']]){
+  const inlineCreate=page.locator('.tp-overview-tasks-card .tp-add-inline');
+  const settingsButton=page.locator('.tp-actions .tp-settings-action');
+  const white='rgb(255, 255, 255)',blue='rgb(40, 91, 166)',violet='rgb(102, 80, 164)';
+  const assertFilled=async(locator,background,name)=>{
+    const paint=await readPaint(locator);
+    assert.equal(paint.background,background,name+' fill');
+    assert.equal(paint.color,white,name+' text');
+    return paint;
+  };
+  for(const [theme,label,panel,canvas] of [['dark','Тёмная','#181a1d','#0b0c0e'],['light','Светлая','#fff','#f6f7f8']]){
     await page.locator('.tp-actions').getByRole('button',{name:'Настройки',exact:true}).click();
     await simpleSettings.getByRole('button',{name:'Тема интерфейса',exact:true}).click();
     await simpleSettings.getByRole('button',{name:label,exact:true}).click();
@@ -472,22 +480,21 @@ try {
     await simpleSettings.waitFor({state:'hidden'});
     const root=page.locator('.tp-workspace');
     assert.equal(await root.evaluate(node=>getComputedStyle(node).getPropertyValue('--tp-panel').trim()),panel);
+    assert.equal(await root.evaluate(node=>getComputedStyle(node).getPropertyValue('--tp-bg').trim()),canvas);
     await page.mouse.move(1,1);
-    const filled=await readPaint(filledCreate);
-    assert.equal(filled.background,'rgb(102, 80, 164)');
-    assert.equal(filled.color,'rgb(255, 255, 255)');
-    const soft=await readPaint(softCreate);
-    assert.equal(soft.color,ink);
-    assert.notEqual(soft.background,filled.background);
-    await softCreate.hover();
+    await assertFilled(filledCreate,violet,'Global create');
+    await assertFilled(settingsButton,blue,'Settings');
+    await assertFilled(period.locator('button[aria-pressed=true]'),blue,'Selected period');
+    const inline=await assertFilled(inlineCreate,blue,'Inline create');
+    await inlineCreate.hover();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tp-overview-tasks-card .tp-add-inline')).boxShadow!=='none');
-    const hovered=await readPaint(softCreate);
-    assert.equal(hovered.color,soft.color);
-    assert.equal(hovered.background,soft.background);
+    const hovered=await readPaint(inlineCreate);
+    assert.equal(hovered.color,inline.color);
+    assert.equal(hovered.background,inline.background);
     assert.equal(hovered.filter,'none');
     await page.mouse.move(1,1);
   }
-  console.log('[Lavender Graphite] PASS: both themes, filled and soft actions, stable hover contrast');
+  console.log('[Neutral canvas] PASS: both themes, filled actions and selected period, stable hover contrast');
   // Exercise the real simplified workspace; the API mock uses the same IDs
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
