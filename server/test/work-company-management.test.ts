@@ -176,12 +176,17 @@ test('creation opens a shared modal; optional tabs are filtered in both settings
  assert.match(company,/<h2>Сотрудники<\/h2>[\s\S]*?Добавить сотрудника/);
  assert.match(company,/WorkCreateDialog title="Добавить сотрудника"/);
  assert.match(company,/WorkCreateDialog title="Создать подразделение"/);
- assert.match(projects,/WorkCreateDialog title="Создать проект"/);
+ assert.match(projects,/WorkCreateDialog title="Новый проект"/);
  assert.match(projects,/WorkCreateDialog title="Новое поручение"/);
  assert.match(focus,/WorkCreateDialog title="Создать подзадачу"/);
  assert.match(ai,/WorkCreateDialog title="Создать триггер"/);
  assert.match(dialog,/dialog\.showModal\(\)/);
  assert.match(settings,/key==='overview'\|\|key==='settings'/);
+ assert.match(shell,/\{ id: 'projects', title: 'Поручения'/);
+ assert.match(shell,/\{ id: 'data', title: 'Данные'/);
+ assert.match(settings,/key:'data',name:'Данные'/);
+ assert.match(settings,/if\(key==='data'\)return isWorkModuleEnabled\(value,'schedule'\)&&!getWorkPolicy\(value\)\.hiddenTabs\.includes\('data'\)/);
+ assert.deepEqual(parseWorkKeys(['data'],WORK_OPTIONAL_TABS),['data']);
  assert.match(admin,/adminUpdateWorkModules/);
  assert.match(company,/updateWorkTabs/);
 });
