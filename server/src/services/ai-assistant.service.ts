@@ -1,7 +1,7 @@
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, modelAccessError, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
-import { EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty } from './efficiency-rating.service.js';
+import { projectEfficiencyScores } from './efficiency-rating.service.js';
 import { randomUUID } from 'node:crypto';
 import { FormData } from 'undici';
 import { openAiFetch } from '../lib/openai-fetch.js';
@@ -474,15 +474,6 @@ const aiCreditEfficiencyData = (cost: number, period: string, currentPeriod: str
 const clampEfficiencyValue = (value: number) => Math.max(0, Math.min(100, Number(value.toFixed(6))));
 const clampEfficiencyBucket = (value: number) => Math.max(0, Number(value.toFixed(6)));
 const efficiencyTotal = (scores: { task: number; habit: number; ai: number; focus: number }) => clampEfficiencyValue(scores.task + scores.habit + scores.ai + scores.focus);
-const localHour = (timestampMs: number, timeZone: string) => {
-  try {
-    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hour12: false }).format(new Date(timestampMs)));
-    return hour === 24 ? 0 : hour;
-  } catch {
-    return new Date(timestampMs).getHours();
-  }
-};
-
 async function recordAiEfficiencyBonus(userId: string, delta: number) {
   if (delta <= 0) return;
   const user = await prisma.user.findUnique({
@@ -491,16 +482,7 @@ async function recordAiEfficiencyBonus(userId: string, delta: number) {
   });
   if (!user) return;
   const now = new Date();
-  const scores = { task: Math.max(0, user.efficiencyTaskScore), habit: Math.max(0, user.efficiencyHabitScore), ai: Math.max(0, user.efficiencyAiScore), focus: Math.max(0, user.efficiencyFocusScore) };
-  const fromMs = (user.efficiencyLastActivityAt ?? now).getTime();
-  const hourMs = 60 * 60 * 1000;
-  const penaltyHours = Math.floor((now.getTime() - fromMs) / hourMs) - 3;
-  for (let index = 1; index <= penaltyHours; index += 1) {
-    const penaltyAtMs = fromMs + (3 + index) * hourMs;
-    const hour = localHour(penaltyAtMs, user.timeZone || 'Europe/Moscow');
-    const bucketPenalty = hour >= 0 && hour < 8 ? 0.5 : 1;
-    Object.assign(scores, deductEfficiencyPenalty(scores, bucketPenalty * 4 * EFFICIENCY_PENALTY_MULTIPLIER));
-  }
+  const scores = projectEfficiencyScores({task:Math.max(0,user.efficiencyTaskScore),habit:Math.max(0,user.efficiencyHabitScore),ai:Math.max(0,user.efficiencyAiScore),focus:Math.max(0,user.efficiencyFocusScore)},user.efficiencyLastActivityAt,now,user.timeZone||'Europe/Moscow');
   if (efficiencyTotal(scores) < 100) scores.ai = clampEfficiencyBucket(scores.ai + Math.min(delta, 100 - efficiencyTotal(scores)));
   await prisma.user.update({
     where: { id: userId },

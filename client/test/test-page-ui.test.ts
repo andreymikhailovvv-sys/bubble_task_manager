@@ -772,7 +772,7 @@ test('overview filter controls have explicit accessible names independent of opt
 test('simple calendar slots, chat downward growth and semantic buttons use the correct contracts',()=>{
  const chat=read('../src/TestPageChat.tsx'),calendar=read('../src/TestPageCalendar.tsx'),history=read('../src/lib/simpleQuickHistory.ts');
  assert.match(history,/SIMPLE_CHAT_LIMIT=50/);
- assert.match(history,/simple-chat-reset-20261209/);
+ assert.doesNotMatch(history,/localStorage|simpleHistorySince|simple-chat-reset-20261209/);
  assert.match(chat,/const transcript=useMemo/);
  assert.match(chat,/<\/article>\{!guest&&<div className="ai-message-forward-actions tp-message-actions"/);
  assert.doesNotMatch(chat,/followBottom|onListScroll/);

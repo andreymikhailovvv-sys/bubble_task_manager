@@ -47,7 +47,7 @@ import { onboardingService } from '../services/onboarding.service.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { calendarExportController } from '../controllers/calendar-export.controller.js';
 import { AccountRegistrationError, PERSONAL_DATA_CONSENT_VERSION, accountRegistrationService, normalizeAccountLogin, validatePersonalDataConsent } from '../services/account-registration.service.js';
-import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty, EFFICIENCY_BUCKET_ORDER, projectEfficiencyScores, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
+import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_BUCKET_ORDER, projectEfficiencyScores, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
 import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, getSubscriptionWindowSnapshot, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
 import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
@@ -305,11 +305,6 @@ const normalizeTimeZone = (candidate: string): string | null => {
   }
 };
 const EFFICIENCY_RESET_AT_ISO = '1970-01-01T00:00:00.000Z';
-const EFFICIENCY_INACTIVITY_GRACE_HOURS = 3;
-const EFFICIENCY_NIGHT_START_HOUR = 0;
-const EFFICIENCY_NIGHT_END_HOUR = 8;
-const EFFICIENCY_DAY_BUCKET_PENALTY = 1;
-const EFFICIENCY_NIGHT_BUCKET_PENALTY = 0.5;
 const EFFICIENCY_BUCKET_KEYS = EFFICIENCY_BUCKET_ORDER;
 const EFFICIENCY_BONUSES = {
   doneTask: 4,

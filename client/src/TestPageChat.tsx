@@ -64,6 +64,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const anchoredTurn=useRef<string|null>(null);
   const tailRef=useRef<HTMLDivElement|null>(null);
   const openScrollPending=useRef(true);
+  const skipAnchorTurn=useRef<string|null>(null);
   const preserveScrollTop=useRef<number|null>(null);
   // Notices are display-only: do not send them as assistant/user conversation turns.
   const noticeTimeline=useMemo(()=>{
@@ -178,13 +179,14 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     if(openScrollPending.current){
       openScrollPending.current=false;
       tail.style.height='0px';
+      skipAnchorTurn.current=streamTurn?.key??null;
       if(streamTurn)anchoredTurn.current=streamTurn.key;
       list.scrollTop=list.scrollHeight;
       preserveScrollTop.current=null;
       return;
     }
     const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
-    if(!anchor||!streamTurn){tail.style.height='0px';return;}
+    if(!anchor||!streamTurn||skipAnchorTurn.current===streamTurn.key){tail.style.height='0px';preserveScrollTop.current=null;return;}
     // Only a newly submitted turn is anchored. Preserve the reader's actual
     // position on streaming-to-final handoff, even if Markdown is shorter.
     const previousTop=preserveScrollTop.current??list.scrollTop;

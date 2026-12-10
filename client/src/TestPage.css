@@ -3719,6 +3719,6 @@ body:has(.tp-workspace.tp-dark) .workspace-global-search-hit:is(:hover,.workspac
 body:has(.tp-workspace) .tp-root .tp-task-row button.tp-attachment-indicator{color:var(--tp-edit-text)!important;background:var(--tp-panel)!important;border:1px solid var(--tp-depth-edge,var(--tp-border));box-shadow:var(--tp-depth-raised);border-radius:8px;display:inline-grid;place-items:center;flex:none;}
 body:has(.tp-workspace) .tp-root .tp-task-row button.tp-attachment-indicator:hover{background:var(--tp-panel2)!important;}
 .tp-system-notice-toast{pointer-events:auto;cursor:pointer;}
-.tp-root .tp-notice-detail-overlay{z-index:2147483646;pointer-events:auto;}
+ .tp-root .tp-notice-detail-overlay{z-index:2147483647;pointer-events:auto;}
 .tp-root .tp-notice-detail-dialog{width:min(480px,calc(100vw - 24px));}
 .tp-root .tp-notice-detail-dialog .tp-dialog-content p{white-space:pre-wrap;overflow-wrap:anywhere;}
