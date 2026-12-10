@@ -678,3 +678,20 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-assignment-card:has(.work-assignment-new){padding-top:17px}
 .work-assignment-new{position:absolute;top:3px;right:9px;border-radius:6px;padding:1px 7px;background:var(--work-accent-soft);color:var(--work-accent);font-size:10px;font-weight:700;line-height:14px}
 .work-root .work-nav .work-new-count{margin-left:auto;display:inline-flex;min-width:21px;height:21px;align-items:center;justify-content:center;padding:0 5px;border-radius:8px;background:var(--work-accent);color:var(--work-surface);font-size:11px;font-weight:750}
+
+.work-root .work-focus-personal.tp-root{display:contents;min-height:0;background:none;color:var(--work-text)}
+.work-root .work-focus-personal .tp-focus-dialog{width:min(800px,calc(100vw - 32px));background:var(--tp-panel);max-height:90dvh}
+.work-root .work-focus-personal .tp-focus-dialog header{background:transparent}
+.work-root .work-focus-personal .tp-focus-title-line h2{background:transparent;overflow-wrap:anywhere}
+.work-root .work-focus-personal .tp-focus-meta{flex-wrap:wrap}
+.work-root .work-focus-personal .work-focus-project-wrap{position:relative;min-width:0}
+.work-root .work-focus-personal .work-focus-project-wrap .tp-focus-filter-menu{left:0;right:auto;min-width:180px;max-width:320px}
+.work-root .work-focus-personal .work-focus-project-dot{width:7px;height:7px;flex:none;border-radius:50%;background:var(--tp-sector-color)}
+.work-root .work-focus-personal .tp-task-main{min-width:0;flex:1}
+.work-root .work-focus-personal .tp-task-main small{display:block;text-align:left}
+.work-root .work-focus-personal .work-subtask-author{max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--tp-muted)}
+.work-root .work-focus-personal .tp-focus-subtasks{display:grid;gap:7px}
+.work-root .work-focus-personal .tp-focus-actions .tp-task-config-action,.work-root .work-focus-personal .tp-description-notes-button{background:#285ba6!important;color:#fff!important;border-color:#285ba6!important}
+.work-root .work-focus-personal .tp-focus-actions .tp-task-config-action:hover,.work-root .work-focus-personal .tp-description-notes-button:hover{background:#204a88!important}
+.work-root .work-focus-personal .tp-focus-dialog .tp-focus-scroll-body{min-height:0;overflow-y:auto}
+@media(max-width:600px){.work-root .work-focus-personal .work-subtask-author{display:none}.work-root .work-focus-personal .tp-focus-dialog header{flex-wrap:wrap}}
