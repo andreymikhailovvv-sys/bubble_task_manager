@@ -113,14 +113,12 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
   <label>Время<input type="time" value={input.postTime} onChange={e=>patch('postTime',e.target.value)}/></label>
   <label>Площадка / канал<input maxLength={100} placeholder="Telegram, VK…" value={input.channel} onChange={e=>patch('channel',e.target.value)}/></label></div>
   <label>Текст публикации<textarea rows={10} maxLength={30000} value={input.body} onChange={e=>patch('body',e.target.value)}/><small>{input.body.length.toLocaleString('ru-RU')} знаков</small></label>
-  <label>Источники<textarea rows={3} maxLength={4000} value={input.source} onChange={e=>patch('source',e.target.value)}/></label>
   <div className="work-social-inline">{post&&<button type="button" disabled={busy} onClick={()=>{if(initialPost&&(!detail||initialPost.revision>detail.post.revision))applyDetail({post:initialPost,comments:detail?.comments??[]});else if(detail)applyDetail(detail);setEditing(false);}}>Отмена</button>}<button type="submit" className="work-create-button" disabled={busy||!editable||visualOpen||invalidVisual||!input.title.trim()||Boolean(post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current)))}>{busy?'Сохраняем…':'Сохранить'}</button></div>
   {post&&editRevision.current!=null&&(post.revision!==editRevision.current||Boolean(initialPost&&initialPost.revision>editRevision.current))&&<p role="alert" className="work-company-error">Публикация изменена другим сотрудником. Скопируйте свои изменения перед отменой и обновлением.</p>}
   {post&&post.status==='needs_fixes'&&<small>После сохранения отправьте пост на повторную проверку.</small>}{post&&post.status!=='draft'&&post.status!=='needs_fixes'&&<small>Изменения снимут предыдущий статус согласования.</small>}
  </form>:post&&<>
   <h3>{post.title}</h3><div className="work-social-editor-meta"><span>{socialDateLabel(post.postDate)} {post.postTime}</span>{post.channel&&<span>{post.channel}</span>}<WorkSocialRubric rubric={post.rubric}/></div>
   <DocumentText post={post} comments={detail?.comments??[]} onAnchor={canWrite?value=>{setReplyTo(null);setAnchor(value);setCommentsOpen(true);}:undefined}/>
-  {post.source&&<div className="work-social-source"><strong>Источники</strong><p>{post.source}</p></div>}
   {canWrite&&<small>Выделите фрагмент текста, чтобы оставить к нему замечание.</small>}
   <div className="work-social-inline">
    {editable&&<><button type="button" disabled={busy} onClick={()=>void perform(async()=>{const latest=inline?await workSocialApi.detail(organizationId,post.id):detail!;setAnchor(null);setReplyTo(null);applyDetail(latest);editRevision.current=latest.post.revision;setEditing(true);})}><Pencil size={15}/> Редактировать</button><button type="button" disabled={busy} className="work-social-danger" onClick={remove}><Trash2 size={15}/> Удалить</button></>}
