@@ -61,6 +61,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   },[id]);
+  useEffect(()=>{if(section!=='data'&&section!=='schedule')return;let live=true;void api.getWorkConfiguration(id).then(config=>{if(live)setConfiguration(config);}).catch(()=>{});return()=>{live=false;};},[id,section]);
   const act = async (callback: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true); setError('');
