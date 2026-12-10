@@ -8,6 +8,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apiRouter } from './routes/api.js';
+import {runWorkDirectorySnapshots,WORK_DIRECTORY_REFRESH_MS} from './services/work-directory-snapshots.service.js';
 import {runWorkGoogleScheduleSync} from './routes/business-schedule.js';
 import { authSession, requireAuth } from './middleware/auth.js';
 import { accountMailConfigurationIssues } from './services/account-email.service.js';
@@ -365,3 +366,7 @@ setInterval(runMailBot, 20_000).unref();
 const runGoogleSchedule=()=>{void runWorkGoogleScheduleSync().catch(()=>console.warn('[Work] Google schedule sync failed'));};
 setTimeout(runGoogleSchedule,15000).unref();
 setInterval(runGoogleSchedule,15000).unref();
+
+const runWorkDirectory=()=>{void runWorkDirectorySnapshots().catch(()=>console.warn('[Work] directory snapshots failed'));};
+setTimeout(runWorkDirectory,20000).unref();
+setInterval(runWorkDirectory,WORK_DIRECTORY_REFRESH_MS).unref();

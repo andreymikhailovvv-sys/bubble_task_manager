@@ -263,3 +263,13 @@
 .work-root .work-sheet-grid .work-sheet-inline button{width:26px;height:26px;display:grid;place-items:center;flex:none}
 .work-root .work-sheet-grid .work-sheet-inline button[type=submit]{color:var(--work-success);background:var(--work-success-soft)}
 .work-root .work-sheet-grid .work-sheet-inline button[type=button]{color:var(--work-danger);background:var(--work-danger-soft)}
+
+/* Fixed-height calendar cards: the time and title must never flex-shrink. */
+.work-root .work-schedule-event{box-sizing:border-box;min-height:0;gap:2px;overflow:hidden;padding:4px 6px}
+.work-root .work-schedule-event-time{flex:0 0 12px;max-width:100%;overflow:hidden;white-space:nowrap;line-height:12px}
+.work-root .work-schedule-event strong{display:block;flex:0 0 15px;min-height:15px;max-height:15px;width:100%;line-height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-root .work-schedule-event-meta{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;flex:0 1 auto;min-height:0;max-height:26px;line-height:13px;overflow:hidden;overflow-wrap:anywhere;width:100%}
+.work-root .work-schedule-event.is-compact{gap:0;padding:2px 5px}
+.work-root .work-schedule-event.is-compact .work-schedule-event-meta{display:none}
+.work-root .work-schedule-event.is-tiny .work-schedule-event-time{display:none}
+.work-root .work-schedule-event.is-tiny strong{flex:0 0 auto;min-height:0;max-height:100%;line-height:12px;font-size:10px}

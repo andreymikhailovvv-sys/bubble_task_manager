@@ -6,6 +6,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
+import {workDirectoryFolderId} from '../services/work-directory-snapshots.service.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {workS3Config,workS3Request,readWorkS3File,storageHash,WorkS3Error,WORK_STORAGE_MAX_FILE,fitsWorkStorage} from '../lib/work-s3.js';
 
@@ -24,6 +25,9 @@ async function access(tx:Prisma.TransactionClient,req:Request,write=false){
  if(!workModuleEnabled(member.organization.enabledModules,'storage')||!hasWorkPermission(member,write?'storage.manage':'storage.read'))return fail(403,'Недостаточно прав на хранилище');
  return member;
 }
+const isDirectory=(organizationId:string,folderId:string|null)=>folderId===workDirectoryFolderId(organizationId);
+const canReadDirectory=(actor:Awaited<ReturnType<typeof access>>)=>workModuleEnabled(actor.organization.enabledModules,'schedule')&&hasWorkPermission(actor,'schedule.read');
+function guardDirectoryWrite(organizationId:string,folderId:string|null){if(isDirectory(organizationId,folderId))return fail(403,'Папка Данные обновляется автоматически');}
 const transaction=<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>)=>prisma.$transaction(fn,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 function respond(res:Response,error:unknown){
  if(error instanceof StorageError){res.status(error.status).json({error:error.message});return;}
@@ -49,9 +53,10 @@ async function breadcrumbs(tx:Prisma.TransactionClient,organizationId:string,id:
 }
 workStorageRouter.get('/:organizationId/storage',handle(async(req,res)=>{
  const actor=await access(prisma,req),organizationId=req.params.organizationId,folderId=optionalId(req.query.folderId);
+ if(isDirectory(organizationId,folderId)&&!canReadDirectory(actor))return fail(403,'Нет доступа к справочникам');
  const path=await breadcrumbs(prisma,organizationId,folderId);
  const [folders,files,usedBytes]=await Promise.all([
-  prisma.organizationStorageFolder.findMany({where:{organizationId,parentId:folderId},orderBy:{name:'asc'},take:501}),
+  prisma.organizationStorageFolder.findMany({where:{organizationId,parentId:folderId,...(!canReadDirectory(actor)?{id:{not:workDirectoryFolderId(organizationId)}}:{})},orderBy:{name:'asc'},take:501}),
   prisma.organizationStorageFile.findMany({where:{organizationId,folderId,...(hasWorkPermission(actor,'storage.manage')?{}:{state:'READY'})},select:publicFile,orderBy:{name:'asc'},take:501}),
   usage(prisma,organizationId)
  ]);
@@ -59,18 +64,18 @@ workStorageRouter.get('/:organizationId/storage',handle(async(req,res)=>{
 }));
 workStorageRouter.post('/:organizationId/storage/folders',handle(async(req,res)=>{
  const organizationId=req.params.organizationId,name=cleanName(req.body?.name),parentId=optionalId(req.body?.parentId);
- const created=await transaction(async tx=>{await access(tx,req,true);const path=await breadcrumbs(tx,organizationId,parentId);if(path.length>=20)return fail(400,'Максимум 20 уровней папок');
+ const created=await transaction(async tx=>{await access(tx,req,true);guardDirectoryWrite(organizationId,parentId);if(!parentId&&name.toLocaleLowerCase('ru-RU')==='данные')return fail(409,'Название зарезервировано для справочников');const path=await breadcrumbs(tx,organizationId,parentId);if(path.length>=20)return fail(400,'Максимум 20 уровней папок');
  if(await tx.organizationStorageFolder.count({where:{organizationId,parentId}})>=500)return fail(409,'В папке уже 500 подпапок');
  if(await tx.organizationStorageFolder.findFirst({where:{organizationId,parentId,name:{equals:name,mode:'insensitive'}}}))return fail(409,'Папка с таким именем уже есть');
  const item=await tx.organizationStorageFolder.create({data:{organizationId,parentId,name}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_created'});return item;});res.json({folder:created});
 }));
 workStorageRouter.patch('/:organizationId/storage/folders/:folderId',handle(async(req,res)=>{
  const organizationId=req.params.organizationId,name=cleanName(req.body?.name);
- const updated=await transaction(async tx=>{await access(tx,req,true);const item=await folder(tx,organizationId,req.params.folderId);if(!item)return missing();if(await tx.organizationStorageFolder.findFirst({where:{organizationId,parentId:item.parentId,id:{not:item.id},name:{equals:name,mode:'insensitive'}}}))return fail(409,'Папка с таким именем уже есть');const result=await tx.organizationStorageFolder.update({where:{id:item.id},data:{name}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_renamed'});return result;});res.json({folder:updated});
+ const updated=await transaction(async tx=>{await access(tx,req,true);const item=await folder(tx,organizationId,req.params.folderId);if(!item)return missing();guardDirectoryWrite(organizationId,item.id);if(!item.parentId&&name.toLocaleLowerCase('ru-RU')==='данные')return fail(409,'Название зарезервировано для справочников');if(await tx.organizationStorageFolder.findFirst({where:{organizationId,parentId:item.parentId,id:{not:item.id},name:{equals:name,mode:'insensitive'}}}))return fail(409,'Папка с таким именем уже есть');const result=await tx.organizationStorageFolder.update({where:{id:item.id},data:{name}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_renamed'});return result;});res.json({folder:updated});
 }));
 workStorageRouter.delete('/:organizationId/storage/folders/:folderId',handle(async(req,res)=>{
  const organizationId=req.params.organizationId;
- await transaction(async tx=>{await access(tx,req,true);const item=await folder(tx,organizationId,req.params.folderId);if(!item)return missing();if(await tx.organizationStorageFolder.count({where:{organizationId,parentId:item.id}})||await tx.organizationStorageFile.count({where:{organizationId,folderId:item.id}}))return fail(409,'Сначала очистите папку');await tx.organizationStorageFolder.delete({where:{id:item.id}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_deleted'});});res.json({ok:true});
+ await transaction(async tx=>{await access(tx,req,true);const item=await folder(tx,organizationId,req.params.folderId);if(!item)return missing();guardDirectoryWrite(organizationId,item.id);if(await tx.organizationStorageFolder.count({where:{organizationId,parentId:item.id}})||await tx.organizationStorageFile.count({where:{organizationId,folderId:item.id}}))return fail(409,'Сначала очистите папку');await tx.organizationStorageFolder.delete({where:{id:item.id}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_deleted'});});res.json({ok:true});
 }));
 let activeTransfers=0;
 function transferLimit(_req:Request,res:Response,next:NextFunction){if(activeTransfers>=4){res.status(429).json({error:'Слишком много одновременных передач. Повторите позже.'});return;}activeTransfers++;let released=false;const release=()=>{if(!released){released=true;activeTransfers--;}};res.once('finish',release);res.once('close',release);next();}
@@ -83,7 +88,7 @@ workStorageRouter.post('/:organizationId/storage/files',asyncHandler(async(req,r
  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>WORK_STORAGE_MAX_FILE)return fail(400,'Файл должен быть от 1 байта до 25 МиБ');
  const hash=storageHash(bytes),objectKey='work/v1/'+organizationId+'/'+randomUUID();
  const pending=await transaction(async tx=>{
-  const actor=await access(tx,req,true);await folder(tx,organizationId,folderId);
+  const actor=await access(tx,req,true);guardDirectoryWrite(organizationId,folderId);await folder(tx,organizationId,folderId);
   if(await tx.organizationStorageFile.count({where:{organizationId,folderId}})>=500)return fail(409,'В папке уже 500 файлов');
   if(!fitsWorkStorage(await usage(tx,organizationId),bytes.length,actor.organization.storageQuotaMiB))return fail(409,'Недостаточно места в хранилище');
   return tx.organizationStorageFile.create({data:{organizationId,folderId,name,objectKey,sizeBytes:bytes.length,sha256:hash,createdByUserId:req.user!.id}});
@@ -97,17 +102,17 @@ workStorageRouter.post('/:organizationId/storage/files',asyncHandler(async(req,r
 }));
 workStorageRouter.patch('/:organizationId/storage/files/:fileId',handle(async(req,res)=>{
  const organizationId=req.params.organizationId,name=cleanName(req.body?.name);
- const updated=await transaction(async tx=>{await access(tx,req,true);const item=await file(tx,organizationId,req.params.fileId);if(item.state!=='READY')return fail(409,'Файл ещё не готов');const saved=await tx.organizationStorageFile.update({where:{id:item.id},data:{name},select:publicFile});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'file_renamed'});return saved;});res.json({file:updated});
+ const updated=await transaction(async tx=>{await access(tx,req,true);const item=await file(tx,organizationId,req.params.fileId);guardDirectoryWrite(organizationId,item.folderId);if(item.state!=='READY')return fail(409,'Файл ещё не готов');const saved=await tx.organizationStorageFile.update({where:{id:item.id},data:{name},select:publicFile});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'file_renamed'});return saved;});res.json({file:updated});
 }));
 workStorageRouter.get('/:organizationId/storage/files/:fileId/download',transferLimit,handle(async(req,res)=>{
- await access(prisma,req);const config=workS3Config();if(!config)return fail(503,'S3 не настроено');const item=await file(prisma,req.params.organizationId,req.params.fileId);if(item.state!=='READY')return missing();
+ const actor=await access(prisma,req);const config=workS3Config();if(!config)return fail(503,'S3 не настроено');const item=await file(prisma,req.params.organizationId,req.params.fileId);if(isDirectory(req.params.organizationId,item.folderId)&&!canReadDirectory(actor))return fail(403,'Нет доступа к справочникам');if(item.state!=='READY')return missing();
  const bytes=await readWorkS3File(config,item.objectKey,item.sizeBytes,item.sha256);
- await access(prisma,req);
+ const verified=await access(prisma,req);if(isDirectory(req.params.organizationId,item.folderId)&&!canReadDirectory(verified))return fail(403,'Нет доступа к справочникам');
  res.set('X-Content-Type-Options','nosniff');res.set('Content-Type','application/octet-stream');res.attachment(item.name);res.set('Content-Type','application/octet-stream');res.send(bytes);
 }));
 workStorageRouter.delete('/:organizationId/storage/files/:fileId',handle(async(req,res)=>{
  const organizationId=req.params.organizationId,config=workS3Config();if(!config)return fail(503,'S3 не настроено');
- const item=await transaction(async tx=>{await access(tx,req,true);const row=await file(tx,organizationId,req.params.fileId);
+ const item=await transaction(async tx=>{await access(tx,req,true);const row=await file(tx,organizationId,req.params.fileId);guardDirectoryWrite(organizationId,row.folderId);
   if(row.state==='PENDING'&&Date.now()-row.updatedAt.getTime()<10*60*1000)return fail(409,'Дождитесь окончания загрузки или повторите удаление через 10 минут');
   return tx.organizationStorageFile.update({where:{id:row.id},data:{state:'DELETING'}});
  });

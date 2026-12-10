@@ -48,6 +48,7 @@ model OrganizationWorkTask {
   priority         WorkTaskPriority    @default(NORMAL)
   dueAt            DateTime?
   assignedMemberId String?
+  assignmentSeenAt DateTime?
   assignee         OrganizationMember? @relation("WorkTaskAssignee",fields: [assignedMemberId], references: [id], onDelete: SetNull)
   createdByMemberId String?
   creator          OrganizationMember? @relation("WorkTaskCreator",fields:[createdByMemberId],references:[id],onDelete:SetNull)

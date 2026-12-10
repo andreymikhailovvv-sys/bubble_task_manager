@@ -38,3 +38,5 @@ export function WorkThemeToggle(){
     {theme==='light'?'☾ Тёмная':'☀ Светлая'}
   </button>;
 }
+
+export const useWorkTheme=()=>useContext(ThemeContext);

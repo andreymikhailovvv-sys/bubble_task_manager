@@ -100,6 +100,6 @@ export default function WorkOverviewDashboard({organizationId,workspace,userId,o
     {manager&&done.length>0&&<p className="work-overview-footnote">Завершено задач в показанной выборке: {done.length}.</p>}
     {dashboard.hasMoreTasks&&<p className="work-overview-footnote">Показаны первые 200 задач. Полный список доступен во вкладке «Проекты».</p>}
     {focus&&<WorkTaskFocusDialog key={focus.id} organizationId={organizationId} task={focus}
-      workspace={workspace} currentUserId={userId} onClose={()=>setFocus(null)} onChange={focusChange}/>}
+      workspace={workspace} currentUserId={userId} onClose={()=>setFocus(null)} onDeleted={id=>setDashboard(old=>old?{...old,tasks:old.tasks.filter(t=>t.id!==id)}:old)} onChange={focusChange}/>}
   </div>;
 }
