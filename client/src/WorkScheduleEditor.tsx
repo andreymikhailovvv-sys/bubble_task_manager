@@ -31,6 +31,8 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'Не удалось �
 export default function WorkScheduleEditor({organizationId,workspace,configuration,resources,guides=[],event,seed,canManage,onClose,onSaved}:Props){
  const [initial]=useState(()=>initialDraft(event,seed));
  const [draft,setDraft]=useState(initial);
+ const [addedTypes,setAddedTypes]=useState<WorkDictionaryItem[]>([]),[newType,setNewType]=useState<string|null>(null);
+ const canAddType=hasPermission(workspace.organization,'catalog.manage');
  const choices=useMemo(()=>guideChoices(guides,workspace.members),[guides,workspace.members]);
  const initialGuideText=formatGuideInput(event?.guideMemberIds??[],event?.sheetText?.guideMemberIds,choices);
  const [guideInput,setGuideInput]=useState<string|null>(null),[guideFocused,setGuideFocused]=useState(false);
@@ -45,7 +47,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
  const [mode,setMode]=useState<'edit'|'move'>('edit');
  const fields=configuration.fields.filter(f=>f.scope==='excursion'&&f.visible).sort((a,b)=>a.sortOrder-b.sortOrder);
  const readonly=!canManage||event?.status==='CANCELLED'||event?.status==='MOVED';
- const venues=dictionaryItems(configuration,'venues'),types=dictionaryItems(configuration,'excursion_types'),payments=dictionaryItems(configuration,'payment_types'),sources=dictionaryItems(configuration,'booking_sources');
+ const venues=dictionaryItems(configuration,'venues'),types=[...dictionaryItems(configuration,'excursion_types'),...addedTypes],payments=dictionaryItems(configuration,'payment_types'),sources=dictionaryItems(configuration,'booking_sources');
 
  const set=<K extends keyof Draft>(key:K,value:Draft[K])=>setDraft(old=>({...old,[key]:value}));
  const save=async(e:FormEvent,held=false)=>{
@@ -92,11 +94,12 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
  };
  const renderCustom=(field:WorkFieldDefinition)=>{
   const value=draft.custom[field.id]??'',change=(v:string)=>setDraft(old=>({...old,custom:{...old.custom,[field.id]:v}}));
+  const remembered=configuration.dictionaries.find(d=>d.code==='remembered_'+field.id);
   const options=field.kind==='list'?configuration.dictionaries.find(d=>d.id===field.dictionaryId)?.items??[]:[];
   return <Field key={field.id} label={field.name+(field.required?' *':'')}>
    {field.kind==='list'?<select value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}><Options items={options} value={value}/></select>:
     field.kind==='employee'?<select value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}><option value="">Не выбран</option>{value&&!workspace.members.some(m=>m.id===value)&&<option value={value}>Бывший сотрудник</option>}{workspace.members.map(m=><option key={m.id} value={m.id}>{scheduleMemberName(m)}</option>)}</select>:
-    <input type={field.kind==='number'?'number':'text'} step={field.kind==='number'?'any':undefined} maxLength={4000} value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}/>}
+    <><input list={remembered?'work-remembered-'+field.id:undefined} type={field.kind==='number'?'number':'text'} step={field.kind==='number'?'any':undefined} maxLength={4000} value={value} required={field.required&&!event?.sheetText?.['custom:'+field.id]} onChange={e=>change(e.target.value)}/>{remembered&&<datalist id={'work-remembered-'+field.id}>{remembered.items.map(item=><option key={item.id} value={item.label}/>)}</datalist>}</>}
   </Field>;
  };
  return <WorkCreateDialog title={event?(mode==='move'?'Перенести запись':draft.kind==='service_note'?'Служебная запись':'Экскурсия'):'Новая запись'} busy={busy} error={error} onClose={onClose}>
@@ -113,7 +116,7 @@ export default function WorkScheduleEditor({organizationId,workspace,configurati
     </div>
     {draft.kind==='excursion'&&<>
      <div className="work-schedule-fields-2">
-      <Field label="Вид экскурсии"><select value={draft.type} onChange={e=>set('type',e.target.value)}><Options items={types} value={draft.type}/></select></Field>
+      <Field label="Вид экскурсии"><select value={draft.type} onChange={e=>{if(e.target.value==='__create__')setNewType('');else set('type',e.target.value);}}><Options items={types} value={draft.type}/>{canAddType&&<option value="__create__">+ Создать новый</option>}</select></Field>{newType!==null&&<div className="work-schedule-field"><label>Новый вид экскурсии<input maxLength={80} value={newType} onChange={e=>setNewType(e.target.value)} autoFocus/></label><div className="work-schedule-editor-actions"><button type="button" className="work-schedule-secondary" onClick={()=>setNewType(null)}>Отмена</button><button type="button" className="work-create-button" disabled={busy||newType.trim().length<2} onClick={async()=>{setBusy(true);setError('');try{const {item}=await api.createWorkExcursionType(organizationId,newType);setAddedTypes(old=>old.some(t=>t.id===item.id)||types.some(t=>t.id===item.id)?old:[...old,item]);set('type',item.id);setNewType(null);}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>Создать</button></div></div>}
       <Field label="Способ оплаты"><select value={draft.payment} onChange={e=>set('payment',e.target.value)}><Options items={payments} value={draft.payment}/></select></Field>
       <Field label="Участников (план)"><input type="number" min={0} max={100000} step={1} value={draft.planned} onChange={e=>set('planned',e.target.value)} placeholder="Неизвестно"/></Field>
       <Field label="Участников (факт)"><input type="number" min={0} max={100000} step={1} value={draft.actual} onChange={e=>set('actual',e.target.value)} placeholder="Неизвестно"/></Field>
