@@ -18,7 +18,7 @@ const permissions:[WorkPermission,string][]=[
  ['catalog.manage','Настройка справочников и полей'],
  ['tabs.manage','Настройка вкладок организации']
 ];
-const roleTabs=[['projects','Проекты'],['team','Команда'],['schedule','Расписание'],['storage','Файлы'],['social','Социальные сети'],['ai','Общий чат с ИИ']] as const;
+const roleTabs=[['projects','Проекты'],['team','Команда'],['schedule','Экскурсионное расписание'],['storage','Файлы'],['social','Социальные сети'],['ai','Общий чат с ИИ']] as const;
 const standard:WorkRole[]=['OWNER','ADMIN','MANAGER','MEMBER','VIEWER'];
 export function canManageRoles(subject:WorkAccess&{role:WorkRole}){return !subject.customRoleId&&['OWNER','ADMIN','MANAGER'].includes(subject.role);}
 export function hasPermission(subject:WorkAccess&{role:WorkRole},permission:WorkPermission){
@@ -127,7 +127,7 @@ export default function WorkConfigurationPanel({organization,configuration,mode,
   <section className="work-company-panel">
    <div className="work-company-panel-title"><div><h2><BookOpen size={18}/> Справочники</h2><p>Единые списки значений организации.</p></div><button className="work-create-button" type="button" onClick={()=>setEditor({type:'dictionary'})}><Plus size={16}/> Создать справочник</button></div>
    <button className="work-create-button" disabled={busy} type="button" onClick={()=>void act('catalog-template','POST','Добавить стартовые справочники экскурсионного отдела? Существующие записи не будут изменены.')}>Добавить экскурсионный шаблон</button>
-   {configuration.dictionaries.map(d=><div className="work-config-group" key={d.id}><div className="work-config-row"><button type="button" className="work-config-open" onClick={()=>setExpanded(old=>old===d.id?null:d.id)}><strong>{d.name}</strong><small>{d.items.length} значений</small></button>{actions(()=>setEditor({type:'dictionary',dictionary:d}),'dictionaries/'+encodeURIComponent(d.id))}</div>
+   {configuration.dictionaries.filter(d=>d.code!=='resources').map(d=><div className="work-config-group" key={d.id}><div className="work-config-row"><button type="button" className="work-config-open" onClick={()=>setExpanded(old=>old===d.id?null:d.id)}><strong>{d.name}</strong><small>{d.items.length} значений</small></button>{actions(()=>setEditor({type:'dictionary',dictionary:d}),'dictionaries/'+encodeURIComponent(d.id))}</div>
     {expanded===d.id&&<div className="work-config-items">{d.items.map(item=><div className="work-config-row" key={item.id}><div>{item.color&&<i className="work-config-dot" style={{background:item.color}}/>}{item.label}</div>{actions(()=>setEditor({type:'item',dictionary:d,item}),'dictionaries/'+encodeURIComponent(d.id)+'/items/'+encodeURIComponent(item.id))}</div>)}<button className="work-create-button" type="button" onClick={()=>setEditor({type:'item',dictionary:d})}><Plus size={16}/> Добавить значение</button></div>}
    </div>)}
    {!configuration.dictionaries.length&&<p>Справочники пока не созданы.</p>}
