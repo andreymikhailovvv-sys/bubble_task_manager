@@ -9,15 +9,16 @@ import WorkQuickAi from './WorkQuickAi';
 import {isWorkTabVisible,isWorkChatEnabled} from './WorkModuleSettings';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
-type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'settings';
+type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'data' | 'settings';
 type Phase = 'loading' | 'login' | 'ready' | 'forbidden' | 'setup' | 'error';
 type Access = { phase: Phase; user?: CurrentUser; message?: string };
 const sections = [
   { id: 'overview', title: 'Обзор', icon: LayoutDashboard, summary: 'Стартовая страница корпоративного пространства.' },
+  { id: 'data', title: 'Данные', icon: Layers3, summary: 'Справочники организации.' },
   { id: 'storage', title: 'Файлы', icon: HardDrive, summary: 'Документы и общие файлы организации.' },
   { id: 'schedule', title: 'Расписание', icon: CalendarDays, summary: 'Экскурсии, группы и служебные записи.' },
   { id: 'social', title: 'Социальные сети', icon: MessageSquareText, summary: 'Контент-планы, редактура и календарь публикаций.' },
-  { id: 'projects', title: 'Проекты', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
+  { id: 'projects', title: 'Поручения', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
   { id: 'team', title: 'Команда', icon: UsersRound, summary: 'Сотрудники, подразделения и роли.' },
   { id: 'settings', title: 'Настройки', icon: Settings2, summary: 'Настройка корпоративных экранов и правил.' }
 ] as const;
@@ -227,7 +228,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
                 placeholder="Название компании" value={organizationName} onChange={e=>setOrganizationName(e.target.value)}/>
               </div>
               <div className="work-config-checks">
-                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('projects')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'projects']:p.enabledModules.filter(k=>k!=='projects')}))}/> Проекты</label>
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('projects')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'projects']:p.enabledModules.filter(k=>k!=='projects')}))}/> Поручения</label>
                 <label><input type="checkbox" checked={!createPolicy.hiddenTabs.includes('team')} onChange={e=>setCreatePolicy(p=>({...p,hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}))}/> Команда в меню</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Расписание</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('storage')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'storage']:p.enabledModules.filter(k=>k!=='storage')}))}/> Файлы</label>

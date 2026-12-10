@@ -12,7 +12,7 @@ import {
 
 import {parseWorkKeys,WORK_OPTIONAL_TABS,workPolicyFields} from '../lib/work-modules.js';
 import {permissionFields,customRoleFields,publicWorkAccess,canManageCustomRoles,canGrantWorkRole,canChangeCustomMembership,hasWorkPermission,type PermissionSubject} from '../lib/work-permissions.js';
-import {changeManagedCredentials} from '../lib/work-managed-account.js';
+import {changeManagedCredentials,workServiceUserId} from '../lib/work-managed-account.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 
 export const workCompanyRouter = Router();
@@ -87,7 +87,7 @@ workCompanyRouter.get('/:organizationId/workspace', asyncHandler(async (req, res
     prisma.organizationDepartment.findMany({ where: { organizationId }, select: { id: true, name: true, createdAt: true }, orderBy: { createdAt: 'asc' } }),
     canManageCustomRoles(actor)
       ? prisma.organizationInvitation.findMany({
-          where: { organizationId, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() },...(actor.role==='MANAGER'?{createdById:actor.userId}:{}) },
+          where: { organizationId, purpose:{not:'service'},usedAt: null, revokedAt: null, expiresAt: { gt: new Date() },...(actor.role==='MANAGER'?{createdById:actor.userId}:{}) },
           select: { id: true, role: true, customRoleId:true, customRole:{select:{name:true}}, expiresAt: true, createdAt: true },
           orderBy: { createdAt: 'desc' }
         })
@@ -226,6 +226,7 @@ workCompanyRouter.patch('/:organizationId/members/:memberId', asyncHandler(async
       });
       const current = await tx.organizationMember.findFirst({ where: { id: req.params.memberId, organizationId } });
       if (!currentActor || !canManageCustomRoles(currentActor) || !current) return { kind: 'not-found' as const };
+      if(current.userId===workServiceUserId(organizationId))return {kind:'forbidden' as const};
       const nextCustom=changeCustom?req.body.customRoleId as string|null:changeRole?null:current.customRoleId;
       const nextRole=nextCustom?'VIEWER':changeRole?req.body.role as OrganizationRole:current.role;
       if(!canChangeCustomMembership(currentActor,current)||((changeRole||changeCustom)&&!canGrantWorkRole(currentActor,nextRole,nextCustom)))return {kind:'forbidden' as const};
@@ -236,7 +237,7 @@ workCompanyRouter.patch('/:organizationId/members/:memberId', asyncHandler(async
         if (!department) return { kind: 'wrong-department' as const };
       }
       if (current.role === 'OWNER' && nextRole !== 'OWNER') {
-        const owners = await tx.organizationMember.count({ where: { organizationId, role: 'OWNER' } });
+        const owners = await tx.organizationMember.count({ where: { organizationId, role: 'OWNER',userId:{not:workServiceUserId(organizationId)} } });
         if (owners <= 1) return { kind: 'last-owner' as const };
       }
       const updated = await tx.organizationMember.update({
@@ -270,6 +271,7 @@ workCompanyRouter.delete('/:organizationId/members/:memberId', asyncHandler(asyn
       const currentActor = await tx.organizationMember.findUnique({ where: { organizationId_userId: { organizationId, userId: req.user!.id } } });
       const target = await tx.organizationMember.findFirst({ where: { id: req.params.memberId, organizationId } });
       if (!currentActor || !target) return 'not-found';
+      if(target.userId===workServiceUserId(organizationId))return 'forbidden';
       if (currentActor.userId !== target.userId &&
          (!canManageOrganization(currentActor.role) || !canAssignRole(currentActor.role, target.role, target.role))) return 'forbidden';
       if (target.role === 'OWNER') {

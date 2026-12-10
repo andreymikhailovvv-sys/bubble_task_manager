@@ -173,8 +173,17 @@ async function eventData(tx:Prisma.TransactionClient,req:Pick<Request,'params'|'
  const sheetText=mergeSheetText(previous?.sheetText,b.sheetText,['title','customerName','customerPhone','participantDetails','paymentComment','transport','notes','paymentItemId','typeItemId','sourceItemId','guideMemberIds','recordedByMemberId','time',...fields.map(f=>'custom:'+f.id)]);
  if(!sheetText)return bad('Некорректный свободный текст');
  const customerId=get('customerId');
- const customer=customerId?await tx.organizationScheduleCustomer.findFirst({where:{id:id(customerId)??'',organizationId,...(previous?.customerId===customerId?{}:{archivedAt:null})}}):null;
+ let customer=customerId?await tx.organizationScheduleCustomer.findFirst({where:{id:id(customerId)??'',organizationId,...(previous?.customerId===customerId?{}:{archivedAt:null})}}):null;
  if(customerId&&!customer)return bad('Заказчик не принадлежит организации');
+ const customerName=text(get('customerName'),240),customerPhone=text(get('customerPhone'),80);
+ if(kind==='excursion'&&(!previous||Object.prototype.hasOwnProperty.call(b,'customerName')||Object.prototype.hasOwnProperty.call(b,'customerPhone')||Object.prototype.hasOwnProperty.call(b,'customerId'))){
+  if(customerName&&customerName.length>=2&&(!customer||customer.name.toLocaleLowerCase('ru-RU')!==customerName.toLocaleLowerCase('ru-RU')||customerPhone&&customer.phone&&customer.phone!==customerPhone)){
+   customer=await tx.organizationScheduleCustomer.findFirst({where:{organizationId,archivedAt:null,name:{equals:customerName,mode:'insensitive'},...(customerPhone?{OR:[{phone:customerPhone},{phone:null}]}:{})},orderBy:{createdAt:'asc'}});
+   if(!customer)customer=await tx.organizationScheduleCustomer.create({data:{organizationId,name:customerName,phone:customerPhone}});
+  }
+  if(customer&&customerPhone&&!customer.phone)customer=await tx.organizationScheduleCustomer.update({where:{id:customer.id},data:{phone:customerPhone,revision:{increment:1}}});
+  if(!customerName&&Object.prototype.hasOwnProperty.call(b,'customerName'))customer=null;
+ }
  if(kind==='excursion'&&(!previous||Object.prototype.hasOwnProperty.call(b,'guideMemberIds')||Object.prototype.hasOwnProperty.call(b.sheetText??{},'guideMemberIds'))){
   const result=await rememberEventGuides(tx,organizationId,guideMemberIds,sheetText.guideMemberIds);
   guideMemberIds=result.assigned;
@@ -182,7 +191,7 @@ async function eventData(tx:Prisma.TransactionClient,req:Pick<Request,'params'|'
  }
  return {title:allowDraft?(text(get('title'),240)??''):text(get('title'),240,true)!,customerId:customer?.id??null,kind:kind as string,startsAt,endsAt,timeZone,resourceId:resource?.id??null,venueItemId,
  typeItemId:await lookup('typeItemId','excursion_types'),paymentItemId:await lookup('paymentItemId','payment_types'),sourceItemId:await lookup('sourceItemId','booking_sources'),
- customerName:text(get('customerName'),240),customerPhone:text(get('customerPhone'),80),plannedParticipants,actualParticipants,guideMemberIds,notes:text(get('notes'),20000),
+ customerName,customerPhone,plannedParticipants,actualParticipants,guideMemberIds,notes:text(get('notes'),20000),
  participantDetails:text(get('participantDetails'),500),paymentComment:text(get('paymentComment'),4000),transport:text(get('transport'),2000),recordedByMemberId:previous&&!Object.prototype.hasOwnProperty.call(b,'recordedByMemberId')?previous.recordedByMemberId:get('recordedByMemberId')?(await memberIds(tx,organizationId,[get('recordedByMemberId')]))[0]:null,
  sheetText,customValues:kind==='excursion'?await customValues(tx,organizationId,b.customValues,!allowDraft,previous?.customValues,sheetText):await customValues(tx,organizationId,b.customValues,false,previous?.customValues,sheetText)};
 }
@@ -516,6 +525,28 @@ workScheduleRouter.post('/:organizationId/schedule/sheet/selection',write(async(
  await recordWorkAudit(tx,organizationId,req.user!.id,'SHEET_UPDATED',undefined,{month,count:keys.length});return {annotations};
 }));
 
+workScheduleRouter.get('/:organizationId/schedule/guides',asyncHandler(async(req,res)=>{
+ try{await access(prisma,req);res.json({guides:await prisma.organizationScheduleGuide.findMany({where:{organizationId:req.params.organizationId},orderBy:{name:'asc'},take:5000})});}catch(e){respond(res,e);}
+}));
+workScheduleRouter.patch('/:organizationId/schedule/guides/:guideId',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,name=guideName(text(req.body?.name,160,true)!);
+ const old=await tx.organizationScheduleGuide.findFirst({where:{id:req.params.guideId,organizationId}});
+ if(!old)return missing();
+ const normalizedName=name.toLocaleLowerCase('ru-RU');
+ const duplicate=await tx.organizationScheduleGuide.findFirst({where:{organizationId,normalizedName,id:{not:old.id}}});
+ if(duplicate)return conflict('Такое имя уже существует');
+ const guide=await tx.organizationScheduleGuide.update({where:{id:old.id},data:{name,normalizedName}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'SHIFT_UPDATED',guide.id,{action:'guide_renamed'});return {guide};
+}));
+workScheduleRouter.get('/:organizationId/schedule/directory.xlsx',asyncHandler(async(req,res)=>{
+ try{await access(prisma,req);const organizationId=req.params.organizationId;
+ const [customers,guides]=await Promise.all([prisma.organizationScheduleCustomer.findMany({where:{organizationId,archivedAt:null},orderBy:{name:'asc'},take:1001}),prisma.organizationScheduleGuide.findMany({where:{organizationId},orderBy:{name:'asc'},take:1001})]);
+ if(customers.length>1000||guides.length>1000)return bad('Выгрузка ограничена 1000 строками на справочник');
+ const sheets=[{name:'Заказчики',columns:['Имя','Телефон','Почта','Заметки'],rows:customers.map(c=>[c.name,c.phone,c.email,c.notes])},{name:'Экскурсоводы',columns:['Имя','ID сотрудника'],rows:guides.map(g=>[g.name,g.memberId])}];
+ const buffer=buildExcelWorkbookBuffer({fileName:'work-directory.xlsx',sheets}).buffer;
+ res.setHeader('Content-Type',EXCEL_MIME);res.setHeader('Content-Disposition','attachment; filename="work-directory.xlsx"');res.send(buffer);
+ }catch(e){respond(res,e);}
+}));
 workScheduleRouter.post('/:organizationId/schedule/guides',write(async(tx,req)=>{
  const organizationId=req.params.organizationId,b=req.body||{};const name=text(b.name,160,true)!;
  const memberId=b.memberId?await shiftMember(tx,organizationId,b.memberId):null;

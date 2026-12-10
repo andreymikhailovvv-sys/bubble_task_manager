@@ -14,6 +14,7 @@ workProjectsRouter.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
   next();
 });
+const workInboxId=(organizationId:string)=>'work-inbox-'+organizationId;
 const validName = (value: unknown, max: number) =>
   typeof value === 'string' && value.trim().length >= 2 && value.trim().length <= max
    && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
@@ -100,7 +101,7 @@ workProjectsRouter.get('/:organizationId/dashboard',asyncHandler(async(req,res)=
   const accessFilter=management?{}:{OR:[{assignedMemberId:member.id},{createdByMemberId:member.id}]};
   const [projects,taskRows,taskCount,overdueCount,openCount]=await Promise.all([
     prisma.organizationProject.findMany({
-      where:{organizationId,isArchived:false,...(management?{}:{OR:[
+      where:{organizationId,id:{not:workInboxId(organizationId)},isArchived:false,...(management?{}:{OR:[
         {createdByMemberId:member.id},{tasks:{some:{assignedMemberId:member.id}}},
         {tasks:{some:{createdByMemberId:member.id}}}
       ]})},
@@ -133,7 +134,7 @@ workProjectsRouter.get('/:organizationId/projects',asyncHandler(async(req,res)=>
   if (!member) return;
   const managerAccess=canManageOrganization(member.role)||member.role==='MANAGER';
   const rows=await prisma.organizationProject.findMany({
-    where:{organizationId:req.params.organizationId,...(managerAccess?{}:{OR:[{tasks:{some:{assignedMemberId:member.id}}},{tasks:{some:{createdByMemberId:member.id}}},{createdByMemberId:member.id}]})},
+    where:{organizationId:req.params.organizationId,id:{not:workInboxId(req.params.organizationId)},...(managerAccess?{}:{OR:[{tasks:{some:{assignedMemberId:member.id}}},{tasks:{some:{createdByMemberId:member.id}}},{createdByMemberId:member.id}]})},
     select:{id:true,name:true,description:true,isArchived:true,createdAt:true,updatedAt:true,
       _count:{select:{tasks:managerAccess?true:{where:{OR:[{assignedMemberId:member.id},{createdByMemberId:member.id}]}}}}},
     orderBy:{createdAt:'desc'},take:201
@@ -158,6 +159,7 @@ workProjectsRouter.post('/:organizationId/projects',asyncHandler(async(req,res)=
 
 workProjectsRouter.patch('/:organizationId/projects/:projectId',asyncHandler(async(req,res)=>{
   if (!await managerFor(req,res)) return;
+  if(req.params.projectId===workInboxId(req.params.organizationId)){res.status(403).json({error:'Служебное хранилище поручений нельзя изменять как проект'});return;}
   if (!await projectFor(req,res)) return;
   const data:{name?:string;description?:string|null;isArchived?:boolean}={};
   if (Object.prototype.hasOwnProperty.call(req.body||{},'name')) {
@@ -182,6 +184,54 @@ workProjectsRouter.patch('/:organizationId/projects/:projectId',asyncHandler(asy
   if (project) res.json({project});
 }));
 
+// A tenant-scoped internal inbox preserves the existing task, subtask, notification
+// and monitoring foreign keys. It is not a user-visible project.
+async function assignmentProject(tx:Prisma.TransactionClient,organizationId:string,requested:unknown){
+ if(requested===null||requested===''){
+  const id=workInboxId(organizationId);
+  return tx.organizationProject.upsert({where:{id},create:{id,organizationId,name:'Без проекта'},update:{},select:{id:true,organizationId:true,isArchived:true}});
+ }
+ if(typeof requested!=='string'||requested.length>128||requested===workInboxId(organizationId))return null;
+ return tx.organizationProject.findFirst({where:{id:requested,organizationId,isArchived:false},select:{id:true,organizationId:true,isArchived:true}});
+}
+workProjectsRouter.get('/:organizationId/assignments',asyncHandler(async(req,res)=>{
+ const actor=await memberFor(req,res);if(!actor)return;
+ const organizationId=req.params.organizationId,full=canManageOrganization(actor.role)||actor.role==='MANAGER';
+ const tasks=await prisma.organizationWorkTask.findMany({where:{project:{organizationId},...(full?{}:{OR:[{assignedMemberId:actor.id},{createdByMemberId:actor.id}]})},select:{id:true,projectId:true,title:true,description:true,status:true,priority:true,dueAt:true,assignedMemberId:true,createdByMemberId:true,createdAt:true,updatedAt:true,project:{select:{id:true,name:true,isArchived:true}}},orderBy:[{status:'asc'},{dueAt:'asc'},{createdAt:'desc'}],take:501});
+ res.json({tasks:tasks.slice(0,500).map(t=>({...t,projectLabel:t.project.id===workInboxId(organizationId)?null:t.project.name,archivedProject:t.project.isArchived})),hasMore:tasks.length>500});
+}));
+workProjectsRouter.post('/:organizationId/assignments',asyncHandler(async(req,res)=>{
+ const actor=await managerFor(req,res);if(!actor)return;
+ const organizationId=req.params.organizationId,title=validName(req.body?.title,240),priority:WorkTaskPriority=req.body?.priority??'NORMAL',dueAt=parseDueAt(req.body?.dueAt??null);
+ if(!title||!priorities.includes(priority)||dueAt===undefined||(req.body?.description!==undefined&&!validDescription(req.body.description))){res.status(400).json({error:'Некорректные данные поручения'});return;}
+ const assigned=await assignable(req,res,req.body?.assignedMemberId??null);if(!assigned.valid)return;
+ try{
+ const task=await prisma.$transaction(async tx=>{
+  const project=await assignmentProject(tx,organizationId,req.body?.projectId??null);
+  if(!project||project.organizationId!==organizationId||project.isArchived)return null;
+  return tx.organizationWorkTask.create({data:{projectId:project.id,title,description:req.body.description??null,priority,dueAt,assignedMemberId:assigned.memberId,createdByMemberId:actor.id}});
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(!task){res.status(400).json({error:'Проект не принадлежит организации или архивирован'});return;}res.status(201).json({task});
+ }catch(e){if(!rejectConflicts(e,res))throw e;}
+}));
+workProjectsRouter.patch('/:organizationId/assignments/:taskId/project',asyncHandler(async(req,res)=>{
+ const actor=await managerFor(req,res);if(!actor)return;
+ const organizationId=req.params.organizationId;
+ if(!Object.prototype.hasOwnProperty.call(req.body??{},'projectId')){res.status(400).json({error:'Укажите проект или null'});return;}
+ try{
+ const result=await prisma.$transaction(async tx=>{
+  const task=await tx.organizationWorkTask.findFirst({where:{id:req.params.taskId,project:{organizationId,isArchived:false}},select:{id:true,projectId:true}});
+  if(!task)return {kind:'missing' as const};
+  const project=await assignmentProject(tx,organizationId,req.body.projectId);
+  if(!project||project.organizationId!==organizationId||project.isArchived)return {kind:'invalid' as const};
+  const changed=await tx.organizationWorkTask.updateMany({where:{id:task.id,projectId:task.projectId},data:{projectId:project.id}});
+  if(!changed.count)return {kind:'conflict' as const};
+  return {kind:'ok' as const,task:await tx.organizationWorkTask.findUnique({where:{id:task.id}})};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(result.kind!=='ok'){res.status(result.kind==='missing'?404:result.kind==='conflict'?409:400).json({error:'Не удалось изменить проект поручения'});return;}
+ res.json({task:result.task});
+ }catch(e){if(!rejectConflicts(e,res))throw e;}
+}));
 workProjectsRouter.get('/:organizationId/projects/:projectId/tasks',asyncHandler(async(req,res)=>{
   const actor=await memberFor(req,res);
   if (!actor) return;

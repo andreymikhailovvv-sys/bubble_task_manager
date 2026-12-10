@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, Check, Copy, Link2, Plus, ShieldCheck, Trash2, UserRoundPlus, UsersRound } from 'lucide-react';
 import { api, type WorkDepartment, type WorkInvitation, type WorkOrganization, type WorkRole, type WorkWorkspace, type WorkConfiguration } from './lib/api';
+import WorkDirectoryView from './WorkDirectoryView';
 import WorkStorageView from './WorkStorageView';
 import WorkSocialView from './WorkSocialView';
 import WorkScheduleView from './WorkScheduleView';
@@ -12,7 +13,7 @@ import WorkCreateDialog from './WorkCreateDialog';
 import WorkConfigurationPanel,{WorkRoleEditor,canManageRoles,hasPermission,roleValue,rolePayload} from './WorkConfigurationPanel';
 import WorkModuleSettings,{isWorkTabVisible} from './WorkModuleSettings';
 
-export type WorkSection = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'settings';
+export type WorkSection = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'data' | 'settings';
 const labels: Record<WorkRole,string> = {
   OWNER:'Владелец', ADMIN:'Администратор', MANAGER:'Руководитель', MEMBER:'Сотрудник', VIEWER:'Наблюдатель'
 };
@@ -78,7 +79,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
   const owner = organization.role === 'OWNER';
   const roleManager=canManageRoles(organization);
   const customRoles=configuration.roles;
-  const canEditRole = (member: WorkWorkspace['members'][number]) => roleManager && (owner || !['OWNER','ADMIN','MANAGER'].includes(member.role)||organization.role==='ADMIN'&&member.role==='MANAGER') && (owner||member.userId!==currentUserId);
+  const canEditRole = (member: WorkWorkspace['members'][number]) => member.userId!=='work-service-'+organization.id && roleManager && (owner || !['OWNER','ADMIN','MANAGER'].includes(member.role)||organization.role==='ADMIN'&&member.role==='MANAGER') && (owner||member.userId!==currentUserId);
   const roleChoices = roles.filter(role => owner || (organization.role==='ADMIN'&&role==='MANAGER')||['MEMBER','VIEWER'].includes(role));
   const totalDepartments = departments.length;
   const selectDepartment = (member: WorkWorkspace['members'][number], next: string) => void act(() =>
@@ -113,12 +114,12 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : section === 'schedule' ? 'Расписание' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Поручения' : section === 'schedule' ? 'Расписание' : section === 'data' ? 'Данные' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
       <span className="work-company-logo"><Building2 size={26}/></span>
-      <div><div className="work-kicker">КОРПОРАТИВНОЕ ПРОСТРАНСТВО</div><h1>{organization.name}</h1><p className="work-lead">{sectionText} · Ваша роль: {organization.roleName||labels[organization.role]}</p></div>
+      <div><div className="work-kicker">КОРПОРАТИВНОЕ ПРОСТРАНСТВО</div><h1>{organization.name}</h1><p className="work-lead">{sectionText} · Ваша роль: {currentUserId==='work-service-'+id?'Администратор сервиса':organization.roleName||labels[organization.role]}</p></div>
     </div>}
     {error && <div className="work-company-error" role="alert">{error}<button type="button" onClick={()=>setError('')}>Закрыть</button></div>}
     {section === 'overview'&&scheduleVisible&&<div className="work-company-panel work-schedule-overview-link"><div><h2>Расписание</h2><p>Экскурсии, группы и служебные записи</p></div><button type="button" className="work-create-button" onClick={onOpenSchedule}>Открыть расписание <ArrowRight size={16}/></button></div>}
@@ -131,7 +132,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       <div className="work-company-panel">
         <h2>Карточка организации</h2>
         <p>Настройки компании, её сотрудники и корпоративные проекты доступны в соответствующих разделах меню.</p>
-        {projectVisible&&<button type="button" className="work-overview-company-link" onClick={onOpenProjects}>Открыть проекты <ArrowRight size={16}/></button>}
+        {projectVisible&&<button type="button" className="work-overview-company-link" onClick={onOpenProjects}>Открыть поручения <ArrowRight size={16}/></button>}
       </div>
     </> : <WorkOverviewDashboard organizationId={id} workspace={workspace}
       userId={currentUserId} onOpenCompanyCard={onOpenCompanyCard} onOpenProjects={onOpenProjects}/>)}
@@ -141,16 +142,16 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
         <div className="work-members">
           {members.map(member => <div key={member.id} className="work-member">
             <div className="work-member-avatar">{displayName(member).charAt(0).toUpperCase()}</div>
-            <div className="work-member-name"><strong>{displayName(member)} {member.userId === currentUserId && <small>(вы)</small>}</strong><span>{member.username ? '@'+member.username : member.email || 'Аккаунт Планировыча'}</span>{organization.role==='OWNER'&&member.managed&&member.role!=='OWNER'&&<button type="button" className="work-schedule-text-button" onClick={()=>setCredentialMember(member)}>Логин и пароль</button>}</div>
+            <div className="work-member-name"><strong>{displayName(member)} {member.userId === currentUserId && <small>(вы)</small>}</strong><span>{member.userId==='work-service-'+organization.id?'Администратор сервиса':member.username ? '@'+member.username : member.email || 'Аккаунт Планировыча'}</span>{organization.role==='OWNER'&&member.managed&&member.role!=='OWNER'&&<button type="button" className="work-schedule-text-button" onClick={()=>setCredentialMember(member)}>Логин и пароль</button>}</div>
             <label className="work-field"><span>Роль</span><select value={roleValue(member)} disabled={busy || !canEditRole(member)}
               onChange={event=>selectRole(member,event.target.value)}>
-                {roles.map(role=><option key={role} value={role} disabled={!roleChoices.includes(role)}>{labels[role]}</option>)}
+                {roles.map(role=><option key={role} value={role} disabled={!roleChoices.includes(role)}>{member.userId==='work-service-'+organization.id&&role==='OWNER'?'Администратор сервиса':labels[role]}</option>)}
                 {customRoles.map(role=><option key={role.id} value={'custom:'+role.id}>{role.name}</option>)}
               </select></label>
-            <label className="work-field"><span>Подразделение</span><select value={member.departmentId || ''} disabled={!manager || busy} onChange={event=>selectDepartment(member,event.target.value)}>
+            <label className="work-field"><span>Подразделение</span><select value={member.departmentId || ''} disabled={!manager || busy || member.userId==='work-service-'+organization.id} onChange={event=>selectDepartment(member,event.target.value)}>
               <option value="">Без отдела</option>{departments.map(dept=><option key={dept.id} value={dept.id}>{dept.name}</option>)}
             </select></label>
-            {((manager&&canEditRole(member)) || member.userId === currentUserId) && <button className="work-icon-danger" type="button" disabled={busy} onClick={()=>remove(member)} title={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'} aria-label={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'}><Trash2 size={16}/></button>}
+            {member.userId!=='work-service-'+organization.id&&((manager&&canEditRole(member)) || member.userId === currentUserId) && <button className="work-icon-danger" type="button" disabled={busy} onClick={()=>remove(member)} title={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'} aria-label={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'}><Trash2 size={16}/></button>}
           </div>)}
         </div>
       </div>
@@ -199,6 +200,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
     {section === 'social'&&isWorkTabVisible(workspace.organization,'social')&&<WorkSocialView organizationId={id} currentUserId={currentUserId}/>}
+    {section === 'data'&&isWorkTabVisible(workspace.organization,'data')&&<WorkDirectoryView organizationId={id} canManage={hasPermission(workspace.organization,'schedule.manage')}/>}
     {section === 'storage'&&isWorkTabVisible(workspace.organization,'storage')&&<WorkStorageView organizationId={id} canManage={hasPermission(workspace.organization,'storage.manage')}/>}
     {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} currentUserId={currentUserId} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}

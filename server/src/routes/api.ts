@@ -59,7 +59,8 @@ import {workScheduleRouter} from './business-schedule.js';
 import {workConfigurationRouter} from './business-configuration.js';
 import {normalizeOrganizationName} from '../lib/organization-access.js';
 import {applySchedulePreset} from '../lib/work-schedule-presets.js';
-import {changeManagedCredentials} from '../lib/work-managed-account.js';
+import {changeManagedCredentials,newWorkLogin,newWorkPassword,workServiceUserId} from '../lib/work-managed-account.js';
+import {createInvitationToken,invitationTokenHash,INVITATION_LIFETIME_MS} from '../lib/work-company-roles.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPolicyFields} from '../lib/work-modules.js';
 import { workProjectsRouter } from './business-projects.js';
@@ -1124,22 +1125,49 @@ apiRouter.post('/admin/organizations', asyncHandler(async(req,res)=>{
   res.set('Cache-Control','no-store');
   res.json({organizations:organizations.map(({_count,...item})=>({...item,membersCount:_count.members,projectsCount:_count.projects}))});
 }));
+// The service identity is unique to a tenant, never a personal or owner account.
+async function ensureWorkServiceIdentity(tx:Prisma.TransactionClient,organizationId:string){
+ const userId=workServiceUserId(organizationId);
+ const user=await tx.user.upsert({where:{id:userId},create:{id:userId,name:'Администратор сервиса',username:newWorkLogin(),passwordHash:authService.hashPassword(newWorkPassword()),workManagedOrganizationId:organizationId},update:{name:'Администратор сервиса'},select:{id:true,workManagedOrganizationId:true}});
+ if(user.workManagedOrganizationId!==organizationId)throw new Error('Invalid service identity');
+ await tx.organizationMember.upsert({where:{organizationId_userId:{organizationId,userId}},create:{organizationId,userId,role:'OWNER',socialRole:'editor'},update:{role:'OWNER',customRoleId:null,socialRole:'editor'}});
+ return userId;
+}
+async function issuePlatformWorkLink(tx:Prisma.TransactionClient,organizationId:string,purpose:'owner'|'service'){
+ const userId=await ensureWorkServiceIdentity(tx,organizationId);
+ await tx.organizationInvitation.updateMany({where:{organizationId,createdById:userId,purpose,usedAt:null,revokedAt:null},data:{revokedAt:new Date()}});
+ const token=createInvitationToken();
+ const invitation=await tx.organizationInvitation.create({data:{organizationId,createdById:userId,tokenHash:invitationTokenHash(token),purpose,role:'OWNER',expiresAt:new Date(Date.now()+(purpose==='service'?120000:INVITATION_LIFETIME_MS))}});
+ await recordWorkAudit(tx,organizationId,'platform-admin','INVITATION_CREATED',invitation.id,{purpose});
+ return purpose==='owner'?'https://work.planirovych.ru/join/'+token:'https://work.planirovych.ru/service-entry#'+token;
+}
 apiRouter.post('/admin/organizations/create',asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;
-  const name=normalizeOrganizationName(req.body?.name),ownerUserId=req.body?.ownerUserId;
+  const name=normalizeOrganizationName(req.body?.name),ownerUserId=req.body?.ownerUserId??'';
   const enabledModules=parseWorkKeys(req.body?.enabledModules??['projects'],WORK_MODULES);
   const hiddenTabs=parseWorkKeys(req.body?.hiddenTabs??['ai'],WORK_OPTIONAL_TABS);
-  if(!name||typeof ownerUserId!=='string'||!ownerUserId||ownerUserId.length>128||!enabledModules||!hiddenTabs){res.status(400).json({error:'Укажите название, владельца и корректные модули'});return;}
+  if(!name||typeof ownerUserId!=='string'||ownerUserId.length>128||!enabledModules||!hiddenTabs){res.status(400).json({error:'Укажите название и корректные модули'});return;}
   if(!enabledModules.includes('ai')&&!hiddenTabs.includes('ai'))hiddenTabs.push('ai');
-  const organization=await prisma.$transaction(async tx=>{
-    const owner=await tx.user.findUnique({where:{id:ownerUserId},select:{id:true,deviceId:true,username:true,passwordHash:true,googleSub:true,email:true,telegramChatId:true}});
-    if(!owner||isGuestAccount(owner))return null;
-    const created=await tx.organization.create({data:{name,enabledModules,hiddenTabs,members:{create:{userId:owner.id,role:'OWNER'}}},select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,storageQuotaMiB:true,...workPolicyFields}});
-    await recordWorkAudit(tx,created.id,'platform-admin','ORGANIZATION_CREATED',created.id,{ownerUserId});
-    return created;
+  const result=await prisma.$transaction(async tx=>{
+    const owner=ownerUserId?await tx.user.findUnique({where:{id:ownerUserId},select:{id:true,deviceId:true,username:true,passwordHash:true,googleSub:true,email:true,telegramChatId:true,workManagedOrganizationId:true}}):null;
+    if(ownerUserId&&(!owner||isGuestAccount(owner)||owner.workManagedOrganizationId))return null;
+    const created=await tx.organization.create({data:{name,enabledModules,hiddenTabs,...(owner?{members:{create:{userId:owner.id,role:'OWNER' as const}}}:{})},select:{id:true,name:true,aiCreditsMilli:true,aiModel:true,createdAt:true,storageQuotaMiB:true,...workPolicyFields}});
+    const invitationUrl=owner?null:await issuePlatformWorkLink(tx,created.id,'owner');
+    await recordWorkAudit(tx,created.id,'platform-admin','ORGANIZATION_CREATED',created.id,{ownerUserId:owner?.id??null});
+    return {organization:{...created,membersCount:1,projectsCount:0},invitationUrl};
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
-  if(!organization){res.status(400).json({error:'Владелец должен иметь зарегистрированный аккаунт'});return;}
-  res.set('Cache-Control','no-store');res.status(201).json({organization:{...organization,membersCount:1,projectsCount:0}});
+  if(!result){res.status(400).json({error:'Выберите личный зарегистрированный аккаунт или приглашение по ссылке'});return;}
+  res.set('Cache-Control','private, no-store');res.status(201).json(result);
+}));
+apiRouter.post('/admin/organizations/:id/access-link',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;
+ const purpose=req.body?.purpose;if(purpose!=='owner'&&purpose!=='service'){res.status(400).json({error:'Некорректный вид ссылки'});return;}
+ const url=await prisma.$transaction(async tx=>{
+  if(!await tx.organization.findUnique({where:{id:req.params.id},select:{id:true}}))return null;
+  return issuePlatformWorkLink(tx,req.params.id,purpose);
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(!url){res.status(404).json({error:'Организация не найдена'});return;}
+ res.set('Cache-Control','private, no-store');res.json({url});
 }));
 apiRouter.post('/admin/organizations/:id/modules',asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;
@@ -1178,7 +1206,7 @@ apiRouter.post('/admin/organizations/:id/schedule-preset',asyncHandler(async(req
 }));
 apiRouter.post('/admin/organizations/:id/managed-members',asyncHandler(async(req,res)=>{
  if(!requireAdminPassword(req,res))return;res.set('Cache-Control','private, no-store');
- const members=await prisma.organizationMember.findMany({where:{organizationId:req.params.id,user:{workManagedOrganizationId:req.params.id},role:{not:'OWNER'}},select:{id:true,user:{select:{name:true,username:true}}}});res.json({members:members.map(m=>({id:m.id,name:m.user.name,login:m.user.username}))});
+ const members=await prisma.organizationMember.findMany({where:{organizationId:req.params.id,user:{workManagedOrganizationId:req.params.id},userId:{not:workServiceUserId(req.params.id)}},select:{id:true,user:{select:{name:true,username:true}}}});res.json({members:members.map(m=>({id:m.id,name:m.user.name,login:m.user.username}))});
 }));
 apiRouter.post('/admin/organizations/:id/members/:memberId/credentials',asyncHandler(async(req,res)=>{
  if(!requireAdminPassword(req,res))return;res.set('Cache-Control','private, no-store');

@@ -6,6 +6,8 @@ import {WorkThemeProvider,WorkThemeToggle} from './WorkTheme';
 const BusinessApp=React.lazy(()=>import('./BusinessApp'));
 const WorkInvitationJoin=React.lazy(()=>import('./WorkInvitationJoin'));
 type WorkUser={id:string;name?:string|null;username?:string|null;canCreateWorkOrganization?:boolean};
+const serviceEntry=window.location.pathname==='/service-entry';
+const serviceToken=serviceEntry?window.location.hash.slice(1):'';
 const routeInvite=/^\/join\/([a-f0-9]{64})\/?$/.exec(window.location.pathname);
 async function request(url:string,options?:RequestInit):Promise<{user?:WorkUser;error?:string}>{
   const response=await fetch(url,{credentials:'include',cache:'no-store',...options});
@@ -25,6 +27,13 @@ function WorkEntry(){
   useEffect(()=>{
     if(routeInvite)return;
     let live=true;
+    if(serviceEntry){
+      window.history.replaceState({},'','/service-entry');
+      if(!/^[a-f0-9]{64}$/.test(serviceToken)){setError('Недействительная ссылка администратора');return;}
+      setBusy(true);
+      void fetch('/api/business/invitations/service-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:serviceToken}),credentials:'include',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok||!data.organizationId)throw new Error(data.error||'Не удалось войти');if(live)window.location.replace('/organizations/'+encodeURIComponent(data.organizationId));}).catch(e=>{if(live){setError(e instanceof Error?e.message:'Ошибка авторизации');setBusy(false);}});
+      return()=>{live=false;};
+    }
     void request('/api/business/bootstrap').then(response=>{
       if(!live||!response.user)return;
       document.documentElement.classList.add('work-workspace-preload');
@@ -72,12 +81,12 @@ function WorkEntry(){
       <section className="work-entry-intro"><div className="kicker">ЕДИНОЕ ПРОСТРАНСТВО ДЛЯ БИЗНЕСА</div>
         <h1>Управлять компанией.<br/><span>Работать с умом.</span></h1>
         <p>Единое пространство для проектов, сотрудников, поручений и искусственного интеллекта.</p>
-        <div className="work-entry-points"><span><b>✓</b> Отдельные данные каждой компании</span><span><b>✓</b> Управление командой и ролями</span><span><b>✓</b> Общий аккаунт с личным Планировычем</span></div>
+        <div className="work-entry-points"><span><b>✓</b> Отдельные данные каждой компании</span><span><b>✓</b> Управление командой и ролями</span><span><b>✓</b> Отдельные корпоративные аккаунты</span></div>
       </section>
       <section className="work-entry-panel"><div className="work-entry-lock">◈</div><div className="work-entry-tag">КОРПОРАТИВНЫЙ ДОСТУП</div>
         <h2>Вход в Планировыч.Work</h2><p>Используйте логин и пароль своего аккаунта Планировыча.</p>
         <form onSubmit={submit} className="work-entry-form"><label htmlFor="work-entry-login">Логин</label>
-          <input id="work-entry-login" autoComplete="username" required value={login} onChange={e=>setLogin(e.target.value)} placeholder="Логин Планировыча" disabled={busy}/>
+          <input id="work-entry-login" autoComplete="username" required value={login} onChange={e=>setLogin(e.target.value)} placeholder="Корпоративный логин" disabled={busy}/>
           <label htmlFor="work-entry-password">Пароль</label>
           <input id="work-entry-password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Пароль" disabled={busy}/>
           <button type="submit" className="work-entry-submit" disabled={busy}>{busy?'Входим…':'Войти в пространство'} <span aria-hidden="true">→</span></button>
