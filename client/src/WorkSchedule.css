@@ -254,8 +254,8 @@
 }
 
 /* Spreadsheet mode uses the available workspace, not a narrow dashboard card. */
-.work-root .work-content:has(.work-schedule-table-mode){max-width:none;width:100%;min-width:0}
-.work-root .work-company:has(.work-schedule-table-mode){min-width:0;gap:12px}
+.work-root .work-content:has(.work-schedule-table-mode){max-width:none;width:100%;min-width:0;padding:12px}
+.work-root .work-company:has(.work-schedule-table-mode){min-width:0;gap:12px;grid-template-columns:minmax(0,1fr)}
 .work-root .work-schedule-table-mode{gap:10px;width:100%;min-width:0}
 .work-root .work-schedule-table-mode .work-sheet-scroll{height:clamp(380px,calc(100dvh - 122px),1000px);max-height:none;min-width:0;width:100%;overscroll-behavior:contain}
 .work-root .work-sheet-grid .work-sheet-add-column{background:var(--work-surface-raised);text-align:center}
