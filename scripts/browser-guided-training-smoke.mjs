@@ -540,7 +540,15 @@ try {
     const habit=await habitCard.boundingBox(),rating=await ratingCard.boundingBox();
     assert.ok(habit&&rating);
     assert.ok(stacked?rating.y>=habit.y+habit.height-1:Math.abs(habit.y-rating.y)<2&&rating.x>=habit.x+habit.width-1,'Habit and rating grid geometry');
-    assert.ok(await page.locator('.tp-main').evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Workspace must not overflow horizontally');
+    const layout=await page.locator('.tp-main').evaluate(node=>{
+      const bounds=node.getBoundingClientRect();
+      const overflowing=[...node.querySelectorAll('*')].filter(el=>{
+        const rect=el.getBoundingClientRect();
+        return rect.width>0&&(rect.right>bounds.right+2||rect.left<bounds.left-2);
+      }).slice(0,15).map(el=>({tag:el.tagName,cls:el.getAttribute('class'),left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right)}));
+      return {clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,overflowing};
+    });
+    assert.ok(layout.scrollWidth<=layout.clientWidth+2,'Workspace must not overflow horizontally: '+JSON.stringify(layout));
   };
   await assertDuo(false);
   await page.setViewportSize({width:390,height:844});
