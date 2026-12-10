@@ -578,8 +578,9 @@ test('simple focus uses author filtering, shared timeline preview and drag-and-d
 test('simple chat uses the durable quick history and no hover launcher',()=>{
  const chat=read('../src/TestPageChat.tsx');
  assert.match(chat,/chatId:QUICK_CHAT_ID/);
- assert.match(chat,/api.getGeneralAssistantHistory\(\{simpleSince:historySince\?\?undefined\}\)/);
- assert.match(chat,/reconcileSimpleQuickHistory\(current,afterSimpleHistoryReset\(remote,historySince\),optimisticIds.current\)/);
+ assert.match(chat,/api.getGeneralAssistantHistory\(\{\}\)/);
+ assert.doesNotMatch(chat,/simpleHistorySince|afterSimpleHistoryReset/);
+ assert.match(chat,/reconcileSimpleQuickHistory\(current,remote,optimisticIds.current\)/);
  assert.match(testPage,/incomingMessage=\{manualCheckup\}/);
  assert.doesNotMatch(testPage,/assistantCloseTimer|assistantHover/);
  assert.doesNotMatch(styles,/\.tp-root \.tp-shell\{max-width:none/);
@@ -867,4 +868,16 @@ test('explicit action roles feed the canonical high-specificity paint rule',()=>
  assert.match(styles,/box-shadow:var\(--tp-control-final-shadow,var\(--tp-reference-shadow,var\(--tp-action-shadow,none\)\)\)!important/);
  assert.match(styles,/button:is\(\.tp-description-notes-button,\.tp-task-config-action\)\{--tp-control-final-fill:var\(--tp-final-blue\)/);
  assert.match(styles,/button:is\(\.tp-timeline-pick,\.tp-ask-ai\)\{--tp-control-final-fill:var\(--tp-final-pink\)/);
+});
+
+test('simple workspace uses semantic depth and opens system notice details',()=>{
+ assert.match(testPage,/setSelectedNotice\(notice\)/);
+ assert.match(testPage,/aria-label="Системное уведомление"/);
+ assert.match(testPage,/task.attachmentCount\?\?0/);
+ assert.match(styles,/\.tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today/);
+ assert.match(styles,/\.tp-achievement:not\(\.is-complete\)/);
+ assert.match(styles,/\.tp-assistant \.tp-message-body :is\(\.ai-inline-strong,strong,b\)\{font-weight:600/);
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(chat,/openScrollPending.current/);
+ assert.match(chat,/preserveScrollTop.current=listRef.current\?\.scrollTop/);
 });

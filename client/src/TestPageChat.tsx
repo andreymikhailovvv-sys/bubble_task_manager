@@ -9,7 +9,7 @@ import { AiProgress } from './components/AiProgress';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { formatCreditsSpent } from './lib/credits';
-import { reconcileSimpleQuickHistory, QUICK_CHAT_ID, SIMPLE_CHAT_LIMIT, simpleHistorySince, afterSimpleHistoryReset } from './lib/simpleQuickHistory';
+import { reconcileSimpleQuickHistory, QUICK_CHAT_ID, SIMPLE_CHAT_LIMIT } from './lib/simpleQuickHistory';
 import { TelegramMessageQuickShare } from './components/TelegramMessageQuickShare';
 import { VoiceInputButton } from './components/VoiceInputButton';
 import type { AiTaskReference } from './lib/aiTaskReferences';
@@ -48,12 +48,11 @@ type Props = {
 const model: AiChatModel = 'gpt-6-luna';
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,historyOwnerId}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
   const [messages,setMessageState]=useState<ChatMessage[]>([]);
-  const [historySince]=useState(()=>!task&&!guest&&historyOwnerId?simpleHistorySince(historyOwnerId):null);
   // Limit retained/rendered conversation rows independently of the server's
   // token-based context selection. Never delete persisted conversation data.
   const setMessages=useCallback((update:ChatMessage[]|((current:ChatMessage[])=>ChatMessage[]))=>{
@@ -64,9 +63,11 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   },[]);
   const anchoredTurn=useRef<string|null>(null);
   const tailRef=useRef<HTMLDivElement|null>(null);
+  const openScrollPending=useRef(true);
+  const preserveScrollTop=useRef<number|null>(null);
   // Notices are display-only: do not send them as assistant/user conversation turns.
   const noticeTimeline=useMemo(()=>{
-    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].filter(item=>!historySince||Date.parse(item.createdAt)>=Date.parse(historySince)).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)).slice(-SIMPLE_CHAT_LIMIT);
+    const ordered=task?[]:[...new Map(notifications.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)).slice(-SIMPLE_CHAT_LIMIT);
     const buckets:SystemNotice[][]=Array.from({length:messages.length+1},()=>[]);
     let cursor=0;
     messages.forEach((message,index)=>{
@@ -76,7 +77,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     });
     buckets[messages.length].push(...ordered.slice(cursor));
     return {buckets,lastId:ordered[ordered.length-1]?.id};
-  },[task,notifications,messages,historySince]);
+  },[task,notifications,messages]);
   const optimisticIds=useRef(new Set<string>());
   const historyReady=useRef(false);
   const historyVersion=useRef(0);
@@ -88,7 +89,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const [streamText,setStreamText]=useState('');
   const [streamTurn,setStreamTurn]=useState<{key:string;answer?:string;userId:string;question:string}|null>(null);
   const fileInputRef=useRef<HTMLInputElement|null>(null);
-  const [loading,setLoading]=useState(!!task);
+  const [loading,setLoading]=useState(!!task||!guest);
   const [error,setError]=useState('');
   const [replyTo,setReplyTo]=useState<AiReplyTarget|null>(null);
   const [copied,setCopied]=useState<number|null>(null);
@@ -133,19 +134,19 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     setDraft('');
     setReplyTo(null);
     setError('');
-    if(!task){setLoading(false);return;}
+    if(!task){if(guest)setLoading(false);return;}
     let active=true;
     setMessages([]);setLoading(true);
     void api.getTaskAssistantHistory(task.id).then(({messages})=>{
       if(active)setMessages(messages);
     }).catch(cause=>{if(active)setError(messageError(cause));}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[task?.id]);
+  },[task?.id,guest]);
 
   useEffect(()=>{
-    if(task||!incomingMessage||!afterSimpleHistoryReset([incomingMessage],historySince).length)return;
+    if(task||!incomingMessage)return;
     setMessages(current=>current.some(item=>item.id&&item.id===incomingMessage.id)?current:[...current,incomingMessage]);
-  },[incomingMessage,task?.id,historySince]);
+  },[incomingMessage,task?.id]);
   // Quick requests share the same persisted dialog as classic Planner and Android.
   // Never apply a read started before a send, or replace the transcript on a failed read.
   useEffect(()=>{
@@ -156,9 +157,9 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       pending=true;const version=historyVersion.current;
       if(!historyReady.current)setLoading(true);
       try{
-        const {messages:remote}=await api.getGeneralAssistantHistory({simpleSince:historySince??undefined});
+        const {messages:remote}=await api.getGeneralAssistantHistory({});
         if(!active||inFlight.current||version!==historyVersion.current)return;
-        setMessages(current=>reconcileSimpleQuickHistory(current,afterSimpleHistoryReset(remote,historySince),optimisticIds.current));
+        setMessages(current=>reconcileSimpleQuickHistory(current,remote,optimisticIds.current));
         historyReady.current=true;
       }catch(cause){if(active&&!historyReady.current)setError(messageError(cause));}
       finally{pending=false;if(active)setLoading(false);}
@@ -166,26 +167,39 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     void pull();const timer=window.setInterval(pull,10000);
     window.addEventListener('focus',pull);
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
-  },[task?.id,visible,guest,historySince]);
+  },[task?.id,visible,guest]);
 
   // Open saved history at its end once. During a response never follow the
   // changing bottom; pin the new question near the top and grow text downward.
   useLayoutEffect(()=>{
-    if(visible&&!loading&&!streamTurn&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;
-  },[visible,loading,task?.id]);
-  useLayoutEffect(()=>{
     const list=listRef.current,tail=tailRef.current;
-    if(!visible||!list||!tail)return;
+    if(!visible){openScrollPending.current=true;return;}
+    if(!list||!tail||loading)return;
+    if(openScrollPending.current){
+      openScrollPending.current=false;
+      tail.style.height='0px';
+      if(streamTurn)anchoredTurn.current=streamTurn.key;
+      list.scrollTop=list.scrollHeight;
+      preserveScrollTop.current=null;
+      return;
+    }
     const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
     if(!anchor||!streamTurn){tail.style.height='0px';return;}
-    // Only the blank tail shrinks as the response grows. The question and
-    // answer top remain fixed. A reader can scroll manually at any time.
-    tail.style.height=Math.max(0,list.clientHeight-(tail.offsetTop-anchor.offsetTop)+12)+'px';
-    if(anchoredTurn.current!==streamTurn.key){
+    // Only a newly submitted turn is anchored. Preserve the reader's actual
+    // position on streaming-to-final handoff, even if Markdown is shorter.
+    const previousTop=preserveScrollTop.current??list.scrollTop;
+    preserveScrollTop.current=null;
+    const newTurn=anchoredTurn.current!==streamTurn.key;
+    const target=newTurn?Math.max(0,anchor.offsetTop-12):previousTop;
+    const desiredTail=Math.max(0,list.clientHeight-(tail.offsetTop-anchor.offsetTop)+12);
+    const currentTail=tail.getBoundingClientRect().height;
+    const minimumTail=Math.max(0,target+list.clientHeight-(list.scrollHeight-currentTail));
+    tail.style.height=Math.max(desiredTail,minimumTail)+'px';
+    if(newTurn){
       anchoredTurn.current=streamTurn.key;
       list.scrollTop=Math.max(0,anchor.offsetTop-12);
-    }
-  },[visible,messages,streamTurn,streamText,busy,progress,noticeTimeline.lastId]);
+    }else if(Math.abs(list.scrollTop-target)>1)list.scrollTop=target;
+  },[visible,loading,task?.id,messages,streamTurn,streamText,busy,progress,noticeTimeline.lastId]);
   const taskRefs=useMemo(()=>new Map(tasks.map(task=>[task.id,task])),[tasks]);
   const submit=async (message=draft)=>{
     const question=message.trim();
@@ -233,6 +247,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           telegramSendDraft:answer.telegramSendDraft||undefined,mailSendDraft:answer.mailSendDraft||undefined};
         // Prefer authoritative history only if it includes this turn.
         // Never replace a visible user message with an incomplete snapshot.
+        preserveScrollTop.current=listRef.current?.scrollTop??null;
         setStreamTurn(current=>current?.key===streamKey?{...current,answer:answer.answer}:current);
         setStreamText('');
         const lastUser=latest?.messages.reduce((found,message,index)=>message.role==='user'&&(message.id===requestId||message.content===userMessage.content)?index:found,-1)??-1;
@@ -255,12 +270,13 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           mailSendDraft:answer.mailSendDraft||undefined
         };
         if(responseMessage.id)optimisticIds.current.add(responseMessage.id);
-        const latest=await api.getGeneralAssistantHistory({simpleSince:historySince??undefined}).catch(()=>null);
+        const latest=await api.getGeneralAssistantHistory({}).catch(()=>null);
+        preserveScrollTop.current=listRef.current?.scrollTop??null;
         setStreamTurn(current=>current?.key===streamKey?{...current,answer:answer.answer}:current);
         setStreamText('');
         setMessages(old=>{
           const next=[...old,responseMessage];
-          return latest?reconcileSimpleQuickHistory(next,afterSimpleHistoryReset(latest.messages,historySince),optimisticIds.current):next;
+          return latest?reconcileSimpleQuickHistory(next,latest.messages,optimisticIds.current):next;
         });
         if(latest)historyReady.current=true;
         onDataChanged();

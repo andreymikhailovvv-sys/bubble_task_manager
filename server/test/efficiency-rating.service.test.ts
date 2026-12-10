@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deductEfficiencyPenalty } from '../src/services/efficiency-rating.service.js';
+import { deductEfficiencyPenalty, projectEfficiencyScores } from '../src/services/efficiency-rating.service.js';
 
 test('списывает весь штраф из первой непустой категории', () => {
   const scores = deductEfficiencyPenalty({ task: 100, habit: 0, ai: 0, focus: 0 }, 4);
@@ -18,4 +18,18 @@ test('последовательно пропускает пустые кате�
   const scores = deductEfficiencyPenalty({ task: 0, habit: 0, ai: 2, focus: 5 }, 4);
 
   assert.deepEqual(scores, { task: 0, habit: 0, ai: 0, focus: 3 });
+});
+
+test('frequent profile reads do not extend the inactivity grace period or double charge',()=>{
+ const initial={task:100,habit:0,ai:0,focus:0};
+ const last=new Date('2026-12-10T09:00:00Z');
+ for(let i=0;i<4;i++)assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T12:59:00Z'),'UTC').task,100);
+ assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T13:00:00Z'),'UTC').task,95);
+ assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T14:00:00Z'),'UTC').task,90);
+ assert.equal(initial.task,100);
+ assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-12T14:00:00Z'),'UTC').task,0);
+});
+test('night penalty keeps the existing rate and follows account timezone',()=>{
+ const initial={task:100,habit:0,ai:0,focus:0};
+ assert.equal(projectEfficiencyScores(initial,new Date('2026-12-10T19:00:00Z'),new Date('2026-12-10T23:00:00Z'),'Europe/Riga').task,97.5);
 });

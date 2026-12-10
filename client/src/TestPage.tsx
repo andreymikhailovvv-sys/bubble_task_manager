@@ -12,7 +12,7 @@ import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
-  TrendingUp, UserPlus, MessageCircle, Pencil, X
+  TrendingUp, UserPlus, MessageCircle, Paperclip, Pencil, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
 import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
@@ -203,6 +203,7 @@ export default function TestPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
   const [noticeToast,setNoticeToast]=useState<SystemNotice|null>(null);
+  const [selectedNotice,setSelectedNotice]=useState<SystemNotice|null>(null);
   const noticedIds=useRef<Set<string>>(new Set());
   const [assistantActivity,setAssistantActivity]=useState<{busy:boolean;progress:string|null}>({busy:false,progress:null});
   const [taskAssistantActivity,setTaskAssistantActivity]=useState<{busy:boolean;progress:string|null}>({busy:false,progress:null});
@@ -427,8 +428,9 @@ export default function TestPage() {
     void saveFocusDescription().then(()=>setFocusId(current=>current===focusTask.id?null:current)).catch(cause=>setError(errorText(cause))).finally(()=>{focusClosingGuard.current=false;setFocusClosing(false);});
   };
 
-  const openNotice=useCallback((notice:SystemNotice)=>{
-    setNoticeToast(null);
+  const openNotice=useCallback((notice:SystemNotice)=>{setNoticeToast(null);setSelectedNotice(notice);},[]);
+  const navigateNotice=useCallback((notice:SystemNotice)=>{
+    setSelectedNotice(null);
     const task=notice.taskId?taskLookup.get(notice.taskId):undefined;
     if(task&&notice.eventKey?.startsWith('monitoring:')){
       if(!USE_LEGACY_TASK_CHAT){
@@ -438,10 +440,11 @@ export default function TestPage() {
       openTaskChat(task.id);
       return;
     }
-    resetTaskChat();setAssistantOpen(true);
-    if(!task)return;
+    resetTaskChat();
+    if(!task){setAssistantOpen(true);return;}
+    setAssistantOpen(false);
     if(task.parentTaskId)setSubtaskFocusId(task.id);
-    else setFocusId(task.id);
+    else{setSubtaskFocusId(null);setFocusId(task.id);}
   },[taskLookup,openTaskChat,resetTaskChat]);
   const openNoticeRef=useRef(openNotice);
   useEffect(()=>{openNoticeRef.current=openNotice;},[openNotice]);
@@ -502,6 +505,25 @@ export default function TestPage() {
     const timer=window.setInterval(sync,15000);window.addEventListener('focus',sync);
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',sync);};
   },[user?.id,focusId,subtaskFocusId,testTaskDialog,editor,collaborationId,commentsId,busy,completingTaskId]);
+  // Update only the rating fields; avoid replacing open editors or reloading
+  // tasks merely to display inactivity decay.
+  useEffect(()=>{
+    if(!user?.id)return;
+    const id=user.id;let active=true,pending=false;
+    const pull=async()=>{if(pending||document.visibilityState!=='visible')return;pending=true;
+      try{const {user:next}=await api.getMe();if(active)setUser(current=>current?.id===id&&next.id===id?{...current,efficiencyScore:next.efficiencyScore,efficiencyTaskScore:next.efficiencyTaskScore,efficiencyHabitScore:next.efficiencyHabitScore,efficiencyAiScore:next.efficiencyAiScore,efficiencyFocusScore:next.efficiencyFocusScore,efficiencyLastActivityAt:next.efficiencyLastActivityAt}:current);}catch{/* retry on next refresh */}finally{pending=false;}
+    };
+    const timer=window.setInterval(pull,60000);window.addEventListener('focus',pull);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
+  },[user?.id]);
+  useEffect(()=>{
+    const onCount=(event:Event)=>{
+      const {taskId,count}=(event as CustomEvent<{taskId:string;count:number}>).detail;
+      setTasks(current=>current.map(task=>task.id===taskId?{...task,attachmentCount:count}:task));
+    };
+    window.addEventListener('btm:task-attachment-count',onCount);
+    return()=>window.removeEventListener('btm:task-attachment-count',onCount);
+  },[]);
   const refresh = async () => {
     try { const nextTasks = await reload(); setError(''); return nextTasks; }
     catch (cause) { setError(errorText(cause)); return undefined; }
@@ -692,6 +714,7 @@ export default function TestPage() {
         })()}
       </div>
       {insideParent&&task.isCollaborative&&task.creatorName&&<span className="tp-subtask-author" title={task.creatorName} style={{'--author-color':task.creatorColor||'#8b5cf6'} as CSSProperties}>{task.creatorName.split(/\s+/)[0]}</span>}
+      {insideParent&&task.parentTaskId&&(task.attachmentCount??0)>0&&<button type="button" className="tp-row-edit tp-attachment-indicator" title={'Вложения: '+task.attachmentCount} aria-label={'Открыть подзадачу, вложений: '+task.attachmentCount} onClick={()=>setSubtaskFocusId(task.id)}><Paperclip size={16}/></button>}
       {task.isCollaborative&&task.parentTaskId&&<button type="button" className="tp-row-edit tp-comment-trigger tp-action-shared" aria-label="Комментарии к подзадаче" title="Комментарии к подзадаче" onClick={()=>setCommentsId(task.id)}><MessageCircle size={16}/>{!!task.unreadCommentCount&&<b>{task.unreadCommentCount}</b>}</button>}
       {!compact && <button type="button" className="tp-row-edit" aria-label="Настроить задачу" onClick={() => {setOverdueOpen(false);setTestTaskDialog({ task });}}><Settings2 size={17}/></button>}
       <ChevronRight className="tp-row-chevron" size={16}/>
@@ -924,6 +947,7 @@ export default function TestPage() {
       aria-label="Открыть системное уведомление">
       {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
     </button>,document.body)}
+    {selectedNotice&&createPortal(<div className={'tp-root tp-floating-layer tp-'+theme}><div className="tp-overlay tp-notice-detail-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedNotice(null);}}><section className="tp-dialog tp-notice-detail-dialog" role="dialog" aria-modal="true" aria-label="Системное уведомление"><header><div><h2>Системное уведомление</h2><p>{new Date(selectedNotice.createdAt).toLocaleString('ru-RU')}</p></div><button type="button" aria-label="Закрыть" onClick={()=>setSelectedNotice(null)}><X size={19}/></button></header><div className="tp-dialog-content"><p>{selectedNotice.content}</p><button type="button" className="tp-secondary" onClick={()=>navigateNotice(selectedNotice)}>{selectedNotice.taskId&&taskLookup.has(selectedNotice.taskId)?'Открыть задачу':'Открыть чат с ИИ'}</button></div></section></div></div>,document.body)}
     <TestPageWindowPresence>{overviewFiltersOpen&&<div className="tp-overlay tp-overview-filter-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverviewFiltersOpen(false);}}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Фильтры обзора"><header><h2>Фильтры задач{overviewFilterCount>0&&' · '+overviewFilterCount}</h2><button type="button" aria-label="Закрыть" onClick={()=>setOverviewFiltersOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overview-filter-fields">
       <label>Сектор<select aria-label="Сектор" value={overviewFilters.sphere} onChange={e=>setOverviewFilters(f=>({...f,sphere:e.target.value}))}><option value="all">Все сектора</option><option value="none">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>Статус<select aria-label="Статус" value={overviewFilters.status} onChange={e=>setOverviewFilters(f=>({...f,status:e.target.value}))}><option value="active">Активные</option><option value="all">Все статусы</option><option value="done">Выполненные</option></select></label>
