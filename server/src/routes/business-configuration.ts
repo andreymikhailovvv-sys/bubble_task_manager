@@ -112,7 +112,7 @@ workConfigurationRouter.delete('/:organizationId/dictionaries/:dictionaryId',wri
  await recordWorkAudit(tx,dictionary.organizationId,req.user!.id,'DICTIONARY_UPDATED',dictionary.id,{archived:true});return {ok:true};
 }));
 async function saveItem(tx:Prisma.TransactionClient,req:Request){
- const dictionary=await dictionaryFor(tx,req),label=normalizeDepartmentName(req.body?.label),sortOrder=order(req.body?.sortOrder??0),shade=color(req.body?.color);
+ const dictionary=await dictionaryFor(tx,req),label=dictionary.code.startsWith('remembered_')?(typeof req.body?.label==='string'&&req.body.label.trim().length>=1&&req.body.label.trim().length<=240&&!/[\u0000-\u001f\u007f]/.test(req.body.label)?req.body.label.trim():null):normalizeDepartmentName(req.body?.label),sortOrder=order(req.body?.sortOrder??0),shade=color(req.body?.color);
  if(!label||sortOrder===null||shade===undefined)return bad('Укажите название, порядок и корректный цвет');
  const data={label,sortOrder,color:shade};
  let item;
