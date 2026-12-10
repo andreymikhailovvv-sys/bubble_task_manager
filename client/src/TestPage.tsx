@@ -699,7 +699,7 @@ export default function TestPage() {
   );
   const progressCard = (title: string, done: number, total: number, subtitle: string, extraClass = '') => (
     <TestPageLocalDetails label={title} className="tp-progress-local" dismissOnAction buttonClassName={'tp-card tp-progress-card '+extraClass} trigger={<>
-      <div className="tp-card-eyebrow"><TrendingUp size={16}/>{title}</div>
+      <div className="tp-card-eyebrow">{title==='План на сегодня'?<CalendarDays size={18}/>:<TrendingUp size={18}/>} {title}</div>
       <div className="tp-progress-head"><strong>{done}<span> / {total}</span></strong><b>{percent(done, total)}%</b></div>
       <div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(done, total)}>
         <span style={{ width: percent(done, total) + '%' }}/>
@@ -812,7 +812,7 @@ export default function TestPage() {
                 <p>Задачи, ближайшие шаги и результаты в одном спокойном пространстве.</p>
                 <button type="button" className="tp-hero-add" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button>
               </div>
-              <div className="tp-hero-art" aria-hidden="true"><div className="tp-orbit one"/><div className="tp-orbit two"/><div className="tp-hero-main"><CheckCircle2 size={70}/></div><div className="tp-art-satellite small"/><div className="tp-art-satellite big"/></div>
+              <div className="tp-hero-art" aria-hidden="true"><div className="tp-orbit one"/><div className="tp-orbit two"/><div className="tp-hero-main"><Check size={86} strokeWidth={4}/></div><div className="tp-art-satellite small"/><div className="tp-art-satellite big"/></div>
               <button type="button" className="tp-hero-collapse" onClick={toggleHero} aria-expanded="true"
                 aria-label="Свернуть приветственный блок" title="Свернуть блок"><ChevronUp size={18}/></button>
             </section>:<button type="button" className="tp-hero-restore" onClick={toggleHero}
@@ -822,8 +822,10 @@ export default function TestPage() {
               {progressCard('Общий прогресс', totalDone, rootTasks.length, 'Выполнено из всех ваших задач')}
               <TestPageAchievements key={user.id} progress={achievementProgress} error={achievementError}/>
             </div>
-            <TestPageHabits key={user.id} timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
-            <TestPageRating user={user}/>
+            <div className="tp-overview-duo">
+              <TestPageHabits key={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
+              <TestPageRating user={user}/>
+            </div>
 
             <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>
             <div className="tp-board">

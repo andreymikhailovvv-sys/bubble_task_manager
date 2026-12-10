@@ -495,14 +495,17 @@ try {
   const filledCreate=page.locator('.tp-global-add-button');
   const inlineCreate=page.locator('.tp-overview-tasks-card .tp-add-inline');
   const settingsButton=page.locator('.tp-actions .tp-settings-action');
-  const white='rgb(255, 255, 255)',blue='rgb(40, 91, 166)',violet='rgb(102, 80, 164)';
+  const white='rgb(255, 255, 255)',violet='rgb(87, 33, 200)';
   const assertFilled=async(locator,background,name)=>{
     const paint=await readPaint(locator);
     assert.equal(paint.background,background,name+' fill');
     assert.equal(paint.color,white,name+' text');
     return paint;
   };
-  for(const [theme,label,panel,canvas] of [['dark','Тёмная','#181a1d','#0b0c0e'],['light','Светлая','#fff','#f6f7f8']]){
+  for(const [theme,label,panel,canvas,brand,hover,panelPaint,textPaint] of [
+    ['dark','Тёмная','#272036','#191426','rgb(112, 64, 213)','rgb(92, 44, 189)','rgb(39, 32, 54)','rgb(249, 245, 255)'],
+    ['light','Светлая','#fcfbff','#eeedf8',violet,'rgb(72, 23, 175)','rgb(252, 251, 255)','rgb(24, 21, 37)']
+  ]){
     await page.locator('.tp-actions').getByRole('button',{name:'Настройки',exact:true}).click();
     await simpleSettings.getByRole('button',{name:'Тема интерфейса',exact:true}).click();
     await simpleSettings.getByRole('button',{name:label,exact:true}).click();
@@ -513,19 +516,45 @@ try {
     assert.equal(await root.evaluate(node=>getComputedStyle(node).getPropertyValue('--tp-panel').trim()),panel);
     assert.equal(await root.evaluate(node=>getComputedStyle(node).getPropertyValue('--tp-bg').trim()),canvas);
     await page.mouse.move(1,1);
-    await assertFilled(filledCreate,violet,'Global create');
-    await assertFilled(settingsButton,blue,'Settings');
-    await assertFilled(period.locator('button[aria-pressed=true]'),blue,'Selected period');
-    const inline=await assertFilled(inlineCreate,blue,'Inline create');
+    await assertFilled(filledCreate,brand,'Global create');
+    const settingsPaint=await readPaint(settingsButton);
+    assert.equal(settingsPaint.background,panelPaint,'Settings neutral fill');
+    assert.equal(settingsPaint.color,textPaint,'Settings text');
+    await assertFilled(period.locator('button[aria-pressed=true]'),brand,'Selected period');
+    await inlineCreate.scrollIntoViewIfNeeded();
+    const inline=await assertFilled(inlineCreate,brand,'Inline create');
+    const before=await inlineCreate.boundingBox();
     await inlineCreate.hover();
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tp-overview-tasks-card .tp-add-inline')).boxShadow!=='none');
+    await page.waitForFunction(expected=>getComputedStyle(document.querySelector('.tp-overview-tasks-card .tp-add-inline')).backgroundColor===expected,hover);
     const hovered=await readPaint(inlineCreate);
     assert.equal(hovered.color,inline.color);
-    assert.equal(hovered.background,inline.background);
+    assert.equal(hovered.shadow,'none');
     assert.equal(hovered.filter,'none');
+    assert.deepEqual(await inlineCreate.boundingBox(),before,'Hover must not move or resize the button');
     await page.mouse.move(1,1);
   }
-  console.log('[Neutral canvas] PASS: both themes, filled actions and selected period, stable hover contrast');
+  console.log('[Reference canvas] PASS: both themes, action hierarchy and stable hover');
+  const habitCard=page.locator('.tp-overview-duo > .tp-habits-card');
+  const ratingCard=page.locator('.tp-overview-duo > .tp-rating-card');
+  const assertDuo=async(stacked)=>{
+    const habit=await habitCard.boundingBox(),rating=await ratingCard.boundingBox();
+    assert.ok(habit&&rating);
+    assert.ok(stacked?rating.y>=habit.y+habit.height-1:Math.abs(habit.y-rating.y)<2&&rating.x>=habit.x+habit.width-1,'Habit and rating grid geometry');
+    assert.ok(await page.locator('.tp-main').evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Workspace must not overflow horizontally');
+  };
+  await assertDuo(false);
+  await page.setViewportSize({width:390,height:844});
+  await assertDuo(true);
+  await page.setViewportSize({width:1440,height:900});
+  const ratingOpen=ratingCard.getByRole('button',{name:'Подробнее о рейтинге эффективности'});
+  await ratingOpen.click();
+  const ratingModal=page.getByRole('dialog',{name:'Подробности рейтинга эффективности'});
+  await ratingModal.waitFor({state:'visible'});
+  assert.equal(await ratingModal.locator('.tp-rating-breakdown').count(),4);
+  await page.keyboard.press('Escape');
+  await ratingModal.waitFor({state:'hidden'});
+  assert.ok(await ratingOpen.evaluate(node=>document.activeElement===node),'Rating dialog restores keyboard focus');
+  console.log('[Reference dashboard] PASS: desktop and mobile layout, rating dialog and Escape');
   // Exercise the real simplified workspace; the API mock uses the same IDs
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
@@ -637,7 +666,7 @@ try {
   await page.mouse.move(1,1);
   await assertFilled(noteCreate,violet,'New note');
   const groupPaint=await readPaint(page.locator('.tp-notes-area .standalone-group-add'));
-  assert.equal(groupPaint.background,white,'New group must use neutral surface');
+  assert.equal(groupPaint.background,'rgb(252, 251, 255)','New group must use neutral surface');
   console.log('[Simple note controls] PASS');
   if(tasks[6]){
     tasks[6].dueDate=new Date().toISOString();

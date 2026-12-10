@@ -44,7 +44,7 @@ function nextHabitWeekday(habit:Habit,key:string,timeZone:string){
   }return '';
 }
 const getAmount=(habit:Habit,key:string)=>habit.stats.find(stat=>stat.dateKey===key)?.amount||0;
-export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onProgressChange?:()=>void}) {
+export function TestPageHabits({timeZone,onProgressChange,compact=false}:{timeZone:string;onProgressChange?:()=>void;compact?:boolean}) {
   const [habits,setHabits]=useState<Habit[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<string|null>(null);
@@ -119,7 +119,7 @@ export function TestPageHabits({timeZone,onProgressChange}:{timeZone:string;onPr
       !items.length?<p className="tp-empty">Пока нет привычек. Создайте первую привычку.</p>:<>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
         <div className="tp-habits-grid">
-          {items.slice(0,6).map(habit=>{
+          {items.slice(0,compact?2:6).map(habit=>{
             const amount=getAmount(habit,key), target=Math.max(1,habit.targetCount);
             const progress=Math.min(1,amount/target);
             const isToday=scheduled(habit,key,timeZone,clock);

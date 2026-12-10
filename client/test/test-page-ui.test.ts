@@ -434,11 +434,13 @@ test('neutral backgrounds and classic completion progress replace the violet was
   assert.match(styles,/\.tp-assistant\[hidden\] \{display:none!important/);
 });
 
-test('overview detail controls use local disclosures and actual rating buckets',()=>{
+test('overview progress uses local disclosures and rating opens an accessible details dialog',()=>{
   const rating=read('../src/TestPageRating.tsx');
-  assert.match(rating,/<TestPageLocalDetails/);
-  assert.match(rating,/onPointerEnter/);
-  assert.match(rating,/tp-rating-replay/);
+  assert.match(rating,/<dialog ref=\{dialog\}/);
+  assert.match(rating,/showModal\(\)/);
+  assert.match(rating,/details\.map/);
+  assert.match(rating,/onClose=\{\(\)=>trigger\.current\?\.focus/);
+  assert.match(testPage,/className="tp-overview-duo"/);
   assert.match(testPage,/tp-progress-local/);
   assert.match(testPage,/overviewCalendar==='tasks'/);
   assert.doesNotMatch(testPage,/overviewCalendar==='subtasks'/);
@@ -808,4 +810,15 @@ test('simple calendar current-time line and overdue surfaces preserve interactio
  assert.match(styles,/--tp-overdue-card-hover:#ffe2e7/);
  assert.match(styles,/--tp-overdue-card-hover:#402b37/);
  assert.match(styles,/\.tp-overdue-dialog-list>\.tp-overdue-line:hover/);
+});
+
+test('reference dashboard groups habits and rating and scopes the saturated theme',()=>{
+ const skin=styles.slice(styles.indexOf('/* Reference dashboard v2:'));
+ assert.match(skin,/--tp-brand:#5721c8/);
+ assert.match(skin,/--tp-brand:#7040d5/);
+ assert.match(skin,/\.tp-overview-duo\{display:grid;grid-template-columns:minmax\(0,1\.25fr\) minmax\(0,1fr\)/);
+ assert.match(skin,/@media\(max-width:1000px\)/);
+ assert.match(skin,/--tp-reference-paint:var\(--tp-reference-hover\)/);
+ assert.match(styles,/background:var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)!important/);
+ assert.match(read('../src/TestPageHabits.tsx'),/items\.slice\(0,compact\?2:6\)/);
 });
