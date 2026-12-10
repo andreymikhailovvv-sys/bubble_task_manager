@@ -420,7 +420,7 @@ test('test-page chat sends the server-required userMessage and actual billing, u
   assert.match(chat,/<AiReplyAction/);
   assert.match(chat,/<TelegramMessageQuickShare/);
   assert.match(chat,/useLayoutEffect/);
-  assert.match(chat,/listRef\.current\.scrollTop=listRef\.current\.scrollHeight/);
+  assert.match(chat,/if\(openScrollPending.current\)\{[\s\S]*?list.scrollTop=list.scrollHeight/);
   assert.match(testPage,/visible=\{assistantOpen&&!floatingChatTaskId\}/);
 });
 test('neutral backgrounds and classic completion progress replace the violet wash', () => {

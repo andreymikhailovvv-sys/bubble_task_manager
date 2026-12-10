@@ -704,7 +704,9 @@ try {
   const linkedButton=inlineRef.getByRole('button',{name:tasks[0].title,exact:true});
   await linkedButton.waitFor();
   assert.ok(await inlineRef.evaluate(node=>{const link=node.querySelector('.tp-task-references');const next=[...node.querySelectorAll('div')].find(el=>el.textContent==='Второй шаг без ссылки');return !!link&&!!next&&!!(link.compareDocumentPosition(next)&Node.DOCUMENT_POSITION_FOLLOWING);}), 'Task link should precede the next text line');
-  assert.equal(await simpleChat.getByText('Старая переписка до очистки',{exact:true}).count(),0);
+  assert.equal(await simpleChat.getByText('Старая переписка до очистки',{exact:true}).count(),1,'Account history must include messages from before this browser opened the chat');
+  const chatScroll=simpleChat.locator('.tp-chat-list');
+  assert.ok(await chatScroll.evaluate(node=>node.scrollHeight-node.clientHeight-node.scrollTop<=3),'Opening history must scroll to the latest message');
   await simpleChat.getByText('Системное уведомление из истории',{exact:true}).waitFor();
   await simpleChat.locator('textarea').fill('Проверка сохранения сообщения');
   await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
@@ -717,13 +719,15 @@ try {
   await page.reload({waitUntil:'domcontentloaded'});
   await simpleLauncher.click();
   await simpleChat.getByText('Проверка сохранения сообщения',{exact:true}).waitFor();
+  await simpleChat.getByText('Старая переписка до очистки',{exact:true}).waitFor();
   await simpleChat.getByText('Плановый ИИ-чекап из истории',{exact:true}).waitFor();
+  assert.ok(await chatScroll.evaluate(node=>node.scrollHeight-node.clientHeight-node.scrollTop<=3),'Reopening history after reload must scroll to the bottom');
   assert.equal(await simpleChat.getByText('Ответ из сохранённой истории',{exact:true}).count(),1);
   await simpleChat.getByText('Системное уведомление из истории',{exact:true}).waitFor();
   assert.equal(await simpleChat.locator('.tp-chat-system-notice').count(),1);
   assert.equal(await simpleChat.locator('.tp-chat-message .tp-message-actions').count(),0,'Actions must be below the message, not in its card');
   assert.ok(await simpleChat.locator('.tp-chat-turn > .tp-message-actions').count()>0);
-  console.log('[Simple quick chat] PASS: reset old history, persisted new messages, external actions, checkup and reload');
+  console.log('[Simple quick chat] PASS: account history, initial bottom scroll, persisted new messages, external actions, checkup and reload');
   await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();
   await simpleChat.waitFor({state:'hidden'});
   await page.locator('.tp-sidebar').getByRole('button',{name:'Заметки',exact:true}).click();
