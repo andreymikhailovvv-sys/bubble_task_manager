@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {type WorkModulePolicy,type WorkModuleKey,type WorkOptionalTab} from './lib/api';
 
-export const workTabs=[{key:'projects',name:'Поручения'},{key:'team',name:'Команда'},{key:'schedule',name:'Расписание'},{key:'storage',name:'Файлы'},{key:'social',name:'Социальные сети'},{key:'ai',name:'Общий чат с ИИ'}] as const;
+export const workTabs=[{key:'projects',name:'Поручения'},{key:'team',name:'Команда'},{key:'schedule',name:'Расписание'},{key:'storage',name:'Файлы'},{key:'data',name:'Данные'},{key:'social',name:'Социальные сети'},{key:'ai',name:'Общий чат с ИИ'}] as const;
 export const defaultWorkPolicy:WorkModulePolicy={enabledModules:['projects'],hiddenTabs:['ai']};
 export function getWorkPolicy(value:Partial<WorkModulePolicy>):WorkModulePolicy{
  return {enabledModules:value.enabledModules??defaultWorkPolicy.enabledModules,hiddenTabs:value.hiddenTabs??['ai']};
@@ -12,6 +12,7 @@ export function isWorkModuleEnabled(value:Partial<WorkModulePolicy>,key:WorkModu
 }
 export function isWorkTabVisible(value:Partial<WorkModulePolicy>&{permissions?:readonly string[];socialRole?:string},key:string){
  if(key==='overview'||key==='settings')return true;
+ if(key==='data')return isWorkModuleEnabled(value,'schedule')&&!getWorkPolicy(value).hiddenTabs.includes('data')&&(!value.permissions||value.permissions.includes('schedule.read'));
  if(value.permissions?.includes('tabs.hide.'+key))return false;
  if(key==='projects'&&value.permissions&&!value.permissions.includes('projects.read'))return false;
  if(key==='schedule'&&value.permissions&&!value.permissions.includes('schedule.read'))return false;
@@ -49,12 +50,12 @@ export default function WorkModuleSettings({policy,platform=false,onSave}:{polic
    {platform&&<p className="mt-2 text-xs">Отключение модуля запрещает серверный доступ. Общий чат включается отдельно от проектов.</p>}
    <div className="mt-3 grid gap-2">
      {workTabs.map(tab=>{
-       const available=tab.key==='team'||isWorkModuleEnabled(draft,tab.key);
+       const available=tab.key==='team'||(tab.key==='data'?isWorkModuleEnabled(draft,'schedule'):isWorkModuleEnabled(draft,tab.key));
        if(!platform&&!available)return null;
        return <div key={tab.key} className="work-module-row flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
          <strong className="text-sm">{tab.name}</strong>
          <div className="flex flex-wrap gap-3 text-xs">
-         {platform&&tab.key!=='team'&&<label className="flex items-center gap-2"><input type="checkbox" checked={available} disabled={busy} onChange={e=>toggleModule(tab.key as WorkModuleKey,e.target.checked)}/> Модуль доступен</label>}
+         {platform&&tab.key!=='team'&&tab.key!=='data'&&<label className="flex items-center gap-2"><input type="checkbox" checked={available} disabled={busy} onChange={e=>toggleModule(tab.key as WorkModuleKey,e.target.checked)}/> Модуль доступен</label>}
          <label className="flex items-center gap-2"><input type="checkbox" checked={available&&!draft.hiddenTabs.includes(tab.key)} disabled={busy||!available} onChange={e=>toggleTab(tab.key,e.target.checked)}/> {tab.key==='ai'?'Показывать чат':'В меню'}</label>
 
          </div>
