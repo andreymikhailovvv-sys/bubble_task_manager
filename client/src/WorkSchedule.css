@@ -298,3 +298,13 @@
 .work-root .work-sheet-grid .work-sheet-append-column{width:30px;min-width:30px;margin:2px auto;text-align:center;padding:0;display:grid;place-items:center;background:var(--work-accent-soft);color:var(--work-accent);border:1px solid var(--work-accent-border);border-radius:6px}
 .work-root .work-sheet-windowed tbody .work-sheet-resize-c{height:100%}
 .work-root .work-sheet-windowed tbody tr[style] .work-sheet-cell{height:calc(var(--sheet-row-height,32px) - 2px);max-height:calc(var(--sheet-row-height,32px) - 2px)}
+
+/* Use actual buttons for the complete shift header, including empty shifts. */
+.work-root .work-sheet-grid thead .work-sheet-shifts[data-editable-shift=true]{padding:0;cursor:pointer;transition:background .15s,color .15s}
+.work-root .work-sheet-shift-button{cursor:pointer;transition:background .15s,color .15s,box-shadow .15s;border-radius:5px}
+.work-root .work-sheet-grid-shift-button{height:56px;text-align:center;padding:3px 6px;overflow:hidden;font:inherit;line-height:1.2}
+.work-root .work-sheet-grid-shift-button span,.work-root .work-sheet-grid-shift-button small{display:block;max-height:25px;overflow:hidden}
+.work-root .work-sheet-grid thead .work-sheet-shifts[data-editable-shift=true]:hover,.work-root .work-sheet-records .work-sheet-record-day th:has(button):hover{background:color-mix(in srgb,var(--work-accent) 23%,var(--work-surface));color:var(--work-text)}
+.work-root .work-sheet-records .work-sheet-record-day th:has(button){padding:0}
+.work-root .work-sheet-records .work-sheet-shift-button{padding:10px 12px}
+.work-root .work-sheet-shift-button:hover,.work-root .work-sheet-shift-button:focus-visible{background:color-mix(in srgb,var(--work-accent) 23%,var(--work-surface));color:var(--work-text);box-shadow:inset 0 0 0 1px var(--work-accent)}
