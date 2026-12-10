@@ -41,3 +41,29 @@ export function TestPageCalendarAdd({onCreate,global=false}:{onCreate:(kind:Cale
     <TestPageWindowPresence>{open&&createPortal(<Menu id={id} style={style} menuRef={menu} onEnter={clearHover} onLeave={()=>{if(global)leave();}} onCreate={onCreate} onClose={()=>setOpen(false)}/>,document.body)}</TestPageWindowPresence>
   </span>;
 }
+
+/** One shared menu for the selected time slot, rather than a menu/listener
+ * for each of the 96 or 168 rendered slots. */
+export function TestPageCalendarSlotMenu({anchor,onCreate,onClose}:{anchor:HTMLElement;onCreate:(kind:CalendarCreateKind)=>void;onClose:()=>void}){
+  const id=useId(),menu=useRef<HTMLDivElement|null>(null);
+  const [style,setStyle]=useState<CSSProperties>({visibility:'hidden'});
+  const closeRef=useRef(onClose);closeRef.current=onClose;
+  useLayoutEffect(()=>{
+    const position=()=>{
+      if(!anchor.isConnected){closeRef.current();return;}
+      const rect=anchor.getBoundingClientRect(),theme=getComputedStyle(anchor);
+      const width=208,height=176;
+      const left=Math.max(8,Math.min(rect.left,window.innerWidth-width-8));
+      const top=rect.bottom+height+8<=window.innerHeight?rect.bottom+5:Math.max(8,rect.top-height-5);
+      const vars=Object.fromEntries(['--tp-panel','--tp-panel2','--tp-text','--tp-muted','--tp-border','--tp-accent'].map(k=>[k,theme.getPropertyValue(k)]));
+      setStyle({left,top,width,...vars} as CSSProperties);
+    };
+    const closeOutside=(event:PointerEvent)=>{if(event.target instanceof Node&&!anchor.contains(event.target)&&!menu.current?.contains(event.target))closeRef.current();};
+    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();closeRef.current();anchor.querySelector<HTMLButtonElement>('.tp-calendar-slot-label')?.focus();}};
+    position();
+    window.addEventListener('resize',position);document.addEventListener('scroll',position,true);
+    document.addEventListener('pointerdown',closeOutside);document.addEventListener('keydown',key);
+    return()=>{window.removeEventListener('resize',position);document.removeEventListener('scroll',position,true);document.removeEventListener('pointerdown',closeOutside);document.removeEventListener('keydown',key);};
+  },[anchor]);
+  return createPortal(<Menu id={id} style={style} menuRef={menu} onEnter={()=>{}} onLeave={()=>{}} onCreate={onCreate} onClose={onClose}/>,document.body);
+}

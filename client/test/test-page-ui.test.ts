@@ -847,3 +847,17 @@ test('simple refinement uses matte controls, teal editing and full-dialog file d
  assert.match(attachments,/closest<HTMLElement>\('\.tp-focus-dialog,\.tp-subtask-focus-dialog'\)/);
  assert.match(attachments,/removeEventListener\('drop',drop\)/);
 });
+
+test('simple calendar slots reuse the add menu and forward the local time to all dialogs',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx'),add=read('../src/TestPageCalendarAdd.tsx'),event=read('../src/TestPageEventDialog.tsx');
+ assert.match(calendar,/<TestPageCalendarSlotMenu anchor=\{slotMenu.anchor\}/);
+ assert.match(calendar,/onCreate\(slotMenu.day,kind,slotMenu.time\)/);
+ assert.match(add,/return createPortal\(<Menu id=\{id\}/);
+ assert.match(event,/day\+'T'\+initialTime/);
+ assert.match(testPage,/initialDueDate:day\+'T'\+time/);
+ assert.match(testPage,/initialTime=\{eventDialog.time\}/);
+ assert.match(styles,/data-calendar-kind=event\]\{background:#ffedc2;border:1px dashed/);
+ assert.match(styles,/data-calendar-kind=reminder\]\{background:#dff1fc;border:1px solid/);
+ assert.match(styles,/--tp-final-blue:#285ba6/);
+ assert.match(styles,/--tp-final-pink:#a34278/);
+});

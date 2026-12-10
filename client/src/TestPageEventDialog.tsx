@@ -3,11 +3,11 @@ import { useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
 import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
-export function TestPageEventDialog({task,day,initialKind='EVENT',timeZone,spheres,tasks,onSave,onDelete,onClose}:{
-  task?:Task;day:string;initialKind?:'EVENT'|'REMINDER';timeZone:string;spheres:Sphere[];tasks?:Task[];onSave:(payload:Partial<Task>)=>Promise<void>;onDelete?:()=>Promise<void>;onClose:()=>void;
+export function TestPageEventDialog({task,day,initialTime='09:00',initialKind='EVENT',timeZone,spheres,tasks,onSave,onDelete,onClose}:{
+  task?:Task;day:string;initialTime?:string;initialKind?:'EVENT'|'REMINDER';timeZone:string;spheres:Sphere[];tasks?:Task[];onSave:(payload:Partial<Task>)=>Promise<void>;onDelete?:()=>Promise<void>;onClose:()=>void;
 }){
   const [title,setTitle]=useState(task?.title||''),[description,setDescription]=useState(task?.description||'');
-  const [date,setDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):day+'T09:00');
+  const [date,setDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):day+'T'+initialTime);
   const [location,setLocation]=useState(task?.location||''),[sphere,setSphere]=useState(task?.sphereId||'');
   const [kind,setKind]=useState<'EVENT'|'REMINDER'>(task?.taskType==='REMINDER'?'REMINDER':initialKind);
   const [notify,setNotify]=useState(task?.notifyBeforeMinutes===null?'off':String(task?.notifyBeforeMinutes??0));

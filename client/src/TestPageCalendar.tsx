@@ -4,10 +4,10 @@ import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ListTree, 
 import type { Sphere, Task } from './lib/types';
 import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, calendarNowPosition, type CalendarMode } from './lib/testPageCalendar';
 import { overdueLabel } from './lib/testPageDeadlines';
-import { TestPageCalendarAdd } from './TestPageCalendarAdd';
+import { TestPageCalendarAdd, TestPageCalendarSlotMenu } from './TestPageCalendarAdd';
 export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
 export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,compact=false}:{
-  items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string,kind:CalendarCreateKind)=>void;
+  items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string,kind:CalendarCreateKind,time?:string)=>void;
   onMove:(task:Task,dueDate:string)=>Promise<void>;compact?:boolean;
 }){
   const [now,setNow]=useState(()=>new Date());
@@ -20,6 +20,8 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
   const calendarRef=useRef<HTMLDivElement>(null);
   const gridRef=useRef<HTMLDivElement>(null);
   const [todayRequest,setTodayRequest]=useState(0);
+  const [slotMenu,setSlotMenu]=useState<{day:string;time:string;anchor:HTMLElement}|null>(null);
+  useEffect(()=>setSlotMenu(null),[mode,anchor]);
   const nowPosition=calendarNowPosition(now,timeZone,mode);
   // Only scroll when entering a view or explicitly returning to today, never on a clock tick.
   useLayoutEffect(()=>{
@@ -97,7 +99,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
           return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')+(dragging===task.id?' is-being-dragged':'')+(arrival===task.id?' is-arrived':'')} data-tp-calendar-task={task.id} data-calendar-kind={kind} data-calendar-overdue={late||undefined} style={{'--tp-calendar-task-color':color} as CSSProperties} title={task.title} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{dragOrigin.current=event.currentTarget.getBoundingClientRect();setArrival(null);draggingId.current=task.id;event.dataTransfer.setData('text/task-id',task.id);event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={clearDrag}>
-            {kind==='subtask'&&<span className="tp-calendar-entry-mark" style={{background:spheres.find(s=>s.id===task.sphereId)?.color||color}}/>}<Icon size={13}/><span><small>{late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
+            {kind==='subtask'&&<span className="tp-calendar-entry-mark" style={{background:spheres.find(s=>s.id===task.sphereId)?.color||color}}/>}<Icon className="tp-calendar-kind-icon" size={13}/><span><small>{late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
   };
   return <div ref={calendarRef} className={'tp-calendar'+(compact?' tp-calendar-compact':'')+(dragging?' is-dragging':'')} aria-label="Календарь задач и событий">
@@ -113,9 +115,10 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
         <div className="tp-calendar-date"><button type="button" onClick={()=>openDay(day)} aria-label={'Открыть '+dateLabel(day,{day:'numeric',month:'long'})}><span>{dateLabel(day,{weekday:'short'})}</span><b>{Number(day.slice(8))}</b></button>
           <TestPageCalendarAdd onCreate={kind=>onCreate(day,kind)}/></div>
         {mode==='month'?(groups.get(day)||[]).slice(0,3).map(renderEntry):<div className="tp-calendar-time-slots">{slotTimes.map(time=><div key={time} className={'tp-calendar-drop-slot'+(dropTarget===day+'T'+time?' is-drop-active':'')} data-calendar-drop-time={time}
+          onClick={event=>{if(draggingId.current||moving||!(event.target instanceof Element)||event.target.closest('button'))return;setSlotMenu({day,time,anchor:event.currentTarget});}}
           onDragOver={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();event.dataTransfer.dropEffect='move';setDropTarget(day+'T'+time);}}
           onDrop={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();void drop(day,time);}}>
-          <span className="tp-calendar-slot-label">{time}</span>
+          <button type="button" className="tp-calendar-slot-label" aria-label={'Добавить на '+dateLabel(day,{day:'numeric',month:'long'})+' '+time} aria-haspopup="true" aria-expanded={slotMenu?.day===day&&slotMenu?.time===time} onClick={event=>{if(!draggingId.current&&!moving)setSlotMenu({day,time,anchor:event.currentTarget.parentElement!});}}>{time}</button>
           {day===nowPosition.day&&time===nowPosition.slot&&<span className="tp-calendar-now" data-tp-calendar-now style={{top:nowPosition.percent+'%'}} aria-label={'Текущее время '+nowPosition.time}><span>{nowPosition.time}</span></span>}
           {(slotGroups.get(day+'T'+time)||[]).map(renderEntry)}
         </div>)}</div>}
@@ -123,5 +126,6 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
         {mode==='day'&&!groups.get(day)?.length&&<p className="tp-empty">На этот день ничего не запланировано.</p>}
       </section>)}
     </div>
+    {slotMenu&&<TestPageCalendarSlotMenu anchor={slotMenu.anchor} onClose={()=>setSlotMenu(null)} onCreate={kind=>onCreate(slotMenu.day,kind,slotMenu.time)}/>}
   </div>;
 }
