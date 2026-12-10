@@ -1,10 +1,9 @@
 import {useEffect,useState} from 'react';
-import {Check,Plus,Settings2,X,Pencil,FolderKanban,ChevronDown,ChevronRight,Trash2,CalendarDays,Flag,Users,FileText,ListTodo} from 'lucide-react';
+import {Check,Plus,Settings2,X,Pencil,FolderKanban,ChevronDown,Trash2,CalendarDays,Flag,Users,FileText,ListTodo} from 'lucide-react';
 import {FocusedTaskWindowFrame} from './components/FocusedTaskWindowFrame';
 import {api,type WorkCompanyTask,type WorkDashboardTask,type WorkTaskStatus,type WorkTaskPriority,type WorkWorkspace,type WorkSubtask,type WorkProject} from './lib/api';
 import WorkCreateDialog from './WorkCreateDialog';
 import {FocusedSubtaskComposer} from './components/FocusedSubtaskComposer';
-import {InlineDateTimePickerIcon} from './components/InlineDateTimePickerIcon';
 import WorkSubtaskDetailDialog from './WorkSubtaskDetailDialog';
 import WorkSubtaskCommentsDialog from './WorkSubtaskCommentsDialog';
 import {MessageCircle} from 'lucide-react';
@@ -119,7 +118,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     <section className={'tp-focus-dialog'+(!subtasks.length?' tp-focus-empty':'')} role="dialog" aria-modal="true" aria-label="Фокус поручения">
       <header><div><span className="tp-eyebrow">ФОКУС ПОРУЧЕНИЯ</span>
       <div className="tp-focus-title-line">{titleEditing&&owner?<form className="tp-focus-title-edit" onSubmit={e=>{e.preventDefault();saveTitle();}}><input autoFocus aria-label="Название поручения" value={title} maxLength={240} onChange={e=>setTitle(e.target.value)}/><button type="submit" disabled={busy||title.trim().length<2} aria-label="Сохранить название"><Check size={17}/></button><button type="button" aria-label="Отменить редактирование" onClick={()=>{setTitle(current.title);setTitleEditing(false);}}><X size={17}/></button></form>:<><h2>{current.title}</h2>{owner&&<button className="tp-title-pencil" type="button" aria-label="Изменить название поручения" onClick={()=>setTitleEditing(true)}><Pencil size={15}/></button>}</>}</div>
-      <div className="tp-focus-meta"><div className="work-focus-project-wrap"><button type="button" className="tp-sector-chip" disabled={!owner||busy} style={{'--tp-sector-color':projectColor} as import('react').CSSProperties} aria-expanded={projectOpen} onClick={()=>setProjectOpen(v=>!v)}><span className="work-focus-project-dot"/>{projectName}{owner&&<ChevronDown size={12}/>}</button>{projectOpen&&owner&&<div className="tp-focus-filter-menu"><button type="button" onClick={()=>void moveProject('')}>Без проекта</button>{projects.filter(p=>!p.isArchived).map(p=><button type="button" key={p.id} onClick={()=>void moveProject(p.id)}>{p.name}</button>)}</div>}</div><button type="button" className="tp-focus-date" disabled={!manager} onClick={()=>void saveDescription().then(ok=>{if(ok)setSettingsOpen(true);})}>{current.dueAt?new Date(current.dueAt).toLocaleString('ru-RU'):'Без срока'}</button><span>{memberName(current.assignedMemberId)}</span></div></div>
+      <div className="tp-focus-meta"><div className="work-focus-project-wrap"><button type="button" className="tp-sector-chip" disabled={!owner||busy} style={{'--tp-sector-color':projectColor} as import('react').CSSProperties} aria-expanded={projectOpen} onClick={()=>setProjectOpen(v=>!v)}>{projectName}{owner&&<ChevronDown size={12}/>}</button>{projectOpen&&owner&&<div className="tp-focus-filter-menu"><button type="button" onClick={()=>void moveProject('')}>Без проекта</button>{projects.filter(p=>!p.isArchived).map(p=><button type="button" key={p.id} onClick={()=>void moveProject(p.id)}>{p.name}</button>)}</div>}</div><button type="button" className="tp-focus-date" disabled={!manager} onClick={()=>void saveDescription().then(ok=>{if(ok)setSettingsOpen(true);})}>{current.dueAt?new Date(current.dueAt).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Без срока'}</button><span>{memberName(current.assignedMemberId)}</span></div></div>
       <div className="tp-focus-header-actions">{mayComplete&&<button type="button" className={'tp-focus-complete'+(current.status==='DONE'?' is-complete':'')} disabled={busy} onClick={()=>void patch({status:current.status==='DONE'?'TODO':'DONE',...(manager&&description!==(current.description||'')?{description}:{})})}>{current.status==='DONE'?'Вернуть в работу':'Выполнить'}</button>}<button type="button" className="tp-save-close" aria-label="Сохранить и закрыть" disabled={busy} onClick={()=>void closeFocus()}><Check size={19}/></button><button type="button" aria-label="Закрыть" disabled={busy} onClick={()=>void closeFocus()}><X size={19}/></button></div></header>
       <div className="tp-focus-scroll-body" onScroll={()=>{setFilterOpen(false);setProjectOpen(false);}}>
         <div className="tp-focus-description"><span className="tp-focus-description-label">Описание поручения</span>
@@ -132,14 +131,10 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
         {addingSubtask&&<WorkCreateDialog title="Создать подзадачу" busy={subtaskBusy} error={subtaskError} onClose={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}><FocusedSubtaskComposer title={subtaskTitle} dueAt={subtaskDue} onTitleChange={setSubtaskTitle} onDueChange={setSubtaskDue} onAdd={()=>void createSubtask()} canAdd={subtaskTitle.trim().length>=2} disabled={subtaskBusy} popupZIndex={1600} modalMode onCancel={()=>{setAddingSubtask(false);setSubtaskTitle('');setSubtaskDue(null);}}/></WorkCreateDialog>}
         {subtaskError&&<p role="alert" className="tp-alert">{subtaskError}</p>}
         <div className="tp-focus-subtasks work-focus-subtasks-list">{subtaskLoading?<p className="tp-empty">Загружаем подзадачи…</p>:visibleSubtasks.map(st=>{
-          const mayEdit=manager||(role==='MEMBER'&&joint&&st.createdByMemberId===member?.id);
-          return <div className={'tp-task-row work-focus-subtask-row'+(st.isDone?' is-done':st.dueAt&&Date.parse(st.dueAt)<Date.now()?' is-overdue':'')} key={st.id}>
-            <button type="button" className="tp-task-check" disabled={!mayComplete||subtaskBusy} aria-label={'Выполнена: '+st.title} onClick={()=>void updateSubtask(st.id,{isDone:!st.isDone})}>{st.isDone&&<Check size={16}/>}</button>
-            <button type="button" className="tp-task-main" onClick={()=>setSubtaskDetail(st)}><strong>{st.title}</strong><small className="tp-row-deadline">{st.dueAt?new Date(st.dueAt).toLocaleString('ru-RU'):'Без срока'}</small></button>
-            <button type="button" className="task-card-meta-indicator task-card-meta-action relative shrink-0" title="Открыть комментарии подзадачи" onClick={()=>setSubtaskComments(st)}><MessageCircle size={15}/>{Boolean(st.commentCount)&&<span className="ml-1 text-[10px]">{st.commentCount}</span>}</button>
-            {st.createdByMemberId&&<span className="work-subtask-author" title={'Добавил: '+memberName(st.createdByMemberId)}>{memberName(st.createdByMemberId)}</span>}
-            {mayEdit&&<InlineDateTimePickerIcon detachedPopup value={st.dueAt} title="Изменить срок подзадачи" onChange={value=>updateSubtask(st.id,{dueAt:value})}/>}
-            <button type="button" className="tp-row-edit" aria-label="Открыть подзадачу" onClick={()=>setSubtaskDetail(st)}><ChevronRight size={17}/></button>
+          return <div className={'tp-task-row work-focus-subtask-row'+(st.isDone?' is-done':st.dueAt&&Date.parse(st.dueAt)<Date.now()?' is-overdue':'')} key={st.id} onClick={()=>setSubtaskDetail(st)}>
+            <button type="button" className="tp-task-check" disabled={!mayComplete||subtaskBusy} aria-label={'Выполнена: '+st.title} onClick={e=>{e.stopPropagation();void updateSubtask(st.id,{isDone:!st.isDone});}}>{st.isDone&&<Check size={16}/>}</button>
+            <button type="button" className="tp-task-main" onClick={e=>{e.stopPropagation();setSubtaskDetail(st);}}><strong>{st.title}</strong><span className="work-focus-subtask-meta"><small className="tp-row-deadline">{st.dueAt?new Date(st.dueAt).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Без срока'}</small>{st.createdByMemberId&&<span className="work-subtask-author" title={'Добавил: '+memberName(st.createdByMemberId)}>{memberName(st.createdByMemberId)}</span>}</span></button>
+            <button type="button" className="task-card-meta-indicator task-card-meta-action relative shrink-0" title="Открыть комментарии подзадачи" onClick={e=>{e.stopPropagation();setSubtaskComments(st);}}><MessageCircle size={15}/>{Boolean(st.commentCount)&&<span className="ml-1 text-[10px]">{st.commentCount}</span>}</button>
           </div>;})}{!subtaskLoading&&!visibleSubtasks.length&&<p className="tp-empty">Подзадач пока нет.</p>}</div>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
       </div>
@@ -161,7 +156,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
     {subtaskDetail&&<WorkSubtaskDetailDialog
       key={subtaskDetail.id} organizationId={organizationId} projectId={current.projectId}
       taskId={current.id} subtask={subtaskDetail} workspace={workspace}
-      selfMemberId={member?.id||null} parentTaskTitle={current.title} onClose={()=>setSubtaskDetail(null)}
+      selfMemberId={member?.id||null} mayComplete={mayComplete} parentTaskTitle={current.title} onClose={()=>setSubtaskDetail(null)}
       onUpdated={updated=>{setSubtasks(prev=>prev.map(st=>st.id===updated.id?updated:st));setSubtaskDetail(updated);}}
       onDeleted={id=>setSubtasks(prev=>prev.filter(st=>st.id!==id))}
     />}
