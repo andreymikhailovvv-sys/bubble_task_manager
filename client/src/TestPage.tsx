@@ -128,7 +128,7 @@ export default function TestPage() {
   const [deadlineFilter,setDeadlineFilter]=useState<DeadlineFilter>('all');
   const [clock,setClock]=useState(()=>new Date());
   useEffect(()=>{const timer=window.setInterval(()=>setClock(new Date()),30000);return()=>window.clearInterval(timer);},[]);
-  const [eventDialog,setEventDialog]=useState<{task?:Task;day:string;kind?:'EVENT'|'REMINDER'}|null>(null);
+  const [eventDialog,setEventDialog]=useState<{task?:Task;day:string;time?:string;kind?:'EVENT'|'REMINDER'}|null>(null);
   const [sectorEditor, setSectorEditor] = useState<Sphere | 'new' | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [subtaskFilterMode,setSubtaskFilterMode]=useState<'none'|'urgency'|'importance'>('urgency');
@@ -716,9 +716,9 @@ export default function TestPage() {
     if(task.taskType==='EVENT'||task.taskType==='REMINDER')setEventDialog({task,day:task.dueDate?calendarKey(task.dueDate,timeZone):today});
     else if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
   };
-  const createCalendarItem=(day:string,kind:CalendarCreateKind)=>{
-    if(kind==='TASK')setTestTaskDialog({initialDueDate:day+'T09:00'});
-    else setEventDialog({day,kind});
+  const createCalendarItem=(day:string,kind:CalendarCreateKind,time='09:00')=>{
+    if(kind==='TASK')setTestTaskDialog({initialDueDate:day+'T'+time});
+    else setEventDialog({day,kind,time});
   };
   const calendar=(items:Task[],compact=false)=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} compact={compact}
     onOpen={openCalendarItem} onCreate={createCalendarItem} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
@@ -972,7 +972,7 @@ export default function TestPage() {
       </div>
       <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
       </div>
-      <div className="tp-focus-actions"><button className="tp-secondary tp-focus-delete" type="button" disabled={busy} onClick={()=>void saveFocusDescription().then(()=>deleteTestTask(undefined,focusTask)).catch(cause=>setError(errorText(cause)))}><Trash2 size={16}/> Удалить</button><button className="tp-secondary" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
+      <div className="tp-focus-actions"><button className="tp-secondary tp-focus-delete" type="button" disabled={busy} onClick={()=>void saveFocusDescription().then(()=>deleteTestTask(undefined,focusTask)).catch(cause=>setError(errorText(cause)))}><Trash2 size={16}/> Удалить</button><button className="tp-secondary tp-task-config-action" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
         <button className="tp-primary tp-ask-ai tp-action-feature tp-action-soft" type="button" onClick={() => { void saveFocusDescription().then(() => { if(activeFocusRef.current===focusTask.id)openTaskChat(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>
@@ -1037,7 +1037,7 @@ export default function TestPage() {
       parentTaskTitle={editor.task?.parentTaskId ? taskLookup.get(editor.task.parentTaskId)?.title : undefined}
       onOpenParentTask={editor.task?.parentTaskId ? () => { const id = editor.task!.parentTaskId!; setEditor(null); setFocusId(id); } : undefined}
     />}</TestPageWindowPresence>
-    <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} initialKind={eventDialog.kind} timeZone={timeZone} spheres={spheres} tasks={tasks}
+    <TestPageWindowPresence>{eventDialog&&<TestPageEventDialog key={eventDialog.task?.id||eventDialog.day} task={eventDialog.task} day={eventDialog.day} initialTime={eventDialog.time} initialKind={eventDialog.kind} timeZone={timeZone} spheres={spheres} tasks={tasks}
       onClose={()=>setEventDialog(null)} onSave={async payload=>{if(eventDialog.task){const safePayload={...payload};await api.updateTask(eventDialog.task.id,safePayload);}else await api.createTask(payload);setEventDialog(null);await refresh();}}
       onDelete={eventDialog.task?async()=>{await api.deleteTask(eventDialog.task!.id);setEventDialog(null);await refresh();}:undefined}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{sectorEditor && <SectorEditor testPage sphere={sectorEditor === 'new' ? undefined : sectorEditor} onCancel={() => setSectorEditor(null)} onSave={saveSphere}/>}</TestPageWindowPresence>

@@ -2491,9 +2491,13 @@ body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh
  background:var(--tp-paint,var(--tp-create))!important;border-color:var(--tp-paint-border,var(--tp-create))!important;color:var(--tp-ink,#fff)!important;
  filter:none!important;box-shadow:var(--tp-action-shadow,none)!important;
  /* The final workspace skin supplies state paint through this canonical rule. */
- background:var(--tp-reference-paint,var(--tp-paint,var(--tp-create)))!important;
- background-image:var(--tp-depth-image,none)!important;
- box-shadow:var(--tp-reference-shadow,var(--tp-action-shadow,none))!important;
+ /* Explicit final control roles use dedicated tokens to avoid competing
+    with legacy dialog variables; the ID in this selector wins the cascade. */
+ background:var(--tp-control-final-fill,var(--tp-reference-paint,var(--tp-paint,var(--tp-create))))!important;
+ color:var(--tp-control-final-ink,var(--tp-ink,#fff))!important;
+ border-color:var(--tp-control-final-edge,var(--tp-paint-border,var(--tp-create)))!important;
+ background-image:var(--tp-control-final-image,var(--tp-depth-image,none))!important;
+ box-shadow:var(--tp-control-final-shadow,var(--tp-reference-shadow,var(--tp-action-shadow,none)))!important;
  transition:background .16s,border-color .16s,box-shadow .16s,transform .16s;
 }
 /* Do not brighten a white-on-color control: preserve its text contrast. */
@@ -3524,3 +3528,165 @@ body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog){
 .tp-root .tp-focus-file-drop-overlay>div{display:grid;justify-items:center;gap:8px;text-align:center;padding:24px;}
 .tp-root .tp-focus-file-drop-overlay strong{font-size:20px;font-weight:720;}
 .tp-root .tp-focus-file-drop-overlay span{font-size:13px;color:var(--tp-muted);}
+
+/* Final simple action roles and professional-style calendar entries.
+   Explicit component selectors override legacy important shorthands. */
+body:has(.tp-workspace.tp-light),body:has(.tp-workspace) .tp-root.tp-light{
+ --tp-final-blue:#285ba6;--tp-final-blue-hover:#214d8c;
+ --tp-final-pink:#a34278;--tp-final-pink-hover:#8c3566;
+ --tp-final-shadow:0 2px 3px #202f461f,0 5px 10px #202f461c;
+ --tp-final-danger-shadow:0 2px 5px #a4384b22;
+ --tp-final-comment:#f8e9da;--tp-final-comment-ink:#955d23;--tp-final-comment-edge:#d6ad85;--tp-final-comment-hover:#f2d9bf;
+ --tp-final-close:#f3f5f7;--tp-final-close-edge:#c9d1da;--tp-final-close-ink:#374151;--tp-final-close-hover:#e3e8ee;
+ --tp-final-confirm:#e8f7ed;--tp-final-confirm-edge:#76b98c;--tp-final-confirm-ink:#16803c;--tp-final-confirm-hover:#d0eedb;
+ --tp-calendar-task-shadow:0 3px 7px #26384b1c;
+}
+body:has(.tp-workspace.tp-dark),body:has(.tp-workspace) .tp-root.tp-dark{
+ --tp-final-blue:#365f9d;--tp-final-blue-hover:#294f87;
+ --tp-final-pink:#a34278;--tp-final-pink-hover:#8c3566;
+ --tp-final-shadow:0 2px 3px #0005,0 5px 10px #0004;
+ --tp-final-danger-shadow:0 2px 5px #0005;
+ --tp-final-comment:#4c382a;--tp-final-comment-ink:#ebc197;--tp-final-comment-edge:#846044;--tp-final-comment-hover:#604632;
+ --tp-final-close:#393744;--tp-final-close-edge:#5b5668;--tp-final-close-ink:#f1eef5;--tp-final-close-hover:#4a4655;
+ --tp-final-confirm:#173c2a;--tp-final-confirm-edge:#3b9862;--tp-final-confirm-ink:#76e3a1;--tp-final-confirm-hover:#24543a;
+ --tp-calendar-task-shadow:0 3px 7px #0004;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action){
+ --tp-reference-paint:var(--tp-final-blue);--tp-paint:var(--tp-final-blue);--tp-paint-border:var(--tp-final-blue);--tp-ink:#fff;
+ background:var(--tp-final-blue)!important;color:#fff!important;border-color:var(--tp-final-blue)!important;
+ box-shadow:var(--tp-final-shadow)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action):not(:disabled):hover{
+ --tp-reference-paint:var(--tp-final-blue-hover);background:var(--tp-final-blue-hover)!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-timeline-pick,.tp-ask-ai){
+ --tp-reference-paint:var(--tp-final-pink);--tp-paint:var(--tp-final-pink);--tp-paint-border:var(--tp-final-pink);--tp-ink:#fff;
+ background:var(--tp-final-pink)!important;color:#fff!important;border-color:var(--tp-final-pink)!important;
+ box-shadow:var(--tp-final-shadow)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-timeline-pick,.tp-ask-ai):not(:disabled):hover{
+ --tp-reference-paint:var(--tp-final-pink-hover);background:var(--tp-final-pink-hover)!important;
+}
+/* The old dialog paint has a more specific ancestor selector; match it
+   directly for the affected controls in all task and event windows. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button:is(.tp-description-notes-button,.tp-task-config-action):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete){
+ background:var(--tp-final-blue)!important;color:#fff!important;border-color:var(--tp-final-blue)!important;box-shadow:var(--tp-final-shadow)!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button:is(.tp-description-notes-button,.tp-task-config-action):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete):not(:disabled):hover{background:var(--tp-final-blue-hover)!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button:is(.tp-timeline-pick,.tp-ask-ai):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete){
+ background:var(--tp-final-pink)!important;color:#fff!important;border-color:var(--tp-final-pink)!important;box-shadow:var(--tp-final-shadow)!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button:is(.tp-timeline-pick,.tp-ask-ai):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete):not(:disabled):hover{background:var(--tp-final-pink-hover)!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-comment-trigger,.tp-focus-actions>button.tp-action-shared){
+ background:var(--tp-final-comment)!important;color:var(--tp-final-comment-ink)!important;border-color:var(--tp-final-comment-edge)!important;
+ box-shadow:var(--tp-final-shadow)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-comment-trigger,.tp-focus-actions>button.tp-action-shared):not(:disabled):hover{background:var(--tp-final-comment-hover)!important;}
+body:has(.tp-workspace) .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-overview-duo button.tp-habit-new{
+ background:var(--tp-brand)!important;color:#fff!important;border-color:var(--tp-brand)!important;
+ box-shadow:var(--tp-final-shadow)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-overview-duo button.tp-habit-new:not(:disabled):hover{background:var(--tp-reference-hover)!important;box-shadow:var(--tp-final-shadow)!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-action-delete,button.tp-task-settings-danger,button.tp-focus-delete,button.tp-proposal-cancel,button.tp-account-logout){
+ --tp-reference-shadow:var(--tp-final-danger-shadow);box-shadow:var(--tp-final-danger-shadow)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-actions>button.tp-focus-delete,.tp-task-settings-actions>button.tp-task-settings-danger,.tp-proposal-actions>button.tp-proposal-cancel):not(:disabled):hover{box-shadow:var(--tp-final-danger-shadow)!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai,.tp-habit-new,.tp-comment-trigger,.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-action-shared):not(:disabled):active{box-shadow:var(--tp-depth-pressed)!important;}
+/* Icon-only controls across simple dialogs and the portalled notes editor.
+   Use actual SVG icon shape and aria-label; leave text actions untouched. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg),
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close{
+ display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;
+ border:1px solid var(--tp-final-close-edge)!important;border-radius:50%!important;
+ background:var(--tp-final-close)!important;color:var(--tp-final-close-ink)!important;
+ box-shadow:var(--tp-final-shadow)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg)>svg,
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close>svg{width:19px;height:19px;flex:none;stroke-width:2;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg),
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save{
+ background:var(--tp-final-confirm)!important;border-color:var(--tp-final-confirm-edge)!important;color:var(--tp-final-confirm-ink)!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"]):has(>svg):not(:disabled):hover,
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close:not(.notes-editor-save):not(:disabled):hover{background:var(--tp-final-close-hover)!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg):not(:disabled):hover,
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabled):hover{background:var(--tp-final-confirm-hover)!important;box-shadow:var(--tp-final-shadow)!important;}
+/* Slots use the same menu as the global add control. Existing card clicks
+   and drag/drop retain their own targets. */
+.tp-root.tp-workspace .tp-calendar-time-slots>.tp-calendar-drop-slot{cursor:pointer;transition:background .15s,border-color .15s;}
+.tp-root.tp-workspace .tp-calendar:not(.is-dragging) .tp-calendar-time-slots>.tp-calendar-drop-slot:not(.is-drop-active):hover{
+ background:color-mix(in srgb,var(--tp-accent) 9%,var(--tp-panel));border-color:var(--tp-control);
+}
+.tp-root.tp-workspace .tp-calendar-slot-label{width:100%;text-align:left;background:transparent;border:0;padding:2px 3px;cursor:pointer;color:var(--tp-muted);}
+.tp-root.tp-workspace .tp-calendar-slot-label[aria-expanded=true]{color:var(--tp-depth-link);font-weight:700;}
+/* Month/week/day entries: sector task with depth, pale neutral subtask with
+   sector rail, outlined blue bell reminder, dashed amber ticket event. */
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-tp-calendar-task]{
+ min-width:0;border-radius:6px;gap:4px;padding:4px 6px;font-weight:450;
+}
+.tp-root.tp-workspace .tp-calendar-entry[data-tp-calendar-task] strong{font-weight:500;line-height:1.35;}
+.tp-root.tp-workspace .tp-calendar-entry[data-tp-calendar-task]>.tp-calendar-kind-icon{flex:0 0 13px;width:13px;height:13px;display:none;}
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=reminder]>.tp-calendar-kind-icon,
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=event]>.tp-calendar-kind-icon{display:block;color:currentColor;}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-calendar-kind=task]{
+ border-style:solid;box-shadow:var(--tp-calendar-task-shadow);
+}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=task]{
+ background:color-mix(in srgb,var(--tp-calendar-task-color) 20%,#fff);border-color:var(--tp-calendar-task-color);color:#182433;
+}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 30%,#fff);}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-calendar-kind=subtask]{border-style:solid;box-shadow:var(--tp-calendar-task-shadow);}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]{background:#f1f5f9;border-color:#a6b6c8;color:#182433;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:#e5edf5;}
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]>.tp-calendar-entry-mark{width:4px;min-height:14px;border-radius:3px;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=reminder]{background:#dff1fc;border:1px solid #0369a1;border-left-width:4px;color:#0c4a6e;box-shadow:none;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=reminder]:hover{background:#c9e8fa;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=event]{background:#ffedc2;border:1px dashed #e89718;color:#92400e;box-shadow:none;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=event]:hover{background:#ffe0a0;}
+.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=reminder]{border-style:solid;border-left:4px solid #2586d4;box-shadow:none;}
+.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=event]{border-style:dashed;box-shadow:none;}
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=reminder] small,.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=event] small{color:inherit;}
+.tp-root.tp-workspace .tp-calendar-month{grid-auto-rows:minmax(166px,auto);}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-cell{min-height:166px;gap:3px;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-entry{height:26px;min-height:26px;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-entry strong{font-size:11px;font-weight:500;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-more{align-self:flex-start;border:1px solid color-mix(in srgb,var(--tp-accent) 35%,var(--tp-border));background:color-mix(in srgb,var(--tp-accent) 10%,var(--tp-panel));padding:2px 6px;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-more:hover{background:color-mix(in srgb,var(--tp-accent) 19%,var(--tp-panel));}
+
+/* Canonical role tokens are declared on the actual button, not its parent.
+   This fixes the ID-specific shared paint rule without changing its priority
+   or the paint of unrelated controls. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai){
+ --tp-control-final-ink:#fff;
+ --tp-control-final-edge:var(--tp-control-final-fill);
+ --tp-control-final-shadow:var(--tp-final-shadow);
+ --tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action){--tp-control-final-fill:var(--tp-final-blue);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-blue-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-timeline-pick,.tp-ask-ai){--tp-control-final-fill:var(--tp-final-pink);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-timeline-pick,.tp-ask-ai):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-pink-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-comment-trigger,.tp-focus-actions>button.tp-action-shared){
+ --tp-control-final-fill:var(--tp-final-comment);--tp-control-final-ink:var(--tp-final-comment-ink);--tp-control-final-edge:var(--tp-final-comment-edge);
+ --tp-control-final-shadow:var(--tp-final-shadow);--tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-comment-trigger,.tp-focus-actions>button.tp-action-shared):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-comment-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-habit-new{
+ --tp-control-final-fill:var(--tp-brand);--tp-control-final-ink:#fff;--tp-control-final-edge:var(--tp-brand);
+ --tp-control-final-shadow:var(--tp-final-shadow);--tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-habit-new:not(:disabled):hover{--tp-control-final-fill:var(--tp-reference-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-proposal-cancel,.tp-account-logout){
+ --tp-control-final-shadow:var(--tp-final-danger-shadow);--tp-control-final-image:none;
+}
+/* Preserve the unfilled destructive role of the existing focus footer. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-actions>button.tp-focus-delete,.tp-task-settings-actions>button.tp-task-settings-danger,.tp-proposal-actions>button.tp-proposal-cancel){
+ --tp-control-final-fill:transparent;--tp-control-final-ink:var(--tp-delete-text);--tp-control-final-edge:var(--tp-delete-text);
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-actions>button.tp-focus-delete,.tp-task-settings-actions>button.tp-task-settings-danger,.tp-proposal-actions>button.tp-proposal-cancel):not(:disabled):hover{--tp-control-final-fill:var(--tp-delete-soft);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close,[aria-label="Сохранить название"]):has(>svg){
+ --tp-control-final-fill:var(--tp-final-confirm);--tp-control-final-ink:var(--tp-final-confirm-ink);--tp-control-final-edge:var(--tp-final-confirm-edge);
+ --tp-control-final-shadow:var(--tp-final-shadow);--tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close,[aria-label="Сохранить название"]):has(>svg):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-confirm-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai,.tp-habit-new,.tp-comment-trigger,.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-action-shared,.tp-save-close):not(:disabled):active{--tp-control-final-shadow:var(--tp-depth-pressed);}

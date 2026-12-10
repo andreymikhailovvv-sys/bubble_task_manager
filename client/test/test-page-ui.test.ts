@@ -821,14 +821,14 @@ test('reference dashboard groups habits and rating and scopes the saturated them
  assert.match(skin,/\.tp-overview-duo\{display:grid;grid-template-columns:minmax\(0,1\.25fr\) minmax\(0,1fr\)/);
  assert.match(skin,/@media\(max-width:1000px\)/);
  assert.match(skin,/--tp-reference-paint:var\(--tp-reference-hover\)/);
- assert.match(styles,/background:var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)!important/);
+ assert.match(styles,/background:var\(--tp-control-final-fill,var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)\)!important/);
  assert.match(read('../src/TestPageHabits.tsx'),/items\.slice\(0,compact\?2:6\)/);
 });
 
 test('reference polish retains semantic roles and uses a separate raised surface finish',()=>{
  const polish=styles.slice(styles.indexOf('/* Reference polish:'));
  assert.match(polish,/--tp-depth-brand-image:linear-gradient/);
- assert.match(styles,/background-image:var\(--tp-depth-image,none\)!important/);
+ assert.match(styles,/background-image:var\(--tp-control-final-image,var\(--tp-depth-image,none\)\)!important/);
  assert.match(polish,/\.tp-hero-art\{inset:0;width:100%/);
  assert.match(polish,/linear-gradient\(90deg,#087d55,#19bba2\)/);
  assert.match(polish,/\.tp-focus-actions>\.tp-secondary:not\(\.tp-focus-delete\):not\(\.tp-action-shared\)/);
@@ -846,4 +846,25 @@ test('simple refinement uses matte controls, teal editing and full-dialog file d
  const attachments=read('../src/TestPageFocusAttachments.tsx');
  assert.match(attachments,/closest<HTMLElement>\('\.tp-focus-dialog,\.tp-subtask-focus-dialog'\)/);
  assert.match(attachments,/removeEventListener\('drop',drop\)/);
+});
+
+test('simple calendar slots reuse the add menu and forward the local time to all dialogs',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx'),add=read('../src/TestPageCalendarAdd.tsx'),event=read('../src/TestPageEventDialog.tsx');
+ assert.match(calendar,/<TestPageCalendarSlotMenu anchor=\{slotMenu.anchor\}/);
+ assert.match(calendar,/onCreate\(slotMenu.day,kind,slotMenu.time\)/);
+ assert.match(add,/return createPortal\(<Menu id=\{id\}/);
+ assert.match(event,/day\+'T'\+initialTime/);
+ assert.match(testPage,/initialDueDate:day\+'T'\+time/);
+ assert.match(testPage,/initialTime=\{eventDialog.time\}/);
+ assert.match(styles,/data-calendar-kind=event\]\{background:#ffedc2;border:1px dashed/);
+ assert.match(styles,/data-calendar-kind=reminder\]\{background:#dff1fc;border:1px solid/);
+ assert.match(styles,/--tp-final-blue:#285ba6/);
+ assert.match(styles,/--tp-final-pink:#a34278/);
+});
+
+test('explicit action roles feed the canonical high-specificity paint rule',()=>{
+ assert.match(styles,/color:var\(--tp-control-final-ink,var\(--tp-ink,#fff\)\)!important/);
+ assert.match(styles,/box-shadow:var\(--tp-control-final-shadow,var\(--tp-reference-shadow,var\(--tp-action-shadow,none\)\)\)!important/);
+ assert.match(styles,/button:is\(\.tp-description-notes-button,\.tp-task-config-action\)\{--tp-control-final-fill:var\(--tp-final-blue\)/);
+ assert.match(styles,/button:is\(\.tp-timeline-pick,\.tp-ask-ai\)\{--tp-control-final-fill:var\(--tp-final-pink\)/);
 });

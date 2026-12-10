@@ -598,8 +598,38 @@ try {
   const deletePaint=await readPaint(focus.getByRole('button',{name:'Удалить',exact:true}));
   assert.equal(deletePaint.color,'rgb(182, 61, 77)','focus delete must be red');
   assert.equal(deletePaint.background,'rgba(0, 0, 0, 0)','focus delete must be unfilled');
+  assert.notEqual(deletePaint.shadow,'none','Delete has depth');
+  const assertAction=async(locator,expected)=>{
+    await page.mouse.move(1,1);
+    await locator.waitFor({state:'visible'});
+    // Wait for CSS transitions to finish, not for an expected color to appear.
+    const paint=await locator.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));
+      const style=getComputedStyle(node);
+      return {background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,role:style.getPropertyValue('--tp-control-final-fill').trim(),legacy:style.getPropertyValue('--tp-reference-paint').trim(),className:node.className};
+    });
+    assert.equal(paint.background,expected,'Action paint: '+JSON.stringify(paint));
+    assert.equal(paint.image,'none');
+    assert.notEqual(paint.shadow,'none');
+  };
+  await assertAction(focus.getByRole('button',{name:'Настроить задачу',exact:true}),'rgb(40, 91, 166)');
+  await assertAction(focus.getByRole('button',{name:'Редактировать описание',exact:true}),'rgb(40, 91, 166)');
+  await assertAction(focus.getByRole('button',{name:'Спросить ИИ',exact:true}),'rgb(163, 66, 120)');
+  const confirm=focus.getByRole('button',{name:'Сохранить и закрыть',exact:true});
+  const close=focus.getByRole('button',{name:'Закрыть',exact:true});
+  const confirmBox=await confirm.boundingBox(),closeBox=await close.boundingBox();
+  assert.equal(confirmBox.width,closeBox.width);
+  assert.equal(confirmBox.height,closeBox.height);
+  const confirmPaint=await readPaint(confirm);
+  await confirm.hover();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tp-focus-dialog .tp-save-close')).backgroundColor==='rgb(208, 238, 219)');
+  assert.notEqual((await readPaint(confirm)).background,confirmPaint.background);
+  await page.mouse.move(1,1);
   await focus.getByRole('button',{name:'Настроить задачу',exact:true}).click();
   const taskSettings=page.getByRole('dialog',{name:'Настройки задачи'});
+  await assertAction(taskSettings.getByRole('button',{name:'Редактировать описание',exact:true}),'rgb(40, 91, 166)');
+  await assertAction(taskSettings.getByRole('button',{name:'Выбрать в таймлайне',exact:true}),'rgb(163, 66, 120)');
   await taskSettings.locator('#tp-task-shared').click();
   await page.getByRole('button',{name:'Создать ссылку-приглашение'}).click();
   const invite=page.getByRole('textbox',{name:'Ссылка-приглашение'});
@@ -722,6 +752,25 @@ try {
     await page.waitForFunction(({id,time})=>document.querySelector('[data-tp-calendar-task="'+id+'"]')?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time,{id:tasks[6].id,time:nextTime});
     assert.notEqual(tasks[6].dueDate,original,'Week drag must persist the actual new deadline');
     console.log('[Simple weekly drag] PASS: precise hour drop persisted');
+    await target.locator('.tp-calendar-slot-label').click();
+    const slotMenu=page.getByRole('group',{name:'Что добавить',exact:true});
+    await slotMenu.getByRole('button',{name:'Задачу',exact:true}).click();
+    const newTask=page.getByRole('dialog',{name:'Настройки задачи'});
+    assert.equal(await newTask.locator('#tp-task-due').inputValue(),source.day+'T'+nextTime);
+    await newTask.getByRole('button',{name:'Закрыть',exact:true}).click();
+    await newTask.waitFor({state:'hidden'});
+    await target.locator('.tp-calendar-slot-label').click();
+    await slotMenu.getByRole('button',{name:'Событие',exact:true}).click();
+    const newEvent=page.getByRole('dialog',{name:'Событие календаря'});
+    assert.equal(await newEvent.locator('input[type=datetime-local]').inputValue(),source.day+'T'+nextTime);
+    await newEvent.getByRole('button',{name:'Закрыть',exact:true}).click();
+    await newEvent.waitFor({state:'hidden'});
+    await target.locator('.tp-calendar-slot-label').click();
+    await slotMenu.getByRole('button',{name:'Напоминание',exact:true}).click();
+    const newReminder=page.getByRole('dialog',{name:'Напоминание'});
+    assert.equal(await newReminder.locator('input[type=datetime-local]').inputValue(),source.day+'T'+nextTime);
+    await newReminder.getByRole('button',{name:'Закрыть',exact:true}).click();
+    console.log('[Simple calendar slot] PASS: all three creation types inherit the selected hour');
   }
   assert.deepEqual(failures,[],'Browser runtime errors: '+failures.join('\n'));
 }catch(error){
