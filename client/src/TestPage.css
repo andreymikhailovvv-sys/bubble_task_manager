@@ -3376,3 +3376,151 @@ body:has(.tp-workspace) .tp-root :is(.tp-focus-header-actions,.tp-subtask-header
  .tp-root.tp-workspace .tp-overview-task-tools>button{font-size:11px;}
  .tp-root.tp-workspace .tp-overview-period-switch>button{padding-inline:6px;}
 }
+
+/* Simple workspace refinement: matte controls, readable semantic ink,
+   richer calendar chips and an entire-dialog attachment drop target. */
+body:has(.tp-workspace.tp-light),body:has(.tp-workspace) .tp-root.tp-light{
+ --tp-accent:#147f78;--tp-accent-strong:#116c65;--tp-control:#25867f;
+ --tp-edit:#285ba6;--tp-edit-text:#285ba6;
+ --tp-feature:#a34278;--tp-feature-text:#a34278;
+ --tp-depth-brand-shadow:0 2px 3px #37118b30,0 4px 8px #37118b24;
+ --tp-depth-raised:0 1px 2px #252f4614,0 3px 7px #252f4615;
+ --tp-matte-blue:#285ba6;--tp-matte-blue-hover:#214d8c;
+ --tp-matte-pink:#a34278;--tp-matte-pink-hover:#8c3566;
+ --tp-close-bg:#f0f1f5;--tp-close-hover:#e1e4eb;--tp-close-ink:#394251;
+ --tp-confirm-bg:#e8f7ed;--tp-confirm-edge:#76b98c;--tp-confirm-ink:#16803c;--tp-confirm-hover:#d4efdd;
+ --tp-calendar-color-strength:43%;--tp-calendar-edge-strength:68%;
+ --tp-habit-hover:#eceaf4;--tp-preview-bg:#f2f4f6;--tp-preview-cell:#fff;
+}
+body:has(.tp-workspace.tp-dark),body:has(.tp-workspace) .tp-root.tp-dark{
+ --tp-accent:#87d8cf;--tp-accent-strong:#9be5da;--tp-control:#8bd5cf;
+ --tp-edit:#416fae;--tp-edit-text:#adc9f1;
+ --tp-feature:#a34278;--tp-feature-text:#ecafd0;
+ --tp-depth-brand-shadow:0 2px 3px #16082e55,0 4px 8px #16082e44;
+ --tp-depth-raised:0 1px 2px #0005,0 3px 7px #0004;
+ --tp-matte-blue:#365f9d;--tp-matte-blue-hover:#294f87;
+ --tp-matte-pink:#a34278;--tp-matte-pink-hover:#8c3566;
+ --tp-close-bg:#393744;--tp-close-hover:#494653;--tp-close-ink:#f1eef5;
+ --tp-confirm-bg:#173c2a;--tp-confirm-edge:#3b9862;--tp-confirm-ink:#76e3a1;--tp-confirm-hover:#24543a;
+ --tp-calendar-color-strength:53%;--tp-calendar-edge-strength:80%;
+ --tp-habit-hover:#40364e;--tp-preview-bg:#272632;--tp-preview-cell:#32313c;
+}
+/* Do not use shiny gradient overlays on controls. Depth comes from shadow
+   and a clear pressed state, not inset highlights. Decorative art stays. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button,
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:hover,
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:active{
+ --tp-depth-image:none;--tp-depth-brand-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-focus-attach-button,.tp-action-create,.standalone-notes-create,.tp-habit-new){background-image:none!important;}
+.tp-root.tp-workspace .tp-hero button.tp-hero-add,
+.tp-root.tp-workspace .tp-actions :is(button,a):not(.tp-primary):not(.tp-global-add-button):not(.tp-action-create),
+.tp-root.tp-workspace .tp-overview-task-tools>button:not(.tp-overdue-indicator),
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-new,
+.tp-root.tp-workspace .tp-habit-controls button,
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-calendar-view-switch,.tp-overview-period-switch,.tp-calendar-modes)>button,
+.tp-root.tp-workspace .tp-overview-task-tools .tp-overdue-indicator{
+ background-image:none!important;
+}
+.tp-root.tp-workspace .tp-actions :is(button,a):not(.tp-primary):not(.tp-global-add-button):not(.tp-action-create):not(:disabled):hover,
+.tp-root.tp-workspace .tp-overview-task-tools>button:not(.tp-overdue-indicator):not(:disabled):hover,
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-calendar-view-switch,.tp-overview-period-switch,.tp-calendar-modes)>button:not([aria-pressed=true]):hover{background-color:var(--tp-depth-neutral-hover)!important;background-image:none!important;}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-calendar-view-switch,.tp-overview-period-switch,.tp-calendar-modes)>button[aria-pressed=true]{background-image:none!important;}
+.tp-root.tp-workspace .tp-overview-task-tools .tp-overdue-indicator{background-color:var(--tp-depth-overdue-bottom);}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-new{background:var(--tp-brand)!important;color:#fff!important;border-color:var(--tp-brand)!important;box-shadow:var(--tp-depth-brand-shadow)!important;}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-new:not(:disabled):hover{background:var(--tp-reference-hover)!important;}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-new:not(:disabled):active{box-shadow:var(--tp-depth-pressed)!important;}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-item{cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s;}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-item:hover{background:color-mix(in srgb,var(--tp-habit-color) 13%,var(--tp-habit-hover));border-color:color-mix(in srgb,var(--tp-habit-color) 40%,var(--tp-depth-edge));box-shadow:0 4px 12px #29263d20;}
+.tp-root.tp-workspace .tp-habit-open,.tp-root.tp-workspace .tp-habit-open *{cursor:pointer;}
+.tp-root.tp-workspace .tp-habits-show-more{color:var(--tp-depth-link);}
+.tp-root.tp-workspace .tp-habits-show-more:hover{color:var(--tp-accent-strong);text-decoration:underline;}
+/* No perimeter flash on text entry. Keep keyboard focus on actual controls,
+   and retain the caret and text selection in editable regions. */
+body:has(.tp-workspace) .tp-root :is(input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]):is(:focus,:focus-visible),
+body:has(.tp-workspace) :is(.notes-editor-panel,.tp-timeline-preview-overlay,.standalone-group-manager) :is(input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]):is(:focus,:focus-visible){
+ outline:none!important;box-shadow:none!important;--tw-ring-shadow:0 0 #0000;--tw-ring-offset-shadow:0 0 #0000;
+}
+body:has(.tp-workspace) .tp-root :is(input:not([type=checkbox]):not([type=radio]),textarea):focus{border-color:var(--tp-border)!important;}
+.tp-root.tp-workspace .tp-global-search .workspace-global-search-field:focus-within{
+ border-color:var(--tp-depth-edge)!important;box-shadow:var(--tp-depth-raised)!important;outline:none!important;
+}
+.tp-root.tp-workspace .tp-global-search .workspace-global-search-field input:focus{border-color:transparent!important;}
+body:has(.tp-workspace) :is(.notes-editor-panel,.tp-root) .note-checkbox-item input[type=checkbox]{accent-color:#159b8c!important;}
+body:has(.tp-workspace) .notes-editor-panel{--accent:var(--tp-accent);--accent-strong:var(--tp-accent-strong);--accent-soft:color-mix(in srgb,var(--tp-accent) 10%,var(--tp-panel));}
+.tp-root.tp-workspace .tp-eyebrow,.tp-root.tp-workspace .planner-module-trigger{color:var(--tp-depth-link);}
+.tp-root.tp-workspace .tp-achievements-level{color:var(--tp-depth-link);}
+.tp-root.tp-workspace .tp-hero h2 em{color:var(--tp-positive)!important;}
+/* Remove the residual left vertical stroke: no border on the banner,
+   no overflowing decorative paths at the edge; all artwork is clipped by
+   the outer rounded shape and the soft gradient starts inside it. */
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-hero{border:0!important;isolation:isolate;overflow:hidden;}
+.tp-root.tp-workspace .tp-hero-art{inset:0;width:100%;height:100%;overflow:hidden;}
+.tp-root.tp-workspace .tp-hero-art::before,.tp-root.tp-workspace .tp-hero-art::after{display:none;}
+.tp-root.tp-workspace .tp-hero-art{background:radial-gradient(ellipse at 91% 140%,#7041ce44 0%,#b79cf54a 50%,transparent 73%),radial-gradient(ellipse at 78% 150%,#a78bec62 0%,transparent 65%);}
+.tp-root.tp-workspace .tp-hero-collapse{color:var(--tp-muted);}
+ /* Month cells keep enough vertical space for the fourth-row action. */
+.tp-root.tp-workspace .tp-calendar-month{grid-auto-rows:minmax(153px,auto);}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-cell{height:auto;min-height:153px;cursor:pointer;transition:background .15s,border-color .15s;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-date{flex:none;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-entry{flex:none;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-more{flex:none;min-height:21px;line-height:15px;margin-top:1px;padding:2px 3px;color:var(--tp-depth-link);text-align:left;}
+.tp-root.tp-workspace .tp-calendar-month .tp-calendar-cell:not(.is-drop-active):hover{background:color-mix(in srgb,var(--tp-accent) 8%,var(--tp-panel));border-color:var(--tp-control);}
+.tp-root.tp-workspace .tp-calendar-grid .tp-calendar-cell.is-today{border-color:var(--tp-control)!important;}
+.tp-root.tp-workspace .tp-calendar-grid .tp-calendar-cell.is-today .tp-calendar-date b{color:var(--tp-depth-link);}
+.tp-root.tp-workspace .tp-calendar-entry[data-tp-calendar-task]{box-shadow:0 1px 2px #20263713;translate:none;}
+.tp-root.tp-workspace .tp-calendar-entry[data-tp-calendar-task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 53%,var(--tp-panel));translate:none;}
+.tp-root.tp-dark.tp-workspace .tp-calendar-entry[data-tp-calendar-task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 64%,var(--tp-panel));}
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]{--tp-calendar-color-strength:17%;--tp-calendar-edge-strength:48%;}
+.tp-root.tp-dark.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]{--tp-calendar-color-strength:32%;--tp-calendar-edge-strength:65%;}
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 24%,var(--tp-panel));}
+.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask] .tp-calendar-entry-mark{width:3px;}
+/* The portal uses shared timeline components, so explicitly scope its
+   neutral surfaces and teal title/time labels to the simple preview. */
+body:has(.tp-workspace) .tp-timeline-preview-overlay{
+ --accent:var(--tp-accent);--accent-strong:var(--tp-accent-strong);--accent-soft:color-mix(in srgb,var(--tp-accent) 10%,var(--tp-panel));
+ --timeline-toolbar-bg:var(--tp-preview-bg);--timeline-panel-bg:var(--tp-preview-bg);--timeline-panel-border:var(--tp-depth-edge);
+ --timeline-cell-bg:var(--tp-preview-cell);--timeline-cell-muted-bg:var(--tp-preview-bg);--timeline-control-bg:var(--tp-preview-cell);
+ --timeline-control-border:var(--tp-depth-edge);--timeline-grid-border:var(--tp-depth-edge);
+}
+body:has(.tp-workspace) .tp-timeline-preview-overlay .timeline-preview-panel{background:var(--tp-preview-bg);color:var(--tp-text);}
+body:has(.tp-workspace) .tp-timeline-preview-overlay :is(.timeline-title,.timeline-today-text){color:var(--tp-depth-link)!important;}
+body:has(.tp-workspace) .tp-timeline-preview-overlay :is(.timeline-preview-hour-row,.timeline-preview-month-cell-active){background:var(--tp-preview-cell);border-color:var(--tp-depth-edge);}
+body:has(.tp-workspace) .tp-timeline-preview-overlay :is(.timeline-preview-slot,.timeline-preview-month-cell-active):hover{cursor:pointer;background:color-mix(in srgb,var(--tp-accent) 9%,var(--tp-preview-cell));}
+body:has(.tp-workspace) .tp-timeline-preview-overlay :is(.timeline-preview-month-cell-today,.timeline-preview-month-cell-selected){border-color:var(--tp-control);--tw-ring-color:var(--tp-control);}
+ /* Blue edit controls; pink timeline action everywhere it is reused. */
+body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog) :is(.tp-description-notes-button,.tp-focus-actions>.tp-secondary:not(.tp-focus-delete):not(.tp-action-shared),.tp-action-edit):not(.tp-timeline-pick){
+ --tp-reference-paint:var(--tp-matte-blue);--tp-paint:var(--tp-matte-blue);--tp-paint-border:var(--tp-matte-blue);--tp-ink:#fff;
+ --tp-reference-shadow:var(--tp-depth-raised);--tp-depth-image:none;
+}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog) :is(.tp-description-notes-button,.tp-focus-actions>.tp-secondary:not(.tp-focus-delete):not(.tp-action-shared),.tp-action-edit):not(.tp-timeline-pick):not(:disabled):hover{
+ --tp-reference-paint:var(--tp-matte-blue-hover);--tp-depth-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-timeline-pick{
+ background:var(--tp-matte-pink)!important;color:#fff!important;border-color:var(--tp-matte-pink)!important;box-shadow:var(--tp-depth-raised)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-timeline-pick:not(:disabled):hover{background:var(--tp-matte-pink-hover)!important;}
+body:has(.tp-workspace) .tp-root :is(.tp-comment-trigger,.tp-focus-actions>.tp-action-shared){box-shadow:var(--tp-depth-raised)!important;}
+body:has(.tp-workspace) .tp-root :is(.tp-comment-trigger,.tp-focus-actions>.tp-action-shared):not(:disabled):hover{box-shadow:var(--tp-depth-raised)!important;filter:none;background:color-mix(in srgb,var(--tp-shared-text) 17%,var(--tp-panel))!important;}
+/* Identical icon-only save/close geometry, neutral close and green confirm.
+   Text-labelled cancel/close actions are intentionally not resized. */
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header) button:is([aria-label^="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]),
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close{
+ display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:0;border-radius:50%;
+ border:1px solid var(--tp-depth-edge)!important;background:var(--tp-close-bg)!important;color:var(--tp-close-ink)!important;
+ box-shadow:var(--tp-depth-raised)!important;background-image:none!important;
+}
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header) button:is([aria-label^="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]) svg,
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close svg{width:19px;height:19px;flex:none;stroke-width:2;}
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]),
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save{background:var(--tp-confirm-bg)!important;border-color:var(--tp-confirm-edge)!important;color:var(--tp-confirm-ink)!important;}
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"]):not(:disabled):hover,
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close:not(.notes-editor-save):not(:disabled):hover{background:var(--tp-close-hover)!important;}
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):not(:disabled):hover,
+body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabled):hover{background:var(--tp-confirm-hover)!important;box-shadow:var(--tp-depth-raised)!important;}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog){position:relative;}
+.tp-root .tp-focus-file-drop-overlay{position:absolute;inset:0;z-index:90;pointer-events:none;display:grid;place-items:center;border-radius:inherit;background:color-mix(in srgb,var(--tp-panel) 84%,transparent);backdrop-filter:blur(5px);color:var(--tp-accent-strong);}
+.tp-root .tp-focus-file-drop-overlay::before{content:"";position:absolute;inset:12px;border:2px dashed var(--tp-control);border-radius:14px;}
+.tp-root .tp-focus-file-drop-overlay>div{display:grid;justify-items:center;gap:8px;text-align:center;padding:24px;}
+.tp-root .tp-focus-file-drop-overlay strong{font-size:20px;font-weight:720;}
+.tp-root .tp-focus-file-drop-overlay span{font-size:13px;color:var(--tp-muted);}

@@ -624,6 +624,8 @@ test('settings descriptions, inline mode menu, expanded checkups and attachment 
  assert.match(settings,/alwaysExpanded/);
  assert.match(checkups,/alwaysExpanded \|\| expanded/);
  assert.match(attachments,/dataTransfer\.dropEffect=busy\|\|loading\?'none':'copy'/);
+ assert.match(attachments,/dropHost\.addEventListener\('drop',drop\)/);
+ assert.match(attachments,/createPortal\(<div className="tp-focus-file-drop-overlay"/);
  assert.match(attachments,/upload\(Array\.from\(event\.dataTransfer\.files\)\)/);
  assert.match(styles,/\.tp-focus-attach-button\.is-dragging/);
  assert.match(testPage,/tp-focus-scroll-body/);
@@ -831,4 +833,17 @@ test('reference polish retains semantic roles and uses a separate raised surface
  assert.match(polish,/linear-gradient\(90deg,#087d55,#19bba2\)/);
  assert.match(polish,/\.tp-focus-actions>\.tp-secondary:not\(\.tp-focus-delete\):not\(\.tp-action-shared\)/);
  assert.match(read('../src/TestPageRating.tsx'),/stopColor="#42d4b5".*stopColor="#08734e"/);
+});
+
+test('simple refinement uses matte controls, teal editing and full-dialog file drop',()=>{
+ const layer=styles.slice(styles.indexOf('/* Simple workspace refinement:'));
+ assert.match(layer,/--tp-depth-image:none;--tp-depth-brand-image:none/);
+ assert.match(layer,/\.tp-hero h2 em\{color:var\(--tp-positive\)!important/);
+ assert.match(layer,/\.tp-calendar-month\{grid-auto-rows:minmax\(153px,auto\)/);
+ assert.match(layer,/\.tp-focus-file-drop-overlay\{position:absolute;inset:0/);
+ assert.match(layer,/accent-color:#159b8c!important/);
+ assert.match(layer,/\.tp-timeline-pick\{\s*background:var\(--tp-matte-pink\)!important/);
+ const attachments=read('../src/TestPageFocusAttachments.tsx');
+ assert.match(attachments,/closest<HTMLElement>\('\.tp-focus-dialog,\.tp-subtask-focus-dialog'\)/);
+ assert.match(attachments,/removeEventListener\('drop',drop\)/);
 });
