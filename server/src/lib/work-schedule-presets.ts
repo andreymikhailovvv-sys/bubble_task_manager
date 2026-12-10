@@ -28,7 +28,7 @@ export async function applySchedulePreset(tx:Prisma.TransactionClient,organizati
   for(const label of entry.items){
    let item=await tx.organizationDictionaryItem.findFirst({where:{dictionaryId:dictionary.id,label:{equals:label,mode:'insensitive'}}});
    if(!item&& (entry.code==='venues'||wasMissing))item=await tx.organizationDictionaryItem.create({data:{dictionaryId:dictionary.id,label,sortOrder:await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id}})}});
-   if(item&&!item.archivedAt&&entry.code==='venues'&&!layouts[item.id])layouts[item.id]=preset==='cosmos'?cosmosLayout:territoryLayout;
+   if(item&&!item.archivedAt&&entry.code==='venues'){const current=jsonObject(layouts[item.id]);layouts[item.id]=Object.keys(current).length?{...current,preset}:preset==='cosmos'?cosmosLayout:territoryLayout;}
   }
  }
  await tx.organization.update({where:{id:organizationId},data:{scheduleLayouts:layouts as Prisma.InputJsonObject}});
