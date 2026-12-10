@@ -107,12 +107,13 @@ workInvitationRouter.post('/:token/provision',asyncHandler(async(req,res)=>{
  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code)){res.status(409).json({error:'Приглашение уже использовано или запрошено одновременно'});return;}throw e;}
 }));
 
-workInvitationRouter.post('/:token/service-session',asyncHandler(async(req,res)=>{
- if(!req.is('application/json')||!validInvitationToken(req.params.token)){res.status(404).json({error:'Недействительная ссылка'});return;}
+workInvitationRouter.post('/service-session',asyncHandler(async(req,res)=>{
+ const token=req.body?.token;
+ if(!req.is('application/json')||!validInvitationToken(token)){res.status(404).json({error:'Недействительная ссылка'});return;}
  if(process.env.NODE_ENV==='production'&&req.hostname.toLowerCase()!=='work.planirovych.ru'){res.status(403).json({error:'Откройте ссылку на work.planirovych.ru'});return;}
  try{
  const result=await prisma.$transaction(async tx=>{
-  const invitation=await tx.organizationInvitation.findUnique({where:{tokenHash:invitationTokenHash(req.params.token)}});
+  const invitation=await tx.organizationInvitation.findUnique({where:{tokenHash:invitationTokenHash(token)}});
   if(!invitation||invitation.purpose!=='service'||invitation.role!=='OWNER'||invitation.usedAt||invitation.revokedAt||invitation.expiresAt<=new Date()||invitation.createdById!==workServiceUserId(invitation.organizationId))return null;
   const member=await tx.organizationMember.findUnique({where:{organizationId_userId:{organizationId:invitation.organizationId,userId:invitation.createdById}},select:{id:true,role:true,user:{select:{id:true,workManagedOrganizationId:true}}}});
   if(!member||member.role!=='OWNER'||member.user.workManagedOrganizationId!==invitation.organizationId)return null;
