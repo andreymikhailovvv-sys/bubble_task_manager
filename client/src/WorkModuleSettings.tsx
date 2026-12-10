@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {type WorkModulePolicy,type WorkModuleKey,type WorkOptionalTab} from './lib/api';
 
-export const workTabs=[{key:'projects',name:'Поручения'},{key:'team',name:'Команда'},{key:'schedule',name:'Расписание'},{key:'storage',name:'Файлы'},{key:'data',name:'Данные'},{key:'social',name:'Социальные сети'},{key:'ai',name:'Общий чат с ИИ'}] as const;
+export const workTabs=[{key:'projects',name:'Поручения'},{key:'team',name:'Команда'},{key:'schedule',name:'Экскурсионное расписание'},{key:'storage',name:'Файлы'},{key:'data',name:'Данные'},{key:'social',name:'Социальные сети'},{key:'ai',name:'Общий чат с ИИ'}] as const;
 export const defaultWorkPolicy:WorkModulePolicy={enabledModules:['projects'],hiddenTabs:['ai']};
 export function getWorkPolicy(value:Partial<WorkModulePolicy>):WorkModulePolicy{
  return {enabledModules:value.enabledModules??defaultWorkPolicy.enabledModules,hiddenTabs:value.hiddenTabs??['ai']};

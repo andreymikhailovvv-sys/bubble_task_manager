@@ -210,7 +210,9 @@ workProjectsRouter.get('/:organizationId/assignments',asyncHandler(async(req,res
  const actor=await memberFor(req,res);if(!actor)return;
  const organizationId=req.params.organizationId,full=canManageOrganization(actor.role)||actor.role==='MANAGER';
  const tasks=await prisma.organizationWorkTask.findMany({where:{project:{organizationId},...(full?{}:{OR:[{assignedMemberId:actor.id},{createdByMemberId:actor.id}]})},select:{id:true,projectId:true,title:true,description:true,status:true,priority:true,dueAt:true,assignedMemberId:true,createdByMemberId:true,assignmentSeenAt:true,createdAt:true,updatedAt:true,project:{select:{id:true,name:true,isArchived:true}}},orderBy:[{status:'asc'},{dueAt:'asc'},{createdAt:'desc'}],take:501});
- res.json({tasks:tasks.slice(0,500).map(t=>({...t,projectLabel:t.project.id===workInboxId(organizationId)?null:t.project.name,archivedProject:t.project.isArchived,isNew:!t.project.isArchived&&t.assignedMemberId===actor.id&&t.createdByMemberId!==actor.id&&!t.assignmentSeenAt})),hasMore:tasks.length>500});
+ const counts=await prisma.organizationWorkSubtask.groupBy({by:['taskId','isDone'],where:{taskId:{in:tasks.slice(0,500).map(t=>t.id)}},_count:{_all:true}});
+ const progress=new Map<string,{total:number;done:number}>();for(const row of counts){const entry=progress.get(row.taskId)??{total:0,done:0};entry.total+=row._count._all;if(row.isDone)entry.done+=row._count._all;progress.set(row.taskId,entry);}
+ res.json({tasks:tasks.slice(0,500).map(t=>({...t,subtaskCount:progress.get(t.id)?.total??0,doneSubtaskCount:progress.get(t.id)?.done??0,projectLabel:t.project.id===workInboxId(organizationId)?null:t.project.name,archivedProject:t.project.isArchived,isNew:!t.project.isArchived&&t.assignedMemberId===actor.id&&t.createdByMemberId!==actor.id&&!t.assignmentSeenAt})),hasMore:tasks.length>500});
 }));
 workProjectsRouter.post('/:organizationId/assignments',asyncHandler(async(req,res)=>{
  const actor=await managerFor(req,res);if(!actor)return;

@@ -112,7 +112,7 @@ workConfigurationRouter.delete('/:organizationId/dictionaries/:dictionaryId',wri
  await recordWorkAudit(tx,dictionary.organizationId,req.user!.id,'DICTIONARY_UPDATED',dictionary.id,{archived:true});return {ok:true};
 }));
 async function saveItem(tx:Prisma.TransactionClient,req:Request){
- const dictionary=await dictionaryFor(tx,req),label=normalizeDepartmentName(req.body?.label),sortOrder=order(req.body?.sortOrder??0),shade=color(req.body?.color);
+ const dictionary=await dictionaryFor(tx,req),label=dictionary.code.startsWith('remembered_')?(typeof req.body?.label==='string'&&req.body.label.trim().length>=1&&req.body.label.trim().length<=240&&!/[\u0000-\u001f\u007f]/.test(req.body.label)?req.body.label.trim():null):normalizeDepartmentName(req.body?.label),sortOrder=order(req.body?.sortOrder??0),shade=color(req.body?.color);
  if(!label||sortOrder===null||shade===undefined)return bad('Укажите название, порядок и корректный цвет');
  const data={label,sortOrder,color:shade};
  let item;
@@ -150,6 +150,8 @@ async function saveField(tx:Prisma.TransactionClient,req:Request){
   if(await tx.organizationFieldDefinition.count({where:{organizationId,archivedAt:null}})>=100)return conflict('Лимит 100 полей');
   field=await tx.organizationFieldDefinition.create({data:{organizationId,...data}});
  }
+ if(b.remember===true&&field.kind==='text')await tx.organizationDictionary.upsert({where:{organizationId_code:{organizationId,code:'remembered_'+field.id}},create:{organizationId,code:'remembered_'+field.id,name:field.name},update:{name:field.name,archivedAt:null}});
+ else if(b.remember===false)await tx.organizationDictionary.updateMany({where:{organizationId,code:'remembered_'+field.id},data:{archivedAt:new Date()}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'FIELD_UPDATED',field.id,{name,kind:field.kind});return {field};
 }
 workConfigurationRouter.post('/:organizationId/fields',write('catalog',saveField));
@@ -158,6 +160,7 @@ workConfigurationRouter.delete('/:organizationId/fields/:fieldId',write('catalog
  const organizationId=req.params.organizationId;
  const changed=await tx.organizationFieldDefinition.updateMany({where:{id:req.params.fieldId,organizationId,archivedAt:null},data:{archivedAt:new Date()}});
  if(!changed.count)return missing();
+ await tx.organizationDictionary.updateMany({where:{organizationId,code:'remembered_'+req.params.fieldId},data:{archivedAt:new Date()}});
  await recordWorkAudit(tx,organizationId,req.user!.id,'FIELD_UPDATED',req.params.fieldId,{archived:true});return {ok:true};
 }));
 workConfigurationRouter.post('/:organizationId/catalog-template',write('catalog',async(tx,req)=>{

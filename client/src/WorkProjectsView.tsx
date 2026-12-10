@@ -1,15 +1,13 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {Archive,Check,FolderKanban,Plus,Trash2} from 'lucide-react';
+import {Archive,Check,FolderKanban,Plus,ChevronRight,UserRound,Clock3} from 'lucide-react';
 import {api,type WorkAssignment,type WorkCompanyTask,type WorkProject,type WorkTaskPriority,type WorkWorkspace} from './lib/api';
 import WorkTaskFocusDialog from './WorkTaskFocusDialog';
 import WorkCreateDialog from './WorkCreateDialog';
 
-const statuses={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Выполнена'};
 const priorities:Record<WorkTaskPriority,string>={LOW:'Низкий',NORMAL:'Обычный',HIGH:'Высокий',CRITICAL:'Критический'};
 const message=(e:unknown)=>e instanceof Error?e.message:'Операция не выполнена';
 export default function WorkProjectsView({organizationId,workspace,currentUserId}:{organizationId:string;workspace:WorkWorkspace;currentUserId:string}){
  const canManage=['OWNER','ADMIN','MANAGER'].includes(workspace.organization.projectRole??workspace.organization.role);
- const owner=workspace.organization.role==='OWNER';
  const [projects,setProjects]=useState<WorkProject[]>([]),[tasks,setTasks]=useState<WorkAssignment[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[more,setMore]=useState(false);
  const [projectFilter,setProjectFilter]=useState('all'),[statusFilter,setStatusFilter]=useState('active'),[query,setQuery]=useState('');
@@ -36,9 +34,9 @@ export default function WorkProjectsView({organizationId,workspace,currentUserId
  <small>{visible.length} поручений</small>
  {loading?<p role="status">Загружаем поручения…</p>:<div className="work-assignment-list">{visible.map(t=>{const canComplete=!t.archivedProject&&(canManage||(workspace.organization.projectRole??workspace.organization.role)==='MEMBER'&&!!member&&(t.assignedMemberId===member.id||t.createdByMemberId===member.id));const overdue=t.status!=='DONE'&&!!t.dueAt&&Date.parse(t.dueAt)<Date.now();return <article key={t.id} className={'work-assignment-card'+(t.status==='DONE'?' is-done':overdue?' is-overdue':'')}>
  {t.isNew&&<span className="work-assignment-new">Новое</span>}
- <button type="button" className="work-schedule-icon" aria-label={t.status==='DONE'?'Возобновить поручение':'Выполнить поручение'} disabled={!canComplete||busy} title={t.status==='DONE'?'Возобновить':'Выполнить'} onClick={()=>void run(async()=>{await api.updateWorkProjectTask(organizationId,t.projectId,t.id,{status:t.status==='DONE'?'TODO':'DONE'});await refresh();})}>{t.status==='DONE'?<Check size={18}/>:<span className="work-compact-task-dot"/>}</button>
- <button type="button" className="work-compact-task-open" onClick={()=>setFocus(t)}><span className="work-compact-task-content"><strong>{t.title}</strong><small>{statuses[t.status]} · {nameOf(t.assignedMemberId)}{t.dueAt?' · '+new Date(t.dueAt).toLocaleString('ru-RU'):''}</small></span>{t.projectLabel&&<span className="work-assignment-project-chip"><FolderKanban size={13}/>{t.projectLabel}</span>}<span className={'work-task-priority '+t.priority.toLowerCase()}>{priorities[t.priority]}</span></button>
- {canManage&&!t.archivedProject&&<>{owner&&<select className="work-assignment-project-select" aria-label={'Проект поручения '+t.title} title="Переместить поручение в проект" value={t.projectLabel?t.projectId:''} disabled={busy} onChange={e=>{const value=e.target.value;void run(async()=>{await api.moveWorkAssignment(organizationId,t.id,value||null);await refresh();});}}><option value="">Без проекта</option>{activeProjects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}<button type="button" className="work-compact-task-delete" title="Удалить поручение" aria-label={'Удалить '+t.title} disabled={busy} onClick={()=>{if(window.confirm('Удалить поручение?'))void run(async()=>{await api.deleteWorkProjectTask(organizationId,t.projectId,t.id);await refresh();});}}><Trash2 size={16}/></button></>}
+ <button type="button" className="work-schedule-icon" aria-label={t.status==='DONE'?'Возобновить поручение':'Выполнить поручение'} disabled={!canComplete||busy} title={t.status==='DONE'?'Возобновить':'Выполнить'} onClick={()=>void run(async()=>{await api.updateWorkProjectTask(organizationId,t.projectId,t.id,{status:t.status==='DONE'?'TODO':'DONE'});await refresh();})}>{t.status==='DONE'?<Check size={18}/>:null}</button>
+ <button type="button" className="work-compact-task-open" onClick={()=>setFocus(t)}><span className="work-compact-task-content"><strong>{t.title}</strong><span className="work-assignment-meta">{t.projectLabel&&<span className="work-assignment-project-chip" style={{'--assignment-project-color':['#3569ab','#99704b','#267966','#7953ae'][Array.from(t.projectId).reduce((n,c)=>n+c.charCodeAt(0),0)%4]} as import('react').CSSProperties}><i/>{t.projectLabel}</span>}<span className="work-assignment-person-chip"><UserRound size={12}/>{nameOf(t.assignedMemberId)}</span><small>{overdue&&<Clock3 size={12}/>} {t.dueAt?new Date(t.dueAt).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Без срока'}</small></span>{t.subtaskCount>0&&<span className="work-assignment-progress"><progress max={t.subtaskCount} value={t.doneSubtaskCount}/><small>{t.doneSubtaskCount}/{t.subtaskCount}</small></span>}</span><ChevronRight size={17} className="work-assignment-chevron"/></button>
+
  </article>;})}{!visible.length&&<p className="work-muted">Поручений пока нет.</p>}</div>}
  {more&&<p role="status">Показано не более 500 поручений и 200 проектов.</p>}
  </section>

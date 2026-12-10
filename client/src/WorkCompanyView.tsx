@@ -61,6 +61,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   },[id]);
+  useEffect(()=>{if(section!=='data'&&section!=='schedule')return;let live=true;void api.getWorkConfiguration(id).then(config=>{if(live)setConfiguration(config);}).catch(()=>{});return()=>{live=false;};},[id,section]);
   const act = async (callback: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true); setError('');
@@ -114,7 +115,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Поручения' : section === 'schedule' ? 'Расписание' : section === 'data' ? 'Данные' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Поручения' : section === 'schedule' ? 'Экскурсионное расписание' : section === 'data' ? 'Данные' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
@@ -122,7 +123,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       <div><div className="work-kicker">КОРПОРАТИВНОЕ ПРОСТРАНСТВО</div><h1>{organization.name}</h1><p className="work-lead">{sectionText} · Ваша роль: {currentUserId==='work-service-'+id?'Администратор сервиса':organization.roleName||labels[organization.role]}</p></div>
     </div>}
     {error && <div className="work-company-error" role="alert">{error}<button type="button" onClick={()=>setError('')}>Закрыть</button></div>}
-    {section === 'overview'&&scheduleVisible&&<div className="work-company-panel work-schedule-overview-link"><div><h2>Расписание</h2><p>Экскурсии, группы и служебные записи</p></div><button type="button" className="work-create-button" onClick={onOpenSchedule}>Открыть расписание <ArrowRight size={16}/></button></div>}
+    {section === 'overview'&&scheduleVisible&&<div className="work-company-panel work-schedule-overview-link"><div><h2>Экскурсионное расписание</h2><p>Экскурсии, группы и служебные записи</p></div><button type="button" className="work-create-button" onClick={onOpenSchedule}>Открыть расписание <ArrowRight size={16}/></button></div>}
     {section === 'overview' && (showCompanyCard ? <>
       <div className="work-company-stats">
         <article><UsersRound size={21}/><strong>{members.length}</strong><span>Участников</span></article>
@@ -200,7 +201,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
     {section === 'social'&&isWorkTabVisible(workspace.organization,'social')&&<WorkSocialView organizationId={id} currentUserId={currentUserId}/>}
-    {section === 'data'&&isWorkTabVisible(workspace.organization,'data')&&<WorkDirectoryView organizationId={id} canManage={hasPermission(workspace.organization,'schedule.manage')}/>}
+    {section === 'data'&&isWorkTabVisible(workspace.organization,'data')&&<WorkDirectoryView organizationId={id} configuration={configuration} canCatalog={hasPermission(workspace.organization,'catalog.manage')} onReload={reload} canManage={hasPermission(workspace.organization,'schedule.manage')}/>}
     {section === 'storage'&&isWorkTabVisible(workspace.organization,'storage')&&<WorkStorageView organizationId={id} canManage={hasPermission(workspace.organization,'storage.manage')}/>}
     {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} currentUserId={currentUserId} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}

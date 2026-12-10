@@ -8,7 +8,7 @@ export function parseScheduleLayout(value:unknown){
  if(!['grid','records'].includes(String(b.orientation))||!int(b.columns,1,12)||!int(b.width,100,320)||!int(b.start,0,23)||!int(b.end,0,23)||Number(b.start)>Number(b.end)||typeof b.publicRows!=='boolean'||typeof b.notice!=='string'||b.notice.length>1000||!Array.isArray(b.rows)||b.rows.length>110||!b.rows.includes('title'))return null;
  const rows=[...new Set(b.rows)];if(rows.some(k=>typeof k!=='string'||(!allowedRows.includes(k)&&!/^custom:[a-zA-Z0-9_-]{1,128}$/.test(k))))return null;
  const labels:Record<string,string>={};for(const [key,val] of Object.entries(jsonObject(b.labels))){if(!rows.includes(key)||typeof val!=='string'||val.length>120)return null;labels[key]=val;}
- return {orientation:b.orientation as string,columns:b.columns as number,width:b.width as number,start:b.start as number,end:b.end as number,publicRows:b.publicRows,notice:b.notice,rows:rows as string[],labels};
+ return {...(b.preset==='cosmos'||b.preset==='territory'?{preset:b.preset}:{}),orientation:b.orientation as string,columns:b.columns as number,width:b.width as number,start:b.start as number,end:b.end as number,publicRows:b.publicRows,notice:b.notice,rows:rows as string[],labels};
 }
 export const excursionTemplate=[
  {code:'venues',name:'Площадки',items:['Космос','Слово','Буран']},
@@ -28,7 +28,7 @@ export async function applySchedulePreset(tx:Prisma.TransactionClient,organizati
   for(const label of entry.items){
    let item=await tx.organizationDictionaryItem.findFirst({where:{dictionaryId:dictionary.id,label:{equals:label,mode:'insensitive'}}});
    if(!item&& (entry.code==='venues'||wasMissing))item=await tx.organizationDictionaryItem.create({data:{dictionaryId:dictionary.id,label,sortOrder:await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id}})}});
-   if(item&&!item.archivedAt&&entry.code==='venues'&&!layouts[item.id])layouts[item.id]=preset==='cosmos'?cosmosLayout:territoryLayout;
+   if(item&&!item.archivedAt&&entry.code==='venues'){const current=jsonObject(layouts[item.id]);layouts[item.id]=Object.keys(current).length?{...current,preset}:preset==='cosmos'?cosmosLayout:territoryLayout;}
   }
  }
  await tx.organization.update({where:{id:organizationId},data:{scheduleLayouts:layouts as Prisma.InputJsonObject}});

@@ -17,7 +17,7 @@ const time=(n:number|null)=>n===1440?'23:59':minuteLabel(n??660);
 
 export default function WorkShiftDialog({organizationId,workspace,configuration,selectedVenue,shifts,day,onClose,onSaved}:{organizationId:string;workspace:WorkWorkspace;configuration:WorkConfiguration;selectedVenue:string;shifts:WorkShifts;day:string;onClose:()=>void;onSaved:()=>void}){
  const venues=dictionaryItems(configuration,'venues');
- const [venue,setVenue]=useState(selectedVenue),[data,setData]=useState(shifts),[team,setTeam]=useState('1 смена'),[mode,setMode]=useState<'pattern'|'exception'>('pattern');
+ const [venue,setVenue]=useState(selectedVenue),[data,setData]=useState(shifts),[team,setTeam]=useState(()=>shifts.patterns.find(p=>p.venueItemId===selectedVenue&&shiftState(shifts,p.memberId,day).kind==='WORK')?.teamName||'1 смена'),[mode,setMode]=useState<'pattern'|'exception'>('pattern');
  const [selected,setSelected]=useState<string[]>([]),[member,setMember]=useState(''),[name,setName]=useState(''),[link,setLink]=useState('');
  const [date,setDate]=useState(day),[work,setWork]=useState(2),[off,setOff]=useState(2),[start,setStart]=useState('11:00'),[end,setEnd]=useState('21:00'),[kind,setKind]=useState<WorkShiftException['kind']>('OFF');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');

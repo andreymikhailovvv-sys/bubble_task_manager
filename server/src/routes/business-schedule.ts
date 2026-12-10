@@ -80,7 +80,7 @@ async function customValues(tx:Prisma.TransactionClient,organizationId:string,va
   const v=Object.prototype.hasOwnProperty.call(incoming,field.id)?incoming[field.id]:old[field.id];
   if(v===undefined||v===null||v===''){if(required&&field.visible&&field.required&&!freeText['custom:'+field.id])return bad('Заполните поле «'+field.name+'»');continue;}
   if(!field.visible){if(old[field.id]!==undefined&&old[field.id]!==null)entries[field.id]=old[field.id] as Prisma.InputJsonValue;continue;}
-  if(field.kind==='text'){const val=text(v,4000);if(val!==null)entries[field.id]=val;else if(required&&field.required)return bad('Заполните поле «'+field.name+'»');}
+  if(field.kind==='text'){const val=text(v,4000);if(val!==null){entries[field.id]=val;if(Object.prototype.hasOwnProperty.call(incoming,field.id)&&val.length<=240){const dictionary=await tx.organizationDictionary.findUnique({where:{organizationId_code:{organizationId,code:'remembered_'+field.id}}});if(dictionary&&!dictionary.archivedAt){const found=await tx.organizationDictionaryItem.findFirst({where:{dictionaryId:dictionary.id,label:{equals:val,mode:'insensitive'}}});if(!found&&await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id}})<500)await tx.organizationDictionaryItem.create({data:{dictionaryId:dictionary.id,label:val}});}}}else if(required&&field.required)return bad('Заполните поле «'+field.name+'»');}
   else if(field.kind==='number'){if(typeof v!=='number'||!Number.isFinite(v))return bad('Поле «'+field.name+'» должно быть числом');entries[field.id]=v;}
   else if(field.kind==='list'){
    if(!field.dictionaryId)return bad('Поле не связано со справочником');
@@ -214,6 +214,17 @@ async function existingEvent(tx:Prisma.TransactionClient,req:Request){
  if(!Number.isInteger(req.body?.revision)||req.body.revision!==current.revision)return conflict('Запись уже изменена. Обновите расписание.');
  return current;
 }
+workScheduleRouter.post('/:organizationId/schedule/excursion-types',write(async(tx,req)=>{
+ const organizationId=req.params.organizationId,actor=await access(tx,req,true);
+ if(!hasWorkPermission(actor,'catalog.manage'))throw new ScheduleError(403,'Нет прав на настройку видов экскурсий');
+ const label=text(req.body?.label,80,true)!;
+ const dictionary=await tx.organizationDictionary.upsert({where:{organizationId_code:{organizationId,code:'excursion_types'}},create:{organizationId,code:'excursion_types',name:'Виды экскурсий'},update:{archivedAt:null}});
+ const old=await tx.organizationDictionaryItem.findFirst({where:{dictionaryId:dictionary.id,label:{equals:label,mode:'insensitive'}}});
+ if(old)return {item:old.archivedAt?await tx.organizationDictionaryItem.update({where:{id:old.id},data:{archivedAt:null}}):old};
+ if(await tx.organizationDictionaryItem.count({where:{dictionaryId:dictionary.id,archivedAt:null}})>=500)return conflict('Лимит 500 значений');
+ const item=await tx.organizationDictionaryItem.create({data:{dictionaryId:dictionary.id,label}});
+ await recordWorkAudit(tx,organizationId,req.user!.id,'DICTIONARY_ITEM_UPDATED',item.id,{dictionaryId:dictionary.id,label});return {item};
+}));
 workScheduleRouter.get('/:organizationId/schedule/resources',asyncHandler(async(req,res)=>{
  try{await access(prisma,req);res.json({resources:await prisma.organizationScheduleResource.findMany({where:{organizationId:req.params.organizationId,archivedAt:null},orderBy:{name:'asc'},take:500})});}catch(e){respond(res,e);}
 }));
@@ -507,6 +518,8 @@ workScheduleRouter.post('/:organizationId/schedule/layout',write(async(tx,req)=>
  const scope=await sheetScope(tx,organizationId,req.body?.venue),layout=parseScheduleLayout(req.body?.layout);
  if(!layout)return bad('Некорректный формат таблицы');
  const org=await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{scheduleLayouts:true}});
+ const existingPreset=jsonObject(jsonObject(org.scheduleLayouts)[scope]).preset;
+ if(existingPreset==='cosmos'||existingPreset==='territory')layout.preset=existingPreset;else delete layout.preset;
  const fields=await tx.organizationFieldDefinition.findMany({where:{organizationId,scope:'excursion',visible:true,archivedAt:null},select:{id:true}});
  if(layout.rows.some(k=>k.startsWith('custom:')&&!fields.some(f=>'custom:'+f.id===k)))return bad('Неизвестное поле');
  await tx.organization.update({where:{id:organizationId},data:{scheduleLayouts:{...jsonObject(org.scheduleLayouts),[scope]:layout} as Prisma.InputJsonObject}});

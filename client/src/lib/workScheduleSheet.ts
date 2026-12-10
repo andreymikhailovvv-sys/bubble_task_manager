@@ -4,16 +4,16 @@ export const SHEET_ROWS=[
  ['title','Название экскурсии'],['customerName','Организация/Ф.И.О.'],['customerPhone','Имя, телефон'],['participantDetails','Кол-во человек'],['paymentItemId','платно/бесплатно'],['paymentComment','Комментарий к оплате'],['transport','Транспорт'],['notes','Другой комментарий'],['guideMemberIds','Экскурсовод'],['recordedByMemberId','Кто записал группу'],['time','Время']
 ] as const;
 export type SheetRow=typeof SHEET_ROWS[number][0];
-export type SheetSettings={columns:number;width:number;start:number;end:number;rows:string[];publicRows:boolean;notice:string;orientation:'grid'|'records';labels:Record<string,string>};
-export const defaultSheetSettings:SheetSettings={columns:5,width:160,start:11,end:21,rows:SHEET_ROWS.filter(r=>r[0]!=='time').map(r=>r[0]),publicRows:true,notice:'',orientation:'grid',labels:{}};
+export type SheetSettings={preset?:'cosmos'|'territory';columns:number;width:number;start:number;end:number;rows:string[];publicRows:boolean;notice:string;orientation:'grid'|'records';labels:Record<string,string>};
+export const defaultSheetSettings:SheetSettings={preset:'cosmos',columns:5,width:160,start:11,end:21,rows:SHEET_ROWS.filter(r=>r[0]!=='time').map(r=>r[0]),publicRows:true,notice:'',orientation:'grid',labels:{}};
 export const basicSheetSettings:SheetSettings={columns:2,width:160,start:9,end:18,rows:['title','notes'],publicRows:false,notice:'',orientation:'grid',labels:{title:'Название записи',notes:'Примечания'}};
-export const territorySheetSettings:SheetSettings={columns:1,width:200,start:10,end:20,rows:['paymentComment','time','title','participantDetails','guideMemberIds','customerPhone','notes'],publicRows:false,notice:'',orientation:'records',labels:{paymentComment:'Служебная отметка',title:'Название программы',participantDetails:'Фактическое кол-во, Сумма',customerPhone:'Контакт заказчика',notes:'Примечания'}};
+export const territorySheetSettings:SheetSettings={preset:'territory',columns:1,width:200,start:10,end:20,rows:['paymentComment','time','title','participantDetails','guideMemberIds','customerPhone','notes'],publicRows:false,notice:'',orientation:'records',labels:{paymentComment:'Служебная отметка',title:'Название программы',participantDetails:'Фактическое кол-во, Сумма',customerPhone:'Контакт заказчика',notes:'Примечания'}};
 export function normalizeSheetSettings(raw:unknown):SheetSettings{
  const v=raw&&typeof raw==='object'?raw as Partial<SheetSettings>&{preset?:string}:{};
  const base=v.preset==='cosmos'?defaultSheetSettings:v.preset==='territory'?territorySheetSettings:basicSheetSettings;
  const number=(x:unknown,min:number,max:number,fallback:number)=>typeof x==='number'&&Number.isInteger(x)&&x>=min&&x<=max?x:fallback;
  const start=number(v.start,0,23,base.start),end=number(v.end,start,23,Math.max(start,base.end));
- return {columns:number(v.columns,1,12,base.columns),width:number(v.width,100,320,base.width),start,end,rows:Array.isArray(v.rows)?[...new Set([...v.rows.filter(r=>typeof r==='string'),'title'])].slice(0,110):[...base.rows],publicRows:typeof v.publicRows==='boolean'?v.publicRows:base.publicRows,notice:typeof v.notice==='string'?v.notice.slice(0,1000):'',orientation:v.orientation==='records'?'records':v.orientation==='grid'?'grid':base.orientation,labels:{...base.labels,...(v.labels??{})}};
+ return {preset:v.preset==='cosmos'||v.preset==='territory'?v.preset:undefined,columns:number(v.columns,1,12,base.columns),width:number(v.width,100,320,base.width),start,end,rows:Array.isArray(v.rows)?[...new Set([...v.rows.filter(r=>typeof r==='string'),'title'])].slice(0,110):[...base.rows],publicRows:typeof v.publicRows==='boolean'?v.publicRows:base.publicRows,notice:typeof v.notice==='string'?v.notice.slice(0,1000):'',orientation:v.orientation==='records'?'records':v.orientation==='grid'?'grid':base.orientation,labels:{...base.labels,...(v.labels??{})}};
 }
 export function sheetSlot(event:WorkScheduleEvent){const local=calendarLocal(event.startsAt);return {day:local.slice(0,10),minute:Number(local.slice(11,13))*60+Number(local.slice(14,16))};}
 export function sheetSlots(events:WorkScheduleEvent[],settings:SheetSettings){

@@ -16,7 +16,7 @@ const sections = [
   { id: 'overview', title: 'Обзор', icon: LayoutDashboard, summary: 'Стартовая страница корпоративного пространства.' },
   { id: 'data', title: 'Данные', icon: Layers3, summary: 'Справочники организации.' },
   { id: 'storage', title: 'Файлы', icon: HardDrive, summary: 'Документы и общие файлы организации.' },
-  { id: 'schedule', title: 'Расписание', icon: CalendarDays, summary: 'Экскурсии, группы и служебные записи.' },
+  { id: 'schedule', title: 'Экскурсионное расписание', icon: CalendarDays, summary: 'Экскурсии, группы и служебные записи.' },
   { id: 'social', title: 'Социальные сети', icon: MessageSquareText, summary: 'Контент-планы, редактура и календарь публикаций.' },
   { id: 'projects', title: 'Поручения', icon: FolderKanban, summary: 'Проекты, исполнители, сроки и согласования.' },
   { id: 'team', title: 'Команда', icon: UsersRound, summary: 'Сотрудники, подразделения и роли.' },
@@ -240,7 +240,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
               <div className="work-config-checks">
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('projects')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'projects']:p.enabledModules.filter(k=>k!=='projects')}))}/> Поручения</label>
                 <label><input type="checkbox" checked={!createPolicy.hiddenTabs.includes('team')} onChange={e=>setCreatePolicy(p=>({...p,hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='team'):[...p.hiddenTabs,'team']}))}/> Команда в меню</label>
-                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Расписание</label>
+                <label><input type="checkbox" checked={createPolicy.enabledModules.includes('schedule')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'schedule']:p.enabledModules.filter(k=>k!=='schedule')}))}/> Экскурсионное расписание</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('storage')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'storage']:p.enabledModules.filter(k=>k!=='storage')}))}/> Файлы</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('social')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'social']:p.enabledModules.filter(k=>k!=='social')}))}/> Социальные сети</label>
                 <label><input type="checkbox" checked={createPolicy.enabledModules.includes('ai')} onChange={e=>setCreatePolicy(p=>({...p,enabledModules:e.target.checked?[...p.enabledModules,'ai']:p.enabledModules.filter(k=>k!=='ai'),hiddenTabs:e.target.checked?p.hiddenTabs.filter(k=>k!=='ai'):[...new Set([...p.hiddenTabs,'ai' as const])]}))}/> Общий чат с ИИ</label>

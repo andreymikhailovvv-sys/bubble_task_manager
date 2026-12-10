@@ -50,7 +50,11 @@ test('Work projects and tasks are tenant-owned, separate from personal task tabl
   assert.match(client,/<h2>Поручения<\/h2>/);
   assert.match(client,/api\.listWorkAssignments\(organizationId\)/);
   assert.match(client,/api\.createWorkAssignment\(organizationId,\{[^}]*projectId:projectId\|\|null\}/);
-  assert.match(client,/api\.moveWorkAssignment\(organizationId,t\.id,value\|\|null\)/);
+  const focus=await read('../../client/src/WorkTaskFocusDialog.tsx');
+  assert.match(focus,/api\.moveWorkAssignment\(organizationId,current\.id,value\|\|null\)/);
+  assert.doesNotMatch(client,/className="work-assignment-project-select"/);
+  assert.match(client,/work-assignment-person-chip/);
+  assert.match(client,/work-assignment-progress/);
   assert.match(api,/get\('\/:organizationId\/assignments',asyncHandler\(async\(req,res\)=>\{\s*const actor=await memberFor\(req,res\)/);
   assert.match(api,/post\('\/:organizationId\/assignments',asyncHandler\(async\(req,res\)=>\{\s*const actor=await managerFor\(req,res\)/);
   assert.match(api,/patch\('\/:organizationId\/assignments\/:taskId\/project',asyncHandler\(async\(req,res\)=>\{\s*const actor=await managerFor\(req,res\)/);

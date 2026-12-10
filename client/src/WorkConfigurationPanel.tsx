@@ -18,7 +18,7 @@ const permissions:[WorkPermission,string][]=[
  ['catalog.manage','Настройка справочников и полей'],
  ['tabs.manage','Настройка вкладок организации']
 ];
-const roleTabs=[['projects','Проекты'],['team','Команда'],['schedule','Расписание'],['storage','Файлы'],['social','Социальные сети'],['ai','Общий чат с ИИ']] as const;
+const roleTabs=[['projects','Проекты'],['team','Команда'],['schedule','Экскурсионное расписание'],['storage','Файлы'],['social','Социальные сети'],['ai','Общий чат с ИИ']] as const;
 const standard:WorkRole[]=['OWNER','ADMIN','MANAGER','MEMBER','VIEWER'];
 export function canManageRoles(subject:WorkAccess&{role:WorkRole}){return !subject.customRoleId&&['OWNER','ADMIN','MANAGER'].includes(subject.role);}
 export function hasPermission(subject:WorkAccess&{role:WorkRole},permission:WorkPermission){
@@ -81,6 +81,7 @@ function ConfigurationEditor({id,editor,configuration,onClose,onSaved}:{id:strin
  const [dictionaryId,setDictionaryId]=useState(editor.type==='field'?editor.field?.dictionaryId??'':'');
  const [sortOrder,setSortOrder]=useState(editor.type==='item'?editor.item?.sortOrder??0:editor.type==='field'?editor.field?.sortOrder??0:0);
  const [required,setRequired]=useState(editor.type==='field'?editor.field?.required??false:false);
+ const [remember,setRemember]=useState(editor.type==='field'&&!!configuration.dictionaries.find(d=>d.code==='remembered_'+editor.field?.id));
  const [visible,setVisible]=useState(editor.type==='field'?editor.field?.visible??true:true);
  const [color,setColor]=useState(editor.type==='item'?editor.item?.color??'':'');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -88,7 +89,7 @@ function ConfigurationEditor({id,editor,configuration,onClose,onSaved}:{id:strin
   try{
    const base=editor.type==='dictionary'?'dictionaries':editor.type==='item'?'dictionaries/'+encodeURIComponent(editor.dictionary.id)+'/items':'fields';
    const path=existing?base+'/'+encodeURIComponent(existing.id):base;
-   const body=editor.type==='dictionary'?{name}:editor.type==='item'?{label:name,sortOrder,color:color||null}:{scope:'excursion',name,kind,dictionaryId:kind==='list'?dictionaryId:null,sortOrder,required,visible};
+   const body=editor.type==='dictionary'?{name}:editor.type==='item'?{label:name,sortOrder,color:color||null}:{scope:'excursion',name,kind,dictionaryId:kind==='list'?dictionaryId:null,sortOrder,required,visible,remember:kind==='text'&&remember};
    await api.saveWorkConfiguration(id,path,existing?'PATCH':'POST',body);
    await onSaved();onClose();
   }catch(e){setError(errorText(e));}finally{setBusy(false);}
@@ -99,7 +100,7 @@ function ConfigurationEditor({id,editor,configuration,onClose,onSaved}:{id:strin
   {editor.type==='field'&&<>
    <label>Тип поля<select disabled={!!existing} value={kind} onChange={e=>setKind(e.target.value as WorkFieldKind)}>{Object.entries(fieldNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    {kind==='list'&&<label>Справочник<select required disabled={!!existing} value={dictionaryId} onChange={e=>setDictionaryId(e.target.value)}><option value="">Выберите справочник</option>{configuration.dictionaries.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
-   <div className="work-config-checks"><label><input type="checkbox" checked={visible} onChange={e=>{setVisible(e.target.checked);if(!e.target.checked)setRequired(false);}}/> Показывать поле</label><label><input type="checkbox" disabled={!visible} checked={required} onChange={e=>setRequired(e.target.checked)}/> Обязательное поле</label></div>
+   <div className="work-config-checks"><label><input type="checkbox" checked={visible} onChange={e=>{setVisible(e.target.checked);if(!e.target.checked)setRequired(false);}}/> Показывать поле</label><label><input type="checkbox" disabled={!visible} checked={required} onChange={e=>setRequired(e.target.checked)}/> Обязательное поле</label>{kind==='text'&&<label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Запоминать введённые значения в разделе «Данные»</label>}</div>
   </>}
   {editor.type!=='dictionary'&&<label>Порядок отображения<input type="number" min={0} max={10000} required value={sortOrder} onChange={e=>setSortOrder(Number(e.target.value))}/></label>}
   {editor.type==='item'&&<label>Цвет (необязательно)<div className="work-panel-actions"><input type="color" value={color||'#8a73b8'} onChange={e=>setColor(e.target.value)}/><button type="button" className="secondary-button" onClick={()=>setColor('')}>Без цвета</button>{color||'Не выбран'}</div></label>}
@@ -127,7 +128,7 @@ export default function WorkConfigurationPanel({organization,configuration,mode,
   <section className="work-company-panel">
    <div className="work-company-panel-title"><div><h2><BookOpen size={18}/> Справочники</h2><p>Единые списки значений организации.</p></div><button className="work-create-button" type="button" onClick={()=>setEditor({type:'dictionary'})}><Plus size={16}/> Создать справочник</button></div>
    <button className="work-create-button" disabled={busy} type="button" onClick={()=>void act('catalog-template','POST','Добавить стартовые справочники экскурсионного отдела? Существующие записи не будут изменены.')}>Добавить экскурсионный шаблон</button>
-   {configuration.dictionaries.map(d=><div className="work-config-group" key={d.id}><div className="work-config-row"><button type="button" className="work-config-open" onClick={()=>setExpanded(old=>old===d.id?null:d.id)}><strong>{d.name}</strong><small>{d.items.length} значений</small></button>{actions(()=>setEditor({type:'dictionary',dictionary:d}),'dictionaries/'+encodeURIComponent(d.id))}</div>
+   {configuration.dictionaries.filter(d=>d.code!=='resources'&&!d.code.startsWith('remembered_')).map(d=><div className="work-config-group" key={d.id}><div className="work-config-row"><button type="button" className="work-config-open" onClick={()=>setExpanded(old=>old===d.id?null:d.id)}><strong>{d.name}</strong><small>{d.items.length} значений</small></button>{actions(()=>setEditor({type:'dictionary',dictionary:d}),'dictionaries/'+encodeURIComponent(d.id))}</div>
     {expanded===d.id&&<div className="work-config-items">{d.items.map(item=><div className="work-config-row" key={item.id}><div>{item.color&&<i className="work-config-dot" style={{background:item.color}}/>}{item.label}</div>{actions(()=>setEditor({type:'item',dictionary:d,item}),'dictionaries/'+encodeURIComponent(d.id)+'/items/'+encodeURIComponent(item.id))}</div>)}<button className="work-create-button" type="button" onClick={()=>setEditor({type:'item',dictionary:d})}><Plus size={16}/> Добавить значение</button></div>}
    </div>)}
    {!configuration.dictionaries.length&&<p>Справочники пока не созданы.</p>}
