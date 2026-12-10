@@ -79,7 +79,7 @@ export default function WorkScheduleView({organizationId,currentUserId,workspace
  const conflicts=useMemo(()=>{const ids=new Set<string>();for(const day of range.days){for(const {event,start,end} of layoutCalendarDay(events,day)){if(!event.isDraft&&event.status==='SCHEDULED'&&event.kind==='excursion'&&event.guideMemberIds.some(id=>{const a=shiftState({...shifts,patterns:shifts.patterns.filter(p=>!p.inferred)},id,day);return a.kind!=='UNKNOWN'&&(a.kind!=='WORK'||start<(a.startMinute??0)||end>(a.endMinute??1440));}))ids.add(event.id);}}return ids.size;},[events,range.days,shifts]);
  const refreshAll=()=>setRefresh(r=>r+1);
  const create=(d=day,minute=660,kind:WorkScheduleKind='excursion')=>setEditor({seed:{day:d,minute,venue,kind}});
- const saved=(targetDay:string)=>{setDay(targetDay);refreshAll();};
+ const saved=(targetDay:string)=>{setDay(targetDay);refreshAll();void onConfigurationReload().catch(e=>setError(errorText(e)));};
  const navigate=(step:number)=>setDay(d=>view==='table'||view==='month'?new Date(Date.UTC(Number(d.slice(0,4)),Number(d.slice(5,7))-1+step,1)).toISOString().slice(0,10):addCalendarDays(d,step*(view==='day'?1:7)));
  const label=(range.days.length===1?dayLabel(range.days[0]):dayLabel(range.days[0],true)+' – '+dayLabel(range.days[range.days.length-1],true))+' · '+day.slice(0,4);
  const venueColors=['#5277a8','#8a73b8','#43867f','#b67a46','#b6668a','#568665','#9b802f','#ad7845'];
