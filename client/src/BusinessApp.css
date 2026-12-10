@@ -661,3 +661,20 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-assignment-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
 .work-root .work-assignment-filters select{background:var(--work-input);color:var(--work-text);border:1px solid var(--work-control-border);border-radius:8px;padding:8px;max-width:100%}
 @media(max-width:600px){.work-root .work-assignment-card{flex-wrap:wrap}.work-root .work-assignment-project-select{margin-left:auto}}
+
+/* White cards on the light workspace, with the same subtle elevation in both themes. */
+.work-root :is(.work-assignment-card,.work-member,.work-department,.work-config-row,.work-overview-project,.work-overview-task,.work-schedule-resource,.work-storage-item,.work-simple-subtask-row){
+ background:var(--work-surface);border:1px solid var(--work-border);box-shadow:0 2px 7px color-mix(in srgb,var(--work-shadow) 45%,transparent);border-radius:13px;
+}
+.work-root :is(.work-assignment-card,.work-member,.work-department,.work-config-row,.work-overview-project,.work-overview-task,.work-schedule-resource,.work-storage-item):hover{background:var(--work-surface);border-color:var(--work-accent-border);box-shadow:0 3px 12px color-mix(in srgb,var(--work-shadow) 60%,transparent)}
+.work-root .work-overview-project-tasks button{background:var(--work-surface);border-color:var(--work-border)}
+.work-root .work-overview-metrics article{background:var(--work-surface);border-color:var(--work-border);box-shadow:var(--work-card-shadow)}
+.work-root .work-overview-metrics article strong,.work-root .work-overview-metrics .attention strong{color:var(--work-text)}
+.work-root .work-overview-metrics article svg{color:var(--work-metric-tone)}
+.work-root .work-assignment-card.is-overdue{background:var(--work-danger-soft);border-color:var(--work-danger-border)}
+.work-root .work-storage-list{display:grid;gap:8px;background:transparent;border:0}
+.work-root .work-storage-item:last-child{border-bottom:1px solid var(--work-border)}
+.work-root .work-assignment-card{position:relative}
+.work-root .work-assignment-card:has(.work-assignment-new){padding-top:17px}
+.work-assignment-new{position:absolute;top:3px;right:9px;border-radius:6px;padding:1px 7px;background:var(--work-accent-soft);color:var(--work-accent);font-size:10px;font-weight:700;line-height:14px}
+.work-root .work-nav .work-new-count{margin-left:auto;display:inline-flex;min-width:21px;height:21px;align-items:center;justify-content:center;padding:0 5px;border-radius:8px;background:var(--work-accent);color:var(--work-surface);font-size:11px;font-weight:750}
