@@ -9,11 +9,12 @@ import WorkQuickAi from './WorkQuickAi';
 import {isWorkTabVisible,isWorkChatEnabled} from './WorkModuleSettings';
 import WorkInvitationJoin from './WorkInvitationJoin';
 
-type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'settings';
+type Section = 'overview' | 'projects' | 'team' | 'schedule' | 'storage' | 'social' | 'data' | 'settings';
 type Phase = 'loading' | 'login' | 'ready' | 'forbidden' | 'setup' | 'error';
 type Access = { phase: Phase; user?: CurrentUser; message?: string };
 const sections = [
   { id: 'overview', title: 'Обзор', icon: LayoutDashboard, summary: 'Стартовая страница корпоративного пространства.' },
+  { id: 'data', title: 'Данные', icon: Layers3, summary: 'Справочники организации.' },
   { id: 'storage', title: 'Файлы', icon: HardDrive, summary: 'Документы и общие файлы организации.' },
   { id: 'schedule', title: 'Расписание', icon: CalendarDays, summary: 'Экскурсии, группы и служебные записи.' },
   { id: 'social', title: 'Социальные сети', icon: MessageSquareText, summary: 'Контент-планы, редактура и календарь публикаций.' },
