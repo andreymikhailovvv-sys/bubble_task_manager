@@ -28,6 +28,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
   const [title,setTitle]=useState(task.title);
   const [description,setDescription]=useState(task.description||'');
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [showParticipants,setShowParticipants]=useState(false);
   const [editingDescription,setEditingDescription]=useState(false);
   const [titleEditing,setTitleEditing]=useState(false);
   const [projects,setProjects]=useState<WorkProject[]>([]);
@@ -68,9 +69,9 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
       }
     };
     window.addEventListener('keydown',handler);
-    const original=document.body.style.overflow;document.body.style.overflow='hidden';
-    return()=>{window.removeEventListener('keydown',handler);document.body.style.overflow=original;};
+    return()=>{window.removeEventListener('keydown',handler);};
   },[onClose,settingsOpen,addingSubtask,subtaskDetail,subtaskComments,busy,editingDescription,titleEditing,description,current]);
+  useEffect(()=>{const original=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=original;};},[]);
   useEffect(()=>{
     let live=true;setSubtaskLoading(true);
     void api.workListSubtasks(organizationId,current.projectId,current.id).then(result=>{
@@ -123,7 +124,7 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
       <div className="tp-focus-scroll-body" onScroll={()=>{setFilterOpen(false);setProjectOpen(false);}}>
         <div className="tp-focus-description"><span className="tp-focus-description-label">Описание поручения</span>
           <ResizableDescriptionSurface storageKey={'btm:'+currentUserId+':work:focus-description-height'} initialHeight={146} minHeight={100} maxHeight={320} className="tp-focus-description-resizable">
-            <TaskDescriptionInput value={description} onChange={setDescription} readOnly={!manager} richInlineEditing enterCreatesLineBreak placeholder="Нажмите, чтобы добавить описание…" className="tp-focus-description-editor"/>
+            <TaskDescriptionInput value={description} onChange={setDescription} readOnly={!manager||busy} richInlineEditing enterCreatesLineBreak placeholder="Нажмите, чтобы добавить описание…" className="tp-focus-description-editor"/>
           </ResizableDescriptionSurface>
           {manager&&<div className="tp-focus-attachment-tools"><button type="button" className="tp-description-notes-button" onClick={()=>setEditingDescription(true)}><Settings2 size={15}/> Редактировать описание</button></div>}
         </div>
@@ -152,7 +153,8 @@ export default function WorkTaskFocusDialog({organizationId,task,workspace,curre
       <div className="tp-task-settings-row"><label htmlFor="work-focus-due"><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}}><CalendarDays size={15}/></span>Дата и время</label><input id="work-focus-due" type="datetime-local" value={current.dueAt?new Date(new Date(current.dueAt).getTime()-new Date(current.dueAt).getTimezoneOffset()*60000).toISOString().slice(0,16):''} disabled={!manager||busy} onChange={e=>void patch({dueAt:e.target.value?new Date(e.target.value).toISOString():null})}/></div>
       <div className="tp-task-settings-row"><label htmlFor="work-focus-priority"><span className="tp-task-field-icon" style={{background:'var(--tp-delete)'}}><Flag size={15}/></span>Важность</label><select id="work-focus-priority" className="tp-task-native-select" value={current.priority} disabled={!manager||busy} onChange={e=>void patch({priority:e.target.value as WorkTaskPriority})}>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
       <div className="tp-task-settings-row"><label htmlFor="work-focus-assignee"><span className="tp-task-field-icon" style={{background:'var(--tp-shared)'}}><Users size={15}/></span>Исполнитель</label><select id="work-focus-assignee" className="tp-task-native-select" value={current.assignedMemberId||''} disabled={!manager||busy} onChange={e=>void patch({assignedMemberId:e.target.value||null})}><option value="">Не назначен</option>{workspace.members.map(m=><option key={m.id} value={m.id}>{m.name||m.username||'Сотрудник'}</option>)}</select></div>
-      <div className="tp-task-settings-row"><label><span className="tp-task-field-icon" style={{background:'#596578'}}><FileText size={15}/></span>Создатель</label><span>{memberName(current.createdByMemberId)}</span></div>
+      <div className="tp-task-settings-row"><label><span className="tp-task-field-icon" style={{background:'#596578'}}><Users size={15}/></span>Участники поручения</label><button type="button" className="tp-secondary" aria-expanded={showParticipants} onClick={()=>setShowParticipants(v=>!v)}>{showParticipants?'Свернуть':'Показать'}</button>{showParticipants&&<div className="work-focus-participants"><p>Создатель: {memberName(current.createdByMemberId)}</p><p>Исполнитель: {memberName(current.assignedMemberId)}</p><p>Компания: {workspace.organization.name}</p></div>}</div>
+      {manager&&<div className="tp-task-settings-row"><label><span className="tp-task-field-icon" style={{background:'#596578'}}><FileText size={15}/></span>Описание</label><button type="button" className="tp-description-notes-button" onClick={()=>{setSettingsOpen(false);setEditingDescription(true);}}>Редактировать описание</button></div>}
       {error&&<p className="tp-alert" role="alert">{error}</p>}
       <footer className="tp-task-settings-actions"><span className="tp-task-settings-space"/><button type="button" className="tp-primary tp-action-complete" disabled={busy} onClick={()=>setSettingsOpen(false)}><Check size={16}/> Готово</button></footer>
     </div></section></div>}
