@@ -10,12 +10,12 @@ const PAGE=1000;
 const MAX_PAGES=200;
 const systemUser='work-directory-worker';
 let running=false;
-type Dataset='customers'|'guides';
+type Dataset='customers'|'guides'|`remembered_${string}`;
 
 async function writeSnapshot(config:WorkS3Config,organizationId:string,kind:Dataset,page:number,rows:ExcelValue[][],columns:string[],label:string){
  const folderId=workDirectoryFolderId(organizationId),id=folderId+'-'+kind+'-'+page;
  const name=label+(page===1?'':' ('+page+')')+'.xlsx';
- const bytes=buildExcelWorkbookBuffer({fileName:name,sheets:[{name:label,columns,rows}]}).buffer;
+ const bytes=buildExcelWorkbookBuffer({fileName:name,sheets:[{name:'Данные',columns,rows}]}).buffer;
  const sha256=storageHash(bytes),objectKey='work/v1/'+organizationId+'/directory/'+kind+'/'+page+'/'+randomUUID()+'.xlsx';
  let obsolete:string|null=null;
  await prisma.$transaction(async tx=>{
@@ -82,7 +82,7 @@ export async function runWorkDirectorySnapshots(){
     try{
      const id=workDirectoryFolderId(organizationId);
      await prisma.organizationStorageFolder.upsert({where:{id},create:{id,organizationId,parentId:null,name:'Данные'},update:{}});
-     if(config){await exportDataset(config,organizationId,'customers');await exportDataset(config,organizationId,'guides');}
+     if(config){await exportDataset(config,organizationId,'customers');await exportDataset(config,organizationId,'guides');const dictionaries=await prisma.organizationDictionary.findMany({where:{organizationId,archivedAt:null,code:{startsWith:'remembered_'}},include:{items:{where:{archivedAt:null},orderBy:{label:'asc'},take:500}}});for(const dictionary of dictionaries)await writeSnapshot(config,organizationId,dictionary.code as Dataset,1,dictionary.items.map(i=>[i.label]),['Значение'],dictionary.name);}
     }catch{console.warn('[Work] directory snapshot failed for organization',organizationId);}
    }
    cursor=organizations[organizations.length-1].id;
