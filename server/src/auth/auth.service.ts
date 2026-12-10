@@ -78,8 +78,8 @@ const resolveDeviceId = (req: { cookies?: Record<string, string> }) =>
   verifyDeviceCookie(req.cookies?.[DEVICE_COOKIE_NAME]);
 
 export const authService = {
-  sign(payload: AuthTokenPayload) {
-    return jwt.sign(payload, getJwtSecret(), { expiresIn: '30d' });
+  sign(payload: AuthTokenPayload, expiresIn: '30d'|'8h' = '30d') {
+    return jwt.sign(payload, getJwtSecret(), { expiresIn });
   },
   verify(token: string) {
     const payload = jwt.verify(token, getJwtSecret()) as Partial<AuthTokenPayload>;
