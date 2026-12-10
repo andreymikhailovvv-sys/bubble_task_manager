@@ -11,20 +11,22 @@ export default function WorkSubtaskDetailDialog({organizationId,projectId,taskId
 }){
  const role=workspace.organization.projectRole??workspace.organization.role;
  const manager=['OWNER','ADMIN','MANAGER'].includes(role);
- const canEdit=manager||role==='MEMBER'&&!!selfMemberId&&subtask.createdByMemberId===selfMemberId;
+ const canEdit=manager||role==='MEMBER'&&!!selfMemberId&&subtask.createdByMemberId===selfMemberId&&mayComplete!==false;
  const [title,setTitle]=useState(subtask.title);
  const [description,setDescription]=useState(subtask.description||'');
  const formId=useId();
  const canComplete=mayComplete??canEdit;
- const [due,setDue]=useState(subtask.dueAt?new Date(new Date(subtask.dueAt).getTime()-new Date(subtask.dueAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'');
+ const initialDue=subtask.dueAt?new Date(new Date(subtask.dueAt).getTime()-new Date(subtask.dueAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+ const [due,setDue]=useState(initialDue);
+ const changes=()=>({title,description,...(due!==initialDue?{dueAt:due?new Date(due).toISOString():null}:{})});
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const run=async(action:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить подзадачу');}finally{setBusy(false);}};
  const save=(event:FormEvent)=>{event.preventDefault();if(!canEdit)return;void run(async()=>{
-  const result=await api.workUpdateSubtask(organizationId,projectId,taskId,subtask.id,{title,description,dueAt:due?new Date(due).toISOString():null});
+  const result=await api.workUpdateSubtask(organizationId,projectId,taskId,subtask.id,changes());
   onUpdated(result.subtask);onClose();
  });};
  const complete=()=>{if(!canComplete)return;void run(async()=>{
-  const result=await api.workUpdateSubtask(organizationId,projectId,taskId,subtask.id,{...(canEdit?{title,description,dueAt:due?new Date(due).toISOString():null}:{}),isDone:!subtask.isDone});
+  const result=await api.workUpdateSubtask(organizationId,projectId,taskId,subtask.id,{...(canEdit?changes():{}),isDone:!subtask.isDone});
   onUpdated(result.subtask);onClose();
  });};
  const del=()=>{if(canEdit&&window.confirm('Удалить подзадачу?'))void run(async()=>{await api.workDeleteSubtask(organizationId,projectId,taskId,subtask.id);onDeleted(subtask.id);onClose();});};
