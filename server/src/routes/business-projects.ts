@@ -194,11 +194,23 @@ async function assignmentProject(tx:Prisma.TransactionClient,organizationId:stri
  if(typeof requested!=='string'||requested.length>128||requested===workInboxId(organizationId))return null;
  return tx.organizationProject.findFirst({where:{id:requested,organizationId,isArchived:false},select:{id:true,organizationId:true,isArchived:true}});
 }
+// Read state belongs to the current assignee. Reassignments reset it in the database.
+const unreadAssignments=(organizationId:string,memberId:string):Prisma.OrganizationWorkTaskWhereInput=>({project:{organizationId,isArchived:false},assignedMemberId:memberId,assignmentSeenAt:null,OR:[{createdByMemberId:null},{createdByMemberId:{not:memberId}}]});
+workProjectsRouter.get('/:organizationId/assignments/unread',asyncHandler(async(req,res)=>{
+ const actor=await memberFor(req,res);if(!actor)return;
+ const count=await prisma.organizationWorkTask.count({where:unreadAssignments(req.params.organizationId,actor.id)});
+ res.json({count});
+}));
+workProjectsRouter.post('/:organizationId/assignments/:taskId/seen',asyncHandler(async(req,res)=>{
+ const actor=await memberFor(req,res);if(!actor)return;
+ await prisma.organizationWorkTask.updateMany({where:{...unreadAssignments(req.params.organizationId,actor.id),id:req.params.taskId},data:{assignmentSeenAt:new Date()}});
+ res.json({ok:true});
+}));
 workProjectsRouter.get('/:organizationId/assignments',asyncHandler(async(req,res)=>{
  const actor=await memberFor(req,res);if(!actor)return;
  const organizationId=req.params.organizationId,full=canManageOrganization(actor.role)||actor.role==='MANAGER';
- const tasks=await prisma.organizationWorkTask.findMany({where:{project:{organizationId},...(full?{}:{OR:[{assignedMemberId:actor.id},{createdByMemberId:actor.id}]})},select:{id:true,projectId:true,title:true,description:true,status:true,priority:true,dueAt:true,assignedMemberId:true,createdByMemberId:true,createdAt:true,updatedAt:true,project:{select:{id:true,name:true,isArchived:true}}},orderBy:[{status:'asc'},{dueAt:'asc'},{createdAt:'desc'}],take:501});
- res.json({tasks:tasks.slice(0,500).map(t=>({...t,projectLabel:t.project.id===workInboxId(organizationId)?null:t.project.name,archivedProject:t.project.isArchived})),hasMore:tasks.length>500});
+ const tasks=await prisma.organizationWorkTask.findMany({where:{project:{organizationId},...(full?{}:{OR:[{assignedMemberId:actor.id},{createdByMemberId:actor.id}]})},select:{id:true,projectId:true,title:true,description:true,status:true,priority:true,dueAt:true,assignedMemberId:true,createdByMemberId:true,assignmentSeenAt:true,createdAt:true,updatedAt:true,project:{select:{id:true,name:true,isArchived:true}}},orderBy:[{status:'asc'},{dueAt:'asc'},{createdAt:'desc'}],take:501});
+ res.json({tasks:tasks.slice(0,500).map(t=>({...t,projectLabel:t.project.id===workInboxId(organizationId)?null:t.project.name,archivedProject:t.project.isArchived,isNew:!t.project.isArchived&&t.assignedMemberId===actor.id&&t.createdByMemberId!==actor.id&&!t.assignmentSeenAt})),hasMore:tasks.length>500});
 }));
 workProjectsRouter.post('/:organizationId/assignments',asyncHandler(async(req,res)=>{
  const actor=await managerFor(req,res);if(!actor)return;
@@ -216,6 +228,7 @@ workProjectsRouter.post('/:organizationId/assignments',asyncHandler(async(req,re
 }));
 workProjectsRouter.patch('/:organizationId/assignments/:taskId/project',asyncHandler(async(req,res)=>{
  const actor=await managerFor(req,res);if(!actor)return;
+ if(actor.role!=='OWNER'){res.status(403).json({error:'Проект может менять только владелец'});return;}
  const organizationId=req.params.organizationId;
  if(!Object.prototype.hasOwnProperty.call(req.body??{},'projectId')){res.status(400).json({error:'Укажите проект или null'});return;}
  try{
@@ -294,6 +307,7 @@ workProjectsRouter.patch('/:organizationId/projects/:projectId/tasks/:taskId',as
   const data:{title?:string;description?:string|null;status?:WorkTaskStatus;priority?:WorkTaskPriority;
     dueAt?:Date|null;assignedMemberId?:string|null}={};
   if (keys.includes('title')) {
+    if(member.role!=='OWNER'){res.status(403).json({error:'Название может менять только владелец'});return;}
     const title=validName(changes.title,240);
     if (!title){res.status(400).json({error:'Название задачи: 2–240 символов'});return;}
     data.title=title;
