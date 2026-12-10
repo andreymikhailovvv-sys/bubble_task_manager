@@ -282,7 +282,7 @@
 .work-root .work-schedule-segment button[aria-pressed=true]{background:var(--work-accent-soft);color:var(--work-accent);border-color:var(--work-accent-border)}
 .work-root .work-month-day{cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
 .work-root .work-month-day:hover{background:color-mix(in srgb,var(--work-accent) 4%,var(--work-surface));border-color:var(--work-accent-border);box-shadow:0 2px 8px var(--work-shadow)}
-.work-root .work-sheet-grid :is(th,td){position:relative}
+.work-root .work-sheet-grid tbody td,.work-root .work-sheet-grid tbody th:not(.work-sheet-time):not(.work-sheet-label){position:relative}
 .work-root .work-sheet-resize{position:absolute;z-index:5;touch-action:none;user-select:none;display:block;background:transparent}
 .work-root .work-sheet-resize-c{right:0;top:0;bottom:0;width:7px;cursor:col-resize}
 .work-root .work-sheet-resize-r{bottom:0;left:0;right:0;height:7px;cursor:row-resize}
@@ -293,3 +293,8 @@
 .work-root .work-sheet-shifts[data-editable-shift=true]:hover,.work-root .work-sheet-shift-button:hover{background:var(--work-accent-soft);color:var(--work-accent)}
 .work-root .work-sheet-shift-button{display:block;width:100%;text-align:left;padding:5px;border:0;background:transparent;color:inherit}
 .work-root .work-schedule-recurrence h3{display:flex;align-items:center;gap:6px;margin:0 0 10px}
+
+.work-root .work-directory .work-schedule-segment{flex-wrap:wrap;width:auto;max-width:100%}
+.work-root .work-sheet-grid .work-sheet-append-column{width:30px;min-width:30px;margin:2px auto;text-align:center;padding:0;display:grid;place-items:center;background:var(--work-accent-soft);color:var(--work-accent);border:1px solid var(--work-accent-border);border-radius:6px}
+.work-root .work-sheet-windowed tbody .work-sheet-resize-c{height:100%}
+.work-root .work-sheet-windowed tbody tr[style] .work-sheet-cell{height:calc(var(--sheet-row-height,32px) - 2px);max-height:calc(var(--sheet-row-height,32px) - 2px)}
