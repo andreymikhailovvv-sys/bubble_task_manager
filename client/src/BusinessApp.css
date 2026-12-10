@@ -695,3 +695,26 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-focus-personal .tp-focus-actions .tp-task-config-action:hover,.work-root .work-focus-personal .tp-description-notes-button:hover{background:#204a88!important}
 .work-root .work-focus-personal .tp-focus-dialog .tp-focus-scroll-body{min-height:0;overflow-y:auto}
 @media(max-width:600px){.work-root .work-focus-personal .work-subtask-author{display:none}.work-root .work-focus-personal .tp-focus-dialog header{flex-wrap:wrap}}
+
+/* Match the light personal planner's raised, neutral task cards. */
+.work-root .work-sidebar .work-nav{color:var(--work-text);font-weight:680;font-size:13px}
+.work-root .work-storage-item{isolation:isolate;overflow:hidden;background-clip:padding-box;box-shadow:0 2px 6px var(--work-shadow)}
+.work-root .work-storage-item:hover{box-shadow:0 3px 8px var(--work-shadow);border-color:var(--work-border)}
+.work-root .work-storage-open:is(button):hover{background:transparent;box-shadow:none;outline-offset:-2px;border-radius:8px}
+.work-root .work-assignment-card{padding:9px 11px;gap:10px;min-height:62px;background:var(--work-surface);box-shadow:0 2px 5px var(--work-shadow)}
+.work-root .work-assignment-card.is-overdue{background:color-mix(in srgb,var(--work-danger) 7%,var(--work-surface));border-color:color-mix(in srgb,var(--work-danger) 19%,var(--work-border))}
+.work-root .work-assignment-card.is-overdue:hover{background:color-mix(in srgb,var(--work-danger) 11%,var(--work-surface))}
+.work-root .work-assignment-card>.work-schedule-icon{height:23px;width:23px;min-width:23px;min-height:23px;padding:0;border:1px solid var(--work-success);border-radius:8px;background:transparent;color:var(--work-success)}
+.work-root .work-assignment-card.is-done>.work-schedule-icon{background:var(--work-success-solid);color:white}
+.work-root .work-assignment-card .work-compact-task-open{padding:0;gap:10px;align-items:center;min-width:0;background:transparent}
+.work-root .work-assignment-card .work-compact-task-content{display:grid;gap:4px;flex:1;min-width:0}
+.work-root .work-assignment-card .work-compact-task-content strong{font-size:14px;font-weight:730;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-root .work-assignment-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.work-root .work-assignment-meta small{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--work-muted)}
+.work-root .work-assignment-card.is-overdue .work-assignment-meta small{color:var(--work-danger)}
+.work-root .work-assignment-project-chip,.work-root .work-assignment-person-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--work-border);padding:2px 6px;border-radius:5px;font-size:11px;font-weight:500;line-height:15px;color:var(--work-text);max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-root .work-assignment-project-chip{background:color-mix(in srgb,var(--assignment-project-color) 12%,var(--work-surface));border-color:color-mix(in srgb,var(--assignment-project-color) 26%,var(--work-border))}
+.work-root .work-assignment-project-chip i{width:7px;height:7px;border-radius:50%;background:var(--assignment-project-color);flex:none}
+.work-root .work-assignment-person-chip{background:var(--work-accent-soft);border-color:var(--work-accent-border)}
+.work-root .work-assignment-chevron{color:var(--work-muted);flex:none}
+.work-root .work-directory-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0}
