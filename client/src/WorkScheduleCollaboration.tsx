@@ -5,10 +5,10 @@ import {dayLabel,calendarDate,eventTime} from './lib/workScheduleCalendar';
 import {scheduleStatuses} from './WorkScheduleEditor';
 
 const message=(e:unknown)=>e instanceof Error?e.message:'Не удалось выполнить действие';
-export function WorkCustomerDialog({organizationId,canManage,onClose,onSelect}:{organizationId:string;canManage:boolean;onClose:()=>void;onSelect?:(c:WorkScheduleCustomer)=>void}){
+export function WorkCustomerDialog({organizationId,canManage,onClose,onSelect,initialCustomer}:{organizationId:string;canManage:boolean;onClose:()=>void;onSelect?:(c:WorkScheduleCustomer)=>void;initialCustomer?:WorkScheduleCustomer}){
  const [query,setQuery]=useState(''),[customers,setCustomers]=useState<WorkScheduleCustomer[]>([]),[more,setMore]=useState(false),[reload,setReload]=useState(0);
- const [selected,setSelected]=useState<WorkScheduleCustomer|'new'|null>(null),[history,setHistory]=useState<WorkScheduleEvent[]>([]);
- const [name,setName]=useState(''),[phone,setPhone]=useState(''),[email,setEmail]=useState(''),[notes,setNotes]=useState('');
+ const [selected,setSelected]=useState<WorkScheduleCustomer|'new'|null>(initialCustomer??null),[history,setHistory]=useState<WorkScheduleEvent[]>([]);
+ const [name,setName]=useState(initialCustomer?.name??''),[phone,setPhone]=useState(initialCustomer?.phone??''),[email,setEmail]=useState(initialCustomer?.email??''),[notes,setNotes]=useState(initialCustomer?.notes??'');
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{let live=true;setLoading(true);const timer=window.setTimeout(()=>{void api.listWorkScheduleCustomers(organizationId,query).then(r=>{if(live){setCustomers(r.customers);setMore(r.hasMore);}}).catch(e=>{if(live)setError(message(e));}).finally(()=>{if(live)setLoading(false);});},200);return()=>{live=false;window.clearTimeout(timer);};},[organizationId,query,reload]);
  const choose=(c:WorkScheduleCustomer|'new')=>{setSelected(c);setName(c==='new'?'':c.name);setPhone(c==='new'?'':c.phone??'');setEmail(c==='new'?'':c.email??'');setNotes(c==='new'?'':c.notes??'');setHistory([]);setError('');};
@@ -24,14 +24,14 @@ export function WorkCustomerDialog({organizationId,canManage,onClose,onSelect}:{
  </WorkCreateDialog>;
 }
 export function WorkScheduleLinks({organizationId,event,canLink}:{organizationId:string;event:WorkScheduleEvent;canLink:boolean}){
- const [links,setLinks]=useState<WorkScheduleTaskLink[]>([]),[projects,setProjects]=useState<WorkProject[]>([]),[tasks,setTasks]=useState<WorkCompanyTask[]>([]),[project,setProject]=useState(''),[task,setTask]=useState('');
+ const [links,setLinks]=useState<WorkScheduleTaskLink[]>([]),[projects,setProjects]=useState<WorkProject[]>([]),[tasks,setTasks]=useState<WorkCompanyTask[]>([]),[project,setProject]=useState('all'),[task,setTask]=useState('');
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
  useEffect(()=>{let live=true;void api.listWorkScheduleLinks(organizationId,event.id).then(r=>{if(live)setLinks(r.links);}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;};},[organizationId,event.id,reload]);
  useEffect(()=>{let live=true;if(canLink)void api.listWorkProjects(organizationId).then(r=>{if(live)setProjects(r.projects.filter(p=>!p.isArchived));}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;};},[organizationId,canLink]);
- useEffect(()=>{let live=true;setTasks([]);setTask('');if(project)void api.listWorkProjectTasks(organizationId,project).then(r=>{if(live)setTasks(r.tasks);}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;};},[organizationId,project]);
+ useEffect(()=>{let live=true;setTasks([]);setTask('');if(project)void (project==='all'?api.listWorkAssignments(organizationId).then(r=>({tasks:r.tasks.filter(t=>!t.archivedProject)})):api.listWorkProjectTasks(organizationId,project)).then(r=>{if(live)setTasks(r.tasks);}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;};},[organizationId,project]);
  const change=async(id:string,remove=false)=>{if(!id||busy)return;setBusy(true);setError('');try{await api.updateWorkScheduleLink(organizationId,event.id,id,remove);setReload(n=>n+1);setTask('');}catch(e){setError(message(e));}finally{setBusy(false);}};
  return <section className="work-schedule-details"><h3>Связанные поручения</h3>{links.map(l=><div className="work-schedule-resource" key={l.id}><strong>{l.task.title}</strong><span>{l.task.project.name} · {l.task.status==='DONE'?'Выполнено':'В работе'}</span>{canLink&&<button type="button" className="work-schedule-text-button" disabled={busy} onClick={()=>void change(l.task.id,true)}>Отвязать</button>}</div>)}{!links.length&&<p>Нет связанных поручений.</p>}
- {canLink&&<div className="work-schedule-form"><select aria-label="Проект" value={project} onChange={e=>setProject(e.target.value)}><option value="">Выбрать проект</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><select aria-label="Поручение" value={task} onChange={e=>setTask(e.target.value)}><option value="">Выбрать поручение</option>{tasks.filter(t=>!links.some(l=>l.task.id===t.id)).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select><button className="work-create-button" type="button" disabled={!task||busy} onClick={()=>void change(task)}>Связать</button></div>}
+ {canLink&&<div className="work-schedule-form"><select aria-label="Проект" value={project} onChange={e=>setProject(e.target.value)}><option value="all">Все поручения</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><select aria-label="Поручение" value={task} onChange={e=>setTask(e.target.value)}><option value="">Выбрать поручение</option>{tasks.filter(t=>!links.some(l=>l.task.id===t.id)).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select><button className="work-create-button" type="button" disabled={!task||busy} onClick={()=>void change(task)}>Связать</button></div>}
  {error&&<p role="alert">{error}</p>}</section>;
 }
 export function WorkScheduleNoticeDialog({organizationId,onClose,onOpen}:{organizationId:string;onClose:()=>void;onOpen:(event:WorkScheduleEvent)=>void}){
