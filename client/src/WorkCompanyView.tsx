@@ -114,7 +114,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Поручения' : section === 'schedule' ? 'Расписание' : section === 'data' ? 'Данные' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Поручения' : section === 'schedule' ? 'Экскурсионное расписание' : section === 'data' ? 'Данные' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
@@ -122,7 +122,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       <div><div className="work-kicker">КОРПОРАТИВНОЕ ПРОСТРАНСТВО</div><h1>{organization.name}</h1><p className="work-lead">{sectionText} · Ваша роль: {currentUserId==='work-service-'+id?'Администратор сервиса':organization.roleName||labels[organization.role]}</p></div>
     </div>}
     {error && <div className="work-company-error" role="alert">{error}<button type="button" onClick={()=>setError('')}>Закрыть</button></div>}
-    {section === 'overview'&&scheduleVisible&&<div className="work-company-panel work-schedule-overview-link"><div><h2>Расписание</h2><p>Экскурсии, группы и служебные записи</p></div><button type="button" className="work-create-button" onClick={onOpenSchedule}>Открыть расписание <ArrowRight size={16}/></button></div>}
+    {section === 'overview'&&scheduleVisible&&<div className="work-company-panel work-schedule-overview-link"><div><h2>Экскурсионное расписание</h2><p>Экскурсии, группы и служебные записи</p></div><button type="button" className="work-create-button" onClick={onOpenSchedule}>Открыть расписание <ArrowRight size={16}/></button></div>}
     {section === 'overview' && (showCompanyCard ? <>
       <div className="work-company-stats">
         <article><UsersRound size={21}/><strong>{members.length}</strong><span>Участников</span></article>
