@@ -491,7 +491,7 @@ try {
   await reminder.waitFor({state:'hidden'});
   console.log('[Simple overview] PASS: today, tomorrow, week and compact reminder');
   // Validate actual browser paint, not merely a token in the CSS source.
-  const readPaint=locator=>locator.evaluate(node=>{const style=getComputedStyle(node);return {background:style.backgroundColor,color:style.color,shadow:style.boxShadow,filter:style.filter};});
+  const readPaint=locator=>locator.evaluate(node=>{const style=getComputedStyle(node);return {background:style.backgroundColor,image:style.backgroundImage,color:style.color,shadow:style.boxShadow,filter:style.filter};});
   const filledCreate=page.locator('.tp-global-add-button');
   const inlineCreate=page.locator('.tp-overview-tasks-card .tp-add-inline');
   const settingsButton=page.locator('.tp-actions .tp-settings-action');
@@ -520,7 +520,16 @@ try {
     const settingsPaint=await readPaint(settingsButton);
     assert.equal(settingsPaint.background,panelPaint,'Settings neutral fill');
     assert.equal(settingsPaint.color,textPaint,'Settings text');
-    await assertFilled(period.locator('button[aria-pressed=true]'),brand,'Selected period');
+    const selectedPeriod=await readPaint(period.locator('button[aria-pressed=true]'));
+    assert.equal(selectedPeriod.background,panelPaint,'Selected period uses a neutral base');
+    assert.equal(selectedPeriod.color,textPaint,'Selected period text');
+    assert.match(selectedPeriod.image,/linear-gradient/);
+    assert.notEqual(selectedPeriod.shadow,'none');
+    assert.match(settingsPaint.image,/linear-gradient/);
+    assert.notEqual(settingsPaint.shadow,'none');
+    const globalPaint=await readPaint(filledCreate);
+    assert.match(globalPaint.image,/linear-gradient/);
+    assert.notEqual(globalPaint.shadow,'none');
     await inlineCreate.scrollIntoViewIfNeeded();
     const inline=await assertFilled(inlineCreate,brand,'Inline create');
     const before=await inlineCreate.boundingBox();
@@ -528,7 +537,9 @@ try {
     await page.waitForFunction(expected=>getComputedStyle(document.querySelector('.tp-overview-tasks-card .tp-add-inline')).backgroundColor===expected,hover);
     const hovered=await readPaint(inlineCreate);
     assert.equal(hovered.color,inline.color);
-    assert.equal(hovered.shadow,'none');
+    assert.match(hovered.image,/linear-gradient/);
+    assert.notEqual(hovered.shadow,'none','Raised finish remains on hover');
+    assert.equal(hovered.shadow,inline.shadow,'Hover does not add a glow');
     assert.equal(hovered.filter,'none');
     assert.deepEqual(await inlineCreate.boundingBox(),before,'Hover must not move or resize the button');
     await page.mouse.move(1,1);
@@ -563,6 +574,13 @@ try {
   await page.setViewportSize({width:390,height:844});
   await assertDuo(true);
   await page.setViewportSize({width:1440,height:900});
+  const hero=page.locator('.tp-hero');
+  assert.ok(await hero.evaluate(node=>{
+    const art=node.querySelector('.tp-hero-art');
+    return art&&Math.abs(art.getBoundingClientRect().width-node.clientWidth)<=2;
+  }),'Hero artwork must cover the banner without a clipped left edge');
+  assert.match(await page.locator('.tp-progress-local').first().locator('.tp-progress-track>span').evaluate(node=>getComputedStyle(node).backgroundImage),/rgb\(8, 125, 85\).*rgb\(25, 187, 162\)/);
+  assert.deepEqual(await ratingCard.locator('linearGradient stop').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('stop-color'))),['#42d4b5','#17a87e','#08734e']);
   const ratingOpen=ratingCard.getByRole('button',{name:'Подробнее о рейтинге эффективности'});
   await ratingOpen.click();
   const ratingModal=page.getByRole('dialog',{name:'Подробности рейтинга эффективности'});

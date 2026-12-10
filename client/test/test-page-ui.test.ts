@@ -822,3 +822,13 @@ test('reference dashboard groups habits and rating and scopes the saturated them
  assert.match(styles,/background:var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)!important/);
  assert.match(read('../src/TestPageHabits.tsx'),/items\.slice\(0,compact\?2:6\)/);
 });
+
+test('reference polish retains semantic roles and uses a separate raised surface finish',()=>{
+ const polish=styles.slice(styles.indexOf('/* Reference polish:'));
+ assert.match(polish,/--tp-depth-brand-image:linear-gradient/);
+ assert.match(styles,/background-image:var\(--tp-depth-image,none\)!important/);
+ assert.match(polish,/\.tp-hero-art\{inset:0;width:100%/);
+ assert.match(polish,/linear-gradient\(90deg,#087d55,#19bba2\)/);
+ assert.match(polish,/\.tp-focus-actions>\.tp-secondary:not\(\.tp-focus-delete\):not\(\.tp-action-shared\)/);
+ assert.match(read('../src/TestPageRating.tsx'),/stopColor="#42d4b5".*stopColor="#08734e"/);
+});
