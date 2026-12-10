@@ -761,8 +761,8 @@ body[data-theme] .work-root main.work-content{background:transparent!important;b
 .work-root .work-dialog-header-actions .work-subtask-save:not(:disabled):hover{background:color-mix(in srgb,var(--work-success) 25%,var(--work-surface))}
 .work-root .work-dialog-header-actions button:disabled{opacity:.5;cursor:not-allowed}
 .work-root .work-subtask-footer{display:flex;justify-content:flex-start;border-top:1px solid var(--work-border);padding-top:13px;margin-top:8px}
-.work-root .work-subtask-delete{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:10px;background:var(--work-danger-soft);border:1px solid var(--work-danger-border);color:var(--work-danger);font-size:12px;font-weight:650;cursor:pointer;box-shadow:0 2px 5px var(--work-shadow)}
-.work-root .work-subtask-delete:not(:disabled):hover{background:color-mix(in srgb,var(--work-danger) 19%,var(--work-surface));border-color:var(--work-danger)}
+.work-root .work-subtask-delete{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:10px;background:transparent;border:1px solid var(--work-danger);color:var(--work-danger);font-size:12px;font-weight:650;cursor:pointer;box-shadow:0 2px 5px var(--work-shadow)}
+.work-root .work-subtask-delete:not(:disabled):hover{background:var(--work-danger-soft);border-color:var(--work-danger)}
 .work-root .work-storage-quota progress{appearance:none;-webkit-appearance:none;border:0;border-radius:999px;overflow:hidden;background:var(--work-surface-raised)}
 .work-root .work-storage-quota progress::-webkit-progress-bar{background:var(--work-surface-raised);border-radius:999px}
 .work-root .work-storage-quota progress::-webkit-progress-value{background:var(--work-accent);border-radius:999px}
