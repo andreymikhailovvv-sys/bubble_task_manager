@@ -94,3 +94,31 @@ test('Work mounts real personal TaskEditor and personal comment window, not cust
  assert.match(migration,/ALTER TABLE "OrganizationWorkSubtask"/);
  assert.doesNotMatch(migration,/ALTER TABLE "Task"/);
 });
+
+
+test('Work shift headers and task chips expose independent keyboard accessible actions',async()=>{
+ const [sheet,view,projects,focus,detail,dialog,theme,css]=await Promise.all([
+ read('../../client/src/WorkScheduleSheet.tsx'),read('../../client/src/WorkScheduleView.tsx'),
+ read('../../client/src/WorkProjectsView.tsx'),read('../../client/src/WorkTaskFocusDialog.tsx'),
+ read('../../client/src/WorkSubtaskDetailDialog.tsx'),read('../../client/src/WorkCreateDialog.tsx'),
+ read('../../client/src/WorkTheme.css'),read('../../client/src/BusinessApp.css')
+ ]);
+ assert.match(sheet,/data-editable-shift=\{canManage\}>\{canManage\?<button/);
+ assert.match(sheet,/onClick=\{\(\)=>onShift\(c\.day\)\}/);
+ assert.match(view,/onShift=\{d=>\{setShiftDay\(d\);setShiftOpen\(true\);\}\}/);
+ assert.match(view,/day=\{shiftDay\?\?day\}/);
+ assert.match(projects,/<div className="work-compact-task-open">/);
+ assert.match(projects,/openProject\(t\.projectId\)/);
+ assert.match(projects,/setEmployeeId\(t\.assignedMemberId\)/);
+ assert.match(projects,/tasks\.filter\(t=>t\.assignedMemberId===employee\.id&&!t\.archivedProject\)/);
+ assert.match(projects,/Показаны только доступные вам загруженные поручения/);
+ assert.doesNotMatch(focus,/work-focus-project-dot|InlineDateTimePickerIcon|tp-row-edit/);
+ assert.match(focus,/work-focus-subtask-meta/);
+ assert.match(detail,/headerActions=/);
+ assert.match(detail,/form=\{formId\}/);
+ assert.match(detail,/mayComplete\?\?canEdit/);
+ assert.doesNotMatch(detail,/setImportance|>Сохранить</);
+ assert.match(dialog,/\{headerActions\}<button/);
+ assert.match(css,/progress::-webkit-progress-value\{background:var\(--work-accent\);border-radius:999px/);
+ assert.match(theme,/--work-surface:#22262c/);
+});
