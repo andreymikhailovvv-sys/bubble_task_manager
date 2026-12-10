@@ -3202,7 +3202,12 @@ body:has(.tp-workspace) .tp-root button:has(.tp-spin){cursor:progress;}
 /* Narrow workspace: constrain flex/grid intrinsic widths instead of hiding
    page overflow. Keep the toolbar, task actions and every card reachable. */
 @media(max-width:720px){
- .tp-root.tp-workspace .tp-shell{width:100%;max-width:100%;min-width:0;}
+ /* Match/exceed the desktop .tp-root .tp-shell specificity. The old
+    mobile .tp-shell {display:block} never overrode display:flex. */
+ .tp-root.tp-workspace .tp-shell{display:block;width:100%;max-width:100%;min-width:0;padding:0;}
+ .tp-root.tp-workspace .tp-sidebar{display:block;width:100%;max-width:100%;min-width:0;min-height:0;}
+ .tp-root.tp-workspace .tp-nav{display:flex;width:100%;max-width:100%;min-width:0;overflow-x:auto;}
+ .tp-root.tp-workspace .tp-nav>button{flex:0 0 auto;}
  .tp-root.tp-workspace .tp-main{width:100%;max-width:100%;min-width:0;padding-inline:16px;}
  .tp-root.tp-workspace .tp-topbar,.tp-root.tp-workspace .tp-heading,.tp-root.tp-workspace .tp-heading>div{width:100%;max-width:100%;min-width:0;}
  .tp-root.tp-workspace .tp-topbar h1{white-space:normal;overflow-wrap:anywhere;line-height:1.15;}

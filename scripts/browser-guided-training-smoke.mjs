@@ -540,6 +540,15 @@ try {
     const habit=await habitCard.boundingBox(),rating=await ratingCard.boundingBox();
     assert.ok(habit&&rating);
     assert.ok(stacked?rating.y>=habit.y+habit.height-1:Math.abs(habit.y-rating.y)<2&&rating.x>=habit.x+habit.width-1,'Habit and rating grid geometry');
+    if(stacked){
+      const shell=await page.locator('.tp-shell').evaluate(node=>({display:getComputedStyle(node).display,width:node.clientWidth,viewport:innerWidth}));
+      assert.equal(shell.display,'block','Mobile shell must stack sidebar and content');
+      assert.ok(shell.width<=shell.viewport,'Mobile shell must fit the viewport');
+      const sidebar=await page.locator('.tp-sidebar').boundingBox();
+      const main=await page.locator('.tp-main').boundingBox();
+      assert.ok(sidebar&&main&&main.y>=sidebar.y+sidebar.height-1,'Mobile main must sit below the sidebar');
+      assert.ok(main.width>=shell.width-2,'Mobile main must use the full shell width');
+    }
     const layout=await page.locator('.tp-main').evaluate(node=>{
       const bounds=node.getBoundingClientRect();
       const overflowing=[...node.querySelectorAll('*')].filter(el=>{
