@@ -200,7 +200,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
     {hasPermission(organization,'catalog.manage')&&<WorkConfigurationPanel organization={organization} configuration={configuration} mode="catalog" onReload={reload}/>}
     {manager&&<WorkAuditLog organizationId={id} members={members}/>}</>}
     {section === 'social'&&isWorkTabVisible(workspace.organization,'social')&&<WorkSocialView organizationId={id} currentUserId={currentUserId}/>}
-    {section === 'data'&&isWorkTabVisible(workspace.organization,'data')&&<WorkDirectoryView organizationId={id} canManage={hasPermission(workspace.organization,'schedule.manage')}/>}
+    {section === 'data'&&isWorkTabVisible(workspace.organization,'data')&&<WorkDirectoryView organizationId={id} configuration={configuration} canCatalog={hasPermission(workspace.organization,'catalog.manage')} onReload={reload} canManage={hasPermission(workspace.organization,'schedule.manage')}/>}
     {section === 'storage'&&isWorkTabVisible(workspace.organization,'storage')&&<WorkStorageView organizationId={id} canManage={hasPermission(workspace.organization,'storage.manage')}/>}
     {section === 'schedule' && scheduleVisible&&<WorkScheduleView organizationId={id} currentUserId={currentUserId} workspace={workspace} configuration={configuration} onConfigurationReload={reload}/>}
     {section === 'projects' && projectVisible&&<WorkProjectsView organizationId={id} workspace={workspace} currentUserId={currentUserId}/>}
