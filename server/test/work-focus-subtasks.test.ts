@@ -36,9 +36,15 @@ test('Focus uses real personal-style controls with popup settings and foreground
   read('../../client/src/BusinessApp.css')
  ]);
  assert.match(focus,/<FocusedTaskWindowFrame>/);
- assert.match(focus,/work-simple-focus-settings/);
+ assert.match(focus,/tp-task-settings-dialog/);
+ assert.match(focus,/tp-task-settings-row/);
+ assert.match(focus,/ResizableDescriptionSurface/);
+ assert.match(focus,/TaskDescriptionInput/);
+ assert.match(focus,/NotesEditor/);
  assert.match(focus,/type="datetime-local"/);
- assert.match(focus,/work-simple-focus-header/);
+ assert.match(focus,/tp-focus-header-actions/);
+ assert.match(focus,/tp-focus-title-line/);
+ assert.match(focus,/owner&&<button className="tp-title-pencil"/);
  assert.doesNotMatch(focus,/WorkAiPanel|setAiOpen/);
  assert.match(ai,/work-focus-ai-toolbar/);
  assert.match(ai,/work-focus-monitor-pill/);
