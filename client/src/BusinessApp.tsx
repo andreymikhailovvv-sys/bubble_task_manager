@@ -156,6 +156,16 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
   }
   const chosen=organizations.find(org=>org.id===activeOrganizationId);
   const visibleSections=sections.filter(item=>isWorkTabVisible(chosen||{},item.id));
+  const [unread,setUnread]=useState(0);
+  const canReadAssignments=!!chosen&&isWorkTabVisible(chosen,'projects');
+  useEffect(()=>{
+    setUnread(0);if(access.phase!=='ready'||!activeOrganizationId||!canReadAssignments)return;
+    let live=true;let serial=0;
+    const refresh=()=>{const id=++serial;void api.countUnreadWorkAssignments(activeOrganizationId).then(r=>{if(live&&id===serial)setUnread(r.count);}).catch(()=>{});};
+    refresh();const timer=window.setInterval(refresh,15000);
+    window.addEventListener('focus',refresh);window.addEventListener('work-assignment-seen',refresh);
+    return()=>{live=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('work-assignment-seen',refresh);};
+  },[activeOrganizationId,access.phase,canReadAssignments]);
   const activeSection=visibleSections.some(item=>item.id===section)||section==='team'&&Boolean(chosen&&['OWNER','ADMIN','MANAGER'].includes(chosen.role))?section:'overview';
   useEffect(()=>{
     if(activeSection!==section)setSection(activeSection);
@@ -185,7 +195,7 @@ function BusinessAppShell({initialUser}:{initialUser?:CurrentUser}) {
         const Icon=item.icon;
         return <button type="button" key={item.id} className={activeSection===item.id?'work-nav selected':'work-nav'}
           onClick={()=>{setSection(item.id);setCompanyCardOpen(false);}}
-          aria-current={activeSection===item.id?'page':undefined}><Icon size={18}/>{item.title}</button>;
+          aria-current={activeSection===item.id?'page':undefined}><Icon size={18}/>{item.title}{item.id==='projects'&&unread>0&&<span className="work-new-count" aria-label={'Новых поручений: '+unread}>{unread>99?'99+':unread}</span>}</button>;
       })}</nav>
       <div className="work-side-footer"><span><ShieldCheck size={15}/> Корпоративное пространство</span>
         <a href="https://planirovych.ru/">Личный Планировыч <ArrowRight size={14}/></a></div>
