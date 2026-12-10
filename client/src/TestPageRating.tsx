@@ -29,7 +29,7 @@ export function TestPageRating({ user }: { user: CurrentUser }) {
         <div className="tp-rating-gauge" role="progressbar" aria-label="Рейтинг"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}>
           <svg viewBox="0 0 140 140" aria-hidden="true">
-            <defs><linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#b99bff"/><stop offset="50%" stopColor="#7941ed"/><stop offset="100%" stopColor="#4720b9"/></linearGradient></defs>
+            <defs><linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#42d4b5"/><stop offset="50%" stopColor="#17a87e"/><stop offset="100%" stopColor="#08734e"/></linearGradient></defs>
             <circle className="tp-rating-track" cx="70" cy="70" r="57"/>
             <circle className="tp-rating-fill" cx="70" cy="70" r="57" style={{stroke:'url(#'+gradient+')'}}
               pathLength="100" strokeDasharray={`${score} 100`} transform="rotate(-90 70 70)"/>

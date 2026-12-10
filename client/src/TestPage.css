@@ -2492,6 +2492,7 @@ body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh
  filter:none!important;box-shadow:var(--tp-action-shadow,none)!important;
  /* The final workspace skin supplies state paint through this canonical rule. */
  background:var(--tp-reference-paint,var(--tp-paint,var(--tp-create)))!important;
+ background-image:var(--tp-depth-image,none)!important;
  box-shadow:var(--tp-reference-shadow,var(--tp-action-shadow,none))!important;
  transition:background .16s,border-color .16s,box-shadow .16s,transform .16s;
 }
@@ -3231,4 +3232,145 @@ body:has(.tp-workspace) .tp-root button:has(.tp-spin){cursor:progress;}
  .tp-root.tp-workspace .tp-habits-head-actions{min-width:0;max-width:100%;}
  .tp-root.tp-workspace .tp-section-heading{flex-wrap:wrap;}
  .tp-root.tp-workspace .tp-local-popover{max-width:100%;}
+}
+
+/* Reference polish: layered button surfaces, neutral task tools and emerald
+   progress. Keep the existing responsive geometry and canonical action paint. */
+body:has(.tp-workspace.tp-light),body:has(.tp-workspace) .tp-root.tp-light{
+ --tp-depth-neutral-top:#fff;--tp-depth-neutral-bottom:#f0f1f5;--tp-depth-edge:#dfe1e8;
+ --tp-depth-neutral-hover:#e8ebf0;--tp-depth-ink:#343a48;--tp-depth-link:#236b69;
+ --tp-depth-raised:inset 0 1px 0 #ffffffdc,0 1px 2px #252f4614,0 3px 7px #252f4615;
+ --tp-depth-pressed:inset 0 2px 4px #26314a25,0 1px 1px #fff9;
+ --tp-depth-tile:0 1px 2px #272e4610,0 4px 10px #35304b12,inset 0 1px 0 #fff;
+ --tp-depth-brand-image:linear-gradient(180deg,#ffffff32 0%,#ffffff0d 38%,#21065b35 100%);
+ --tp-depth-brand-shadow:inset 0 1px 0 #ffffff65,0 2px 3px #37118b35,0 4px 8px #37118b30;
+ --tp-depth-overdue-top:#fff4f5;--tp-depth-overdue-bottom:#fbe2e6;--tp-depth-overdue-edge:#e9bec7;
+}
+body:has(.tp-workspace.tp-dark),body:has(.tp-workspace) .tp-root.tp-dark{
+ --tp-depth-neutral-top:#3b3745;--tp-depth-neutral-bottom:#2b2934;--tp-depth-edge:#514b5d;
+ --tp-depth-neutral-hover:#474350;--tp-depth-ink:#e7e4ed;--tp-depth-link:#8fdacb;
+ --tp-depth-raised:inset 0 1px 0 #ffffff18,0 1px 2px #0005,0 3px 7px #0004;
+ --tp-depth-pressed:inset 0 2px 5px #0006;
+ --tp-depth-tile:0 1px 2px #0003,0 4px 10px #0004,inset 0 1px 0 #ffffff0d;
+ --tp-depth-brand-image:linear-gradient(180deg,#ffffff25 0%,#ffffff06 38%,#21065b30 100%);
+ --tp-depth-brand-shadow:inset 0 1px 0 #ffffff39,0 2px 3px #16082e55,0 4px 8px #16082e44;
+ --tp-depth-overdue-top:#4a303e;--tp-depth-overdue-bottom:#3b2532;--tp-depth-overdue-edge:#80515e;
+}
+/* Color is a stable base, with a separate translucent finish: the existing
+   hover variables still work and the gradient never replaces the base color. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-focus-attach-button,.tp-action-create,.standalone-notes-create){
+ --tp-depth-image:var(--tp-depth-brand-image);
+ --tp-reference-shadow:var(--tp-depth-brand-shadow);
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-focus-attach-button,.tp-action-create,.standalone-notes-create):not(:disabled):not([aria-disabled=true]):hover{
+ --tp-reference-paint:var(--tp-reference-hover);
+ --tp-reference-shadow:var(--tp-depth-brand-shadow);
+ translate:none;transform:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-global-add-button,.tp-hero-add,.tp-add-inline,.tp-focus-add-subtask,.tp-focus-attach-button,.tp-action-create,.standalone-notes-create):not(:disabled):not([aria-disabled=true]):active{
+ --tp-reference-paint:var(--tp-reference-active);
+ --tp-reference-shadow:var(--tp-depth-pressed);
+}
+.tp-root.tp-workspace .tp-hero button.tp-hero-add{background-image:var(--tp-depth-brand-image)!important;box-shadow:var(--tp-reference-shadow)!important;}
+.tp-root.tp-workspace .tp-actions :is(button,a):not(.tp-primary):not(.tp-global-add-button):not(.tp-action-create),
+.tp-root.tp-workspace .tp-global-search .workspace-global-search-field,
+.tp-root.tp-workspace .tp-overview-task-tools>button:not(.tp-overdue-indicator){
+ background-color:var(--tp-panel)!important;background-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-bottom))!important;
+ border-color:var(--tp-depth-edge)!important;color:var(--tp-depth-ink)!important;
+ box-shadow:var(--tp-depth-raised)!important;
+}
+.tp-root.tp-workspace .tp-actions .tp-settings-action{color:var(--tp-text)!important;}
+.tp-root.tp-workspace .tp-actions :is(button,a):not(.tp-primary):not(.tp-global-add-button):not(.tp-action-create):not(:disabled):hover,
+.tp-root.tp-workspace .tp-overview-task-tools>button:not(.tp-overdue-indicator):not(:disabled):hover{
+ background-color:var(--tp-depth-neutral-hover)!important;background-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-hover))!important;
+}
+.tp-root.tp-workspace .tp-actions :is(button,a):not(.tp-primary):not(.tp-global-add-button):not(:disabled):active,
+.tp-root.tp-workspace .tp-overview-task-tools>button:not(:disabled):active{box-shadow:var(--tp-depth-pressed)!important;}
+/* Full-width decorative layer removes the straight clipped edge on the left.
+   The illustration remains on the right, separate from the text. */
+.tp-root.tp-workspace .tp-hero-art{inset:0;width:100%;height:100%;overflow:visible;padding-left:49%;}
+.tp-root.tp-workspace .tp-hero-art::before,.tp-root.tp-workspace .tp-hero-art::after{
+ left:34%;right:-17%;background:linear-gradient(110deg,#b99af900 0%,#b99af9bb 28%,#8450e8a8 72%,#ffffff5e);
+}
+.tp-root.tp-workspace .tp-hero-art::after{left:43%;background:linear-gradient(110deg,#e4d7ff00,#e4d7ff70 28%,#7d4be5c9);}
+.tp-root.tp-workspace .tp-hero-art :is(.tp-art-satellite,.tp-art-satellite.big){left:74.5%;}
+.tp-root.tp-workspace .tp-hero>div:first-child{max-width:65%;overflow-wrap:normal;}
+.tp-root.tp-workspace .tp-hero h2{line-height:1.12;letter-spacing:-1.25px;}
+.tp-root.tp-workspace .tp-hero h2 em{display:inline-block;}
+@media(max-width:720px){
+ .tp-root.tp-workspace .tp-hero>div:first-child{max-width:100%;}
+ .tp-root.tp-workspace .tp-hero-art{width:100%;padding-left:58%;opacity:.28;}
+ .tp-root.tp-workspace .tp-hero-art :is(.tp-art-satellite,.tp-art-satellite.big){left:79%;}
+}
+/* All completion indicators use one green-to-turquoise gradient. */
+body:has(.tp-workspace) .tp-root :is(.tp-progress-track>span,.tp-task-subtask-progress-bar>span){background:linear-gradient(90deg,#087d55,#19bba2)!important;}
+.tp-root.tp-workspace .tp-progress-head b{color:var(--tp-positive);}
+.tp-root.tp-workspace .tp-rating-art i{background:linear-gradient(180deg,#2caa89,#a9e3d844);}
+.tp-root.tp-workspace .tp-rating-card:has(.tp-rating-open:hover),.tp-root.tp-workspace .tp-progress-local>.tp-progress-card:hover{border-color:var(--tp-depth-edge);}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-item{
+ background:linear-gradient(160deg,color-mix(in srgb,var(--tp-habit-color) 4%,var(--tp-depth-neutral-top)),color-mix(in srgb,var(--tp-habit-color) 10%,var(--tp-panel)));
+ border-color:color-mix(in srgb,var(--tp-habit-color) 18%,var(--tp-depth-edge));
+ box-shadow:var(--tp-depth-tile);border-radius:12px;
+}
+.tp-root.tp-workspace .tp-overview-duo .tp-habit-item.tp-habit-not-today{opacity:1;background:linear-gradient(155deg,var(--tp-depth-neutral-top),var(--tp-panel));border-color:var(--tp-depth-edge);}
+.tp-root.tp-workspace .tp-habit-ring{box-shadow:0 2px 5px #24253b18,inset 0 1px 1px #ffffff55;}
+.tp-root.tp-workspace .tp-habit-controls button,.tp-root.tp-workspace .tp-overview-duo .tp-habit-new{
+ background-image:linear-gradient(180deg,#ffffff35,#00000008)!important;box-shadow:var(--tp-depth-raised)!important;
+}
+.tp-root.tp-workspace .tp-habits-show-more:hover,.tp-root.tp-workspace .tp-habit-open:hover strong{color:var(--tp-depth-link);}
+.tp-root.tp-workspace .tp-overview-tasks-head h2{font-size:19px;font-weight:720;letter-spacing:-.4px;}
+.tp-root.tp-workspace .tp-overview-tasks-head p{font-size:12px;line-height:1.4;margin-top:3px;}
+.tp-root.tp-workspace .tp-overview-task-tools>button{font-weight:620;font-size:12px;}
+.tp-root.tp-workspace .tp-overview-task-tools .tp-overdue-indicator{
+ background:linear-gradient(180deg,var(--tp-depth-overdue-top),var(--tp-depth-overdue-bottom));
+ border-color:var(--tp-depth-overdue-edge);box-shadow:var(--tp-depth-raised);
+}
+.tp-root.tp-workspace .tp-overdue-indicator b{box-shadow:inset 0 1px 1px #ffffff50,0 1px 2px #8e34443d;}
+.tp-root.tp-workspace .tp-filter-count{background:#596477;}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-calendar-view-switch,.tp-overview-period-switch,.tp-calendar-modes)>button{
+ background:var(--tp-panel)!important;background-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-bottom))!important;
+ color:var(--tp-depth-ink)!important;border:1px solid var(--tp-depth-edge)!important;box-shadow:var(--tp-depth-raised);
+}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-calendar-view-switch,.tp-overview-period-switch,.tp-calendar-modes)>button[aria-pressed=true]{
+ background:var(--tp-panel)!important;background-image:linear-gradient(180deg,var(--tp-depth-neutral-bottom),var(--tp-depth-neutral-top))!important;
+ color:var(--tp-text)!important;border-color:var(--tp-depth-edge)!important;box-shadow:var(--tp-depth-pressed);font-weight:750;
+}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) :is(.tp-calendar-view-switch,.tp-overview-period-switch,.tp-calendar-modes)>button:not([aria-pressed=true]):hover{
+ background-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-hover))!important;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list,.tp-focus-subtasks)>.tp-task-row:not(.is-overdue){
+ background:linear-gradient(160deg,var(--tp-depth-neutral-top),var(--tp-panel));
+ border:1px solid var(--tp-depth-edge);border-radius:12px;box-shadow:var(--tp-depth-tile);margin-block:5px;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-overview-task-list,.tp-upcoming-list,.tp-sector-list,.tp-focus-subtasks)>.tp-task-row.is-overdue{
+ box-shadow:var(--tp-depth-tile);border-radius:12px;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-focus-subtasks>.tp-task-row{padding:9px 10px;}
+body:has(.tp-workspace) .tp-root .tp-task-main .tp-task-open strong{font-size:14px;font-weight:650;}
+body:has(.tp-workspace) .tp-root :is(.tp-task-main:hover strong,.tp-task-open:hover strong,.tp-task-main .tp-task-open:hover strong){color:var(--tp-depth-link);}
+body:has(.tp-workspace) .tp-root :is(.tp-row-deadline,.tp-focus-date,.tp-row-edit,.tp-sector-actions button,.tp-local-link):hover:not(:disabled){color:var(--tp-depth-link);background:var(--tp-panel2);}
+body:has(.tp-workspace) .tp-root .tp-task-row.is-done .tp-task-main strong{color:var(--tp-muted);}
+body:has(.tp-workspace) .tp-root .tp-task-row.is-overdue .tp-row-deadline{color:var(--tp-late);}
+ /* Focus task / subtask secondary actions: neutral finish, preserving
+    completion, destructive and collaboration roles and the purple add/attach. */
+body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog) :is(.tp-focus-actions>.tp-secondary:not(.tp-focus-delete):not(.tp-action-shared),.tp-focus-filter>button,.tp-title-pencil,.tp-description-notes-button,.tp-ask-ai,.tp-action-edit,.tp-action-feature):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete){
+ --tp-paint:var(--tp-panel);--tp-ink:var(--tp-depth-ink);--tp-paint-border:var(--tp-depth-edge);
+ --tp-reference-paint:var(--tp-panel);--tp-reference-shadow:var(--tp-depth-raised);
+ --tp-depth-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-bottom));
+}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog) :is(.tp-focus-actions>.tp-secondary:not(.tp-focus-delete):not(.tp-action-shared),.tp-focus-filter>button,.tp-title-pencil,.tp-description-notes-button,.tp-ask-ai,.tp-action-edit,.tp-action-feature):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete):not(:disabled):hover{
+ --tp-reference-paint:var(--tp-depth-neutral-hover);
+ --tp-depth-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-hover));
+}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog) :is(.tp-focus-actions>.tp-secondary:not(.tp-focus-delete):not(.tp-action-shared),.tp-focus-filter>button,.tp-title-pencil,.tp-description-notes-button,.tp-ask-ai,.tp-action-edit,.tp-action-feature):not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete):not(:disabled):active{--tp-reference-shadow:var(--tp-depth-pressed);}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-complete,.tp-subtask-complete,.tp-save-close,.tp-action-complete){
+ --tp-reference-shadow:var(--tp-depth-raised);--tp-depth-image:linear-gradient(180deg,#ffffff20,#0000000e);
+}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-complete.is-complete,.tp-subtask-complete.is-complete){
+ --tp-paint:var(--tp-panel);--tp-ink:var(--tp-depth-ink);--tp-paint-border:var(--tp-depth-edge);
+}
+body:has(.tp-workspace) .tp-root :is(.tp-focus-header-actions,.tp-subtask-header-actions)>button:last-child{box-shadow:var(--tp-depth-raised);}
+@media(max-width:720px){
+ .tp-root.tp-workspace .tp-overview-task-tools>button{font-size:11px;}
+ .tp-root.tp-workspace .tp-overview-period-switch>button{padding-inline:6px;}
 }
