@@ -3279,7 +3279,9 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-global-add-butto
  border-color:var(--tp-depth-edge)!important;color:var(--tp-depth-ink)!important;
  box-shadow:var(--tp-depth-raised)!important;
 }
-.tp-root.tp-workspace .tp-actions .tp-settings-action{color:var(--tp-text)!important;}
+/* Match the neutral action selector's specificity: settings keeps the
+   main text tone, while other toolbar actions use the secondary ink. */
+.tp-root.tp-workspace .tp-actions button.tp-settings-action:not(.tp-primary):not(.tp-global-add-button):not(.tp-action-create){color:var(--tp-text)!important;}
 .tp-root.tp-workspace .tp-actions :is(button,a):not(.tp-primary):not(.tp-global-add-button):not(.tp-action-create):not(:disabled):hover,
 .tp-root.tp-workspace .tp-overview-task-tools>button:not(.tp-overdue-indicator):not(:disabled):hover{
  background-color:var(--tp-depth-neutral-hover)!important;background-image:linear-gradient(180deg,var(--tp-depth-neutral-top),var(--tp-depth-neutral-hover))!important;
