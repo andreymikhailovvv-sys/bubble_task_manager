@@ -113,7 +113,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       onRenamed(updated);
     });
   };
-  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Проекты' : section === 'schedule' ? 'Расписание' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
+  const sectionText = section === 'team' ? 'Команда' : section === 'settings' ? 'Настройки' : section === 'projects' ? 'Поручения' : section === 'schedule' ? 'Расписание' : section === 'storage' ? 'Файлы' : section === 'social' ? 'Социальные сети' : 'Обзор';
   return <div className="work-company">
     {showCompanyCard&&<button type="button" className="work-company-back" onClick={onBack}><ArrowLeft size={16}/> Назад к рабочей панели</button>}
     {(section!=='overview'||showCompanyCard)&&<div className="work-company-header">
@@ -131,7 +131,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
       <div className="work-company-panel">
         <h2>Карточка организации</h2>
         <p>Настройки компании, её сотрудники и корпоративные проекты доступны в соответствующих разделах меню.</p>
-        {projectVisible&&<button type="button" className="work-overview-company-link" onClick={onOpenProjects}>Открыть проекты <ArrowRight size={16}/></button>}
+        {projectVisible&&<button type="button" className="work-overview-company-link" onClick={onOpenProjects}>Открыть поручения <ArrowRight size={16}/></button>}
       </div>
     </> : <WorkOverviewDashboard organizationId={id} workspace={workspace}
       userId={currentUserId} onOpenCompanyCard={onOpenCompanyCard} onOpenProjects={onOpenProjects}/>)}
