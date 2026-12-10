@@ -31,7 +31,7 @@ function WorkEntry(){
       window.history.replaceState({},'','/service-entry');
       if(!/^[a-f0-9]{64}$/.test(serviceToken)){setError('Недействительная ссылка администратора');return;}
       setBusy(true);
-      void fetch('/api/business/invitations/'+serviceToken+'/service-session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'include',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok||!data.organizationId)throw new Error(data.error||'Не удалось войти');if(live)window.location.replace('/organizations/'+encodeURIComponent(data.organizationId));}).catch(e=>{if(live){setError(e instanceof Error?e.message:'Ошибка авторизации');setBusy(false);}});
+      void fetch('/api/business/invitations/service-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:serviceToken}),credentials:'include',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok||!data.organizationId)throw new Error(data.error||'Не удалось войти');if(live)window.location.replace('/organizations/'+encodeURIComponent(data.organizationId));}).catch(e=>{if(live){setError(e instanceof Error?e.message:'Ошибка авторизации');setBusy(false);}});
       return()=>{live=false;};
     }
     void request('/api/business/bootstrap').then(response=>{
