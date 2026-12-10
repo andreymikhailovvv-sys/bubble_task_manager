@@ -79,7 +79,7 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
   const owner = organization.role === 'OWNER';
   const roleManager=canManageRoles(organization);
   const customRoles=configuration.roles;
-  const canEditRole = (member: WorkWorkspace['members'][number]) => roleManager && (owner || !['OWNER','ADMIN','MANAGER'].includes(member.role)||organization.role==='ADMIN'&&member.role==='MANAGER') && (owner||member.userId!==currentUserId);
+  const canEditRole = (member: WorkWorkspace['members'][number]) => member.userId!=='work-service-'+organization.id && roleManager && (owner || !['OWNER','ADMIN','MANAGER'].includes(member.role)||organization.role==='ADMIN'&&member.role==='MANAGER') && (owner||member.userId!==currentUserId);
   const roleChoices = roles.filter(role => owner || (organization.role==='ADMIN'&&role==='MANAGER')||['MEMBER','VIEWER'].includes(role));
   const totalDepartments = departments.length;
   const selectDepartment = (member: WorkWorkspace['members'][number], next: string) => void act(() =>
@@ -142,16 +142,16 @@ export default function WorkCompanyView({ id, section, currentUserId, onBack, on
         <div className="work-members">
           {members.map(member => <div key={member.id} className="work-member">
             <div className="work-member-avatar">{displayName(member).charAt(0).toUpperCase()}</div>
-            <div className="work-member-name"><strong>{displayName(member)} {member.userId === currentUserId && <small>(вы)</small>}</strong><span>{member.username ? '@'+member.username : member.email || 'Аккаунт Планировыча'}</span>{organization.role==='OWNER'&&member.managed&&member.role!=='OWNER'&&<button type="button" className="work-schedule-text-button" onClick={()=>setCredentialMember(member)}>Логин и пароль</button>}</div>
+            <div className="work-member-name"><strong>{displayName(member)} {member.userId === currentUserId && <small>(вы)</small>}</strong><span>{member.userId==='work-service-'+organization.id?'Администратор сервиса':member.username ? '@'+member.username : member.email || 'Аккаунт Планировыча'}</span>{organization.role==='OWNER'&&member.managed&&member.role!=='OWNER'&&<button type="button" className="work-schedule-text-button" onClick={()=>setCredentialMember(member)}>Логин и пароль</button>}</div>
             <label className="work-field"><span>Роль</span><select value={roleValue(member)} disabled={busy || !canEditRole(member)}
               onChange={event=>selectRole(member,event.target.value)}>
-                {roles.map(role=><option key={role} value={role} disabled={!roleChoices.includes(role)}>{labels[role]}</option>)}
+                {roles.map(role=><option key={role} value={role} disabled={!roleChoices.includes(role)}>{member.userId==='work-service-'+organization.id&&role==='OWNER'?'Администратор сервиса':labels[role]}</option>)}
                 {customRoles.map(role=><option key={role.id} value={'custom:'+role.id}>{role.name}</option>)}
               </select></label>
-            <label className="work-field"><span>Подразделение</span><select value={member.departmentId || ''} disabled={!manager || busy} onChange={event=>selectDepartment(member,event.target.value)}>
+            <label className="work-field"><span>Подразделение</span><select value={member.departmentId || ''} disabled={!manager || busy || member.userId==='work-service-'+organization.id} onChange={event=>selectDepartment(member,event.target.value)}>
               <option value="">Без отдела</option>{departments.map(dept=><option key={dept.id} value={dept.id}>{dept.name}</option>)}
             </select></label>
-            {((manager&&canEditRole(member)) || member.userId === currentUserId) && <button className="work-icon-danger" type="button" disabled={busy} onClick={()=>remove(member)} title={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'} aria-label={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'}><Trash2 size={16}/></button>}
+            {member.userId!=='work-service-'+organization.id&&((manager&&canEditRole(member)) || member.userId === currentUserId) && <button className="work-icon-danger" type="button" disabled={busy} onClick={()=>remove(member)} title={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'} aria-label={member.userId === currentUserId ? 'Выйти из компании' : 'Исключить сотрудника'}><Trash2 size={16}/></button>}
           </div>)}
         </div>
       </div>
