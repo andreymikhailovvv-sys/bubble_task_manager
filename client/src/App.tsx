@@ -962,7 +962,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       try {
         const { user } = await api.getMe();
         if (!stopped) setCurrentUser(prev => prev?.id === subscriptionUserId && user.id === subscriptionUserId
-          ? { ...prev, subscriptionLimit: user.subscriptionLimit, subscriptionPlan: user.subscriptionPlan, subscriptionExpiresAt: user.subscriptionExpiresAt, aiCredits: user.aiCredits, aiCreditsMilli: user.aiCreditsMilli } : prev);
+          ? { ...prev, subscriptionLimit: user.subscriptionLimit, subscriptionPlan: user.subscriptionPlan, subscriptionExpiresAt: user.subscriptionExpiresAt, aiCredits: user.aiCredits, aiCreditsMilli: user.aiCreditsMilli, efficiencyScore:user.efficiencyScore, efficiencyTaskScore:user.efficiencyTaskScore, efficiencyHabitScore:user.efficiencyHabitScore, efficiencyAiScore:user.efficiencyAiScore, efficiencyFocusScore:user.efficiencyFocusScore, efficiencyLastActivityAt:user.efficiencyLastActivityAt } : prev);
       } catch { /* Reconnect on the next focus or scheduled refresh. */ }
       finally { inFlight = false; }
     };

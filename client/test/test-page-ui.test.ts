@@ -420,7 +420,7 @@ test('test-page chat sends the server-required userMessage and actual billing, u
   assert.match(chat,/<AiReplyAction/);
   assert.match(chat,/<TelegramMessageQuickShare/);
   assert.match(chat,/useLayoutEffect/);
-  assert.match(chat,/listRef\.current\.scrollTop=listRef\.current\.scrollHeight/);
+  assert.match(chat,/if\(openScrollPending.current\)\{[\s\S]*?list.scrollTop=list.scrollHeight/);
   assert.match(testPage,/visible=\{assistantOpen&&!floatingChatTaskId\}/);
 });
 test('neutral backgrounds and classic completion progress replace the violet wash', () => {
@@ -578,8 +578,9 @@ test('simple focus uses author filtering, shared timeline preview and drag-and-d
 test('simple chat uses the durable quick history and no hover launcher',()=>{
  const chat=read('../src/TestPageChat.tsx');
  assert.match(chat,/chatId:QUICK_CHAT_ID/);
- assert.match(chat,/api.getGeneralAssistantHistory\(\{simpleSince:historySince\?\?undefined\}\)/);
- assert.match(chat,/reconcileSimpleQuickHistory\(current,afterSimpleHistoryReset\(remote,historySince\),optimisticIds.current\)/);
+ assert.match(chat,/api.getGeneralAssistantHistory\(\{\}\)/);
+ assert.doesNotMatch(chat,/simpleHistorySince|afterSimpleHistoryReset/);
+ assert.match(chat,/reconcileSimpleQuickHistory\(current,remote,optimisticIds.current\)/);
  assert.match(testPage,/incomingMessage=\{manualCheckup\}/);
  assert.doesNotMatch(testPage,/assistantCloseTimer|assistantHover/);
  assert.doesNotMatch(styles,/\.tp-root \.tp-shell\{max-width:none/);
@@ -771,7 +772,7 @@ test('overview filter controls have explicit accessible names independent of opt
 test('simple calendar slots, chat downward growth and semantic buttons use the correct contracts',()=>{
  const chat=read('../src/TestPageChat.tsx'),calendar=read('../src/TestPageCalendar.tsx'),history=read('../src/lib/simpleQuickHistory.ts');
  assert.match(history,/SIMPLE_CHAT_LIMIT=50/);
- assert.match(history,/simple-chat-reset-20261209/);
+ assert.doesNotMatch(history,/localStorage|simpleHistorySince|simple-chat-reset-20261209/);
  assert.match(chat,/const transcript=useMemo/);
  assert.match(chat,/<\/article>\{!guest&&<div className="ai-message-forward-actions tp-message-actions"/);
  assert.doesNotMatch(chat,/followBottom|onListScroll/);
@@ -867,4 +868,16 @@ test('explicit action roles feed the canonical high-specificity paint rule',()=>
  assert.match(styles,/box-shadow:var\(--tp-control-final-shadow,var\(--tp-reference-shadow,var\(--tp-action-shadow,none\)\)\)!important/);
  assert.match(styles,/button:is\(\.tp-description-notes-button,\.tp-task-config-action\)\{--tp-control-final-fill:var\(--tp-final-blue\)/);
  assert.match(styles,/button:is\(\.tp-timeline-pick,\.tp-ask-ai\)\{--tp-control-final-fill:var\(--tp-final-pink\)/);
+});
+
+test('simple workspace uses semantic depth and opens system notice details',()=>{
+ assert.match(testPage,/setSelectedNotice\(notice\)/);
+ assert.match(testPage,/aria-label="Системное уведомление"/);
+ assert.match(testPage,/task.attachmentCount\?\?0/);
+ assert.match(styles,/\.tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today/);
+ assert.match(styles,/\.tp-achievement:not\(\.is-complete\)/);
+ assert.match(styles,/\.tp-assistant \.tp-message-body :is\(\.ai-inline-strong,strong,b\)\{font-weight:600/);
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(chat,/openScrollPending.current/);
+ assert.match(chat,/preserveScrollTop.current=listRef.current\?\.scrollTop/);
 });

@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty, type EfficiencyBucketKey } from './efficiency-rating.service.js';
+import { projectEfficiencyScores, type EfficiencyBucketKey } from './efficiency-rating.service.js';
 
 export const AI_CHAT_RATING_BONUS = 0.1;
 const rounded = (value: number) => Number(Math.max(0, value).toFixed(6));
@@ -27,23 +27,10 @@ export async function grantRatingOnce(userId:string,requestKey:string,bonus:numb
         });
         if (!user) return false;
         const now = new Date();
-        let scores = {
+        const scores = projectEfficiencyScores({
           task: rounded(user.efficiencyTaskScore), habit: rounded(user.efficiencyHabitScore),
           ai: rounded(user.efficiencyAiScore), focus: rounded(user.efficiencyFocusScore)
-        };
-        const fromMs = (user.efficiencyLastActivityAt ?? now).getTime();
-        const hourMs = 60 * 60_000;
-        const zone = user.timeZone || 'Europe/Moscow';
-        const elapsedHours = Math.max(0, Math.floor((now.getTime() - fromMs) / hourMs) - 3);
-        for (let i = 1; i <= elapsedHours; i++) {
-          const at = fromMs + (i + 3) * hourMs;
-          let hour: number;
-          try {
-            hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone,
-              hour: '2-digit', hour12: false }).format(new Date(at))) % 24;
-          } catch { hour = new Date(at).getUTCHours(); }
-          scores = deductEfficiencyPenalty(scores, (hour < 8 ? 0.5 : 1) * 4 * EFFICIENCY_PENALTY_MULTIPLIER);
-        }
+        },user.efficiencyLastActivityAt,now,user.timeZone||'Europe/Moscow');
         const total = scores.task + scores.habit + scores.ai + scores.focus;
         const applied = rounded(Math.min(bonus, Math.max(0, 100 - total)));
         scores[bucket] = rounded(scores[bucket] + applied);

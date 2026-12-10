@@ -47,7 +47,7 @@ import { onboardingService } from '../services/onboarding.service.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { calendarExportController } from '../controllers/calendar-export.controller.js';
 import { AccountRegistrationError, PERSONAL_DATA_CONSENT_VERSION, accountRegistrationService, normalizeAccountLogin, validatePersonalDataConsent } from '../services/account-registration.service.js';
-import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_PENALTY_MULTIPLIER, deductEfficiencyPenalty, EFFICIENCY_BUCKET_ORDER, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
+import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_BUCKET_ORDER, projectEfficiencyScores, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
 import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, getSubscriptionWindowSnapshot, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
 import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
@@ -305,11 +305,6 @@ const normalizeTimeZone = (candidate: string): string | null => {
   }
 };
 const EFFICIENCY_RESET_AT_ISO = '1970-01-01T00:00:00.000Z';
-const EFFICIENCY_INACTIVITY_GRACE_HOURS = 3;
-const EFFICIENCY_NIGHT_START_HOUR = 0;
-const EFFICIENCY_NIGHT_END_HOUR = 8;
-const EFFICIENCY_DAY_BUCKET_PENALTY = 1;
-const EFFICIENCY_NIGHT_BUCKET_PENALTY = 0.5;
 const EFFICIENCY_BUCKET_KEYS = EFFICIENCY_BUCKET_ORDER;
 const EFFICIENCY_BONUSES = {
   doneTask: 4,
@@ -377,6 +372,7 @@ const toAuthUser = async (user: {
     usedPercent: Math.max(0, Math.min(100, Math.floor((1 - user.aiIncludedCreditsMilli / allowanceMilli) * 100 + 1e-9))),
     expiresAt: user.subscriptionExpiresAt.toISOString(), planName: plan.name, allowanceMilli, ...windows,
   } : null;
+  const rating=projectEfficiencyScores({task:Math.max(0,user.efficiencyTaskScore??0),habit:Math.max(0,user.efficiencyHabitScore??0),ai:Math.max(0,user.efficiencyAiScore??0),focus:Math.max(0,user.efficiencyFocusScore??0)},user.efficiencyLastActivityAt,new Date(),user.timeZone??DEFAULT_TIMEZONE);
   return ({
   id: user.id,
   email: user.email,
@@ -404,11 +400,11 @@ const toAuthUser = async (user: {
   morningAiCheckupTime: CHECKUP_TIME_PATTERN.test(user.morningAiCheckupTime ?? '') ? user.morningAiCheckupTime : '10:00',
   aiCheckupSchedules: resolveAiCheckupSchedules(user.aiCheckupSchedules, user.morningAiCheckupTime),
   efficiencyResetAt: user.efficiencyResetAt ?? EFFICIENCY_RESET_AT_ISO,
-  efficiencyScore: Math.max(0, Math.min(100, user.efficiencyScore ?? 0)),
-  efficiencyTaskScore: Math.max(0, user.efficiencyTaskScore ?? 0),
-  efficiencyHabitScore: Math.max(0, user.efficiencyHabitScore ?? 0),
-  efficiencyAiScore: Math.max(0, user.efficiencyAiScore ?? 0),
-  efficiencyFocusScore: Math.max(0, user.efficiencyFocusScore ?? 0),
+  efficiencyScore: Math.max(0,Math.min(100,Number((rating.task+rating.habit+rating.ai+rating.focus).toFixed(6)))),
+  efficiencyTaskScore: rating.task,
+  efficiencyHabitScore: rating.habit,
+  efficiencyAiScore: rating.ai,
+  efficiencyFocusScore: rating.focus,
   efficiencyLastActivityAt: user.efficiencyLastActivityAt ?? null,
   completedLessonIds: user.completedLessonIds ?? [],
   hasPassword: Boolean(user.passwordHash)
@@ -443,33 +439,8 @@ const getEfficiencyBuckets = (user: EfficiencyUserState): EfficiencyBucketScores
   focus: Math.max(0, user.efficiencyFocusScore ?? 0)
 });
 
-const getLocalHour = (timestampMs: number, timeZone: string) => {
-  try {
-    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hour12: false }).format(new Date(timestampMs)));
-    return hour === 24 ? 0 : hour;
-  } catch {
-    return new Date(timestampMs).getHours();
-  }
-};
-
-const isNightHour = (timestampMs: number, timeZone: string) => {
-  const hour = getLocalHour(timestampMs, timeZone);
-  return hour >= EFFICIENCY_NIGHT_START_HOUR && hour < EFFICIENCY_NIGHT_END_HOUR;
-};
-
-const applyEfficiencyPenalty = (scores: EfficiencyBucketScores, fromMs: number, toMs: number, timeZone: string) => {
-  if (toMs <= fromMs || sumEfficiencyBuckets(scores) <= 0) return scores;
-  const hourMs = 60 * 60 * 1000;
-  const penaltyHours = Math.floor((toMs - fromMs) / hourMs) - EFFICIENCY_INACTIVITY_GRACE_HOURS;
-  if (penaltyHours <= 0) return scores;
-  let next = { ...scores };
-  for (let index = 1; index <= penaltyHours; index += 1) {
-    const penaltyAtMs = fromMs + (EFFICIENCY_INACTIVITY_GRACE_HOURS + index) * hourMs;
-    const bucketPenalty = isNightHour(penaltyAtMs, timeZone) ? EFFICIENCY_NIGHT_BUCKET_PENALTY : EFFICIENCY_DAY_BUCKET_PENALTY;
-    next = deductEfficiencyPenalty(next, bucketPenalty * EFFICIENCY_BUCKET_KEYS.length * EFFICIENCY_PENALTY_MULTIPLIER);
-  }
-  return next;
-};
+const applyEfficiencyPenalty = (scores:EfficiencyBucketScores,fromMs:number,toMs:number,timeZone:string) =>
+  projectEfficiencyScores(scores,new Date(fromMs),new Date(toMs),timeZone);
 
 const buildEfficiencyUpdateData = (scores: EfficiencyBucketScores, activityAt: Date) => ({
   efficiencyTaskScore: scores.task,
@@ -496,6 +467,7 @@ export const persistEfficiencyDelta = async (userId: string, delta: number, buck
     scores[bucket] = clampBucketScore(scores[bucket] + Math.min(delta * EFFICIENCY_GAIN_MULTIPLIER, available));
   }
 
+  if(delta===0)return {...buildEfficiencyUpdateData(scores,lastActivityAt),efficiencyLastActivityAt:user.efficiencyLastActivityAt};
   const updated = await prisma.user.update({
     where: { id: userId },
     data: buildEfficiencyUpdateData(scores, now),
@@ -1761,7 +1733,8 @@ apiRouter.post('/training/lessons/:lessonId/complete', requireAuth, async (req, 
 apiRouter.get('/auth/me', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.user?.id) {
-    await persistEfficiencyDelta(req.user.id, 0);
+    // Reading the profile must never reset the inactivity grace period.
+    // toAuthUser projects the rating at the time of this read.
     await getAiCreditWallet(req.user.id);
     const freshUser = await prisma.user.findUnique({ where: { id: req.user.id } });
     if (freshUser) {

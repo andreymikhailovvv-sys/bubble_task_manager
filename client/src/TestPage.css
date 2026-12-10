@@ -3690,3 +3690,35 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close
 }
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close,[aria-label="Сохранить название"]):has(>svg):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-confirm-hover);}
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai,.tp-habit-new,.tp-comment-trigger,.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-action-shared,.tp-save-close):not(:disabled):active{--tp-control-final-shadow:var(--tp-depth-pressed);}
+
+/* Consistent simple-workspace semantic colors and depth. */
+body:has(.tp-workspace) .tp-root .tp-achievement:not(.is-complete) .tp-progress-track>span{background:linear-gradient(90deg,#43a9ce,#168d9f);}
+body:has(.tp-workspace) .tp-root .tp-achievement.is-complete .tp-progress-track>span{background:linear-gradient(90deg,#26b994,#087755);}
+body:has(.tp-workspace) .tp-root .tp-assistant .tp-message-body :is(.ai-inline-strong,strong,b){font-weight:600;}
+.tp-root.tp-workspace .tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today:not(.is-drop-active){border-color:var(--tp-border)!important;box-shadow:none;}
+.tp-root.tp-workspace .tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today .tp-calendar-date b{color:var(--tp-text);}
+.tp-root .tp-habit-detail{width:min(660px,calc(100vw - 24px));max-height:calc(100dvh - 24px);}
+.tp-root .tp-habit-detail-content{padding:10px 18px 14px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker{max-width:580px;width:100%;margin-inline:auto;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker>*+*{margin-top:8px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-calendar{max-width:none;width:100%;padding:10px 14px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-day{aspect-ratio:auto;height:clamp(24px,4.2dvh,36px);min-height:0;border-radius:8px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-weekdays,.tp-root .tp-habit-detail .miniapp-habit-tracker-days{gap:4px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-weekdays{margin-bottom:4px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-legend{margin-top:6px;row-gap:3px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-stat{padding:8px 11px;gap:2px;}
+.tp-root .tp-habit-detail .miniapp-habit-tracker-stat strong{font-size:19px;margin-top:1px;}
+@media(max-height:700px){.tp-root .tp-habit-detail>header{padding:10px 16px;}.tp-root .tp-habit-detail-content{padding:7px 12px 10px;}.tp-root .tp-habit-detail .miniapp-habit-tracker-day{height:25px;}.tp-root .tp-habit-detail .miniapp-habit-tracker-stat{padding:6px 9px;}}
+/* Keep overflow available on exceptionally small screens rather than clip controls. */
+body:has(.tp-workspace) .tp-root .tp-embedded-integrations-menu .integration-menu__item,
+body:has(.tp-workspace) .tp-root .tp-rating-modal .tp-rating-breakdown{background:var(--tp-panel);border-color:var(--tp-depth-edge,var(--tp-border));box-shadow:var(--tp-depth-raised,0 3px 8px #0002);border-radius:14px;}
+body:has(.tp-workspace) .tp-root .tp-embedded-integrations-menu .integration-menu__item{margin-bottom:10px;}
+body:has(.tp-workspace) .tp-root .tp-embedded-integrations-menu .integration-menu__item>button:hover{background:var(--tp-depth-neutral-hover,var(--tp-panel2));border-radius:inherit;}
+body:has(.tp-workspace.tp-light) .workspace-global-search-hit:is(:hover,.workspace-global-search-hit-active),
+body:has(.tp-workspace.tp-dark) .workspace-global-search-hit:is(:hover,.workspace-global-search-hit-active){background:var(--tp-confirm-hover)!important;border-color:var(--tp-confirm-edge)!important;}
+body:has(.tp-workspace) .tp-root .tp-task-row button.tp-attachment-indicator{color:var(--tp-edit-text)!important;background:var(--tp-panel)!important;border:1px solid var(--tp-depth-edge,var(--tp-border));box-shadow:var(--tp-depth-raised);border-radius:8px;display:inline-grid;place-items:center;flex:none;}
+body:has(.tp-workspace) .tp-root .tp-task-row button.tp-attachment-indicator:hover{background:var(--tp-panel2)!important;}
+.tp-system-notice-toast{pointer-events:auto;cursor:pointer;}
+ .tp-root .tp-notice-detail-overlay{z-index:2147483647;pointer-events:auto;}
+.tp-root .tp-notice-detail-dialog{width:min(480px,calc(100vw - 24px));}
+.tp-root .tp-notice-detail-dialog .tp-dialog-content p{white-space:pre-wrap;overflow-wrap:anywhere;}

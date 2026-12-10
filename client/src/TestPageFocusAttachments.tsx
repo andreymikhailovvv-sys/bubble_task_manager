@@ -26,7 +26,7 @@ export function TestPageFocusAttachments({taskId}:{taskId:string}){
  const run=async(action:()=>Promise<void>)=>{
   if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
   try{await action();}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Не удалось изменить вложения');}
-  finally{try{await load();}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Не удалось обновить список');}inFlight.current=false;if(mounted.current){setBusy(false);setDrag(false);}}
+  finally{try{const next=await api.getTaskAttachments(taskId);if(mounted.current)setItems(next);window.dispatchEvent(new CustomEvent('btm:task-attachment-count',{detail:{taskId,count:next.length}}));}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Не удалось обновить список');}inFlight.current=false;if(mounted.current){setBusy(false);setDrag(false);}}
  };
  const upload=(files:File[])=>{if(!files.length)return;void run(async()=>{for(const file of files){await api.createTaskAttachment(taskId,await payload(file));}});};
  // Resolve the nearest focus dialog, not the document or any nested editor.
