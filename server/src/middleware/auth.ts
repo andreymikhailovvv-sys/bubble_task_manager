@@ -34,7 +34,7 @@ export const authSession = async (req: Request, res: Response, next: NextFunctio
       next();
       return;
     }
-    if(identity.workManagedOrganizationId){const org=identity.workManagedOrganizationId;const path=req.path;const scoped='/api/business/organizations/'+org;const permitted=path==='/api/business/bootstrap'||path==='/api/business/organizations'&&req.method==='GET'||path===scoped||path.startsWith(scoped+'/')||path==='/api/auth/logout';
+    if(identity.workManagedOrganizationId){const org=identity.workManagedOrganizationId;const path=req.path;const scoped='/api/business/organizations/'+org;const permitted=path==='/api/business/bootstrap'||path==='/api/business/organizations'&&req.method==='GET'||path===scoped||path.startsWith(scoped+'/')||path==='/api/auth/logout'||(path==='/api/business/invitations/service-session'&&req.method==='POST')||(/^\/api\/business\/invitations\/[a-f0-9]{64}$/.test(path)&&req.method==='GET')||(/^\/api\/business\/invitations\/[a-f0-9]{64}\/provision$/.test(path)&&req.method==='POST');
       if(!permitted||(process.env.NODE_ENV==='production'&&req.hostname.toLowerCase()!=='work.planirovych.ru')){res.status(403).json({error:'Корпоративный аккаунт предназначен только для своей организации'});return;}
     }
     req.user = {
