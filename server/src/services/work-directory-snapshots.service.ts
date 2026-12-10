@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {prisma} from '../db/prisma.js';
 import {buildExcelWorkbookBuffer,type ExcelValue} from './excel-workbook.service.js';
@@ -15,7 +16,7 @@ async function writeSnapshot(config:WorkS3Config,organizationId:string,kind:Data
  const folderId=workDirectoryFolderId(organizationId),id=folderId+'-'+kind+'-'+page;
  const name=label+(page===1?'':' ('+page+')')+'.xlsx';
  const bytes=buildExcelWorkbookBuffer({fileName:name,sheets:[{name:label,columns,rows}]}).buffer;
- const sha256=storageHash(bytes),objectKey='work/v1/'+organizationId+'/directory/'+kind+'/'+page+'/'+sha256+'.xlsx';
+ const sha256=storageHash(bytes),objectKey='work/v1/'+organizationId+'/directory/'+kind+'/'+page+'/'+randomUUID()+'.xlsx';
  let obsolete:string|null=null;
  await prisma.$transaction(async tx=>{
   // A tenant lock prevents concurrent workers from replacing the same snapshot.
@@ -42,7 +43,7 @@ async function exportDataset(config:WorkS3Config,organizationId:string,kind:Data
  const label=kind==='customers'?'Заказчики':'Экскурсоводы';
  let cursor:string|undefined;
  for(let page=1;page<=MAX_PAGES;page++){
-  const records=kind==='customers'
+  const records:({id:string;name:string;phone:string|null;email:string|null;notes:string|null}|{id:string;name:string;memberId:string|null})[]=kind==='customers'
     ?await prisma.organizationScheduleCustomer.findMany({where:{organizationId,archivedAt:null,...(cursor?{id:{gt:cursor}}:{})},orderBy:{id:'asc'},take:PAGE,select:{id:true,name:true,phone:true,email:true,notes:true}})
     :await prisma.organizationScheduleGuide.findMany({where:{organizationId,...(cursor?{id:{gt:cursor}}:{})},orderBy:{id:'asc'},take:PAGE,select:{id:true,name:true,memberId:true}});
   const rows=records.map(record=>'phone' in record?[record.name,record.phone,record.email,record.notes]:[record.name,record.memberId]);
@@ -75,7 +76,7 @@ export async function runWorkDirectorySnapshots(){
   const config=workS3Config();
   let cursor:string|undefined;
   do{
-   const organizations=await prisma.organization.findMany({where:{enabledModules:{hasEvery:['schedule','storage']},...(cursor?{id:{gt:cursor}}:{})},orderBy:{id:'asc'},select:{id:true},take:50});
+   const organizations:{id:string}[]=await prisma.organization.findMany({where:{enabledModules:{hasEvery:['schedule','storage']},...(cursor?{id:{gt:cursor}}:{})},orderBy:{id:'asc'},select:{id:true},take:50});
    if(!organizations.length)break;
    for(const {id:organizationId} of organizations){
     try{
