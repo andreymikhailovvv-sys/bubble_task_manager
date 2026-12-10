@@ -601,8 +601,15 @@ try {
   assert.notEqual(deletePaint.shadow,'none','Delete has depth');
   const assertAction=async(locator,expected)=>{
     await page.mouse.move(1,1);
-    const paint=await readPaint(locator);
-    assert.equal(paint.background,expected);
+    await locator.waitFor({state:'visible'});
+    // Wait for CSS transitions to finish, not for an expected color to appear.
+    const paint=await locator.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));
+      const style=getComputedStyle(node);
+      return {background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,role:style.getPropertyValue('--tp-control-final-fill').trim(),legacy:style.getPropertyValue('--tp-reference-paint').trim(),className:node.className};
+    });
+    assert.equal(paint.background,expected,'Action paint: '+JSON.stringify(paint));
     assert.equal(paint.image,'none');
     assert.notEqual(paint.shadow,'none');
   };

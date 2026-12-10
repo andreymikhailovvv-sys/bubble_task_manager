@@ -821,14 +821,14 @@ test('reference dashboard groups habits and rating and scopes the saturated them
  assert.match(skin,/\.tp-overview-duo\{display:grid;grid-template-columns:minmax\(0,1\.25fr\) minmax\(0,1fr\)/);
  assert.match(skin,/@media\(max-width:1000px\)/);
  assert.match(skin,/--tp-reference-paint:var\(--tp-reference-hover\)/);
- assert.match(styles,/background:var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)!important/);
+ assert.match(styles,/background:var\(--tp-control-final-fill,var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)\)!important/);
  assert.match(read('../src/TestPageHabits.tsx'),/items\.slice\(0,compact\?2:6\)/);
 });
 
 test('reference polish retains semantic roles and uses a separate raised surface finish',()=>{
  const polish=styles.slice(styles.indexOf('/* Reference polish:'));
  assert.match(polish,/--tp-depth-brand-image:linear-gradient/);
- assert.match(styles,/background-image:var\(--tp-depth-image,none\)!important/);
+ assert.match(styles,/background-image:var\(--tp-control-final-image,var\(--tp-depth-image,none\)\)!important/);
  assert.match(polish,/\.tp-hero-art\{inset:0;width:100%/);
  assert.match(polish,/linear-gradient\(90deg,#087d55,#19bba2\)/);
  assert.match(polish,/\.tp-focus-actions>\.tp-secondary:not\(\.tp-focus-delete\):not\(\.tp-action-shared\)/);
@@ -860,4 +860,11 @@ test('simple calendar slots reuse the add menu and forward the local time to all
  assert.match(styles,/data-calendar-kind=reminder\]\{background:#dff1fc;border:1px solid/);
  assert.match(styles,/--tp-final-blue:#285ba6/);
  assert.match(styles,/--tp-final-pink:#a34278/);
+});
+
+test('explicit action roles feed the canonical high-specificity paint rule',()=>{
+ assert.match(styles,/color:var\(--tp-control-final-ink,var\(--tp-ink,#fff\)\)!important/);
+ assert.match(styles,/box-shadow:var\(--tp-control-final-shadow,var\(--tp-reference-shadow,var\(--tp-action-shadow,none\)\)\)!important/);
+ assert.match(styles,/button:is\(\.tp-description-notes-button,\.tp-task-config-action\)\{--tp-control-final-fill:var\(--tp-final-blue\)/);
+ assert.match(styles,/button:is\(\.tp-timeline-pick,\.tp-ask-ai\)\{--tp-control-final-fill:var\(--tp-final-pink\)/);
 });

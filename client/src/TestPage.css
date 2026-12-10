@@ -2491,9 +2491,13 @@ body:has(.tp-workspace),#root:has(> .tp-workspace){height:auto;min-height:100dvh
  background:var(--tp-paint,var(--tp-create))!important;border-color:var(--tp-paint-border,var(--tp-create))!important;color:var(--tp-ink,#fff)!important;
  filter:none!important;box-shadow:var(--tp-action-shadow,none)!important;
  /* The final workspace skin supplies state paint through this canonical rule. */
- background:var(--tp-reference-paint,var(--tp-paint,var(--tp-create)))!important;
- background-image:var(--tp-depth-image,none)!important;
- box-shadow:var(--tp-reference-shadow,var(--tp-action-shadow,none))!important;
+ /* Explicit final control roles use dedicated tokens to avoid competing
+    with legacy dialog variables; the ID in this selector wins the cascade. */
+ background:var(--tp-control-final-fill,var(--tp-reference-paint,var(--tp-paint,var(--tp-create))))!important;
+ color:var(--tp-control-final-ink,var(--tp-ink,#fff))!important;
+ border-color:var(--tp-control-final-edge,var(--tp-paint-border,var(--tp-create)))!important;
+ background-image:var(--tp-control-final-image,var(--tp-depth-image,none))!important;
+ box-shadow:var(--tp-control-final-shadow,var(--tp-reference-shadow,var(--tp-action-shadow,none)))!important;
  transition:background .16s,border-color .16s,box-shadow .16s,transform .16s;
 }
 /* Do not brighten a white-on-color control: preserve its text contrast. */
@@ -3648,3 +3652,41 @@ body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabl
 .tp-root.tp-workspace .tp-calendar-month .tp-calendar-entry strong{font-size:11px;font-weight:500;}
 .tp-root.tp-workspace .tp-calendar-month .tp-calendar-more{align-self:flex-start;border:1px solid color-mix(in srgb,var(--tp-accent) 35%,var(--tp-border));background:color-mix(in srgb,var(--tp-accent) 10%,var(--tp-panel));padding:2px 6px;}
 .tp-root.tp-workspace .tp-calendar-month .tp-calendar-more:hover{background:color-mix(in srgb,var(--tp-accent) 19%,var(--tp-panel));}
+
+/* Canonical role tokens are declared on the actual button, not its parent.
+   This fixes the ID-specific shared paint rule without changing its priority
+   or the paint of unrelated controls. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai){
+ --tp-control-final-ink:#fff;
+ --tp-control-final-edge:var(--tp-control-final-fill);
+ --tp-control-final-shadow:var(--tp-final-shadow);
+ --tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action){--tp-control-final-fill:var(--tp-final-blue);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-blue-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-timeline-pick,.tp-ask-ai){--tp-control-final-fill:var(--tp-final-pink);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-timeline-pick,.tp-ask-ai):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-pink-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-comment-trigger,.tp-focus-actions>button.tp-action-shared){
+ --tp-control-final-fill:var(--tp-final-comment);--tp-control-final-ink:var(--tp-final-comment-ink);--tp-control-final-edge:var(--tp-final-comment-edge);
+ --tp-control-final-shadow:var(--tp-final-shadow);--tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(button.tp-comment-trigger,.tp-focus-actions>button.tp-action-shared):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-comment-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-habit-new{
+ --tp-control-final-fill:var(--tp-brand);--tp-control-final-ink:#fff;--tp-control-final-edge:var(--tp-brand);
+ --tp-control-final-shadow:var(--tp-final-shadow);--tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-habit-new:not(:disabled):hover{--tp-control-final-fill:var(--tp-reference-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-proposal-cancel,.tp-account-logout){
+ --tp-control-final-shadow:var(--tp-final-danger-shadow);--tp-control-final-image:none;
+}
+/* Preserve the unfilled destructive role of the existing focus footer. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-actions>button.tp-focus-delete,.tp-task-settings-actions>button.tp-task-settings-danger,.tp-proposal-actions>button.tp-proposal-cancel){
+ --tp-control-final-fill:transparent;--tp-control-final-ink:var(--tp-delete-text);--tp-control-final-edge:var(--tp-delete-text);
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-actions>button.tp-focus-delete,.tp-task-settings-actions>button.tp-task-settings-danger,.tp-proposal-actions>button.tp-proposal-cancel):not(:disabled):hover{--tp-control-final-fill:var(--tp-delete-soft);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close,[aria-label="Сохранить название"]):has(>svg){
+ --tp-control-final-fill:var(--tp-final-confirm);--tp-control-final-ink:var(--tp-final-confirm-ink);--tp-control-final-edge:var(--tp-final-confirm-edge);
+ --tp-control-final-shadow:var(--tp-final-shadow);--tp-control-final-image:none;
+}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close,[aria-label="Сохранить название"]):has(>svg):not(:disabled):hover{--tp-control-final-fill:var(--tp-final-confirm-hover);}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai,.tp-habit-new,.tp-comment-trigger,.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-action-shared,.tp-save-close):not(:disabled):active{--tp-control-final-shadow:var(--tp-depth-pressed);}
