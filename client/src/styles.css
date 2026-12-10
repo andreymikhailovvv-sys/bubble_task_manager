@@ -17426,3 +17426,23 @@ body[data-theme='light'] [data-classic-timeline-frame]{--simple-calendar-chip:#f
 /* Avoid pointer interception during native week drag; the time cell itself
    accepts the drop, including when a task or habit already occupies it. */
 [data-classic-timeline-frame] .timeline-canvas[data-timeline-dragging=true] .timeline-week-cell>*{pointer-events:none;}
+
+/* The isolated full calendar shares the reference dashboard palette. */
+[data-classic-timeline-frame]{
+ --timeline-canvas-bg:#191426;--timeline-canvas-border:#493b5e;--timeline-toolbar-bg:#272036;--timeline-panel-bg:#272036;--timeline-panel-border:#493b5e;
+ --timeline-control-bg:#332941;--timeline-control-border:#493b5e;--timeline-grid-border:#493b5e;--timeline-cell-bg:#272036;--timeline-cell-muted-bg:#211a30;
+ --timeline-weekend-bg:#30263f;--timeline-today-bg:#44305e;--timeline-hover-bg:#3c2d50;--accent:#c2a4ff;--accent-strong:#7040d5;--accent-soft:#44305e;
+ --timeline-chip-text:#f9f5ff;--timeline-chip-meta:#c6bbd8;--panel-bg:#272036;--card-bg:#272036;--panel-border:#493b5e;--popover-bg:#272036;--muted-bg:#332941;
+ --text-primary:#f9f5ff;--text-muted:#c6bbd8;--field-bg:#211a30;--field-border:#493b5e;--input-bg:#211a30;
+ --simple-calendar-chip:#30263f;--simple-calendar-drop:#3b2b55;--simple-calendar-drop-active:#563a77;--simple-calendar-drop-edge:#d4beff;
+ background:var(--timeline-canvas-bg);color:var(--timeline-chip-text);
+}
+body[data-theme='light'] [data-classic-timeline-frame]{
+ --timeline-canvas-bg:#eeedf8;--timeline-canvas-border:#e4e0ef;--timeline-toolbar-bg:#fcfbff;--timeline-panel-bg:#fcfbff;--timeline-panel-border:#e4e0ef;
+ --timeline-control-bg:#efedf7;--timeline-control-border:#e4e0ef;--timeline-grid-border:#e4e0ef;--timeline-cell-bg:#fcfbff;--timeline-cell-muted-bg:#f8f6fc;
+ --timeline-weekend-bg:#f8f6fc;--timeline-today-bg:#ded3fa;--timeline-hover-bg:#f0eafa;--accent:#6025d4;--accent-strong:#5721c8;--accent-soft:#ded3fa;
+ --timeline-chip-text:#181525;--timeline-chip-meta:#514c63;--panel-bg:#fcfbff;--card-bg:#fcfbff;--panel-border:#e4e0ef;--popover-bg:#fcfbff;--muted-bg:#efedf7;
+ --text-primary:#181525;--text-muted:#514c63;--field-bg:#fff;--field-border:#e4e0ef;--input-bg:#fff;
+ --simple-calendar-chip:#f5f0ff;--simple-calendar-drop:#f0e9fc;--simple-calendar-drop-active:#e4d7fc;--simple-calendar-drop-edge:#6427d9;
+ background:var(--timeline-canvas-bg);color:var(--timeline-chip-text);
+}

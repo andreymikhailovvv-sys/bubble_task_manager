@@ -1,7 +1,6 @@
-import { BrainCircuit, CheckCircle2, Flame, Sparkles, Star } from 'lucide-react';
+import { BrainCircuit, CheckCircle2, Flame, Sparkles, Star, X, ChevronRight } from 'lucide-react';
 import type { CurrentUser } from './lib/api';
-import { useState, type CSSProperties } from 'react';
-import { TestPageLocalDetails } from './TestPageLocalDetails';
+import { useId, useRef } from 'react';
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
 const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
@@ -10,7 +9,9 @@ const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFracti
 /** The rating is the *server-supplied* efficiency score, not task completion %. */
 export function TestPageRating({ user }: { user: CurrentUser }) {
   const score = clamp(user.efficiencyScore ?? 0);
-  const [replay,setReplay]=useState(0);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const gradient=useId();
   const grade = score < 30 ? 'Средний' : score < 70 ? 'Хороший' : 'Отличный';
   const details = [
     { key:'tasks', name: 'Задачи', score: user.efficiencyTaskScore ?? 0, Icon: CheckCircle2, actions:[['Создание задачи','+1'],['Завершение основной задачи','+4'],['Завершение подзадачи','+1,2']] },
@@ -20,31 +21,43 @@ export function TestPageRating({ user }: { user: CurrentUser }) {
   ];
   return <section className="tp-card tp-rating-card" aria-label="Рейтинг эффективности">
     <div className="tp-rating-title-row tp-card-head tp-rating-heading">
-      <h2><Star size={19}/> Рейтинг эффективности</h2>
+      <h2><Star size={21}/> Рейтинг эффективности</h2>
+      <ChevronRight className="tp-rating-arrow" size={18} aria-hidden="true"/>
     </div>
     <div className="tp-rating-content">
       <div className="tp-rating-summary">
         <div className="tp-rating-gauge" role="progressbar" aria-label="Рейтинг"
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={score} onPointerEnter={event=>{if(event.pointerType==='mouse')setReplay(v=>v+1);}}>
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}>
           <svg viewBox="0 0 140 140" aria-hidden="true">
+            <defs><linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#b99bff"/><stop offset="50%" stopColor="#7941ed"/><stop offset="100%" stopColor="#4720b9"/></linearGradient></defs>
             <circle className="tp-rating-track" cx="70" cy="70" r="57"/>
-            <circle key={replay} className={'tp-rating-fill'+(replay?' tp-rating-replay':'')} cx="70" cy="70" r="57"
+            <circle className="tp-rating-fill" cx="70" cy="70" r="57" style={{stroke:'url(#'+gradient+')'}}
               pathLength="100" strokeDasharray={`${score} 100`} transform="rotate(-90 70 70)"/>
           </svg>
-          {replay>0&&<div className="tp-rating-confetti" key={'confetti-'+replay} aria-hidden="true">{Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return <i key={i} style={{'--confetti-x':Math.cos(a)*(61+i%3*9)+'px','--confetti-y':Math.sin(a)*(61+i%3*9)+'px','--confetti-color':['#a899e8','#5ab9a6','#e6ba71','#b7c8df'][i%4],'--confetti-rotate':(i%2?1:-1)*95+'deg'} as CSSProperties}/>;})}</div>}
           <div className="tp-rating-gauge-value"><strong>{format(score)}</strong><span>из 100</span></div>
         </div>
-        <div><strong className="tp-rating-grade">{grade} рейтинг</strong>
+        <div className="tp-rating-copy"><strong className="tp-rating-grade">{grade} рейтинг</strong>
           <p>Рейтинг растёт благодаря завершённым задачам, привычкам, работе с ИИ и концентрации.</p></div>
-      </div>
-      <div className="tp-rating-details">
-        {details.map(({key,name,score:points,Icon,actions})=><TestPageLocalDetails key={key} label={name} className={'tp-rating-local tp-rating-'+key} buttonClassName="tp-rating-detail"
-          trigger={<><span className="tp-rating-detail-label"><Icon size={16}/><span>{name}</span></span><strong>+{format(points)}</strong></>}>
-          <div className="tp-local-balance"><span>Вклад в рейтинг</span><strong>+{format(points)}</strong></div>
-          <ul className="tp-local-action-list">{actions.map(([action,bonus])=><li key={action}><span>{action}</span><b>{bonus}</b></li>)}</ul>
-          <p>{key==='focus'?'Бонусы активного режима фокуса в основном пространстве. ':''}Начисления ограничены общим рейтингом 100.</p>
-        </TestPageLocalDetails>)}
+        <div className="tp-rating-art" aria-hidden="true"><i/><i/><i/></div>
       </div>
     </div>
+    <button ref={trigger} type="button" className="tp-rating-open" aria-label="Подробнее о рейтинге эффективности" aria-haspopup="dialog"
+      onClick={()=>dialog.current?.showModal()}/>
+    <dialog ref={dialog} className="tp-rating-modal" aria-label="Подробности рейтинга эффективности"
+      onClose={()=>trigger.current?.focus({preventScroll:true})}
+      onClick={event=>{if(event.target===event.currentTarget)dialog.current?.close();}}>
+      <div className="tp-rating-modal-inner">
+        <header><div><h2>Рейтинг эффективности</h2><p>{format(score)} из 100 · {grade} рейтинг</p></div>
+          <button type="button" aria-label="Закрыть" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
+        <div className="tp-rating-modal-details">
+          {details.map(({key,name,score:points,Icon,actions})=><section key={key} className={'tp-rating-breakdown tp-rating-'+key}>
+            <div className="tp-rating-breakdown-head"><Icon size={20}/><h3>{name}</h3><strong>+{format(points)}</strong></div>
+            <ul className="tp-local-action-list">{actions.map(([action,bonus])=><li key={action}><span>{action}</span><b>{bonus}</b></li>)}</ul>
+            {key==='focus'&&<p>Бонусы активного режима фокуса в основном пространстве.</p>}
+          </section>)}
+        </div>
+        <footer>Начисления ограничены общим рейтингом 100.</footer>
+      </div>
+    </dialog>
   </section>;
 }
