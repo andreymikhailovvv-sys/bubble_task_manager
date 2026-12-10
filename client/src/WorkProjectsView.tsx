@@ -1,148 +1,46 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Archive, ArrowRight, FolderKanban, Plus, Trash2 } from 'lucide-react';
-import { api, type WorkCompanyTask, type WorkProject, type WorkTaskStatus, type WorkTaskPriority, type WorkWorkspace } from './lib/api';
+import {useEffect,useState,type FormEvent} from 'react';
+import {Archive,Check,FolderKanban,Plus,Trash2} from 'lucide-react';
+import {api,type WorkAssignment,type WorkCompanyTask,type WorkProject,type WorkTaskPriority,type WorkWorkspace} from './lib/api';
 import WorkTaskFocusDialog from './WorkTaskFocusDialog';
 import WorkCreateDialog from './WorkCreateDialog';
 
-const statusNames: Record<WorkTaskStatus,string>={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Готово'};
-const priorityNames: Record<WorkTaskPriority,string>={LOW:'Низкий',NORMAL:'Обычный',HIGH:'Высокий',CRITICAL:'Критический'};
-const readable=(e:unknown)=>e instanceof Error?e.message:'Операция не выполнена';
-const managerRole=(role:WorkWorkspace['organization']['role'])=>['OWNER','ADMIN','MANAGER'].includes(role);
-
-export default function WorkProjectsView({organizationId,workspace,currentUserId}:{organizationId:string;workspace:WorkWorkspace;currentUserId:string}) {
-  const [projects,setProjects]=useState<WorkProject[]>([]);
-  const [selected,setSelected]=useState<string|null>(null);
-  const [tasks,setTasks]=useState<WorkCompanyTask[]>([]);
-  const [focusTask,setFocusTask]=useState<WorkCompanyTask|null>(null);
-  const [loading,setLoading]=useState(true);
-  const [loadingTasks,setLoadingTasks]=useState(false);
-  const [truncated,setTruncated]=useState(false);
-  const [taskTruncated,setTaskTruncated]=useState(false);
-  const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [name,setName]=useState('');
-  const [projectDescription,setProjectDescription]=useState('');
-  const [title,setTitle]=useState('');
-  const [description,setDescription]=useState('');
-  const [priority,setPriority]=useState<WorkTaskPriority>('NORMAL');
-  const [due,setDue]=useState('');
-  const [assignee,setAssignee]=useState('');
-  const [createDialog,setCreateDialog]=useState<'project'|'task'|null>(null);
-  const projectRole=workspace.organization.projectRole??workspace.organization.role;
-  const [filter,setFilter]=useState<'open'|'archived'>('open');
-  const canManage=managerRole(projectRole);
-  useEffect(()=>{
-    let live=true;setLoading(true);setError('');setSelected(null);
-    void api.listWorkProjects(organizationId).then(value=>{
-      if(!live)return;
-      setProjects(value.projects);setTruncated(value.hasMore);
-    }).catch(e=>{if(live)setError(readable(e));})
-      .finally(()=>{if(live)setLoading(false);});
-    return()=>{live=false;};
-  },[organizationId]);
-  useEffect(()=>{
-    if(!selected){setTasks([]);return;}
-    let live=true;setLoadingTasks(true);setError('');
-    void api.listWorkProjectTasks(organizationId,selected).then(result=>{
-      if(live){setTasks(result.tasks);setTaskTruncated(result.hasMore);}
-    }).catch(e=>{if(live)setError(readable(e));})
-      .finally(()=>{if(live)setLoadingTasks(false);});
-    return()=>{live=false;};
-  },[organizationId,selected]);
-  const run=async(callback:()=>Promise<void>)=>{
-    if(busy)return;
-    setBusy(true);setError('');
-    try{await callback();}catch(e){setError(readable(e));}finally{setBusy(false);}
-  };
-  useEffect(()=>{
-    const refresh=()=>{
-      void api.listWorkProjects(organizationId).then(r=>{setProjects(r.projects);setTruncated(r.hasMore);}).catch(e=>setError(readable(e)));
-      if(selected)void api.listWorkProjectTasks(organizationId,selected).then(r=>{setTasks(r.tasks);setTaskTruncated(r.hasMore);}).catch(e=>setError(readable(e)));
-    };
-    window.addEventListener('work-ai-proposal-applied',refresh);
-    return()=>window.removeEventListener('work-ai-proposal-applied',refresh);
-  },[organizationId,selected]);
-  const selectedProject=projects.find(p=>p.id===selected);
-  const refreshProjects=async()=>{
-    const response=await api.listWorkProjects(organizationId);
-    setProjects(response.projects);setTruncated(response.hasMore);
-  };
-  const createProject=(event:FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();
-    void run(async()=>{
-      const response=await api.createWorkProject(organizationId,name,projectDescription);
-      await refreshProjects();setName('');setProjectDescription('');setSelected(response.project.id);setCreateDialog(null);
-    });
-  };
-  const createTask=(event:FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();
-    if(!selected)return;
-    void run(async()=>{
-      await api.createWorkProjectTask(organizationId,selected,{
-        title,description,priority,dueAt:due?new Date(due).toISOString():null,
-        assignedMemberId:assignee||null
-      });
-      const response=await api.listWorkProjectTasks(organizationId,selected);
-      setTasks(response.tasks);setTaskTruncated(response.hasMore);
-      setTitle('');setDescription('');setDue('');setPriority('NORMAL');setAssignee('');
-      await refreshProjects();setCreateDialog(null);
-    });
-  };
-  const showName=(id:string|null)=>id
-    ? (()=>{const member=workspace.members.find(m=>m.id===id);return member?.name||member?.username||'Сотрудник';})()
-    : 'Не назначен';
-  return <div className="work-projects">
-    <div className="work-company-panel">
-      <div className="work-company-panel-title"><div><h2>Проекты компании</h2><p>Проекты принадлежат организации. Личные задачи сотрудников остаются отдельно.</p></div><div className="work-panel-actions"><span>{projects.filter(p=>!p.isArchived).length} активных</span>{canManage&&<button className="work-create-button" type="button" onClick={()=>{setError('');setName('');setProjectDescription('');setCreateDialog('project');}}><Plus size={16}/> Создать проект</button>}</div></div>
-      {error && <p className="work-project-error" role="alert">{error}</p>}
-      {canManage&&createDialog==='project'&&<WorkCreateDialog title="Создать проект" busy={busy} error={error} onClose={()=>setCreateDialog(null)}><form onSubmit={createProject} className="work-project-form">
-        <label htmlFor="work-project-title">Новый проект</label>
-        <input id="work-project-title" required minLength={2} maxLength={120} placeholder="Название проекта" value={name} onChange={e=>setName(e.target.value)}/>
-        <textarea aria-label="Описание проекта" maxLength={20000} value={projectDescription} onChange={e=>setProjectDescription(e.target.value)} rows={2} placeholder="Описание (необязательно)"/>
-        <button type="submit" disabled={busy||name.trim().length<2}><Plus size={16}/> Создать проект</button>
-      </form></WorkCreateDialog>}
-      <div className="work-project-switch"><button type="button" className={filter==='open'?'selected':''} onClick={()=>setFilter('open')}>Активные</button><button type="button" className={filter==='archived'?'selected':''} onClick={()=>setFilter('archived')}>Архив</button></div>
-      {loading?<p className="work-muted">Загружаем проекты…</p>:
-        <div className="work-project-list">{projects.filter(p=>p.isArchived===(filter==='archived')).map(project=><button type="button" key={project.id} className={'work-project-item '+(selected===project.id?'selected':'')} onClick={()=>setSelected(project.id)}>
-          <FolderKanban size={19}/><span><strong>{project.name}</strong><small>{project.description||'Без описания'}</small></span><em>{project.taskCount??0} задач</em><ArrowRight size={15}/>
-        </button>)}
-        {!projects.some(p=>p.isArchived===(filter==='archived'))&&<p className="work-muted">Здесь пока нет проектов.</p>}
-        {truncated&&<p className="work-project-error">Показаны первые 200 проектов. Для полного перечня понадобится постраничная навигация.</p>}
-        </div>}
-    </div>
-    {selectedProject&&<div className="work-company-panel">
-      <div className="work-company-panel-title"><div><h2>{selectedProject.name}</h2><p>{selectedProject.description||'Командные задачи и поручения'}</p></div>
-        {canManage&&<button type="button" className="work-project-archive" disabled={busy} onClick={()=>{void run(async()=>{await api.updateWorkProject(organizationId,selectedProject.id,{isArchived:!selectedProject.isArchived});await refreshProjects();});}}><Archive size={15}/>{selectedProject.isArchived?'Вернуть':'Архивировать'}</button>}
-      </div>
-      {canManage&&!selectedProject.isArchived&&<button type="button" className="work-create-button" onClick={()=>{setError('');setTitle('');setDescription('');setDue('');setPriority('NORMAL');setAssignee('');setCreateDialog('task');}}><Plus size={16}/> Создать поручение</button>}
-      {canManage&&!selectedProject.isArchived&&createDialog==='task'&&<WorkCreateDialog title="Новое поручение" busy={busy} error={error} onClose={()=>setCreateDialog(null)}><form onSubmit={createTask} className="work-task-form">
-        <h3>Новое поручение</h3>
-        <input required minLength={2} maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Что необходимо сделать?"/>
-        <textarea aria-label="Описание поручения" rows={2} maxLength={20000} placeholder="Детали задачи (необязательно)" value={description} onChange={e=>setDescription(e.target.value)}/>
-        <div className="work-task-fields">
-          <label>Исполнитель<select value={assignee} onChange={e=>setAssignee(e.target.value)}><option value="">Не назначен</option>{workspace.members.map(m=><option key={m.id} value={m.id}>{m.name||m.username||'Сотрудник'}</option>)}</select></label>
-          <label>Приоритет<select value={priority} onChange={e=>setPriority(e.target.value as WorkTaskPriority)}>{(['LOW','NORMAL','HIGH','CRITICAL'] as WorkTaskPriority[]).map(key=><option key={key} value={key}>{priorityNames[key]}</option>)}</select></label>
-          <label>Срок<input type="datetime-local" value={due} onChange={e=>setDue(e.target.value)}/></label>
-        </div>
-        <button type="submit" disabled={busy||title.trim().length<2}><Plus size={16}/> Добавить задачу</button>
-      </form></WorkCreateDialog>}
-      {loadingTasks?<p className="work-muted">Загружаем задачи…</p>:<div className="work-task-list">
-        {tasks.map(task=><article className="work-compact-task" key={task.id}>
-          <button type="button" className="work-compact-task-open" onClick={()=>setFocusTask(task)}>
-            <span className={'work-compact-task-dot '+task.status.toLowerCase()}/>
-            <span className="work-compact-task-content"><strong>{task.title}</strong><small>{statusNames[task.status]} · {showName(task.assignedMemberId)}{task.dueAt?' · '+new Date(task.dueAt).toLocaleString('ru-RU'):''}</small></span>
-            <span className={'work-task-priority '+task.priority.toLowerCase()}>{priorityNames[task.priority]}</span>
-          </button>
-          {canManage&&!selectedProject.isArchived&&<button type="button" className="work-compact-task-delete" title="Удалить поручение" aria-label="Удалить поручение" disabled={busy} onClick={()=>{if(!window.confirm('Удалить поручение из проекта?'))return;void run(async()=>{await api.deleteWorkProjectTask(organizationId,selectedProject.id,task.id);setTasks(prev=>prev.filter(t=>t.id!==task.id));await refreshProjects();});}}><Trash2 size={16}/></button>}
-        </article>)}
-        {!tasks.length&&<p className="work-muted">Задач пока нет.</p>}
-        {taskTruncated&&<p className="work-project-error">Показаны первые 500 задач. Для полного перечня понадобится постраничная навигация.</p>}
-      </div>}
-    </div>}
-    {focusTask&&<WorkTaskFocusDialog key={focusTask.id} organizationId={organizationId} task={focusTask}
-      workspace={workspace} currentUserId={currentUserId} onClose={()=>setFocusTask(null)} onChange={updated=>{
-        setTasks(prev=>prev.map(task=>task.id===updated.id?updated:task));
-        setFocusTask(prev=>prev&&prev.id===updated.id?updated:prev);
-      }}/>}
-  </div>;
+const statuses={TODO:'Новая',IN_PROGRESS:'В работе',REVIEW:'На проверке',DONE:'Выполнена'};
+const priorities:Record<WorkTaskPriority,string>={LOW:'Низкий',NORMAL:'Обычный',HIGH:'Высокий',CRITICAL:'Критический'};
+const message=(e:unknown)=>e instanceof Error?e.message:'Операция не выполнена';
+export default function WorkProjectsView({organizationId,workspace,currentUserId}:{organizationId:string;workspace:WorkWorkspace;currentUserId:string}){
+ const canManage=['OWNER','ADMIN','MANAGER'].includes(workspace.organization.projectRole??workspace.organization.role);
+ const [projects,setProjects]=useState<WorkProject[]>([]),[tasks,setTasks]=useState<WorkAssignment[]>([]);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[more,setMore]=useState(false);
+ const [projectFilter,setProjectFilter]=useState('all'),[statusFilter,setStatusFilter]=useState('active'),[query,setQuery]=useState('');
+ const [dialog,setDialog]=useState<'task'|'project'|null>(null),[focus,setFocus]=useState<WorkCompanyTask|null>(null);
+ const [title,setTitle]=useState(''),[description,setDescription]=useState(''),[priority,setPriority]=useState<WorkTaskPriority>('NORMAL'),[due,setDue]=useState(''),[assignee,setAssignee]=useState(''),[projectId,setProjectId]=useState('');
+ const [projectName,setProjectName]=useState(''),[projectDescription,setProjectDescription]=useState('');
+ const refresh=async()=>{const [p,t]=await Promise.all([api.listWorkProjects(organizationId),api.listWorkAssignments(organizationId)]);setProjects(p.projects);setTasks(t.tasks);setMore(p.hasMore||t.hasMore);};
+ useEffect(()=>{let live=true;setLoading(true);setError('');setFocus(null);setDialog(null);setProjectFilter('all');setStatusFilter('active');void Promise.all([api.listWorkProjects(organizationId),api.listWorkAssignments(organizationId)]).then(([p,t])=>{if(live){setProjects(p.projects);setTasks(t.tasks);setMore(p.hasMore||t.hasMore);}}).catch(e=>{if(live)setError(message(e));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[organizationId]);
+ useEffect(()=>{const update=()=>void refresh().catch(e=>setError(message(e)));window.addEventListener('work-ai-proposal-applied',update);return()=>window.removeEventListener('work-ai-proposal-applied',update);},[organizationId]);
+ const run=async(action:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(message(e));}finally{setBusy(false);}};
+ const newTask=()=>{setTitle('');setDescription('');setPriority('NORMAL');setDue('');setAssignee('');setProjectId('');setError('');setDialog('task');};
+ const saveTask=(e:FormEvent)=>{e.preventDefault();void run(async()=>{await api.createWorkAssignment(organizationId,{title,description,priority,dueAt:due?new Date(due).toISOString():null,assignedMemberId:assignee||null,projectId:projectId||null});setProjectFilter('all');setStatusFilter('active');setQuery('');setDialog(null);await refresh();});};
+ const saveProject=(e:FormEvent)=>{e.preventDefault();void run(async()=>{await api.createWorkProject(organizationId,projectName,projectDescription);setDialog(null);await refresh();});};
+ const activeProjects=projects.filter(p=>!p.isArchived);
+ const currentProject=projects.find(p=>p.id===projectFilter);
+ const visible=tasks.filter(t=>(projectFilter==='all'?!t.archivedProject:projectFilter==='none'?!t.projectLabel:projectFilter==='archive'?t.archivedProject:t.projectId===projectFilter)&&(statusFilter==='all'||(statusFilter==='active'?t.status!=='DONE':t.status==='DONE'))&&(!query.trim()||[t.title,t.description,t.projectLabel].some(v=>v?.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')))));
+ const member=workspace.members.find(m=>m.userId===currentUserId);
+ const nameOf=(id:string|null)=>{const m=workspace.members.find(m=>m.id===id);return m?.name||m?.username||'Не назначен';};
+ return <div className="work-projects"><section className="work-company-panel">
+ <div className="work-company-panel-title"><div><h2>Поручения</h2><p>Создавайте самостоятельные поручения и объединяйте их в проекты при необходимости.</p></div><div className="work-panel-actions">{canManage&&<><button type="button" className="work-schedule-secondary" onClick={()=>{setProjectName('');setProjectDescription('');setError('');setDialog('project');}}><FolderKanban size={16}/> Создать проект</button><button type="button" className="work-create-button" onClick={newTask}><Plus size={16}/> Создать поручение</button></>}</div></div>
+ {error&&<p role="alert" className="work-project-error">{error}</p>}
+ <div className="work-assignment-filters"><select aria-label="Проект" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="all">Все поручения</option><option value="none">Без проекта</option>{activeProjects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="archive">Архив проектов</option>{projects.filter(p=>p.isArchived).map(p=><option key={p.id} value={p.id}>{p.name} (архив)</option>)}</select><select aria-label="Статус" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="active">Активные</option><option value="all">Все статусы</option><option value="done">Выполненные</option></select><div className="work-schedule-form"><input aria-label="Поиск поручения" placeholder="Поиск поручений" value={query} onChange={e=>setQuery(e.target.value)}/></div>{currentProject&&canManage&&<button type="button" className="work-schedule-secondary" disabled={busy} onClick={()=>void run(async()=>{await api.updateWorkProject(organizationId,currentProject.id,{isArchived:!currentProject.isArchived});setProjectFilter('all');await refresh();})}><Archive size={16}/> {currentProject.isArchived?'Вернуть проект':'Архивировать проект'}</button>}</div>
+ <small>{visible.length} поручений</small>
+ {loading?<p role="status">Загружаем поручения…</p>:<div className="work-assignment-list">{visible.map(t=>{const canComplete=!t.archivedProject&&(canManage||(workspace.organization.projectRole??workspace.organization.role)==='MEMBER'&&!!member&&(t.assignedMemberId===member.id||t.createdByMemberId===member.id));const overdue=t.status!=='DONE'&&!!t.dueAt&&Date.parse(t.dueAt)<Date.now();return <article key={t.id} className={'work-assignment-card'+(t.status==='DONE'?' is-done':overdue?' is-overdue':'')}>
+ <button type="button" className="work-schedule-icon" aria-label={t.status==='DONE'?'Возобновить поручение':'Выполнить поручение'} disabled={!canComplete||busy} title={t.status==='DONE'?'Возобновить':'Выполнить'} onClick={()=>void run(async()=>{await api.updateWorkProjectTask(organizationId,t.projectId,t.id,{status:t.status==='DONE'?'TODO':'DONE'});await refresh();})}>{t.status==='DONE'?<Check size={18}/>:<span className="work-compact-task-dot"/>}</button>
+ <button type="button" className="work-compact-task-open" onClick={()=>setFocus(t)}><span className="work-compact-task-content"><strong>{t.title}</strong><small>{statuses[t.status]} · {nameOf(t.assignedMemberId)}{t.dueAt?' · '+new Date(t.dueAt).toLocaleString('ru-RU'):''}</small></span>{t.projectLabel&&<span className="work-assignment-project-chip"><FolderKanban size={13}/>{t.projectLabel}</span>}<span className={'work-task-priority '+t.priority.toLowerCase()}>{priorities[t.priority]}</span></button>
+ {canManage&&!t.archivedProject&&<><select className="work-assignment-project-select" aria-label={'Проект поручения '+t.title} title="Переместить поручение в проект" value={t.projectLabel?t.projectId:''} disabled={busy} onChange={e=>{const value=e.target.value;void run(async()=>{await api.moveWorkAssignment(organizationId,t.id,value||null);await refresh();});}}><option value="">Без проекта</option>{activeProjects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button type="button" className="work-compact-task-delete" title="Удалить поручение" aria-label={'Удалить '+t.title} disabled={busy} onClick={()=>{if(window.confirm('Удалить поручение?'))void run(async()=>{await api.deleteWorkProjectTask(organizationId,t.projectId,t.id);await refresh();});}}><Trash2 size={16}/></button></>}
+ </article>;})}{!visible.length&&<p className="work-muted">Поручений пока нет.</p>}</div>}
+ {more&&<p role="status">Показано не более 500 поручений и 200 проектов.</p>}
+ </section>
+ {dialog==='task'&&canManage&&<WorkCreateDialog title="Новое поручение" busy={busy} error={error} onClose={()=>setDialog(null)}><form className="work-task-form" onSubmit={saveTask}><label>Название<input autoFocus required minLength={2} maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Что необходимо сделать?"/></label><label>Описание<textarea rows={4} maxLength={20000} value={description} onChange={e=>setDescription(e.target.value)}/></label><div className="work-task-fields"><label>Исполнитель<select value={assignee} onChange={e=>setAssignee(e.target.value)}><option value="">Не назначен</option>{workspace.members.map(m=><option key={m.id} value={m.id}>{m.name||m.username||'Сотрудник'}</option>)}</select></label><label>Приоритет<select value={priority} onChange={e=>setPriority(e.target.value as WorkTaskPriority)}>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Срок<input type="datetime-local" value={due} onChange={e=>setDue(e.target.value)}/></label><label>Проект (необязательно)<select value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">Без проекта</option>{activeProjects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div><button type="submit" className="work-create-button" disabled={busy||title.trim().length<2}><Plus size={16}/> Создать</button></form></WorkCreateDialog>}
+ {dialog==='project'&&canManage&&<WorkCreateDialog title="Новый проект" busy={busy} error={error} onClose={()=>setDialog(null)}><form className="work-project-form" onSubmit={saveProject}><label>Название<input autoFocus required minLength={2} maxLength={120} value={projectName} onChange={e=>setProjectName(e.target.value)}/></label><label>Описание<textarea rows={3} maxLength={20000} value={projectDescription} onChange={e=>setProjectDescription(e.target.value)}/></label><button type="submit" className="work-create-button" disabled={busy||projectName.trim().length<2}><Plus size={16}/> Создать проект</button></form></WorkCreateDialog>}
+ {focus&&<WorkTaskFocusDialog key={focus.id} organizationId={organizationId} task={focus} workspace={workspace} currentUserId={currentUserId} onClose={()=>setFocus(null)} onChange={updated=>{setFocus(updated);setTasks(old=>old.map(t=>t.id===updated.id?{...t,...updated}:t));void refresh().catch(e=>setError(message(e)));}}/>}
+ </div>;
 }
