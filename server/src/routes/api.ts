@@ -15,6 +15,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import {getPlannerAchievements} from '../services/planner-achievements.service.js';
+import {recordAchievementFocus} from '../services/planner-achievement-focus.service.js';
 import { sphereController } from '../controllers/sphere.controller.js';
 import { taskController } from '../controllers/task.controller.js';
 import { bubblePlacementService } from '../services/bubble-placement.service.js';
@@ -917,6 +918,11 @@ apiRouter.get('/credit-packs', async (_req, res) => {
 });
 
 apiRouter.get('/planner/achievements',requireAuth,asyncHandler(async(req,res)=>{res.json(await getPlannerAchievements(req.user!.id));}));
+apiRouter.post('/planner/achievements/focus',requireAuth,asyncHandler(async(req,res)=>{
+ const {sessionId,action}=req.body??{};
+ if(typeof sessionId!=='string'||!(/^[a-zA-Z0-9-]{16,80}$/).test(sessionId)||!(action==='start'||action==='tick'||action==='stop')){res.status(400).json({error:'Некорректная фокус-сессия'});return;}
+ res.json(await recordAchievementFocus(req.user!.id,sessionId,action));
+}));
 
 apiRouter.get('/credits/statistics', requireAuth, asyncHandler(async (req, res) => {
   res.json({ statistics: await getCreditUsageStatistics(req.user!.id) });
