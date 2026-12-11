@@ -942,3 +942,26 @@ test('rating milestones queue only newly reached thresholds',()=>{
  assert.deepEqual(crossedRatingMilestones(25,100,[30,50]),[80,100]);
  assert.deepEqual(crossedRatingMilestones(90,20,[]),[]);
 });
+
+test('central rating claims milestones without replaying a mascot animation after dismissal',async()=>{
+ const {observeRating,getRatingNoticeSnapshot,dismissRatingNotice,ratingNoticeClaimsChange}=await import('../src/lib/ratingMilestones');
+ const id='central-rating-test';
+ observeRating({id,score:29});
+ const claimed=observeRating({id,score:31});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[30]);
+ assert.equal(ratingNoticeClaimsChange(29,31,claimed),true);
+ dismissRatingNotice(id,30);
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[]);
+ assert.equal(ratingNoticeClaimsChange(29,31,observeRating({id,score:31})),true);
+ assert.equal(ratingNoticeClaimsChange(31,32,observeRating({id,score:32})),false);
+ observeRating({id,score:100});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[50,80,100]);
+ dismissRatingNotice(id,80);
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[50,80,100]);
+});
+test('goals reuse planner task rows and exclude completed attachment candidates',()=>{
+ const goals=read('../src/TestPageGoals.tsx');
+ assert.ok(goals.includes('renderTask(task,()=>setSelected(null))'));
+ assert.ok(goals.includes("t.status!=='DONE'"));
+ assert.ok(goals.includes('tp-goal-counter-group'));
+});

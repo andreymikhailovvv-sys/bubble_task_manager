@@ -575,7 +575,7 @@ export default function TestPage() {
     try {
       const item=testTaskDialog.task;
       const parent=testTaskDialog.parentTask;
-      const saved = await (item ? api.updateTask(item.id,payload) : api.createTask({...payload,parentTaskId:parent?.id??null,sphereId:testTaskDialog.goalId?testTaskDialog.goalSphereId??null:payload.sphereId??parent?.sphereId??null,...(testTaskDialog.goalId?{goalId:testTaskDialog.goalId}:{})}));
+      const saved = await (item ? api.updateTask(item.id,payload) : api.createTask({...payload,parentTaskId:parent?.id??null,sphereId:testTaskDialog.goalId?testTaskDialog.goalSphereId??null:payload.sphereId??parent?.sphereId??null,...(testTaskDialog.goalId?{goalId:testTaskDialog.goalId,status:'TODO' as const}:{})}));
       if(item){
         setTasks(current=>current.map(task=>task.id===saved.id?saved:task));
         if(focusId===saved.id){focusSavedDescriptions.current.set(saved.id,saved.description||'');editFocusDescription(saved.description||'');}
@@ -712,7 +712,7 @@ export default function TestPage() {
     if(info)return inheritedOverdueLabel(info,clock);
     return isOverdue(task)&&task.dueDate?overdueLabel(task.dueDate,clock):dateLabel(task.dueDate,timeZone);
   };
-  const taskRow = (task: Task, compact = false, insideParent=false, fromToday=false) => (
+  const taskRow = (task: Task, compact = false, insideParent=false, fromToday=false, beforeOpen?:()=>void) => (
     <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
@@ -720,7 +720,7 @@ export default function TestPage() {
         {isDone(task) ? <Check size={16}/> : null}
       </button>
       <div className="tp-task-main">
-        <button type="button" className="tp-task-open" onClick={()=>{if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
+        <button type="button" className="tp-task-open" onClick={()=>{beforeOpen?.();if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
         <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task,fromToday?()=>{setProgressOpen(null);setSubtaskFocusId(null);setFocusId(task.parentTaskId!);}:undefined)):sectorChip(task)}
           {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={(isDone(task)||!inheritedOverdue.has(task.id))&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(fromToday)setProgressOpen(null);if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
@@ -922,7 +922,7 @@ export default function TestPage() {
             {(sphereFilter === 'all' || sphereFilter === 'none') && visibleTasks.some(task => !task.sphereId) && <section className="tp-card tp-sector-list"><div className="tp-sector-heading"><span className="tp-sector-marker neutral"/><h3>Без сектора</h3></div>{visibleTasks.filter(task => !task.sphereId).map(task => taskRow(task))}</section>}
             {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}</>}
           </section>}
-          {section === 'goals' && user&&<TestPageGoals key={user.id} tasks={tasks} spheres={spheres} timeZone={timeZone} clock={clock} onChanged={refresh} onOpenTask={id=>{setSubtaskFocusId(null);setFocusId(id);}} onNewTask={goal=>setTestTaskDialog({goalId:goal.id,goalSphereId:goal.sphereId})} onToggleTask={async id=>{const task=taskLookup.get(id);if(task)await setComplete(task);}}/>}
+          {section === 'goals' && user&&<TestPageGoals key={user.id} tasks={tasks} spheres={spheres} timeZone={timeZone} clock={clock} onChanged={refresh} renderTask={(task,beforeOpen)=>taskRow(task,true,false,false,beforeOpen)} onNewTask={goal=>setTestTaskDialog({goalId:goal.id,goalSphereId:goal.sphereId})}/>}
           {section === 'calendar' && <section className="tp-work-area tp-classic-calendar-area"><div className="tp-section-heading"><div><h2>Календарь</h2><p>Полное расписание задач, событий и привычек</p></div></div><iframe ref={classicFrameRef} title="Таймлайн Планировыча" className="tp-classic-calendar-frame" src={'/test-page?classicTimeline=1&theme='+theme} onLoad={()=>void refresh()}/></section>}
           {section === 'sectors' && <section className="tp-work-area"><div className="tp-section-heading"><div><h2>Сектора</h2><p>Разделите проекты и направления жизни по цветам.</p></div><button className="tp-secondary tp-action-create" onClick={() => setSectorEditor('new')} disabled={spheres.length >= 8}><Plus size={17}/> Добавить сектор</button></div>
             <div className="tp-sector-grid">{spheres.map(sphere => <article className="tp-card tp-sector-card" key={sphere.id}>

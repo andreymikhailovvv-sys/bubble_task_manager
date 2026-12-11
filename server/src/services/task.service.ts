@@ -347,7 +347,7 @@ export const taskService = {
         importance,
         urgency,
         priorityScore: calcScore(importance, urgency),
-        status: input.status ?? 'TODO',
+        status: goal ? 'TODO' : input.status ?? 'TODO',
         dueDate: newMonitoringEnabled || inheritsMonitoring ? null : resolvedDueDate,
         notifyBeforeMinutes: input.notifyBeforeMinutes !== undefined ? toNotifyBeforeMinutes(input.notifyBeforeMinutes) : 0
         ,

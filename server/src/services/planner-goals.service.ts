@@ -21,14 +21,14 @@ async function ownGoal(db:Db,userId:string,id:string){const goal=await db.planne
 async function attach(db:Db,userId:string,goal:Awaited<ReturnType<typeof ownGoal>>,taskIds:string[]){
  if(goal.kind!=='stages')throw new TypeError('К количественной цели нельзя добавлять задачи.');
  for(const id of [...new Set(taskIds)]){
-  const found=await db.task.findFirst({where:{id,userId,taskType:'TASK',parentTaskId:null,collaborationId:null,isRecurring:false,sphereId:goal.sphereId},select:{goalId:true}});
-  if(!found||found.goalId&&found.goalId!==goal.id)throw new TypeError('Выберите личную основную задачу из сектора цели, не связанную с другой целью.');
+  const found=await db.task.findFirst({where:{id,userId,taskType:'TASK',parentTaskId:null,collaborationId:null,isRecurring:false,sphereId:goal.sphereId},select:{goalId:true,status:true}});
+  if(!found||found.status==='DONE'&&found.goalId!==goal.id||found.goalId&&found.goalId!==goal.id)throw new TypeError('Выберите личную основную задачу из сектора цели, не связанную с другой целью.');
   await db.task.update({where:{id},data:{goalId:goal.id}});
  }
 }
 async function createSteps(db:Db,userId:string,goal:Awaited<ReturnType<typeof ownGoal>>,titles:string[]){
  if(goal.kind!=='stages'&&titles.length)throw new TypeError('Количественная цель не содержит этапов.');
- for(const title of titles)await db.task.create({data:{title,userId,sphereId:goal.sphereId,goalId:goal.id,taskType:'TASK',aiNotificationsEnabled:false}});
+ for(const title of titles)await db.task.create({data:{title,userId,sphereId:goal.sphereId,goalId:goal.id,taskType:'TASK',status:'TODO',aiNotificationsEnabled:false}});
 }
 function strings(value:unknown,max:number,label:string){if(value===undefined||value===null)return [];if(!Array.isArray(value)||value.length>50)throw new TypeError(label);return [...new Set(value.map(v=>string(v,label,max)!))];}
 function serial<T>(fn:(db:Db)=>Promise<T>){return prisma.$transaction(fn,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
@@ -87,7 +87,7 @@ export async function describeGoalAction(userId:string,a:GoalAction){
  if(a.action==='complete_task'&&!goal?.tasks.some(t=>t.id===a.taskId))throw new TypeError('Задача не относится к цели.');
  const ids=a.taskIds;
  let attachedTitles:string[]=[];
- if(ids.length){const rows=await prisma.task.findMany({where:{id:{in:ids},userId,sphereId:payload?payload.sphereId:goal?.sphereId??null,parentTaskId:null,taskType:'TASK',isRecurring:false,collaborationId:null,OR:[{goalId:null},...(goal?[{goalId:goal.id}]:[])]},select:{id:true,title:true}});if(rows.length!==ids.length)throw new TypeError('Выберите свободные личные задачи из сектора цели.');attachedTitles=rows.map(row=>row.title);}
+ if(ids.length){const rows=await prisma.task.findMany({where:{id:{in:ids},userId,sphereId:payload?payload.sphereId:goal?.sphereId??null,parentTaskId:null,taskType:'TASK',status:{not:'DONE'},isRecurring:false,collaborationId:null,OR:[{goalId:null},...(goal?[{goalId:goal.id}]:[])]},select:{id:true,title:true}});if(rows.length!==ids.length)throw new TypeError('Выберите свободные личные задачи из сектора цели.');attachedTitles=rows.map(row=>row.title);}
  if(a.action==='attach'&&!ids.length||a.action==='create_task'&&!a.taskTitles.length)throw new TypeError('Укажите задачи.');
  const details=[...(payload?[payload.kind==='quantity'?'Количественная: '+payload.target+' '+payload.actionLabel:'Этапная','Срок: '+payload.dueDate.toISOString()]:[]),...(a.delta?[('Количество: '+(a.delta>0?'+':'')+a.delta)]:[]),...a.taskTitles.map(t=>'Новая задача: '+t),...attachedTitles.map(title=>'Привязать задачу: '+title),...(a.taskId?['Выполнить: '+goal?.tasks.find(t=>t.id===a.taskId)?.title]:[])];
  return {type:'goal_'+a.action,title:payload?.title??goal?.title??'Цель',details};
