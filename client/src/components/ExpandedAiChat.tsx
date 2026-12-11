@@ -12,6 +12,7 @@ import { AiReplyPreview, type AiReplyTarget } from './AiMessageReply';
 import { AiChatWelcome } from './AiChatWelcome';
 import { PlanikMascot } from './PlanikMascot';
 import type { CompletionProgress } from '../lib/completionStatistics';
+import type { RatingCelebration } from '../hooks/useRatingCelebration';
 import { MascotWardrobeTrigger } from './MascotWardrobe';
 
 export type ExpandedAiChatThread = { id: string; title: string; messages: unknown[] };
@@ -33,6 +34,7 @@ type Props = {
   notificationCount?: number;
   celebrationKey?: number;
   completion?: CompletionProgress;
+  rating?: RatingCelebration;
   progress?: string;
   showPlanik?: boolean;
   composerMascot?: ReactNode;
@@ -65,7 +67,7 @@ type Props = {
   onClearReply?: () => void;
 };
 
-export const ExpandedAiChat = memo(function ExpandedAiChat({ projects, activeProject, activeChat, quickChatId, model, modelOptions, pendingFiles, loading, imageGenerating, uploadProgress, messageCount, themeMode, notificationCount=0, celebrationKey=0, completion, progress, showPlanik=false, composerMascot, planikSkinId='classic', onOpenWardrobe, onOpenCheckups, inlineTarget, surfaceRef, messages, status, onClose, onCreateProject, onCreateChat, onSelectProject, onSelectChat, onDeleteProject, onDeleteChat, onContextMenu, onModelChange, onAddFiles, onRemoveFile, onSend, onLiveMessage, onLiveToolResult, onLiveStatus, readOnlyStructure=false, singleChat=false, attachmentsEnabled=true, replyTo, onClearReply }: Props) {
+export const ExpandedAiChat = memo(function ExpandedAiChat({ projects, activeProject, activeChat, quickChatId, model, modelOptions, pendingFiles, loading, imageGenerating, uploadProgress, messageCount, themeMode, notificationCount=0, celebrationKey=0, completion, rating, progress, showPlanik=false, composerMascot, planikSkinId='classic', onOpenWardrobe, onOpenCheckups, inlineTarget, surfaceRef, messages, status, onClose, onCreateProject, onCreateChat, onSelectProject, onSelectChat, onDeleteProject, onDeleteChat, onContextMenu, onModelChange, onAddFiles, onRemoveFile, onSend, onLiveMessage, onLiveToolResult, onLiveStatus, readOnlyStructure=false, singleChat=false, attachmentsEnabled=true, replyTo, onClearReply }: Props) {
   const [draft, setDraft] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
@@ -239,7 +241,7 @@ export const ExpandedAiChat = memo(function ExpandedAiChat({ projects, activePro
             </div>
             <div className="ai-chat-expanded-bottom-spacer" aria-hidden="true" />
           </div>
-          {showPlanik ? <div className="planik-composer-float mascot-wardrobe-anchor"><PlanikMascot size="composer" notificationCount={notificationCount} busy={loading} progress={progress} celebrationKey={celebrationKey} completion={completion} skinId={planikSkinId} />{onOpenWardrobe&&<MascotWardrobeTrigger onClick={onOpenWardrobe}/>}</div> : null}
+          {showPlanik ? <div className="planik-composer-float mascot-wardrobe-anchor"><PlanikMascot size="composer" notificationCount={notificationCount} busy={loading} progress={progress} celebrationKey={celebrationKey} completion={completion} rating={rating} skinId={planikSkinId} />{onOpenWardrobe&&<MascotWardrobeTrigger onClick={onOpenWardrobe}/>}</div> : null}
           <div ref={composerRef} className="ai-chat-expanded-composer-wrap">
             {composerMascot ? <div className="planik-chat-mascot-slot" data-managed-chat-mascot="planner">{composerMascot}</div> : null}
             {replyTo ? <AiReplyPreview target={replyTo} onDismiss={onClearReply} /> : null}
