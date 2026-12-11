@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { projectEfficiencyScores, type EfficiencyBucketKey } from './efficiency-rating.service.js';
+import { projectEfficiencyScores, EFFICIENCY_DIRECT_GAIN_MULTIPLIER, type EfficiencyBucketKey } from './efficiency-rating.service.js';
 
 export const AI_CHAT_RATING_BONUS = 0.1;
 const rounded = (value: number) => Number(Math.max(0, value).toFixed(6));
@@ -32,7 +32,7 @@ export async function grantRatingOnce(userId:string,requestKey:string,bonus:numb
           ai: rounded(user.efficiencyAiScore), focus: rounded(user.efficiencyFocusScore)
         },user.efficiencyLastActivityAt,now,user.timeZone||'Europe/Moscow');
         const total = scores.task + scores.habit + scores.ai + scores.focus;
-        const applied = rounded(Math.min(bonus, Math.max(0, 100 - total)));
+        const applied = rounded(Math.min(bonus * EFFICIENCY_DIRECT_GAIN_MULTIPLIER, Math.max(0, 100 - total)));
         scores[bucket] = rounded(scores[bucket] + applied);
         await tx.aiRequestRatingGrant.create({ data: { userId, requestKey } });
         await tx.user.update({ where: { id: userId }, data: {

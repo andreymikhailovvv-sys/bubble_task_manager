@@ -1,3 +1,4 @@
+import { useRatingCelebration } from './hooks/useRatingCelebration';
 import { parseTaskReferencesInLine, type AiTaskReference } from './lib/aiTaskReferences';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { ClassicTimelineReminderDialog } from './components/ClassicTimelineReminderDialog';
@@ -1378,6 +1379,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [planikCelebrationKey, setPlanikCelebrationKey] = useState(0);
   const [planikCompletionQueue, setPlanikCompletionQueue] = useState<CompletionProgress[]>([]);
   const planikCompletion = planikCompletionQueue[0];
+  const ratingCelebration=useRatingCelebration(currentUser?.id,currentUser?.efficiencyScore,!!planikCompletion||timelineOnly);
   const completionSequence = useRef(0);
   useEffect(() => {
     if (!planikCompletion) return;
@@ -7023,7 +7025,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           aria-label={inChat ? "Перейти к вводу сообщения" : "Открыть общий чат с ИИ"}
           onClick={() => { if (inChat) { expandedChatTarget?.querySelector<HTMLTextAreaElement>('textarea')?.focus(); return; } if (guidedStep === "ai-open-chat") { setActiveAiChatProjectId(aiChatProjects[0]?.id ?? ''); setActiveAiChatId(QUICK_AI_CHAT_ID); advanceAdvancedTraining(); return; } if ((hasGeneralAiPane && !mascotSurface.modal) || mascotSurface.expandedChat) { (mascotSurface.expandedChat ? expandedChatTarget : fullscreenChatTarget)?.querySelector<HTMLTextAreaElement>('textarea')?.focus(); return; } setActiveAiChatProjectId(aiChatProjects[0]?.id ?? ''); setActiveAiChatId(QUICK_AI_CHAT_ID); setIsAiChatOpen(true); }}
         >
-          <PlanikMascot notificationCount={unreadSystemNotificationCount} onFilesDrop={files=>{if(!inChat){setActiveAiChatProjectId(aiChatProjects[0]?.id ?? '');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);}addAiChatFiles(files);}} busy={quickAiChatLoading || aiChatLoading || Boolean(aiLoadingTaskId) || focusAiLoading} progress={focusAiLoading ? focusAiProgress : aiLoadingTaskId ? aiProgressByTask[aiLoadingTaskId] : aiChatProgress} celebrationKey={planikCelebrationKey} completion={planikCompletion} skinId={wardrobe.selected('planner')} arrivalKey={mascotSurface.arrivalKey} />
+          <PlanikMascot notificationCount={unreadSystemNotificationCount} onFilesDrop={files=>{if(!inChat){setActiveAiChatProjectId(aiChatProjects[0]?.id ?? '');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);}addAiChatFiles(files);}} busy={quickAiChatLoading || aiChatLoading || Boolean(aiLoadingTaskId) || focusAiLoading} progress={focusAiLoading ? focusAiProgress : aiLoadingTaskId ? aiProgressByTask[aiLoadingTaskId] : aiChatProgress} celebrationKey={planikCelebrationKey} completion={planikCompletion} rating={ratingCelebration} skinId={wardrobe.selected('planner')} arrivalKey={mascotSurface.arrivalKey} />
         </button>
         {currentUser&&<MascotWardrobeTrigger onClick={wardrobe.show}/>}
         </div>
@@ -10179,7 +10181,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           messageCount={activeAiChat?.messages.length ?? 0}
           themeMode={effectiveThemeMode}
           notificationCount={unreadSystemNotificationCount}
-          celebrationKey={planikCelebrationKey} completion={planikCompletion}
+          celebrationKey={planikCelebrationKey} completion={planikCompletion} rating={ratingCelebration}
           progress={aiChatProgress}
           onOpenCheckups={() => {
             setIsAiChatOpen(false);

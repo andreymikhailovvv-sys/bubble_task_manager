@@ -23,6 +23,9 @@ import { SectorEditor } from './components/SectorEditor';
 import { FocusedTaskWindowFrame } from './components/FocusedTaskWindowFrame';
 import { StandaloneNotesWorkspace } from './components/StandaloneNotesWorkspace';
 import { PlanikMascot } from './components/PlanikMascot';
+import { useRatingCelebration } from './hooks/useRatingCelebration';
+import { useSimpleFocusSession, SimpleFocusTimer } from './TestPageFocusTimer';
+import { Timer } from 'lucide-react';
 import { useMascotWardrobe, MascotWardrobeDialog, MascotWardrobeTrigger } from './components/MascotWardrobe';
 import { CustomSelect } from './components/CustomSelect';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
@@ -131,7 +134,15 @@ export default function TestPage() {
   useEffect(()=>{const timer=window.setInterval(()=>setClock(new Date()),30000);return()=>window.clearInterval(timer);},[]);
   const [eventDialog,setEventDialog]=useState<{task?:Task;day:string;time?:string;kind?:'EVENT'|'REMINDER'}|null>(null);
   const [sectorEditor, setSectorEditor] = useState<Sphere | 'new' | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const [focusId, setFocusIdRaw] = useState<string | null>(null);
+  const focusSession=useSimpleFocusSession(focusId,user?.id, user?.efficiencyFocusScore??0, (score)=>setUser(current=>current?{...current,...score}:current));
+  const guardFocusExit=focusSession.canExit;
+  const setFocusId=useCallback((next:string|null|((current:string|null)=>string|null))=>{
+    const current=activeFocusRef.current;
+    const target=typeof next==='function'?next(current):next;
+    if(target!==current&&!guardFocusExit())return;
+    setFocusIdRaw(target);
+  },[guardFocusExit]);
   const [subtaskFilterMode,setSubtaskFilterMode]=useState<'none'|'urgency'|'importance'>('urgency');
   const [subtaskAuthors,setSubtaskAuthors]=useState<Record<string,string|null>>({});
   const [subtaskFilterOpen,setSubtaskFilterOpen]=useState(false);
@@ -227,6 +238,7 @@ export default function TestPage() {
     return()=>window.clearTimeout(timer);
   },[achievementCelebration]);
   const planikCompletion=completionQueue[0];
+  const ratingCelebration=useRatingCelebration(user?.id,user?.efficiencyScore,!!planikCompletion||!!achievementCelebration);
   useEffect(()=>{
     if(!planikCompletion)return;
     setCelebrationKey(key=>key+1);
@@ -424,7 +436,7 @@ export default function TestPage() {
   };
 
   const closeFocus=()=>{
-    if(!focusTask||focusClosingGuard.current)return;
+    if(!focusTask||focusClosingGuard.current||!guardFocusExit())return;
     window.clearTimeout(focusSaveTimer.current);
     if(focusPendingSaves.current===0&&focusSavedDescriptions.current.get(focusTask.id)===focusDescriptionRef.current){setFocusId(null);return;}
     focusClosingGuard.current=true;setFocusClosing(true);
@@ -573,6 +585,7 @@ export default function TestPage() {
   const deleteTestTask = async (scope?:'me'|'all',target?:Task) => {
     const task=target??testTaskDialog?.task;
     if(!task)return;
+    if(task.id===focusId&&!guardFocusExit())return;
     if(task.isCollaborative&&task.collaborationOwner&&!task.parentTaskId&&!scope){setCollaborationDelete(task);return;}
     if(!scope&&!window.confirm('Удалить «'+task.title+'»?'))return;
     setBusy(true);
@@ -587,6 +600,7 @@ export default function TestPage() {
   };
   const setComplete = async (task: Task, scope?: 'me' | 'all') => {
     if (completionInFlightRef.current) return;
+    if(task.id===focusId&&!guardFocusExit())return;
     if (!isDone(task) && task.isCollaborative && task.collaborationOwner && !task.parentTaskId && !scope) {
       setCollaborationComplete(task);
       return;
@@ -694,7 +708,7 @@ export default function TestPage() {
     if(info)return inheritedOverdueLabel(info,clock);
     return isOverdue(task)&&task.dueDate?overdueLabel(task.dueDate,clock):dateLabel(task.dueDate,timeZone);
   };
-  const taskRow = (task: Task, compact = false, insideParent=false) => (
+  const taskRow = (task: Task, compact = false, insideParent=false, fromToday=false) => (
     <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
@@ -702,7 +716,7 @@ export default function TestPage() {
         {isDone(task) ? <Check size={16}/> : null}
       </button>
       <div className="tp-task-main">
-        <button type="button" className="tp-task-open" onClick={()=>{setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
+        <button type="button" className="tp-task-open" onClick={()=>{if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
         <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task)):sectorChip(task)}
           {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={(isDone(task)||!inheritedOverdue.has(task.id))&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
@@ -940,7 +954,7 @@ export default function TestPage() {
       {floatingChatTaskId&&taskContextLoading&&<div className="tp-task-context-speech" role="status"><Loader2 size={17} className="tp-spin" aria-hidden="true"/><span>Загружаю контекст задачи<span className="tp-context-dots" aria-hidden="true"><i/><i/><i/></span></span></div>}
       <button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
       onClick={()=>setAssistantOpen(previous=>!previous)}>
-      <PlanikMascot onFilesDrop={files=>{resetTaskChat();setMascotFiles(files);setAssistantOpen(true);}} notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion}
+      <PlanikMascot onFilesDrop={files=>{resetTaskChat();setMascotFiles(files);setAssistantOpen(true);}} notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion} rating={ratingCelebration}
         busy={(!!floatingChatTaskId&&taskContextLoading)||taskAssistantActivity.busy||assistantActivity.busy} progress={floatingChatTaskId&&taskContextLoading?'analyzing_request':taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}
@@ -954,7 +968,7 @@ export default function TestPage() {
       <section className="tp-dialog tp-progress-dialog" role="dialog" aria-modal="true" aria-label={progressOpen==='today'?'План на сегодня':'Общий прогресс'}>
         <header><div><h2>{progressOpen==='today'?'План на сегодня':'Общий прогресс'}</h2><p>{progressOpen==='today'?todayDone+' из '+todayTasks.length+' выполнено':totalDone+' из '+rootTasks.length+' задач выполнено'}</p></div><button type="button" autoFocus aria-label="Закрыть" onClick={()=>setProgressOpen(null)}><X size={19}/></button></header>
         <div className="tp-dialog-content tp-progress-dialog-content">
-          {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=><button type="button" className={'tp-progress-detail-task'+(isDone(t)?' is-done':'')} key={t.id} onClick={()=>{setProgressOpen(null);if(t.parentTaskId)setSubtaskFocusId(t.id);else setFocusId(t.id);}}><span className="tp-progress-task-status">{isDone(t)?<Check size={15}/>:<span/>}</span><span className="tp-progress-task-label"><strong>{t.title}</strong><small>{t.parentTaskId?'Подзадача · '+(taskLookup.get(t.parentTaskId)?.title??'Задача'):'Задача'}</small></span><ChevronRight size={15}/></button>):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
+          {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=>taskRow(t,true,false,true)):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
           <div className="tp-progress-total"><div className="tp-progress-head"><strong>{totalDone}<span> / {rootTasks.length}</span></strong><b>{percent(totalDone,rootTasks.length)}%</b></div><div className="tp-progress-track" role="progressbar" aria-label="Выполнение основных задач" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(totalDone,rootTasks.length)}><span style={{width:percent(totalDone,rootTasks.length)+'%'}}/></div><p>Осталось основных задач: <b>{remainingCount}</b></p><p>Подзадачи: <b>{subtasks.filter(isDone).length} / {subtasks.length}</b> выполнено</p></div>
           <section className="tp-progress-sector-list"><h3>Осталось по секторам</h3>{sectorStats.length?sectorStats.map(s=><div key={s.id} className="tp-progress-sector"><div><span className="tp-progress-sector-dot" style={{background:s.color}}/><strong>{s.name}</strong><b>{s.remaining} / {s.total}</b></div><div className="tp-progress-sector-track" role="progressbar" aria-label={'Осталось в секторе '+s.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(s.remaining,s.total)}><span style={{width:percent(s.remaining,s.total)+'%',background:s.color}}/></div><small>{percent(s.remaining,s.total)}% задач сектора осталось · {percent(s.remaining,remainingCount)}% всех активных</small></div>):<p className="tp-progress-empty">Пока нет задач</p>}</section>
           <button type="button" className="tp-primary tp-progress-active-link" onClick={()=>{setProgressOpen(null);resetAllFilters();setSection('tasks');setTasksCalendar(false);}}>Посмотреть невыполненные задачи <ChevronRight size={16}/></button>
@@ -972,14 +986,14 @@ export default function TestPage() {
     <TestPageWindowPresence>{deadlineTaskId&&taskLookup.get(deadlineTaskId)&&<TestPageDeadlineDialog key={deadlineTaskId} task={taskLookup.get(deadlineTaskId)!} timeZone={timeZone} tasks={tasks} spheres={spheres} onSave={value=>updateDueDate(taskLookup.get(deadlineTaskId)!,value)} onClose={()=>setDeadlineTaskId(null)}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{upcomingOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setUpcomingOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все ближайшие подзадачи"><header><div><h2>Ближайшие подзадачи</h2><p>{upcomingSubtasks.length} подзадач</p></div><button type="button" aria-label="Закрыть" onClick={()=>setUpcomingOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overdue-dialog-list">{upcomingSubtasks.slice(0,upcomingLimit).map(task=>taskRow(task,true))}{!upcomingSubtasks.length&&<p>Нет подзадач на выбранный период.</p>}{upcomingLimit<upcomingSubtasks.length&&<button type="button" className="tp-secondary" onClick={()=>setUpcomingLimit(value=>value+40)}>Показать ещё</button>}</div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{overdueOpen&&<div className="tp-overlay tp-overdue-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverdueOpen(false);}}><section className="tp-dialog tp-overdue-dialog" role="dialog" aria-modal="true" aria-label="Все просроченные задачи и подзадачи"><header><div><h2>Все просроченные</h2><p>{overdueItems.length} задач и подзадач</p></div><div className="tp-overdue-header-actions">{bulkPostpone()}<button type="button" onClick={()=>setOverdueOpen(false)} aria-label="Закрыть"><X size={19}/></button></div></header><div className="tp-dialog-content tp-overdue-dialog-list">{overdueItems.map(overdueRow)}{!overdueItems.length&&<p>Просроченных задач нет.</p>}</div></section></div>}</TestPageWindowPresence>
-    <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame><div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')+(reopeningTaskId===focusTask.id?' is-reopening':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
+    <TestPageWindowPresence exitMs={100}>{focusTask && <FocusedTaskWindowFrame>{focusSession.open&&<SimpleFocusTimer session={focusSession}/>}<div className={'tp-focus-dialog'+(!focusSubtasks.length?' tp-focus-empty':'')+(completingTaskId===focusTask.id?' is-completing':'')+(reopeningTaskId===focusTask.id?' is-reopening':'')} role="dialog" aria-modal="true" aria-label="Фокус задачи">
       <header><div><span className="tp-eyebrow">ФОКУС ЗАДАЧИ</span><div className="tp-focus-title-line">{titleEdit?.id===focusTask.id?<form className="tp-focus-title-edit" onSubmit={event=>{event.preventDefault();void saveFocusTitle();}}><input autoFocus aria-label="Название задачи" maxLength={180} value={titleEdit.value} onChange={event=>setTitleEdit({id:focusTask.id,value:event.target.value})} onKeyDown={event=>{if(event.key==='Escape')setTitleEdit(null);}}/><button type="submit" disabled={titleSaving||!titleEdit.value.trim()} aria-label="Сохранить название"><Check size={17}/></button><button type="button" disabled={titleSaving} onClick={()=>setTitleEdit(null)} aria-label="Отменить редактирование"><X size={17}/></button></form>:<><h2>{focusTask.title}<SharedTaskIcon task={focusTask}/></h2><button className="tp-title-pencil" type="button" aria-label="Изменить название задачи" title="Изменить название" onClick={()=>setTitleEdit({id:focusTask.id,value:focusTask.title})}><Pencil size={15}/></button></>}</div>
         <div className="tp-focus-meta">{sectorChip(focusTask,true)}{focusTask.isRecurring&&<Repeat size={15} aria-label="Повторяющаяся задача"/>}<button type="button" className="tp-focus-date" disabled={focusTask.aiMonitoringEnabled} onClick={()=>setDeadlineTaskId(focusTask.id)} title="Изменить или очистить срок">{deadlineLabel(focusTask,false)}</button></div></div>
         <div className="tp-focus-header-actions">
           <button type="button" className={'tp-focus-complete'+(isDone(focusTask)?' is-complete':'')}
             disabled={completingTaskId===focusTask.id}
             aria-label={isDone(focusTask)?'Вернуть задачу в работу':'Выполнить задачу'}
-            onClick={() => { void saveFocusDescription().then(()=>setComplete(focusTask)).catch(cause=>setError(errorText(cause))); }}>
+            onClick={() => { if(!guardFocusExit())return;void saveFocusDescription().then(()=>setComplete(focusTask)).catch(cause=>setError(errorText(cause))); }}>
             {isDone(focusTask)?'Вернуть в работу':'Выполнить'}
           </button>
           <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={closeFocus} disabled={focusClosing}>{focusClosing?<Loader2 size={19} className="tp-spin"/>:<Check size={19}/>}</button>
@@ -1010,7 +1024,7 @@ export default function TestPage() {
       </div>
       <div className="tp-focus-subtasks" onScroll={()=>setSubtaskFilterOpen(false)}>{visibleFocusSubtasks.map(item => taskRow(item, true, true))}{!visibleFocusSubtasks.length && <p className="tp-empty">{focusSubtasks.length?'Нет подзадач выбранного участника.':'Подзадач пока нет.'}</p>}</div>
       </div>
-      <div className="tp-focus-actions"><button className="tp-secondary tp-focus-delete" type="button" disabled={busy} onClick={()=>void saveFocusDescription().then(()=>deleteTestTask(undefined,focusTask)).catch(cause=>setError(errorText(cause)))}><Trash2 size={16}/> Удалить</button><button className="tp-secondary tp-task-config-action" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
+      <div className="tp-focus-actions"><button className="tp-secondary tp-focus-delete" type="button" disabled={busy} onClick={()=>{if(guardFocusExit())void saveFocusDescription().then(()=>deleteTestTask(undefined,focusTask)).catch(cause=>setError(errorText(cause)));}}><Trash2 size={16}/> Удалить</button><button className="focus-mode-button tp-focus-timer-toggle" type="button" title="Режим концентрации" aria-label="Режим концентрации" aria-pressed={focusSession.open} onClick={focusSession.toggle}><Timer size={19}/></button><button className="tp-secondary tp-task-config-action" type="button" onClick={() => { void saveFocusDescription().then(()=>setTestTaskDialog({ task: focusTask })).catch(cause=>setError(errorText(cause))); }}><Settings2 size={16}/> Настроить задачу</button>
         <button className="tp-primary tp-ask-ai tp-action-feature tp-action-soft" type="button" onClick={() => { void saveFocusDescription().then(() => { if(activeFocusRef.current===focusTask.id)openTaskChat(focusTask.id); }).catch(cause=>setError(errorText(cause))); }}>
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>

@@ -6,7 +6,7 @@ import { AI_CHAT_RATING_BONUS, grantAiChatRequestRating } from '../src/services/
 
 const read = (name: string) => readFile(new URL(name, import.meta.url), 'utf8');
 
-test('a successful AI request adds 0.1 once, preserving other rating buckets', async () => {
+test('a successful AI request adds the adjusted AI bonus once, preserving other rating buckets', async () => {
   const original = prisma.$transaction;
   const recorded = new Set<string>();
   let score = { task: 3, habit: 2, ai: 0.3, focus: 1 };
@@ -42,8 +42,8 @@ test('a successful AI request adds 0.1 once, preserving other rating buckets', a
     assert.equal(await grantAiChatRequestRating('user-1', 'task:abc'), true);
     assert.equal(await grantAiChatRequestRating('user-1', 'task:abc'), false);
     assert.equal(await grantAiChatRequestRating('user-1', 'general:abc'), true);
-    assert.equal(score.ai, 0.5);
-    assert.equal(total, 6.5);
+    assert.equal(score.ai, 0.475);
+    assert.equal(total, 6.475);
     assert.equal(score.task, 3);
     assert.equal(score.habit, 2);
     assert.equal(score.focus, 1);

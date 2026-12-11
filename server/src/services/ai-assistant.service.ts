@@ -1,7 +1,7 @@
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, modelAccessError, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
-import { projectEfficiencyScores } from './efficiency-rating.service.js';
+import { projectEfficiencyScores, EFFICIENCY_DIRECT_GAIN_MULTIPLIER } from './efficiency-rating.service.js';
 import { randomUUID } from 'node:crypto';
 import { FormData } from 'undici';
 import { openAiFetch } from '../lib/openai-fetch.js';
@@ -483,7 +483,7 @@ async function recordAiEfficiencyBonus(userId: string, delta: number) {
   if (!user) return;
   const now = new Date();
   const scores = projectEfficiencyScores({task:Math.max(0,user.efficiencyTaskScore),habit:Math.max(0,user.efficiencyHabitScore),ai:Math.max(0,user.efficiencyAiScore),focus:Math.max(0,user.efficiencyFocusScore)},user.efficiencyLastActivityAt,now,user.timeZone||'Europe/Moscow');
-  if (efficiencyTotal(scores) < 100) scores.ai = clampEfficiencyBucket(scores.ai + Math.min(delta, 100 - efficiencyTotal(scores)));
+  if (efficiencyTotal(scores) < 100) scores.ai = clampEfficiencyBucket(scores.ai + Math.min(delta * EFFICIENCY_DIRECT_GAIN_MULTIPLIER, 100 - efficiencyTotal(scores)));
   await prisma.user.update({
     where: { id: userId },
     data: {

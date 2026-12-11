@@ -895,3 +895,13 @@ test('completion dialogs and anchored subtask attachments use live task data',()
  assert.doesNotMatch(read('../src/TestPageEventDialog.tsx'),/tp-save-close/);
  assert.match(styles,/\.tp-achievement:not\(\.is-complete\) .tp-progress-track>span\{background:linear-gradient\(90deg,#43a9ce,#168d9f\)!important/);
 });
+
+test('simple focus uses a separate timer and protects exit even while paused',()=>{
+ const timer=read('../src/TestPageFocusTimer.tsx');
+ assert.match(testPage,/guardFocusExit/);
+ assert.match(testPage,/<SimpleFocusTimer session=\{focusSession\}/);
+ assert.match(timer,/api.recordEfficiencyEvent\(/);
+ assert.match(timer,/locked.current/);
+ assert.match(testPage,/taskRow\(t,true,false,true\)/);
+ assert.match(read('../src/TestPageCalendar.tsx'),/data-calendar-quarter/);
+});
