@@ -80,14 +80,16 @@ export async function describeGoalAction(userId:string,a:GoalAction){
  const goal=a.goalId?await ownGoal(prisma,userId,a.goalId):null;
  if(goal&&a.expectedUpdatedAt!==goal.updatedAt.toISOString())throw new TypeError('Цель изменилась. Получите её заново.');
  const payload=a.action==='create'?normalizeGoalInput(a):null;
+ if(payload?.kind==='quantity'&&(a.taskIds.length||a.taskTitles.length))throw new TypeError('Количественная цель не содержит этапов.');
  if(payload)await ownSphere(prisma,userId,payload.sphereId);
  if(a.action==='adjust'&&(!goal||goal.kind!=='quantity'||!a.delta))throw new TypeError('Укажите изменение количества для количественной цели.');
  if(['attach','create_task','complete_task'].includes(a.action)&&goal?.kind!=='stages')throw new TypeError('Выберите этапную цель.');
  if(a.action==='complete_task'&&!goal?.tasks.some(t=>t.id===a.taskId))throw new TypeError('Задача не относится к цели.');
  const ids=a.taskIds;
- if(ids.length){const rows=await prisma.task.findMany({where:{id:{in:ids},userId,sphereId:payload?payload.sphereId:goal?.sphereId??null,parentTaskId:null,taskType:'TASK',isRecurring:false,collaborationId:null,OR:[{goalId:null},...(goal?[{goalId:goal.id}]:[])]},select:{id:true,title:true}});if(rows.length!==ids.length)throw new TypeError('Выберите свободные личные задачи из сектора цели.');}
+ let attachedTitles:string[]=[];
+ if(ids.length){const rows=await prisma.task.findMany({where:{id:{in:ids},userId,sphereId:payload?payload.sphereId:goal?.sphereId??null,parentTaskId:null,taskType:'TASK',isRecurring:false,collaborationId:null,OR:[{goalId:null},...(goal?[{goalId:goal.id}]:[])]},select:{id:true,title:true}});if(rows.length!==ids.length)throw new TypeError('Выберите свободные личные задачи из сектора цели.');attachedTitles=rows.map(row=>row.title);}
  if(a.action==='attach'&&!ids.length||a.action==='create_task'&&!a.taskTitles.length)throw new TypeError('Укажите задачи.');
- const details=[...(payload?[payload.kind==='quantity'?'Количественная: '+payload.target+' '+payload.actionLabel:'Этапная','Срок: '+payload.dueDate.toISOString()]:[]),...(a.delta?[('Количество: '+(a.delta>0?'+':'')+a.delta)]:[]),...a.taskTitles.map(t=>'Новая задача: '+t),...(ids.length?['Добавить существующих задач: '+ids.length]:[]),...(a.taskId?['Выполнить: '+goal?.tasks.find(t=>t.id===a.taskId)?.title]:[])];
+ const details=[...(payload?[payload.kind==='quantity'?'Количественная: '+payload.target+' '+payload.actionLabel:'Этапная','Срок: '+payload.dueDate.toISOString()]:[]),...(a.delta?[('Количество: '+(a.delta>0?'+':'')+a.delta)]:[]),...a.taskTitles.map(t=>'Новая задача: '+t),...attachedTitles.map(title=>'Привязать задачу: '+title),...(a.taskId?['Выполнить: '+goal?.tasks.find(t=>t.id===a.taskId)?.title]:[])];
  return {type:'goal_'+a.action,title:payload?.title??goal?.title??'Цель',details};
 }
 export async function applyGoalAction(userId:string,a:GoalAction){

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {Sparkles,X} from 'lucide-react';
 import {api} from '../lib/api';
@@ -49,5 +49,5 @@ export function RatingCentralNotices(){
  useEffect(()=>{if(active===undefined)return;const timeout=window.setTimeout(()=>setQueue(q=>q.slice(1)),4600);return()=>window.clearTimeout(timeout);},[active]);
  useEffect(()=>{if(active===undefined)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setQueue(q=>q.slice(1));}};window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);},[active]);
  if(active===undefined)return null;
- return createPortal(<div className="central-notice-backdrop" role="dialog" aria-modal="true" aria-label="Рубеж рейтинга" onClick={()=>setQueue(q=>q.slice(1))}><section key={active} className="central-notice-card" onClick={e=>e.stopPropagation()}><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={()=>setQueue(q=>q.slice(1))}><X size={19}/></button><Sparkles size={28}/><span className="central-notice-eyebrow">НОВЫЙ РУБЕЖ</span><h2>Рейтинг эффективности</h2><div className="central-notice-rating" style={{'--rating':active+'%'} as React.CSSProperties}><strong>{active}<small>/100</small></strong></div><b>{active===100?'Максимальный рейтинг достигнут!':'Достигнут рейтинг '+active+'!'}</b><p>Результат последовательной работы. Продолжайте в том же темпе.</p></section></div>,document.body);
+ return createPortal(<div className="central-notice-backdrop" role="dialog" aria-modal="true" aria-label="Рубеж рейтинга" onClick={()=>setQueue(q=>q.slice(1))}><section key={active} className="central-notice-card" onClick={e=>e.stopPropagation()}><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={()=>setQueue(q=>q.slice(1))}><X size={19}/></button><Sparkles size={28}/><span className="central-notice-eyebrow">НОВЫЙ РУБЕЖ</span><h2>Рейтинг эффективности</h2><div className="central-notice-rating" style={{'--rating':active+'%'} as CSSProperties}><strong>{active}<small>/100</small></strong></div><b>{active===100?'Максимальный рейтинг достигнут!':'Достигнут рейтинг '+active+'!'}</b><p>Результат последовательной работы. Продолжайте в том же темпе.</p></section></div>,document.body);
 }

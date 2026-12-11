@@ -17,6 +17,7 @@ const STATUS: Record<AiTaskProposal['status'], string> = {
   UNDONE: 'Изменения отменены'
 };
 const LABELS: Record<string, string> = {
+  goal_create:'Новая цель',goal_attach:'Добавление этапов',goal_create_task:'Новые этапы',goal_adjust:'Количество цели',goal_complete_task:'Выполнение этапа',
   create_task: 'Новая задача', create_event: 'Новое событие', create_reminder: 'Новое напоминание', create_subtask: 'Новая подзадача',
   telegram_suggestion: 'Предложение задачи', rename: 'Переименование', rename_task: 'Переименование',
   rename_subtask: 'Переименование', reschedule: 'Перенос', reschedule_task: 'Перенос',
@@ -351,7 +352,7 @@ export function AiTaskProposalCard({ proposal: initial, onApplied }: {
               Изменить
             </button>
           ) : null}
-          {proposal.operations.some(item => ['complete_habit','update_habit'].includes(item.type)) ?
+          {proposal.operations.some(item=>item.type.startsWith('goal_')) ? <p className="ai-task-proposal__muted text-xs">Цели можно изменить в разделе «Цели» упрощённого режима.</p> : proposal.operations.some(item => ['complete_habit','update_habit'].includes(item.type)) ?
             <p className="ai-task-proposal__muted text-xs">Отметки и срок можно изменить в редакторе привычки.</p> :
             <button type="button" disabled={busy} onClick={() => void undo()}
               className="ai-task-proposal__secondary flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 font-semibold disabled:opacity-50">
