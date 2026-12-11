@@ -1,6 +1,6 @@
 import { TestPageTimelinePick } from './TestPageTimelinePick';
 import { useState, type FormEvent } from 'react';
-import { Check, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
 import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
 export function TestPageEventDialog({task,day,initialTime='09:00',initialKind='EVENT',timeZone,spheres,tasks,onSave,onDelete,onClose}:{
@@ -15,7 +15,7 @@ export function TestPageEventDialog({task,day,initialTime='09:00',initialKind='E
   const run=async(action:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сохранить');}finally{setBusy(false);}};
   const submit=(event:FormEvent)=>{event.preventDefault();if(!title.trim())return;void run(()=>onSave({title:title.trim(),description,taskType:kind,...(task?.isRecurring&&task.dueDate&&date===calendarLocalValue(task.dueDate,timeZone)?{}:{dueDate:calendarInstant(date,timeZone)}),sphereId:kind==='EVENT'?sphere||null:null,location:location.trim()||null,notifyBeforeMinutes:notify==='off'?null:Number(notify),...(!task?{importance:1,urgency:1,status:'TODO'}:{})}));};
   return <div className="tp-overlay tp-event-overlay" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
-    <section className={"tp-dialog tp-event-dialog"+(kind==='REMINDER'?' tp-reminder-dialog':'')} role="dialog" aria-modal="true" aria-label={kind==='REMINDER'?'Напоминание':'Событие календаря'}><header><div><span className="tp-eyebrow">КАЛЕНДАРЬ</span><h2>{kind==='REMINDER'?(task?'Редактировать напоминание':'Новое напоминание'):(task?'Редактировать событие':'Новое событие')}</h2></div><div className="tp-settings-header-actions"><button type="submit" form="tp-event-form" className="tp-save-close" disabled={busy} aria-label="Сохранить и закрыть"><Check size={19}/></button><button type="button" disabled={busy} onClick={onClose} aria-label="Закрыть"><X size={19}/></button></div></header>
+    <section className={"tp-dialog tp-event-dialog"+(kind==='REMINDER'?' tp-reminder-dialog':'')} role="dialog" aria-modal="true" aria-label={kind==='REMINDER'?'Напоминание':'Событие календаря'}><header><div><span className="tp-eyebrow">КАЛЕНДАРЬ</span><h2>{kind==='REMINDER'?(task?'Редактировать напоминание':'Новое напоминание'):(task?'Редактировать событие':'Новое событие')}</h2></div><div className="tp-settings-header-actions"><button type="button" disabled={busy} onClick={onClose} aria-label="Закрыть"><X size={19}/></button></div></header>
       <form id="tp-event-form" className="tp-dialog-content tp-event-form" onSubmit={submit}>
         <label>Тип<select value={kind} disabled={!!task} onChange={event=>setKind(event.target.value as 'EVENT'|'REMINDER')}><option value="EVENT">Событие</option><option value="REMINDER">Напоминание</option></select></label>
         <label>Название<input required value={title} onChange={event=>setTitle(event.target.value)}/></label>

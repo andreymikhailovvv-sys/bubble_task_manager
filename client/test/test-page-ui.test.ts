@@ -817,8 +817,8 @@ test('simple calendar current-time line and overdue surfaces preserve interactio
 
 test('reference dashboard groups habits and rating and scopes the saturated theme',()=>{
  const skin=styles.slice(styles.indexOf('/* Reference dashboard v2:'));
- assert.match(skin,/--tp-brand:#5721c8/);
- assert.match(skin,/--tp-brand:#7040d5/);
+ assert.match(skin,/--tp-brand:#7041c8/);
+ assert.match(skin,/--tp-brand:#8053d5/);
  assert.match(skin,/\.tp-overview-duo\{display:grid;grid-template-columns:minmax\(0,1\.25fr\) minmax\(0,1fr\)/);
  assert.match(skin,/@media\(max-width:1000px\)/);
  assert.match(skin,/--tp-reference-paint:var\(--tp-reference-hover\)/);
@@ -876,8 +876,22 @@ test('simple workspace uses semantic depth and opens system notice details',()=>
  assert.match(testPage,/task.attachmentCount\?\?0/);
  assert.match(styles,/\.tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today/);
  assert.match(styles,/\.tp-achievement:not\(\.is-complete\)/);
- assert.match(styles,/\.tp-assistant \.tp-message-body :is\(\.ai-inline-strong,strong,b\)\{font-weight:600/);
+ assert.match(styles,/\.tp-assistant \.tp-message-body :is\(\.ai-inline-strong,strong,b\)\{font-weight:700/);
  const chat=read('../src/TestPageChat.tsx');
  assert.match(chat,/openScrollPending.current/);
  assert.match(chat,/preserveScrollTop.current=listRef.current\?\.scrollTop/);
+});
+
+test('completion dialogs and anchored subtask attachments use live task data',()=>{
+ assert.match(testPage,/tp-progress-dialog-overlay/);
+ assert.match(testPage,/todayTasks.filter\(isDone\)/);
+ assert.match(testPage,/resetAllFilters\(\);setSection\('tasks'\);setTasksCalendar\(false\)/);
+ assert.match(testPage,/<TestPageAttachmentPopover taskId=\{task.id\}/);
+ const preview=read('../src/TestPageAttachmentPopover.tsx');
+ assert.match(preview,/api.getTaskAttachments\(taskId\)/);
+ assert.match(preview,/api.deleteTaskAttachment\(taskId,item.id\)/);
+ assert.match(preview,/getBoundingClientRect/);
+ assert.match(preview,/<img/);
+ assert.doesNotMatch(read('../src/TestPageEventDialog.tsx'),/tp-save-close/);
+ assert.match(styles,/\.tp-achievement:not\(\.is-complete\) .tp-progress-track>span\{background:linear-gradient\(90deg,#43a9ce,#168d9f\)!important/);
 });

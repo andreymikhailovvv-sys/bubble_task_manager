@@ -5,6 +5,7 @@ import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
 import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
 import { createPortal } from 'react-dom';
 import { TestPageFocusAttachments } from './TestPageFocusAttachments';
+import { TestPageAttachmentPopover } from './TestPageAttachmentPopover';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
@@ -12,7 +13,7 @@ import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
-  TrendingUp, UserPlus, MessageCircle, Paperclip, Pencil, X
+  TrendingUp, UserPlus, MessageCircle, Pencil, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
 import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
@@ -157,6 +158,8 @@ export default function TestPage() {
   const completionInFlightRef = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection,setSettingsSection]=useState<'home'|'checkup'>('home');
+  const [progressOpen,setProgressOpen]=useState<'today'|'all'|null>(null);
+  useEffect(()=>{if(!progressOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setProgressOpen(null);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[progressOpen]);
   const [upcomingOpen,setUpcomingOpen]=useState(false);
   const [upcomingLimit,setUpcomingLimit]=useState(40);
   const [collaborationComplete, setCollaborationComplete] = useState<Task | null>(null);
@@ -714,27 +717,26 @@ export default function TestPage() {
         })()}
       </div>
       {insideParent&&task.isCollaborative&&task.creatorName&&<span className="tp-subtask-author" title={task.creatorName} style={{'--author-color':task.creatorColor||'#8b5cf6'} as CSSProperties}>{task.creatorName.split(/\s+/)[0]}</span>}
-      {insideParent&&task.parentTaskId&&(task.attachmentCount??0)>0&&<button type="button" className="tp-row-edit tp-attachment-indicator" title={'Вложения: '+task.attachmentCount} aria-label={'Открыть подзадачу, вложений: '+task.attachmentCount} onClick={()=>setSubtaskFocusId(task.id)}><Paperclip size={16}/></button>}
+      {insideParent&&task.parentTaskId&&(task.attachmentCount??0)>0&&<TestPageAttachmentPopover taskId={task.id} count={task.attachmentCount??0} theme={theme}/>}
       {task.isCollaborative&&task.parentTaskId&&<button type="button" className="tp-row-edit tp-comment-trigger tp-action-shared" aria-label="Комментарии к подзадаче" title="Комментарии к подзадаче" onClick={()=>setCommentsId(task.id)}><MessageCircle size={16}/>{!!task.unreadCommentCount&&<b>{task.unreadCommentCount}</b>}</button>}
       {!compact && <button type="button" className="tp-row-edit" aria-label="Настроить задачу" onClick={() => {setOverdueOpen(false);setTestTaskDialog({ task });}}><Settings2 size={17}/></button>}
       <ChevronRight className="tp-row-chevron" size={16}/>
     </div>
   );
   const progressCard = (title: string, done: number, total: number, subtitle: string, extraClass = '') => (
-    <TestPageLocalDetails label={title} className="tp-progress-local" dismissOnAction buttonClassName={'tp-card tp-progress-card '+extraClass} trigger={<>
+    <div className="tp-progress-local"><button type="button" aria-label={title} aria-haspopup="dialog" className={'tp-card tp-progress-card '+extraClass} onClick={()=>setProgressOpen(title==='План на сегодня'?'today':'all')}>
       <div className="tp-card-eyebrow">{title==='План на сегодня'?<CalendarDays size={18}/>:<TrendingUp size={18}/>} {title}</div>
-      <div className="tp-progress-head"><strong>{done}<span> / {total}</span></strong><b>{percent(done, total)}%</b></div>
-      <div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(done, total)}>
-        <span style={{ width: percent(done, total) + '%' }}/>
-      </div>
+      <div className="tp-progress-head"><strong>{done}<span> / {total}</span></strong><b>{percent(done,total)}%</b></div>
+      <div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(done,total)}><span style={{width:percent(done,total)+'%'}}/></div>
       <span className="tp-progress-caption">{subtitle}</span>
-    </>}>
-      <div className="tp-local-balance"><span>Выполнено</span><strong>{done} из {total}</strong></div>
-      <ul className="tp-local-action-list"><li><span>Осталось в работе</span><b>{total-done}</b></li><li><span>Процент выполнения</span><b>{percent(done,total)}%</b></li></ul>
-      {([['Основные задачи',title==='План на сегодня'?todayTasks.filter(t=>!t.parentTaskId):rootTasks],['Подзадачи',title==='План на сегодня'?todayTasks.filter(t=>!!t.parentTaskId):subtasks]] as const).map(([label,items])=>{const completed=items.filter(isDone).length;return <section key={label} className="tp-progress-detail-section"><div className="tp-progress-detail-heading"><strong>{label}</strong><b>{completed} / {items.length}</b></div><div className="tp-progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(completed,items.length)}><span style={{width:percent(completed,items.length)+'%'}}/></div><small>В работе: {items.length-completed} · Выполнено: {completed}</small>{([['В работе',items.filter(t=>!isDone(t))],['Выполнено',items.filter(isDone)]] as const).map(([status,rows])=><div key={status} className="tp-progress-detail-list"><strong>{status} ({rows.length})</strong>{rows.length?rows.map(t=><button type="button" key={t.id} className="tp-progress-detail-task" onClick={()=>{if(t.parentTaskId)setSubtaskFocusId(t.id);else setFocusId(t.id);}}><span>{t.title}</span><ChevronRight size={13}/></button>):<small>Нет задач</small>}</div>)}</section>;})}
-      <p>{subtitle}</p><button type="button" className="tp-local-link" onClick={()=>{setSection('tasks');setStatusFilter('all');setDeadlineFilter(title==='План на сегодня'?'today':'all');setTasksCalendar(false);}}>Открыть задачи <ChevronRight size={14}/></button>
-    </TestPageLocalDetails>
+    </button></div>
   );
+  const remainingTasks=rootTasks.filter(t=>!isDone(t));
+  const sectorStats=[...spheres,{id:'',name:'Без сектора',color:'#64748b'}].map(s=>{
+    const belongs=(t:Task)=>s.id?t.sphereId===s.id:!t.sphereId||!spheres.some(item=>item.id===t.sphereId);
+    const total=rootTasks.filter(belongs).length,remaining=remainingTasks.filter(belongs).length;
+    return {...s,total,remaining};
+  }).filter(s=>s.total>0).sort((a,b)=>b.remaining-a.remaining);
   const openCalendarItem=(task:Task)=>{
     if(task.taskType==='EVENT'||task.taskType==='REMINDER')setEventDialog({task,day:task.dueDate?calendarKey(task.dueDate,timeZone):today});
     else if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
@@ -948,6 +950,18 @@ export default function TestPage() {
       {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
     </button>,document.body)}
     {selectedNotice&&createPortal(<div className={'tp-root tp-floating-layer tp-'+theme}><div className="tp-overlay tp-notice-detail-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedNotice(null);}}><section className="tp-dialog tp-notice-detail-dialog" role="dialog" aria-modal="true" aria-label="Системное уведомление"><header><div><h2>Системное уведомление</h2><p>{new Date(selectedNotice.createdAt).toLocaleString('ru-RU')}</p></div><button type="button" aria-label="Закрыть" onClick={()=>setSelectedNotice(null)}><X size={19}/></button></header><div className="tp-dialog-content"><p>{selectedNotice.content}</p><button type="button" className="tp-secondary" onClick={()=>navigateNotice(selectedNotice)}>{selectedNotice.taskId&&taskLookup.has(selectedNotice.taskId)?'Открыть задачу':'Открыть чат с ИИ'}</button></div></section></div></div>,document.body)}
+    <TestPageWindowPresence>{progressOpen&&<div className="tp-overlay tp-progress-dialog-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setProgressOpen(null);}}>
+      <section className="tp-dialog tp-progress-dialog" role="dialog" aria-modal="true" aria-label={progressOpen==='today'?'План на сегодня':'Общий прогресс'}>
+        <header><div><h2>{progressOpen==='today'?'План на сегодня':'Общий прогресс'}</h2><p>{progressOpen==='today'?todayDone+' из '+todayTasks.length+' выполнено':totalDone+' из '+rootTasks.length+' задач выполнено'}</p></div><button type="button" aria-label="Закрыть" onClick={()=>setProgressOpen(null)}><X size={19}/></button></header>
+        <div className="tp-dialog-content tp-progress-dialog-content">
+          {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=><button type="button" className={'tp-progress-detail-task'+(isDone(t)?' is-done':'')} key={t.id} onClick={()=>{setProgressOpen(null);if(t.parentTaskId)setSubtaskFocusId(t.id);else setFocusId(t.id);}}><span className="tp-progress-task-status">{isDone(t)?<Check size={15}/>:<span/>}</span><span className="tp-progress-task-label"><strong>{t.title}</strong><small>{t.parentTaskId?'Подзадача · '+(taskLookup.get(t.parentTaskId)?.title??'Задача'):'Задача'}</small></span><ChevronRight size={15}/></button>):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
+          <div className="tp-progress-total"><div className="tp-progress-head"><strong>{totalDone}<span> / {rootTasks.length}</span></strong><b>{percent(totalDone,rootTasks.length)}%</b></div><div className="tp-progress-track" role="progressbar" aria-label="Выполнение основных задач" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(totalDone,rootTasks.length)}><span style={{width:percent(totalDone,rootTasks.length)+'%'}}/></div><p>Осталось основных задач: <b>{remainingTasks.length}</b></p><p>Подзадачи: <b>{subtasks.filter(isDone).length} / {subtasks.length}</b> выполнено</p></div>
+          <section className="tp-progress-sector-list"><h3>Осталось по секторам</h3>{sectorStats.length?sectorStats.map(s=><div key={s.id} className="tp-progress-sector"><div><span className="tp-progress-sector-dot" style={{background:s.color}}/><strong>{s.name}</strong><b>{s.remaining} / {s.total}</b></div><div className="tp-progress-sector-track" role="progressbar" aria-label={'Осталось в секторе '+s.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(s.remaining,s.total)}><span style={{width:percent(s.remaining,s.total)+'%',background:s.color}}/></div><small>{percent(s.remaining,s.total)}% задач сектора осталось · {percent(s.remaining,remainingTasks.length)}% всех активных</small></div>):<p className="tp-progress-empty">Пока нет задач</p>}</section>
+          <button type="button" className="tp-primary tp-progress-active-link" onClick={()=>{setProgressOpen(null);resetAllFilters();setSection('tasks');setTasksCalendar(false);}}>Посмотреть невыполненные задачи <ChevronRight size={16}/></button>
+          </>}
+        </div>
+      </section>
+    </div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{overviewFiltersOpen&&<div className="tp-overlay tp-overview-filter-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOverviewFiltersOpen(false);}}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Фильтры обзора"><header><h2>Фильтры задач{overviewFilterCount>0&&' · '+overviewFilterCount}</h2><button type="button" aria-label="Закрыть" onClick={()=>setOverviewFiltersOpen(false)}><X size={19}/></button></header><div className="tp-dialog-content tp-overview-filter-fields">
       <label>Сектор<select aria-label="Сектор" value={overviewFilters.sphere} onChange={e=>setOverviewFilters(f=>({...f,sphere:e.target.value}))}><option value="all">Все сектора</option><option value="none">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>Статус<select aria-label="Статус" value={overviewFilters.status} onChange={e=>setOverviewFilters(f=>({...f,status:e.target.value}))}><option value="active">Активные</option><option value="all">Все статусы</option><option value="done">Выполненные</option></select></label>
