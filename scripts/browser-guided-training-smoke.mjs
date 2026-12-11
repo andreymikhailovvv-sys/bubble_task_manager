@@ -593,8 +593,12 @@ try {
   await page.getByRole('button',{name:'Общий прогресс',exact:true}).click();
   const totalDialog=page.getByRole('dialog',{name:'Общий прогресс',exact:true});
   await totalDialog.waitFor({state:'visible'});
-  await totalDialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  assert.ok(await totalDialog.locator('.tp-progress-sector').count()>0);
+  await totalDialog.getByRole('button',{name:'Посмотреть невыполненные задачи'}).click();
   await totalDialog.waitFor({state:'hidden'});
+  await page.getByRole('heading',{name:'Все задачи',exact:true}).waitFor();
+  await page.locator('.tp-sidebar').getByRole('button',{name:'Обзор',exact:true}).click();
+  await ratingCard.waitFor({state:'visible'});
   const ratingOpen=ratingCard.getByRole('button',{name:'Подробнее о рейтинге эффективности'});
   await ratingOpen.click();
   const ratingModal=page.getByRole('dialog',{name:'Подробности рейтинга эффективности'});

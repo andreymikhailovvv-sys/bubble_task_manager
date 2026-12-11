@@ -3309,7 +3309,7 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-global-add-butto
  .tp-root.tp-workspace .tp-hero-art :is(.tp-art-satellite,.tp-art-satellite.big){left:79%;}
 }
 /* All completion indicators use one green-to-turquoise gradient. */
-body:has(.tp-workspace) .tp-root :is(.tp-progress-track>span,.tp-task-subtask-progress-bar>span){background:linear-gradient(90deg,#087d55,#19bba2);}
+body:has(.tp-workspace) .tp-root :is(.tp-progress-track>span,.tp-task-subtask-progress-bar>span):not(.tp-achievement *){background:linear-gradient(90deg,#087d55,#19bba2)!important;}
 .tp-root.tp-workspace .tp-progress-head b{color:var(--tp-positive);}
 .tp-root.tp-workspace .tp-rating-art i{background:linear-gradient(180deg,#2caa89,#a9e3d844);}
 .tp-root.tp-workspace .tp-rating-card:has(.tp-rating-open:hover),.tp-root.tp-workspace .tp-progress-local>.tp-progress-card:hover{border-color:var(--tp-depth-edge);}
@@ -3692,9 +3692,9 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-save-close
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai,.tp-habit-new,.tp-comment-trigger,.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-action-shared,.tp-save-close):not(:disabled):active{--tp-control-final-shadow:var(--tp-depth-pressed);}
 
 /* Consistent simple-workspace semantic colors and depth. */
-body:has(.tp-workspace) .tp-root  .tp-achievement:not(.is-complete) .tp-progress-track>span{background:linear-gradient(90deg,#43a9ce,#168d9f)!important;}
-body:has(.tp-workspace) .tp-root  .tp-achievement.is-complete .tp-progress-track>span{background:linear-gradient(90deg,#26b994,#087755)!important;}
-body:has(.tp-workspace) .tp-root  .tp-assistant .tp-message-body :is(.ai-inline-strong,strong,b){font-weight:700;}
+body:has(.tp-workspace) .tp-root .tp-achievement:not(.is-complete) .tp-progress-track>span{background:linear-gradient(90deg,#43a9ce,#168d9f)!important;}
+body:has(.tp-workspace) .tp-root .tp-achievement.is-complete .tp-progress-track>span{background:linear-gradient(90deg,#26b994,#087755)!important;}
+body:has(.tp-workspace) .tp-root .tp-assistant .tp-message-body :is(.ai-inline-strong,strong,b){font-weight:700;}
 .tp-root.tp-workspace .tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today:not(.is-drop-active){border-color:var(--tp-border)!important;box-shadow:none;}
 .tp-root.tp-workspace .tp-calendar-grid.tp-calendar-day>.tp-calendar-cell.is-today .tp-calendar-date b{color:var(--tp-text);}
 .tp-root .tp-habit-detail{width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 24px);}
@@ -3724,19 +3724,22 @@ body:has(.tp-workspace) .tp-root .tp-task-row button.tp-attachment-indicator:hov
 .tp-root .tp-notice-detail-dialog .tp-dialog-content p{white-space:pre-wrap;overflow-wrap:anywhere;}
 
 /* Refined neutral edit actions and centered completion details. */
+.tp-root:is(.tp-light,.tp-dark) button.tp-description-notes-button,
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-notes-button{
  --tp-control-final-fill:transparent;--tp-control-final-ink:var(--tp-edit-text);--tp-control-final-edge:var(--tp-edit-text);--tp-control-final-image:none;
  background:transparent!important;color:var(--tp-edit-text)!important;border-color:var(--tp-edit-text)!important;
 }
-body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button.tp-description-notes-button:not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete){
- background:var(--tp-control-final-fill)!important;
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button.tp-description-notes-button:not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete),
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-dialog,.tp-subtask-focus-dialog,.tp-task-settings-dialog,.tp-event-dialog) button.tp-description-notes-button:not(.tp-action-shared):not(.tp-action-delete):not(.tp-action-complete):not(:disabled):hover{
+ background:var(--tp-control-final-fill)!important;color:var(--tp-control-final-ink)!important;border-color:var(--tp-control-final-edge)!important;
 }
+.tp-root:is(.tp-light,.tp-dark) button.tp-description-notes-button:not(:disabled):hover,
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-notes-button:not(:disabled):hover{--tp-control-final-fill:color-mix(in srgb,var(--tp-edit-text) 9%,transparent);background:var(--tp-control-final-fill)!important;}
 .tp-root .tp-overview-filter-fields select,.tp-root .tp-overview-filter-fields option{font-weight:400;}
 .tp-root .tp-progress-local>.tp-progress-card{width:100%;height:100%;text-align:left;}
 .tp-root .tp-progress-dialog-overlay{z-index:410;}
 .tp-root .tp-progress-dialog{width:min(540px,calc(100vw - 24px));max-height:min(85dvh,740px);}
-.tp-root .tp-progress-dialog-content{display:grid;gap:14px;}
+.tp-root .tp-progress-dialog-content{display:grid;gap:14px;min-height:0;}
 .tp-progress-task-group,.tp-progress-sector-list{display:grid;gap:8px;}
 .tp-progress-task-group h3,.tp-progress-sector-list h3{font-size:14px;font-weight:650;display:flex;align-items:center;gap:7px;}
 .tp-progress-task-group h3 small,.tp-progress-empty{color:var(--tp-muted);font-size:12px;font-weight:400;}

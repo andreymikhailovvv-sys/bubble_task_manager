@@ -32,7 +32,8 @@ export function TestPageAttachmentPopover({taskId,count,theme}:{taskId:string;co
    const left=Math.max(10,Math.min(window.innerWidth-width-10,anchor.right-width));
    const above=anchor.bottom+8+height>window.innerHeight-10&&anchor.top>window.innerHeight-anchor.bottom;
    const top=Math.max(10,Math.min(window.innerHeight-height-10,above?anchor.top-height-8:anchor.bottom+8));
-   setPosition({left,top,origin:above?'bottom right':'top right'});
+   const origin=above?'bottom right':'top right';
+   setPosition(current=>current.left===left&&current.top===top&&current.origin===origin?current:{left,top,origin});
   };
   place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
   const observer=new ResizeObserver(place);if(panel.current)observer.observe(panel.current);
@@ -50,7 +51,7 @@ export function TestPageAttachmentPopover({taskId,count,theme}:{taskId:string;co
   deleting.current=true;setBusy(item.id);setError('');
   try{
    await api.deleteTaskAttachment(taskId,item.id);
-   const next=await api.getTaskAttachments(taskId);
+   const next=items.filter(file=>file.id!==item.id);
    if(alive.current)setItems(next);
    window.dispatchEvent(new CustomEvent('btm:task-attachment-count',{detail:{taskId,count:next.length}}));
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Не удалось удалить вложение');}

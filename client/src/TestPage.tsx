@@ -724,19 +724,19 @@ export default function TestPage() {
     </div>
   );
   const progressCard = (title: string, done: number, total: number, subtitle: string, extraClass = '') => (
-    <div className="tp-progress-local"><button type="button" aria-label={title} aria-haspopup="dialog" className={'tp-card tp-progress-card '+extraClass} onClick={()=>setProgressOpen(title==='План на сегодня'?'today':'all')}>
+    <div className="tp-progress-local tp-local-details"><button type="button" aria-label={title} aria-haspopup="dialog" aria-expanded={progressOpen===(title==='План на сегодня'?'today':'all')} className={'tp-card tp-progress-card '+extraClass} onClick={()=>setProgressOpen(title==='План на сегодня'?'today':'all')}>
       <div className="tp-card-eyebrow">{title==='План на сегодня'?<CalendarDays size={18}/>:<TrendingUp size={18}/>} {title}</div>
       <div className="tp-progress-head"><strong>{done}<span> / {total}</span></strong><b>{percent(done,total)}%</b></div>
       <div className="tp-progress-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(done,total)}><span style={{width:percent(done,total)+'%'}}/></div>
       <span className="tp-progress-caption">{subtitle}</span>
     </button></div>
   );
-  const remainingTasks=rootTasks.filter(t=>!isDone(t));
-  const sectorStats=[...spheres,{id:'',name:'Без сектора',color:'#64748b'}].map(s=>{
-    const belongs=(t:Task)=>s.id?t.sphereId===s.id:!t.sphereId||!spheres.some(item=>item.id===t.sphereId);
-    const total=rootTasks.filter(belongs).length,remaining=remainingTasks.filter(belongs).length;
-    return {...s,total,remaining};
-  }).filter(s=>s.total>0).sort((a,b)=>b.remaining-a.remaining);
+  const remainingCount=rootTasks.length-totalDone;
+  const sectorStats=useMemo(()=>{
+    const groups=new Map([...spheres,{id:'',name:'Без сектора',color:'#64748b'}].map(s=>[s.id,{...s,total:0,remaining:0}]));
+    for(const task of rootTasks){const group=groups.get(task.sphereId||'')??groups.get('')!;group.total++;if(!isDone(task))group.remaining++;}
+    return [...groups.values()].filter(s=>s.total>0).sort((a,b)=>b.remaining-a.remaining);
+  },[spheres,rootTasks]);
   const openCalendarItem=(task:Task)=>{
     if(task.taskType==='EVENT'||task.taskType==='REMINDER')setEventDialog({task,day:task.dueDate?calendarKey(task.dueDate,timeZone):today});
     else if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
@@ -952,11 +952,11 @@ export default function TestPage() {
     {selectedNotice&&createPortal(<div className={'tp-root tp-floating-layer tp-'+theme}><div className="tp-overlay tp-notice-detail-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedNotice(null);}}><section className="tp-dialog tp-notice-detail-dialog" role="dialog" aria-modal="true" aria-label="Системное уведомление"><header><div><h2>Системное уведомление</h2><p>{new Date(selectedNotice.createdAt).toLocaleString('ru-RU')}</p></div><button type="button" aria-label="Закрыть" onClick={()=>setSelectedNotice(null)}><X size={19}/></button></header><div className="tp-dialog-content"><p>{selectedNotice.content}</p><button type="button" className="tp-secondary" onClick={()=>navigateNotice(selectedNotice)}>{selectedNotice.taskId&&taskLookup.has(selectedNotice.taskId)?'Открыть задачу':'Открыть чат с ИИ'}</button></div></section></div></div>,document.body)}
     <TestPageWindowPresence>{progressOpen&&<div className="tp-overlay tp-progress-dialog-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setProgressOpen(null);}}>
       <section className="tp-dialog tp-progress-dialog" role="dialog" aria-modal="true" aria-label={progressOpen==='today'?'План на сегодня':'Общий прогресс'}>
-        <header><div><h2>{progressOpen==='today'?'План на сегодня':'Общий прогресс'}</h2><p>{progressOpen==='today'?todayDone+' из '+todayTasks.length+' выполнено':totalDone+' из '+rootTasks.length+' задач выполнено'}</p></div><button type="button" aria-label="Закрыть" onClick={()=>setProgressOpen(null)}><X size={19}/></button></header>
+        <header><div><h2>{progressOpen==='today'?'План на сегодня':'Общий прогресс'}</h2><p>{progressOpen==='today'?todayDone+' из '+todayTasks.length+' выполнено':totalDone+' из '+rootTasks.length+' задач выполнено'}</p></div><button type="button" autoFocus aria-label="Закрыть" onClick={()=>setProgressOpen(null)}><X size={19}/></button></header>
         <div className="tp-dialog-content tp-progress-dialog-content">
           {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=><button type="button" className={'tp-progress-detail-task'+(isDone(t)?' is-done':'')} key={t.id} onClick={()=>{setProgressOpen(null);if(t.parentTaskId)setSubtaskFocusId(t.id);else setFocusId(t.id);}}><span className="tp-progress-task-status">{isDone(t)?<Check size={15}/>:<span/>}</span><span className="tp-progress-task-label"><strong>{t.title}</strong><small>{t.parentTaskId?'Подзадача · '+(taskLookup.get(t.parentTaskId)?.title??'Задача'):'Задача'}</small></span><ChevronRight size={15}/></button>):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
-          <div className="tp-progress-total"><div className="tp-progress-head"><strong>{totalDone}<span> / {rootTasks.length}</span></strong><b>{percent(totalDone,rootTasks.length)}%</b></div><div className="tp-progress-track" role="progressbar" aria-label="Выполнение основных задач" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(totalDone,rootTasks.length)}><span style={{width:percent(totalDone,rootTasks.length)+'%'}}/></div><p>Осталось основных задач: <b>{remainingTasks.length}</b></p><p>Подзадачи: <b>{subtasks.filter(isDone).length} / {subtasks.length}</b> выполнено</p></div>
-          <section className="tp-progress-sector-list"><h3>Осталось по секторам</h3>{sectorStats.length?sectorStats.map(s=><div key={s.id} className="tp-progress-sector"><div><span className="tp-progress-sector-dot" style={{background:s.color}}/><strong>{s.name}</strong><b>{s.remaining} / {s.total}</b></div><div className="tp-progress-sector-track" role="progressbar" aria-label={'Осталось в секторе '+s.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(s.remaining,s.total)}><span style={{width:percent(s.remaining,s.total)+'%',background:s.color}}/></div><small>{percent(s.remaining,s.total)}% задач сектора осталось · {percent(s.remaining,remainingTasks.length)}% всех активных</small></div>):<p className="tp-progress-empty">Пока нет задач</p>}</section>
+          <div className="tp-progress-total"><div className="tp-progress-head"><strong>{totalDone}<span> / {rootTasks.length}</span></strong><b>{percent(totalDone,rootTasks.length)}%</b></div><div className="tp-progress-track" role="progressbar" aria-label="Выполнение основных задач" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(totalDone,rootTasks.length)}><span style={{width:percent(totalDone,rootTasks.length)+'%'}}/></div><p>Осталось основных задач: <b>{remainingCount}</b></p><p>Подзадачи: <b>{subtasks.filter(isDone).length} / {subtasks.length}</b> выполнено</p></div>
+          <section className="tp-progress-sector-list"><h3>Осталось по секторам</h3>{sectorStats.length?sectorStats.map(s=><div key={s.id} className="tp-progress-sector"><div><span className="tp-progress-sector-dot" style={{background:s.color}}/><strong>{s.name}</strong><b>{s.remaining} / {s.total}</b></div><div className="tp-progress-sector-track" role="progressbar" aria-label={'Осталось в секторе '+s.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(s.remaining,s.total)}><span style={{width:percent(s.remaining,s.total)+'%',background:s.color}}/></div><small>{percent(s.remaining,s.total)}% задач сектора осталось · {percent(s.remaining,remainingCount)}% всех активных</small></div>):<p className="tp-progress-empty">Пока нет задач</p>}</section>
           <button type="button" className="tp-primary tp-progress-active-link" onClick={()=>{setProgressOpen(null);resetAllFilters();setSection('tasks');setTasksCalendar(false);}}>Посмотреть невыполненные задачи <ChevronRight size={16}/></button>
           </>}
         </div>
