@@ -62,6 +62,9 @@ test('unlock is per-account, preserves completed rewards and deduplicates new no
    assert.equal(first.levels[0].rewards.length,2);
    assert.equal(first.levels[4].rewards.filter(r=>r.kind==='skin').length,2);
    assert.equal(first.levels[5].rewards.find(r=>r.id==='maestro')?.kind,'skin');
+   assert.deepEqual(first.levels[7].rewards.map(r=>r.id),['gandalf']);
+   assert.deepEqual(first.levels[8].rewards.map(r=>r.id),['potter']);
+   assert.deepEqual(first.levels[9].rewards.map(r=>r.id),['jedi','doctor-finance']);
    assert.equal(first.previousCompleted?.level,2);
    assert.equal(first.tasks,3);
    assert.equal(first.items.find(i=>i.key==='tasks')?.value,0);

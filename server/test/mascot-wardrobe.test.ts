@@ -6,7 +6,7 @@ import { MASCOT_SKINS, effectiveMascotSkin, findMascotSkin } from '../src/config
 import { wardrobeState } from '../src/services/mascot-wardrobe.service.js';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 test('only released skins are available; maestro requires level six and max inherits northern',()=>{
- assert.deepEqual(MASCOT_SKINS.map(s=>[s.variant,s.id,s.rank]),[['planner','classic',0],['planner','cat',0],['planner','northern',2],['planner','maestro',0],['planner','zoomer',2],['planner','pirate',2],['planner','wizard',3],['planner','ninja',3],['planner','space',3],['economic','classic',0],['economic','cat',0],['economic','king',3],['economic','banker',2]]);
+ assert.deepEqual(MASCOT_SKINS.map(s=>[s.variant,s.id,s.rank]),[['planner','classic',0],['planner','cat',0],['planner','northern',2],['planner','maestro',0],['planner','zoomer',2],['planner','pirate',2],['planner','wizard',3],['planner','ninja',3],['planner','space',3],['planner','gandalf',0],['planner','potter',0],['planner','jedi',0],['economic','classic',0],['economic','cat',0],['economic','king',3],['economic','banker',2],['economic','doctor-finance',0]]);
  assert.equal(findMascotSkin('planner','aviator'),undefined);
  assert.equal(effectiveMascotSkin('planner','maestro',0),'classic');
  assert.equal(effectiveMascotSkin('planner','maestro',3),'classic');
@@ -30,7 +30,7 @@ test('expired or downgraded user sees classic but stored preference remains unto
  assert.deepEqual(active.selected,{planner:'wizard',economic:'classic'});
  const expired=wardrobeState(base,new Date('2026-12-01'));
  assert.deepEqual(expired.selected,{planner:'classic',economic:'classic'});
- assert.equal(expired.catalog.length,13);
+ assert.equal(expired.catalog.length,17);
  assert.equal(base.plannerMascotSkin,'wizard');
  assert.equal(wardrobeState({...base,subscriptionPlan:'pro'},new Date('2026-11-24')).selected.economic,'classic');
 });
@@ -265,4 +265,25 @@ test('ninja notification animation uses an independent hand path and spinning pr
   assert.match(rig,/values="0;0;-1440"/);
   assert.match(rig,/animation\.beginElement\(\)/);
   assert.match(css,/ninja-notification-release/);
+});
+
+test('only the four approved cinema rewards unlock at their exact levels, irrespective of subscription',()=>{
+ const expected=[['planner','gandalf',8],['planner','potter',9],['planner','jedi',10],['economic','doctor-finance',10]] as const;
+ for(const [variant,id,level] of expected){
+  assert.equal(findMascotSkin(variant,id)?.achievementLevel,level);
+  assert.equal(effectiveMascotSkin(variant,id,3,new Set([level-1])),'classic');
+  assert.equal(effectiveMascotSkin(variant,id,0,new Set([level])),id);
+  assert.equal(findMascotSkin(variant==='planner'?'economic':'planner',id),undefined);
+ }
+ const art=read('../../client/src/components/AchievementCinemaSkins.tsx');
+ const rig=read('../../client/src/components/PlanikMascot.tsx');
+ const css=read('../../client/src/components/AchievementCinemaSkins.css');
+ assert.ok(rig.indexOf('<AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="rear"/>')<rig.indexOf('className="planik-body-surface"'));
+ assert.ok(rig.indexOf('<AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="front"/>')>rig.indexOf('className="planik-body-surface"'));
+ assert.match(rig,/cinema && cinema!=='gandalf' && mode==='hover' \? <AchievementCinemaHover/);
+ assert.match(art,/cinema-time-stone/);
+ assert.match(art,/cinema-wand-glow/);
+ assert.match(art,/cinema-saber-blade/);
+ assert.match(css,/prefers-reduced-motion/);
+ assert.match(css,/data-mode=hover.*cinema-potter-scar/);
 });
