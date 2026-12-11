@@ -1,3 +1,4 @@
+import { TestPageGoals } from './TestPageGoals';
 import { SharedTaskIcon, TestPageCollaboration, TestPageInvitation, TestPageSubtaskComments } from './TestPageCollaboration';
 import { ModuleSwitcher } from './components/PlannerNavigation';
 import { TestPageCalendarAdd } from './TestPageCalendarAdd';
@@ -13,7 +14,7 @@ import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
-  TrendingUp, UserPlus, MessageCircle, Pencil, X
+  TrendingUp, UserPlus, MessageCircle, Pencil, Target, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
 import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
@@ -57,7 +58,7 @@ import { completionProgress, type CompletionProgress } from './lib/completionSta
 import { parentCompletionCandidate } from './lib/testPageCompletion';
 import './TestPage.css';
 
-type Section = 'overview' | 'tasks' | 'calendar' | 'sectors' | 'notes';
+type Section = 'overview' | 'tasks' | 'goals' | 'calendar' | 'sectors' | 'notes';
 type AuthMode = 'login' | 'register';
 // Retain the former full-size task chat for possible future reuse.
 const USE_LEGACY_TASK_CHAT: boolean = false;
@@ -65,6 +66,7 @@ const TASK_CONTEXT_INTRO_MS = 2500;
 const navigation = [
   { key: 'overview', title: 'Обзор', icon: LayoutDashboard },
   { key: 'tasks', title: 'Задачи', icon: ListTodo },
+  { key: 'goals', title: 'Цели', icon: Target },
   { key: 'sectors', title: 'Сектора', icon: FolderKanban },
   { key: 'notes', title: 'Заметки', icon: BookOpenText }
 ] as const;
@@ -111,7 +113,7 @@ export default function TestPage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authForm, setAuthForm] = useState({ login: '', password: '', email: '', name: '', consent: false });
   const [editor, setEditor] = useState<{ task?: Task; sphereId?: string } | null>(null);
-  const [testTaskDialog, setTestTaskDialog] = useState<{ task?: Task; parentTask?: Task; initialDueDate?: string } | null>(null);
+  const [testTaskDialog, setTestTaskDialog] = useState<{ task?: Task; parentTask?: Task; initialDueDate?: string; goalId?:string; goalSphereId?:string|null } | null>(null);
   const [subtaskFocusId, setSubtaskFocusId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [requestedNote, setRequestedNote] = useState<{id:string;serial:number}|null>(null);
@@ -573,7 +575,7 @@ export default function TestPage() {
     try {
       const item=testTaskDialog.task;
       const parent=testTaskDialog.parentTask;
-      const saved = await (item ? api.updateTask(item.id,payload) : api.createTask({...payload,parentTaskId:parent?.id??null,sphereId:payload.sphereId??parent?.sphereId??null}));
+      const saved = await (item ? api.updateTask(item.id,payload) : api.createTask({...payload,parentTaskId:parent?.id??null,sphereId:testTaskDialog.goalId?testTaskDialog.goalSphereId??null:payload.sphereId??parent?.sphereId??null,...(testTaskDialog.goalId?{goalId:testTaskDialog.goalId}:{})}));
       if(item){
         setTasks(current=>current.map(task=>task.id===saved.id?saved:task));
         if(focusId===saved.id){focusSavedDescriptions.current.set(saved.id,saved.description||'');editFocusDescription(saved.description||'');}
@@ -920,6 +922,7 @@ export default function TestPage() {
             {(sphereFilter === 'all' || sphereFilter === 'none') && visibleTasks.some(task => !task.sphereId) && <section className="tp-card tp-sector-list"><div className="tp-sector-heading"><span className="tp-sector-marker neutral"/><h3>Без сектора</h3></div>{visibleTasks.filter(task => !task.sphereId).map(task => taskRow(task))}</section>}
             {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}</>}
           </section>}
+          {section === 'goals' && user&&<TestPageGoals key={user.id} tasks={tasks} spheres={spheres} timeZone={timeZone} clock={clock} onChanged={refresh} onOpenTask={id=>{setSubtaskFocusId(null);setFocusId(id);}} onNewTask={goal=>setTestTaskDialog({goalId:goal.id,goalSphereId:goal.sphereId})} onToggleTask={async id=>{const task=taskLookup.get(id);if(task)await setComplete(task);}}/>}
           {section === 'calendar' && <section className="tp-work-area tp-classic-calendar-area"><div className="tp-section-heading"><div><h2>Календарь</h2><p>Полное расписание задач, событий и привычек</p></div></div><iframe ref={classicFrameRef} title="Таймлайн Планировыча" className="tp-classic-calendar-frame" src={'/test-page?classicTimeline=1&theme='+theme} onLoad={()=>void refresh()}/></section>}
           {section === 'sectors' && <section className="tp-work-area"><div className="tp-section-heading"><div><h2>Сектора</h2><p>Разделите проекты и направления жизни по цветам.</p></div><button className="tp-secondary tp-action-create" onClick={() => setSectorEditor('new')} disabled={spheres.length >= 8}><Plus size={17}/> Добавить сектор</button></div>
             <div className="tp-sector-grid">{spheres.map(sphere => <article className="tp-card tp-sector-card" key={sphere.id}>
@@ -1078,8 +1081,8 @@ export default function TestPage() {
     <TestPageWindowPresence>{collaborationComplete && <div className="tp-overlay"><section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить совместную задачу"><header><div><span className="tp-eyebrow">СОВМЕСТНАЯ ЗАДАЧА</span><h2>Завершение задачи</h2></div><button type="button" onClick={() => setCollaborationComplete(null)} aria-label="Закрыть"><X size={19}/></button></header><div className="tp-dialog-content"><p>Для кого завершить задачу «{collaborationComplete.title}»?</p><button type="button" className="tp-secondary tp-action-complete" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'me'); }}>Только для меня</button><button type="button" className="tp-primary tp-action-complete" onClick={() => { const task = collaborationComplete; setCollaborationComplete(null); void setComplete(task, 'all'); }}>Для всех участников</button></div></section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}
-      task={testTaskDialog.task?taskLookup.get(testTaskDialog.task.id)||testTaskDialog.task:undefined} onOpenCollaboration={user&&!user.isGuest&&testTaskDialog.task&&!testTaskDialog.task.parentTaskId?()=>setCollaborationId(testTaskDialog.task!.id):undefined} parentTask={testTaskDialog.parentTask || (testTaskDialog.task?.parentTaskId ? taskLookup.get(testTaskDialog.task.parentTaskId) : undefined)}
-      spheres={spheres} tasks={tasks} timeZone={timeZone} initialDueDate={testTaskDialog.initialDueDate}
+      task={testTaskDialog.task?taskLookup.get(testTaskDialog.task.id)||testTaskDialog.task:undefined} onOpenCollaboration={user&&!user.isGuest&&testTaskDialog.task&&!testTaskDialog.task.parentTaskId&&!testTaskDialog.task.goalId?()=>setCollaborationId(testTaskDialog.task!.id):undefined} parentTask={testTaskDialog.parentTask || (testTaskDialog.task?.parentTaskId ? taskLookup.get(testTaskDialog.task.parentTaskId) : undefined)}
+      spheres={spheres} tasks={tasks} timeZone={timeZone} initialDueDate={testTaskDialog.initialDueDate} lockedSphereId={testTaskDialog.goalId?testTaskDialog.goalSphereId??null:testTaskDialog.task?.goalId?testTaskDialog.task.sphereId??null:undefined}
       onClose={() => setTestTaskDialog(null)} onSave={saveTestTask}
       onDelete={testTaskDialog.task ? ()=>deleteTestTask() : undefined}/>}</TestPageWindowPresence> 
     <TestPageWindowPresence>{editor && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} editorType={editor.task?.taskType==='EVENT'?'event':'task'} spheres={spheres} initialSphereId={editor.sphereId} subtasks={editor.task ? tasks.filter(task => task.parentTaskId === editor.task?.id) : []}

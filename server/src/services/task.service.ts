@@ -13,6 +13,7 @@ interface TaskInput {
   title?: string;
   description?: string | null;
   sphereId?: string | null;
+  goalId?:string|null;
   parentTaskId?: string | null;
   importance?: number | string;
   urgency?: number | string;
@@ -298,6 +299,8 @@ export const taskService = {
     if (isReminder && (!input.dueDate || !Number.isFinite(new Date(input.dueDate).getTime()))) throw new TypeError('Для напоминания нужны дата и время.');
     if (isReminder && input.parentTaskId) throw new TypeError('Напоминание не может быть подзадачей.');
     const isSubtask = Boolean(input.parentTaskId);
+    const goal=input.goalId?await prisma.plannerGoal.findFirst({where:{id:input.goalId,userId,kind:'stages'},select:{id:true,sphereId:true}}):null;
+    if(input.goalId&&(!goal||isSubtask||isEvent||isReminder||input.isRecurring||input.sphereId!==goal.sphereId))throw new TypeError('Новая задача должна быть обычной задачей в секторе этапной цели.');
     const importance = toNumber(input.importance ?? 3, 'importance');
     const urgency = toNumber(input.urgency ?? 3, 'urgency');
     const recurrenceSchedule = (!isSubtask && input.recurrenceJson && typeof input.recurrenceJson === 'object'
@@ -337,6 +340,7 @@ export const taskService = {
         user: { connect: { id: userId } },
         description: input.description,
         sphere: input.sphereId ? { connect: { id: input.sphereId } } : undefined,
+        goal: goal?{connect:{id:goal.id}}:undefined,
         parentTask: !isEvent && !isReminder && input.parentTaskId ? { connect: { id: input.parentTaskId } } : undefined,
         taskType: isReminder ? 'REMINDER' : isEvent ? 'EVENT' : 'TASK',
         location: isEvent ? (input.location ?? null) : null,
