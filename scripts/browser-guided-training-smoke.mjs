@@ -624,7 +624,8 @@ try {
   assert.ok(timerBox.x+timerBox.width<=taskWithTimer.x,'Timer is in the left gutter');
   const timerSurface=focusTimer.locator('.tp-simple-focus-timer');
   assert.equal(await timerSurface.evaluate(n=>getComputedStyle(n).overflow),'hidden','Round surface clips inner paint, not outer shadow');
-  const closeGeometry=locator=>locator.evaluate(n=>{const s=getComputedStyle(n);return [s.width,s.height,s.borderRadius,s.backgroundColor,s.borderColor];});
+  await page.mouse.move(1,1);
+  const closeGeometry=locator=>locator.evaluate(async n=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await Promise.allSettled(n.getAnimations().map(a=>a.finished));const s=getComputedStyle(n);return [s.width,s.height,s.borderRadius,s.backgroundColor,s.borderColor,s.color,s.boxShadow];});
   assert.deepEqual(await closeGeometry(focusTimer.getByRole('button',{name:'Закрыть таймер'})),await closeGeometry(focus.getByRole('button',{name:'Закрыть',exact:true})));
   await focusTimer.getByRole('combobox',{name:'Длительность фокус-сессии'}).selectOption('5');
   await focusTimer.getByRole('button',{name:'Запустить таймер'}).click();

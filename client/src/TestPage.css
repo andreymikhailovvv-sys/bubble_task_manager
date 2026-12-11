@@ -3594,20 +3594,20 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is(.tp-focus-actions>bu
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button:is(.tp-description-notes-button,.tp-task-config-action,.tp-timeline-pick,.tp-ask-ai,.tp-habit-new,.tp-comment-trigger,.tp-action-delete,.tp-task-settings-danger,.tp-focus-delete,.tp-action-shared):not(:disabled):active{box-shadow:var(--tp-depth-pressed)!important;}
 /* Icon-only controls across simple dialogs and the portalled notes editor.
    Use actual SVG icon shape and aria-label; leave text actions untouched. */
-body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg),
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover,.tp-simple-focus-timer) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg),
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close{
  display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;
  border:1px solid var(--tp-final-close-edge)!important;border-radius:50%!important;
  background:var(--tp-final-close)!important;color:var(--tp-final-close-ink)!important;
  box-shadow:var(--tp-final-shadow)!important;background-image:none!important;
 }
-body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg)>svg,
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover,.tp-simple-focus-timer) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg)>svg,
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close>svg{width:19px;height:19px;flex:none;stroke-width:2;}
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg),
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save{
  background:var(--tp-final-confirm)!important;border-color:var(--tp-final-confirm-edge)!important;color:var(--tp-final-confirm-ink)!important;
 }
-body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"]):has(>svg):not(:disabled):hover,
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover,.tp-simple-focus-timer) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"]):has(>svg):not(:disabled):hover,
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close:not(.notes-editor-save):not(:disabled):hover{background:var(--tp-final-close-hover)!important;}
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) :is([role=dialog],dialog,.tp-assistant,.tp-local-popover) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):has(>svg):not(:disabled):hover,
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabled):hover{background:var(--tp-final-confirm-hover)!important;box-shadow:var(--tp-final-shadow)!important;}
