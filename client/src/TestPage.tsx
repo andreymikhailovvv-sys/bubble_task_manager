@@ -8,7 +8,7 @@ import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageAttachmentPopover } from './TestPageAttachmentPopover';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type CSSProperties } from 'react';
 import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
@@ -436,7 +436,7 @@ export default function TestPage() {
     }while(activeFocusRef.current===id&&focusDescriptionRef.current!==content);
   };
 
-  const closeFocus=(event?:React.MouseEvent<HTMLButtonElement>)=>{
+  const closeFocus=(event?:ReactMouseEvent<HTMLButtonElement>)=>{
     if(!focusTask||focusClosingGuard.current||!guardFocusExit(event?.currentTarget))return;
     window.clearTimeout(focusSaveTimer.current);
     if(focusPendingSaves.current===0&&focusSavedDescriptions.current.get(focusTask.id)===focusDescriptionRef.current){setFocusId(null);return;}

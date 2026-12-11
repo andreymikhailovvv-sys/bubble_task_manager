@@ -60,7 +60,7 @@ export function useSimpleFocusSession(taskId:string|null,userId:string|undefined
  useEffect(()=>{const unload=(e:BeforeUnloadEvent)=>{if(locked.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',unload);return()=>window.removeEventListener('beforeunload',unload);},[]);
  const select=(value:number)=>{if(locked.current)return;setMinutes(value);remainingRef.current=value*60;setRemaining(value*60);};
  const play=()=>{if(phaseRef.current==='running'){const next=settleElapsed();if(next===0){locked.current=false;phaseRef.current='finished';setPhase('finished');}else{phaseRef.current='paused';setPhase('paused');}return;}
-  if(!locked.current){awarded.current=0;setMessages([]);remainingRef.current=minutes*60;}
+  if(!locked.current){generation.current++;awarded.current=0;setMessages([]);remainingRef.current=minutes*60;}
   if(remainingRef.current<=0)return;
   locked.current=true;phaseRef.current='running';deadline.current=Date.now()+remainingRef.current*1000;setRemaining(remainingRef.current);setWarning(null);setPhase('running');};
  useEffect(()=>{

@@ -612,6 +612,8 @@ try {
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
   const focus=page.getByRole('dialog',{name:'Фокус задачи'});
+  await focus.waitFor({state:'visible'});
+  await focus.evaluate(async n=>{await Promise.allSettled(n.getAnimations().map(a=>a.finished));});
   const taskBeforeTimer=await focus.boundingBox();
   await focus.getByRole('button',{name:'Режим концентрации',exact:true}).click();
   const focusTimer=page.locator('.tp-simple-focus-side');
@@ -629,6 +631,8 @@ try {
   await focus.getByRole('button',{name:'Закрыть',exact:true}).click();
   const exitWarning=page.locator('.tp-focus-exit-warning');
   await exitWarning.waitFor({state:'visible'});
+  const warningBox=await exitWarning.boundingBox(),closeAnchor=await focus.getByRole('button',{name:'Закрыть',exact:true}).boundingBox();
+  assert.ok(warningBox&&closeAnchor&&Math.abs(warningBox.x+warningBox.width/2-closeAnchor.x-closeAnchor.width/2)<25,'Warning is anchored to attempted close control');
   assert.equal(await focusTimer.getByRole('alert').count(),0,'Exit warning is detached from timer');
   assert.ok(await focus.isVisible(),'Running timer blocks closing');
   await focusTimer.getByRole('button',{name:'Приостановить таймер'}).click();
