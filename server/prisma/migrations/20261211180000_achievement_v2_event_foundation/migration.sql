@@ -70,7 +70,7 @@ BEGIN
    VALUES (NEW."id",'ratingHistory',gen_random_uuid()::text,clock_timestamp() AT TIME ZONE 'UTC',
      jsonb_build_object('before',OLD."efficiencyScore",'after',NEW."efficiencyScore",
        'beforeActivity',OLD."efficiencyLastActivityAt",'afterActivity',NEW."efficiencyLastActivityAt",
-       'beforeZone',OLD."timeZone",'afterZone',NEW."timeZone'))
+       'beforeZone',OLD."timeZone",'afterZone',NEW."timeZone"))
    ON CONFLICT DO NOTHING;
  END IF;
  RETURN NEW;
