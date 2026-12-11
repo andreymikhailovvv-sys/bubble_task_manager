@@ -10,6 +10,7 @@ import { useMascotIdentity } from './MascotPresence';
 import { MascotArrivalEffects } from './MascotArrivalEffects';
 import { CatMascotEars } from './CatMascotEars';
 import { KingThrone, KingOutfit, KingGesture } from './KingMascotSkin';
+import { MascotAccessoryArtwork, decodeAccessorySkin } from './MascotAccessories';
 import { MascotSkinArtwork, isScarfSkin } from './MascotSkinArtwork';
 import { RefinedSkin, Mitten, NorthernHover, WizardHover, WizardCards } from './RefinedMascotSkins';
 import { ShirtOutfit, ShirtArm, ZoomerPhone, BankerMoney } from './ShirtMascotSkins';
@@ -81,7 +82,8 @@ export const PlanikMascot = memo(function PlanikMascot({
   const [swapArrival,setSwapArrival]=useState(0);
   const [financeMode,setFinanceMode]=useState<FinancialMascotMode|null>(null);
   const variant = baseVariant === 'planner' && swap==='economic' ? 'economic' : baseVariant;
-  const skinId = baseVariant === 'planner' && swap==='economic' ? economicSkinId ?? 'classic' : baseSkinId;
+  const selectedAppearance = baseVariant === 'planner' && swap==='economic' ? economicSkinId ?? 'classic' : baseSkinId;
+  const {skinId,accessories}=decodeAccessorySkin(selectedAppearance);
   const arrivalKey = surfaceArrivalKey + swapArrival;
   useEffect(()=>{
     if(baseVariant!=='economic'||previewMode)return;
@@ -332,6 +334,7 @@ export const PlanikMascot = memo(function PlanikMascot({
         <g ref={rightEye} className="planik-eye-right"><ellipse className="planik-eye" cx="240" cy="162" rx="10" ry="15" fill="#f1f3ff" />{squint&&<path className="ninja-squint" d="M229 162Q240 158 251 153Q251 174 240 174Q230 174 229 162Z" fill="#f3f4ff"/>}</g>
 
         {king ? <KingOutfit suffix={gradientSuffix}/> : refined ? <RefinedSkin skinId={skinId} suffix={gradientSuffix} layer="front"/> : shirtSkin ? <ShirtOutfit skin={shirtSkin} suffix={gradientSuffix}/> : adventure ? <AdventureOutfit skin={adventure} suffix={gradientSuffix}/> : skinId === 'cat' ? null : <MascotSkinArtwork skinId={skinId} suffix={gradientSuffix} />}
+        {skinId==='classic'&&accessories.length>0&&<MascotAccessoryArtwork ids={accessories} suffix={gradientSuffix} variant={variant}/>}
         {variant==='economic' && (mode==='income'||mode==='expense') && !(banker&&mode==='income') && <EconomicMoneyGesture mode={mode} skinId={skinId} suffix={gradientSuffix}/>}
         {king && (mode==='idle'||mode==='hover'||mode==='thinking'||mode==='showcase') && <KingGesture mode={mode} suffix={gradientSuffix}/>}
         {north && mode === 'idle' && <g pointerEvents="none"><path d="M129 194Q124 218 153 232M301 194Q306 218 277 232" fill="none" stroke="#418d89" strokeWidth="19" strokeLinecap="round"/><Mitten x={153} y={232} dx={29} dy={14} suffix={gradientSuffix}/><Mitten x={277} y={232} dx={-29} dy={14} right suffix={gradientSuffix}/></g>}
@@ -562,6 +565,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           <circle cx={isScarfSkin(skinId) ? 254 : 265} cy={isScarfSkin(skinId) ? 233 : 83} r="10" fill="#aaa6f0"/>
           <path d={isScarfSkin(skinId) ? 'M252 226l-6 2M251 233l-8 2' : 'M262 75l-4-7M270 76l1-8'} fill="none" stroke="#c4c0f4" strokeWidth="3.5" strokeLinecap="round"/>
         </g>}
+        {skinId==='classic'&&accessories.length>0&&mode==='idle'&&<g className="reward-idle-arms"><path d="M129 194Q109 208 105 232M301 194Q321 208 325 232" fill="none" stroke={variant==='economic'?'#b67a44':'#7777b8'} strokeWidth="17" strokeLinecap="round"/><circle cx="105" cy="232" r="9" fill={variant==='economic'?'#f3bc74':'#b2aaff'}/><circle cx="325" cy="232" r="9" fill={variant==='economic'?'#f3bc74':'#b2aaff'}/></g>}
         {king && mode==='hover' ? null : north && mode === 'hover' ? <NorthernHover suffix={gradientSuffix}/> : wizard && mode === 'hover' ? <WizardHover suffix={gradientSuffix}/> : adventure && mode==='hover' ? <AdventureHover skin={adventure}/> : banker && mode==='hover' ? null : <g className="planik-hover">
           <g className="planik-hover-left"><g>
             {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M129 194Q141 219 170 224" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M129 194Q141 219 170 224" strokeWidth="17"/> : <path d="M129 194Q141 219 170 224" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}

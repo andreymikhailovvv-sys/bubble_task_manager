@@ -951,7 +951,7 @@ export default function TestPage() {
       <button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
       onClick={()=>setAssistantOpen(previous=>!previous)}>
       <PlanikMascot onFilesDrop={files=>{resetTaskChat();setMascotFiles(files);setAssistantOpen(true);}} notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion} rating={ratingCelebration}
-        busy={(!!floatingChatTaskId&&taskContextLoading)||taskAssistantActivity.busy||assistantActivity.busy} progress={floatingChatTaskId&&taskContextLoading?'analyzing_request':taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.selected('planner')}/>
+        busy={(!!floatingChatTaskId&&taskContextLoading)||taskAssistantActivity.busy||assistantActivity.busy} progress={floatingChatTaskId&&taskContextLoading?'analyzing_request':taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.rendered('planner')}/>
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}
     <TestPageWindowPresence>{wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}</TestPageWindowPresence>

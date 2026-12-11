@@ -618,7 +618,8 @@ export type AdminWorkCreditHistory = { id:string;kind:string;deltaMilli:number;c
 
 export type MascotVariant = 'planner' | 'economic';
 export type MascotSkin = { id:string; variant:MascotVariant; name:string; description:string; rank:0|2|3 };
-export type MascotWardrobeState = { userId:string; rank:number; expiresAt:string|null; selected:Record<MascotVariant,string>; catalog:MascotSkin[] };
+export type MascotAccessory = {id:string;variant:MascotVariant;category:'hat'|'glasses'|'clothes'|'chain';level:number;name:string;description:string;unlocked:boolean};
+export type MascotWardrobeState = { userId:string; rank:number; expiresAt:string|null; selected:Record<MascotVariant,string>; catalog:MascotSkin[]; accessories?:MascotAccessory[];selectedAccessories?:Record<MascotVariant,string[]> };
 
 export const api = {
   getAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)),
@@ -626,7 +627,7 @@ export const api = {
   getPlannerAchievements: () => request<import('./achievementChanges').AchievementProgress>('/api/planner/achievements'),
   recordAchievementFocus: (sessionId:string,action:'start'|'tick'|'stop') => request<{accepted:boolean}>('/api/planner/achievements/focus',{method:'POST',body:JSON.stringify({sessionId,action})}),
   getMascotWardrobe: () => request<MascotWardrobeState>('/api/mascot-wardrobe'),
-  equipMascotSkin: (variant:MascotVariant,skinId:string) => request<MascotWardrobeState>('/api/mascot-wardrobe',{method:'PUT',body:JSON.stringify({variant,skinId})}),
+  equipMascotSkin: (variant:MascotVariant,skinId:string,accessories?:string[]) => request<MascotWardrobeState>('/api/mascot-wardrobe',{method:'PUT',body:JSON.stringify({variant,skinId,accessories})}),
   transcribeVoice: (input: { audioBase64: string; mimeType: string; durationSeconds: number }) =>
     request<{ text: string; creditsSpentMilli: number }>('/api/ai/audio/transcribe', {
       method: 'POST', body: JSON.stringify(input)
