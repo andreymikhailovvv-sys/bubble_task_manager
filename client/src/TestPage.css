@@ -3813,7 +3813,7 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-no
 @media(prefers-reduced-motion:reduce){.tp-root .tp-focus-actions>.tp-focus-timer-toggle{animation:none;}}
 
 /* Brandbook: clean comment cards and shared footer dimensions. */
-body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-focus-actions>button.tp-subtask-comments-action{--tp-control-final-fill:#a96932;--tp-control-final-ink:#fff;--tp-control-final-border:#a96932;background:#a96932!important;color:#fff!important;border-color:#a96932!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-focus-actions>button.tp-subtask-comments-action{--tp-control-final-fill:#a96932;--tp-control-final-ink:#fff;--tp-control-final-edge:#a96932;background:#a96932!important;color:#fff!important;border-color:#a96932!important;}
 body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-focus-actions>button.tp-subtask-comments-action:not(:disabled):hover{--tp-control-final-fill:#925724;background:#925724!important;color:#fff!important;}
 .tp-root .tp-shared-comments{gap:9px;padding:2px;}
 .tp-root .tp-shared-comments article{display:grid;gap:7px;min-width:0;background:var(--tp-panel2);background-clip:padding-box;border:1px solid var(--tp-border);border-radius:13px;padding:12px;overflow:hidden;}

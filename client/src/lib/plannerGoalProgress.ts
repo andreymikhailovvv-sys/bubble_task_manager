@@ -1,8 +1,7 @@
-import type {PlannerGoal,Task} from './types';
-export function goalProgress(goal:PlannerGoal,tasks:Task[]=[]){
- const byId=new Map(tasks.map(t=>[t.id,t]));
+import type {PlannerGoal} from './types';
+export function goalProgress(goal:PlannerGoal){
  const total=goal.kind==='quantity'?goal.target??0:goal.tasks.length;
- const done=goal.kind==='quantity'?goal.count:goal.tasks.filter(step=>(byId.get(step.id)?.status??step.status)==='DONE').length;
+ const done=goal.kind==='quantity'?goal.count:goal.tasks.filter(step=>step.status==='DONE').length;
  return {done,total,percent:total?Math.max(0,Math.min(100,done/total*100)):0};
 }
 function day(value:Date,timeZone:string){

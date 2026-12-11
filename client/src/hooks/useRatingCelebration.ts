@@ -16,6 +16,6 @@ export function useRatingCelebration(userId:string|undefined,score:number|undefi
   const timer=window.setTimeout(()=>{setActive(pending);setPending(null);},0);
   return()=>window.clearTimeout(timer);
  },[blocked,active,pending]);
- useEffect(()=>{if(!active||blocked)return;const timer=window.setTimeout(()=>setActive(null),4400);return()=>window.clearTimeout(timer);},[active,blocked]);
+ useEffect(()=>{if(!active||blocked)return;const timer=window.setTimeout(()=>setActive(null),4000);return()=>window.clearTimeout(timer);},[active,blocked]);
  return blocked?undefined:active??undefined;
 }

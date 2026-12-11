@@ -4,12 +4,8 @@ import {Sparkles,X} from 'lucide-react';
 import {api} from '../lib/api';
 import './RatingCentralNotices.css';
 
-const MILESTONES=[30,50,80,100] as const;
-type Milestone=typeof MILESTONES[number];
+import {MILESTONES,crossedRatingMilestones,type Milestone} from '../lib/ratingMilestones';
 type Observation={id:string;score:number};
-export function crossedRatingMilestones(before:number,after:number,seen:readonly number[]){
- return MILESTONES.filter(n=>before<n&&after>=n&&!seen.includes(n));
-}
 export function RatingCentralNotices(){
  const state=useRef<{id:string;score:number;seen:number[]}|null>(null);
  const [queue,setQueue]=useState<Milestone[]>([]);
@@ -43,7 +39,7 @@ export function RatingCentralNotices(){
  },[]);
  useEffect(()=>{
   if(!queue.length){setReady(false);return;}
-  const check=()=>setReady(!document.querySelector('.tp-achievement-celebration')&&!document.querySelector('.planik-mascot[data-completion="true"]:not([data-rating-celebration="true"])'));
+  const check=()=>setReady(!document.querySelector('.tp-achievement-celebration')&&!document.querySelector('.planik-mascot[data-completion="true"]'));
   check();const timer=window.setInterval(check,200);return()=>window.clearInterval(timer);
  },[queue.length]);
  useEffect(()=>{if(active===undefined)return;const timeout=window.setTimeout(()=>setQueue(q=>q.slice(1)),4600);return()=>window.clearTimeout(timeout);},[active]);

@@ -791,6 +791,6 @@ body[data-theme='light'] .planik-mascot .planik-completion-card { color: #1e293b
 body[data-theme='dark'] .planik-rating-gain-label{background-image:linear-gradient(110deg,#b79aff,#f6a0d8,#bb98ff);}
 
 /* Rating sign fills immediately and stays raised for ~2 seconds after reaching the final score. */
-.planik-mascot[data-rating-celebration=true] :is(.planik-completion-arm path,.planik-completion-hold,.planik-completion-sign){animation-duration:4.4s;}
+.planik-mascot[data-rating-celebration=true] :is(.planik-completion-arm path,.planik-completion-hold,.planik-completion-sign){animation-duration:4s;}
 .planik-rating-orb strong{font-variant-numeric:tabular-nums;min-width:5ch;text-align:center;letter-spacing:0;white-space:nowrap;}
 @media(prefers-reduced-motion:reduce){.planik-mascot[data-rating-celebration=true] :is(.planik-completion-arm path,.planik-completion-hold,.planik-completion-sign){animation:none;}}
