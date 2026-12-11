@@ -3,3 +3,44 @@ export type Milestone=typeof MILESTONES[number];
 export function crossedRatingMilestones(before:number,after:number,seen:readonly number[]){
  return MILESTONES.filter(n=>before<n&&after>=n&&!seen.includes(n));
 }
+
+type Observation={id:string;score:number};
+type RatingState=Observation&{seen:number[];claimed:Milestone[]};
+type NoticeSnapshot={id:string|null;queue:readonly Milestone[]};
+let state:RatingState|null=null;
+let snapshot:NoticeSnapshot={id:null,queue:[]};
+let revision=0;
+const listeners=new Set<()=>void>();
+export const getRatingNoticeSnapshot=()=>snapshot;
+export const getRatingObservationRevision=()=>revision;
+export function subscribeRatingNotices(listener:()=>void){
+ listeners.add(listener);return()=>{listeners.delete(listener);};
+}
+function publish(id:string|null,queue:readonly Milestone[]){
+ snapshot={id,queue};listeners.forEach(listener=>listener());
+}
+export function ratingNoticeClaimsChange(before:number,after:number,claimed:readonly Milestone[]){
+ return claimed.some(n=>before<n&&after>=n);
+}
+export function observeRating(value:Observation):readonly Milestone[]{
+ if(!value.id||!Number.isFinite(value.score))return [];
+ revision++;
+ const key='btm:'+value.id+':rating-milestones-v1';
+ const previous=state?.id===value.id?state:null;
+ if(previous&&previous.score===value.score)return previous.claimed;
+ let saved:{score:number;seen:number[]}|null=null;
+ if(!previous){
+  try{const parsed=JSON.parse(localStorage.getItem(key)||'null');if(parsed&&Number.isFinite(parsed.score)&&Array.isArray(parsed.seen))saved=parsed;}catch{/* Storage optional */}
+ }
+ const baseline=previous??saved;
+ const seen=baseline?.seen??MILESTONES.filter(n=>n<=value.score);
+ const reached=baseline?crossedRatingMilestones(baseline.score,value.score,seen):[];
+ const claimed=[...new Set([...(previous?.claimed.filter(n=>n<=value.score)??[]),...reached])];
+ state={...value,seen:[...new Set([...seen,...reached])],claimed};
+ try{localStorage.setItem(key,JSON.stringify({id:value.id,score:value.score,seen:state.seen}));}catch{/* Storage optional */}
+ if(!previous||reached.length)publish(value.id,[...(previous?snapshot.queue:[]),...reached]);
+ return claimed;
+}
+export function dismissRatingNotice(id:string|null,milestone:Milestone){
+ if(snapshot.id===id&&snapshot.queue[0]===milestone)publish(id,snapshot.queue.slice(1));
+}
