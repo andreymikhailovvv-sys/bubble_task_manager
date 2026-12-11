@@ -3508,17 +3508,17 @@ body:has(.tp-workspace) .tp-root :is(.tp-comment-trigger,.tp-focus-actions>.tp-a
 body:has(.tp-workspace) .tp-root :is(.tp-comment-trigger,.tp-focus-actions>.tp-action-shared):not(:disabled):hover{box-shadow:var(--tp-depth-raised)!important;filter:none;background:color-mix(in srgb,var(--tp-shared-text) 17%,var(--tp-panel))!important;}
 /* Identical icon-only save/close geometry, neutral close and green confirm.
    Text-labelled cancel/close actions are intentionally not resized. */
-body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header) button:is([aria-label^="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]),
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header,.tp-simple-focus-timer>header) button:is([aria-label^="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]),
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close{
  display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:0;border-radius:50%;
  border:1px solid var(--tp-depth-edge)!important;background:var(--tp-close-bg)!important;color:var(--tp-close-ink)!important;
  box-shadow:var(--tp-depth-raised)!important;background-image:none!important;
 }
-body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header) button:is([aria-label^="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]) svg,
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header,.tp-simple-focus-timer>header) button:is([aria-label^="Закрыть"],[aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"],[aria-label="Отменить редактирование"]) svg,
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close svg{width:19px;height:19px;flex:none;stroke-width:2;}
 body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]),
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save{background:var(--tp-confirm-bg)!important;border-color:var(--tp-confirm-edge)!important;color:var(--tp-confirm-ink)!important;}
-body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"]):not(:disabled):hover,
+body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit,.tp-assistant>header,.tp-rating-modal-inner>header,.tp-local-popover>header,.tp-simple-focus-timer>header) button:is([aria-label^="Закрыть"],[aria-label="Отменить редактирование"]):not(:disabled):hover,
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-close:not(.notes-editor-save):not(:disabled):hover{background:var(--tp-close-hover)!important;}
 body:has(.tp-workspace) .tp-root :is(.tp-dialog>header,.tp-focus-header-actions,.tp-subtask-header-actions,.tp-settings-header-actions,.tp-focus-title-edit) button:is([aria-label="Сохранить и закрыть"],[aria-label="Сохранить название"]):not(:disabled):hover,
 body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabled):hover{background:var(--tp-confirm-hover)!important;box-shadow:var(--tp-depth-raised)!important;}
@@ -3772,19 +3772,18 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-no
 @media(prefers-reduced-motion:reduce){.tp-root .tp-attachment-popover{animation:none;}}
 
 /* Simple focus is a second, independent panel next to the existing dialog. */
-.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side){align-items:center;gap:14px;}
-.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side)>.tp-focus-dialog{min-width:0;flex:0 1 750px;}
-.tp-simple-focus-side{width:218px;flex:0 0 218px;display:grid;gap:9px;max-height:90dvh;overflow:auto;align-self:center;}
-.tp-simple-focus-timer{display:grid;gap:12px;padding:17px;border-radius:20px;background:var(--tp-panel);border:1px solid var(--tp-border);box-shadow:0 16px 42px #0003;color:var(--tp-text);}
-.tp-simple-focus-timer header{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:650;}
+.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side){position:relative;}
+.tp-simple-focus-side{position:absolute;right:calc(50% + 400px + 14px);top:50%;transform:translateY(-50%);width:clamp(170px,calc((100vw - 800px)/2 - 32px),218px);display:grid;gap:9px;overflow:visible;z-index:1;}
+.tp-simple-focus-timer{display:grid;gap:12px;padding:17px;border-radius:20px;background:var(--tp-panel);background-clip:padding-box;border:1px solid var(--tp-border);box-shadow:0 16px 42px #0003;color:var(--tp-text);overflow:hidden;isolation:isolate;min-width:0;}
+.tp-simple-focus-timer header{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:650;gap:8px;padding:0;background:transparent;border:0;}
 .tp-simple-focus-clock{font-size:38px;line-height:1.2;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;}
 .tp-simple-focus-timer select{width:100%;border:1px solid var(--tp-border);background:var(--tp-input);border-radius:9px;padding:8px;color:var(--tp-text);font-size:13px;}
 .tp-simple-focus-controls{display:flex;gap:8px;justify-content:center;}
-.tp-simple-focus-controls button,.tp-simple-focus-timer header button{display:inline-grid;place-items:center;min-width:35px;min-height:35px;border-radius:10px;border:1px solid var(--tp-border);color:var(--tp-text);background:var(--tp-panel2);}
+ .tp-simple-focus-controls button{display:inline-grid;place-items:center;min-width:35px;min-height:35px;border-radius:10px;border:1px solid var(--tp-border);color:var(--tp-text);background:var(--tp-panel2);}
 .tp-simple-focus-controls button.primary{background:var(--tp-brand);color:white;border-color:var(--tp-brand);}
 .tp-simple-focus-controls button:disabled{opacity:.45;}
 .tp-simple-focus-timer p{font-size:12px;color:var(--tp-muted);}
-.tp-simple-focus-timer [role=alert]{color:var(--tp-delete-text,#c65060);font-weight:600;}
+
 .tp-root .tp-focus-actions>.tp-focus-timer-toggle{display:inline-grid;place-items:center;min-height:37px;width:39px;border-radius:10px;border:1px solid #ad79e6;color:white;background:linear-gradient(125deg,#7041c8,#c15fae,#8053d5);background-size:200% 100%;box-shadow:var(--tp-depth-raised);animation:tp-focus-shimmer 5s ease infinite;}
 @keyframes tp-focus-shimmer{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
 .tp-root .tp-progress-dialog .tp-progress-task-group>.tp-task-row{border:1px solid var(--tp-list-card-border,var(--tp-border));background:var(--tp-list-card,var(--tp-panel));border-radius:12px;padding:9px 10px;box-shadow:var(--tp-depth-raised);min-width:0;}
@@ -3796,10 +3795,19 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-no
 .tp-root .tp-calendar-day .tp-calendar-time-slots>[data-calendar-quarter="00"]>.tp-calendar-slot-label{font-weight:700;color:var(--tp-text);}
 .tp-root .tp-calendar-day .tp-calendar-time-slots>[data-calendar-quarter="45"]{border-bottom:1px solid var(--tp-border);border-radius:0 0 9px 9px;}
 .tp-root .tp-calendar-day .tp-calendar-time-slots>[data-calendar-quarter]:not([data-calendar-quarter="00"])>.tp-calendar-slot-label{font-size:10px;color:var(--tp-muted);}
-@media(max-width:850px){.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side){flex-direction:column;align-items:stretch;max-height:95dvh;overflow:auto;}.tp-simple-focus-side{width:100%;flex:0 0 auto;max-height:none;}.tp-simple-focus-timer{grid-template-columns:1fr 1fr;gap:8px;padding:10px;}.tp-simple-focus-timer header,.tp-simple-focus-timer p{grid-column:1/-1;}.tp-simple-focus-clock{font-size:28px;}.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side)>.tp-focus-dialog{flex:0 0 auto;width:100%;}}
+@media(max-width:1199px){.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side){flex-direction:column;align-items:center;max-height:95dvh;overflow:auto;padding:8px;}.tp-simple-focus-side{position:relative;right:auto;top:auto;transform:none;width:min(800px,100%);flex:0 0 auto;}.tp-simple-focus-timer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:12px;}.tp-simple-focus-timer header,.tp-simple-focus-timer p{grid-column:1/-1;}.tp-simple-focus-clock{font-size:28px;}.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side)>.tp-focus-dialog{flex:0 0 auto;width:min(800px,100%);}.tp-simple-focus-side .tp-focus-bonus-notices{position:relative;top:auto;}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-focus-timer-toggle{animation:none;}}
 
 .tp-root .tp-focus-actions>.tp-focus-timer-toggle{background:linear-gradient(120deg,#7c3aed,#c026d3,#8b5cf6,#6d28d9);background-size:240% 240%;animation:focus-purple-flow 4s ease infinite;}
-.tp-simple-focus-side .focus-bonus-time{background:linear-gradient(135deg,#e0f2fe,#ccfbf1);color:#0e7490;}
-.tp-root.tp-dark .tp-simple-focus-side .focus-bonus-time{background:linear-gradient(135deg,#22394d,#174139);color:#a1e5d9;}
+/* Notifications float below the timer without moving its surface or the task. */
+.tp-focus-bonus-notices{position:absolute;top:calc(100% + 9px);left:0;right:0;display:grid;gap:7px;pointer-events:none;}
+.tp-simple-focus-side .tp-focus-bonus-toast{border:1px solid var(--tp-border);border-radius:13px;background:var(--tp-panel);background-clip:padding-box;overflow:hidden;padding:9px 11px;font-size:12px;line-height:1.45;font-weight:650;box-shadow:0 8px 25px #0002;animation:tp-focus-notice-life 4.4s ease both;}
+.tp-focus-bonus-toast>span{display:block;color:#7340b1;background:linear-gradient(110deg,#5b35bd,#a72a82,#7650c7,#5b35bd);background-size:230% 100%;background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:tp-focus-notice-shimmer 2.6s ease infinite;}
+.tp-root.tp-dark .tp-focus-bonus-toast>span{color:#d5b9ff;background-image:linear-gradient(110deg,#c1a6ff,#f4a8d7,#9cbfff,#c1a6ff);}
+@keyframes tp-focus-notice-life{0%{opacity:0;transform:translateY(-5px)}9%,83%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-3px)}}
+@keyframes tp-focus-notice-shimmer{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
+.tp-root .tp-focus-exit-warning{position:fixed;z-index:2147483647;width:min(286px,calc(100vw - 24px));transform:translateX(-50%);padding:11px 14px;color:var(--tp-text);background:var(--tp-panel);background-clip:padding-box;border:1px solid var(--tp-border);border-radius:13px;overflow:hidden;box-shadow:0 8px 30px #0003;font-size:12px;font-weight:600;line-height:1.45;pointer-events:none;animation:tp-focus-warning-life 3.8s ease both;}
+.tp-root .tp-focus-exit-warning.is-above{transform:translate(-50%,-100%);}
+@keyframes tp-focus-warning-life{0%,100%{opacity:0}7%,85%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.tp-simple-focus-side .tp-focus-bonus-toast,.tp-focus-bonus-toast>span,.tp-root .tp-focus-exit-warning{animation:none;}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-focus-actions>.tp-focus-timer-toggle{animation:none;}}

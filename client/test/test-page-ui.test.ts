@@ -905,3 +905,16 @@ test('simple focus uses a separate timer and protects exit even while paused',()
  assert.match(testPage,/taskRow\(t,true,false,true\)/);
  assert.match(read('../src/TestPageCalendar.tsx'),/data-calendar-quarter/);
 });
+
+test('simple focus uses an out-of-flow timer, transient anchored warnings and unconditional timer close',()=>{
+ const timer=read('../src/TestPageFocusTimer.tsx');
+ assert.match(timer,/const close=\(\)=>\{stop\(\);/);
+ assert.match(timer,/aria-label="Закрыть таймер" onClick=\{s.close\}/);
+ assert.match(timer,/setTimeout\(\(\)=>onDismiss\(notice.id\),NOTICE_MS\)/);
+ assert.match(timer,/createPortal/);
+ assert.match(styles,/\.tp-simple-focus-side\{position:absolute/);
+ assert.match(styles,/\.tp-simple-focus-timer\{[^}]*overflow:hidden/);
+ const mascot=read('../src/components/PlanikMascot.tsx');
+ assert.match(mascot,/planik-rating-gain/);
+ assert.match(mascot,/now-start-900/);
+});

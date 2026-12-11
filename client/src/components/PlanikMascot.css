@@ -783,7 +783,9 @@ body[data-theme='light'] .planik-mascot .planik-completion-card { color: #1e293b
 @media (prefers-reduced-motion:reduce) { .planik-file-briefcase { animation:none; } }
 
 .planik-mascot .planik-rating-sign{width:158px;text-align:center;justify-items:center;gap:5px;}
-.planik-rating-orb{width:65px;height:65px;position:relative;display:grid;place-items:center;}
+.planik-rating-orb{width:86px;height:86px;position:relative;display:grid;place-items:center;}
 .planik-rating-orb svg{position:absolute;inset:0;width:100%;height:100%;}
-.planik-rating-orb strong{font-size:18px;font-variant-numeric:tabular-nums;}
-.planik-rating-sign>small{color:#159b79;font-weight:700;}
+ .planik-rating-orb strong{font-size:20px;font-variant-numeric:tabular-nums;}
+.planik-rating-sign>small{color:#8f48c8;font-weight:700;}
+.planik-rating-gain-label{background:linear-gradient(110deg,#7544d4,#c7439b,#8d5be8);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+body[data-theme='dark'] .planik-rating-gain-label{background-image:linear-gradient(110deg,#b79aff,#f6a0d8,#bb98ff);}
