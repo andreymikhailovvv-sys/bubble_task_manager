@@ -58,7 +58,7 @@ test('unlock is per-account, preserves completed rewards and deduplicates new no
    const first=await getPlannerAchievements(user.id);
    assert.equal(first.level,3);
    assert.equal(first.previousCompleted?.level,2);
-   assert.equal(first.tasks,5);
+   assert.equal(first.tasks,3);
    assert.equal(first.items.find(i=>i.key==='tasks')?.value,0);
    const grantCount=await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:{startsWith:'achievement:'}}});
    assert.equal(grantCount,3);

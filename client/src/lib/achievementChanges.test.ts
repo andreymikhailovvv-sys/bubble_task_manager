@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {achievementChanges,type AchievementProgress} from './achievementChanges';
+import {achievementChanges,completedAchievementLevel,type AchievementProgress} from './achievementChanges';
 const baseline:AchievementProgress={level:1,activatedAt:'2026-12-01T00:00:00Z',tasks:2,subtasks:9,habitStreak:4};
 test('achievement progress never celebrates the initial snapshot or the same progress again',()=>{
  assert.deepEqual(achievementChanges(null,baseline),[]);
@@ -17,4 +17,16 @@ test('level transition celebrates completed previous level rather than comparing
  const next:AchievementProgress={...baseline,level:2,activatedAt:'2026-12-02T00:00:00Z',items:[{key:'notes',title:'Создать 5 заметок',target:5,value:0}],previousCompleted:{level:1,items:[{key:'tasks',title:'Выполнить 5 задач',target:5,value:5},{key:'subtasks',title:'Выполнить 10 подзадач',target:10,value:10},{key:'habitStreak',title:'Серия привычки',target:10,value:10}]}};
  assert.deepEqual(achievementChanges(baseline,next).map(c=>c.after),[5,10,10]);
  assert.deepEqual(achievementChanges(next,next),[]);
+});
+
+test('level completion fires once, including final level, never on initial load',()=>{
+ const items=['a','b','c'].map(key=>({key,title:key,target:1,value:1}));
+ const old={...baseline,level:9,items:items.map(i=>({...i,value:0}))};
+ const next={...baseline,level:10,previousCompleted:{level:9,title:'Повелитель времени',items}};
+ assert.equal(completedAchievementLevel(old,next)?.level,9);
+ assert.equal(completedAchievementLevel(null,next),null);
+ assert.equal(completedAchievementLevel(next,next),null);
+ const final={...next,items,finished:true,levelTitle:'Легенда продуктивности'};
+ assert.equal(completedAchievementLevel(next,final)?.level,10);
+ assert.equal(completedAchievementLevel(final,final),null);
 });
