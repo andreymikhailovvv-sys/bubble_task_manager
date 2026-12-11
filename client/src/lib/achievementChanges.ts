@@ -26,3 +26,12 @@ export function achievementChanges(previous:AchievementProgress|null,next:Achiev
    return after>before?[{title,before,after,total:target}]:[];
  });
 }
+
+export type CompletedAchievementLevel={level:number;title:string;items:AchievementItem[]};
+export function completedAchievementLevel(previous:AchievementProgress|null,next:AchievementProgress):CompletedAchievementLevel|null{
+ if(!previous)return null;
+ const completed=next.level>previous.level&&next.previousCompleted?.level===previous.level?next.previousCompleted:
+   next.level===previous.level&&!previous.finished&&next.finished?{level:next.level,title:next.levelTitle,items:achievementItems(next)}:null;
+ if(!completed||completed.items.length!==3||!completed.items.every(i=>i.value>=i.target))return null;
+ return {level:completed.level,title:completed.title??next.levels?.find(l=>l.level===completed.level)?.title??previous.levelTitle??'Уровень '+completed.level,items:completed.items};
+}

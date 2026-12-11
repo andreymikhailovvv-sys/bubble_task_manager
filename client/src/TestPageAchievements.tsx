@@ -6,7 +6,8 @@ import {api} from './lib/api';
 import type {Task} from './lib/types';
 import type {CompletionProgress} from './lib/completionStatistics';
 type Progress=Awaited<ReturnType<typeof api.getPlannerAchievements>>;
-import {achievementChanges,achievementItems,type AchievementChange} from './lib/achievementChanges';
+import {achievementChanges,achievementItems,completedAchievementLevel,type AchievementChange} from './lib/achievementChanges';
+import {AchievementRoadmap} from './components/AchievementRoadmap';
 export function usePlannerAchievementProgress(userId:string|undefined,revision:number,tasks:Task[],onChange:(changes:AchievementChange[])=>void){
  const [progress,setProgress]=useState<Progress|null>(null),[error,setError]=useState(false);
  const previous=useRef<{userId:string;progress:Progress}|null>(null);
@@ -28,7 +29,15 @@ export function usePlannerAchievementProgress(userId:string|undefined,revision:n
          try{localStorage.setItem(entryKey,'1');}catch{/* storage can be disabled */}
        }
        previous.current={userId,progress:value};setProgress(value);setError(false);
-       if(changes.length)handler.current(changes);
+       const completed=completedAchievementLevel(old,value);
+       if(completed){
+         const key='btm:'+userId+':level-celebrated:'+completed.level;
+         let seen=false;try{seen=localStorage.getItem(key)==='1';localStorage.setItem(key,'1');}catch{/* memory deduplicates */}
+         if(!seen)window.dispatchEvent(new CustomEvent('btm:central-level',{detail:{userId,...completed}}));
+       }else{
+         for(const change of changes.filter(c=>c.after===c.total))window.dispatchEvent(new CustomEvent('btm:central-achievement',{detail:{userId,...change}}));
+         const partial=changes.filter(c=>c.after<c.total);if(partial.length)handler.current(partial);
+       }
      }catch{if(alive)setError(true);}finally{pending=false;}
    };
    void load();const timer=window.setInterval(load,30000);window.addEventListener('focus',load);
@@ -63,6 +72,6 @@ export function TestPageAchievements({progress,error}:{progress:Progress|null;er
  <button type="button" className="tp-card tp-achievements-card tp-achievements-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}><div className="tp-achievements-header"><span className="tp-card-eyebrow"><Sparkles size={17}/> Достижения</span><span className="tp-achievements-level">{levelTitle} <ChevronRight size={14}/></span></div>{progressBars}</button>
  <TestPageWindowPresence>{open&&<div className="tp-overlay tp-achievements-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
  <section className="tp-dialog tp-achievements-dialog" role="dialog" aria-modal="true" aria-label="Достижения"><header><div><span className="tp-eyebrow">{levelTitle.toUpperCase()}</span><h2>Достижения</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setOpen(false)}><X size={19}/></button></header>
- <div className="tp-dialog-content">{progressBars}<div className="tp-achievements-instructions"><p>{progress?.finished?'Вы прошли все десять уровней.':'На первом уровне учитываются первые действия. На следующих — новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.'}</p><p>За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.</p></div></div></section></div>}</TestPageWindowPresence>
+ <div className="tp-dialog-content"><AchievementRoadmap progress={progress}/><div className="tp-achievements-instructions"><p>{progress?.finished?'Вы прошли все десять уровней.':'На первом уровне учитываются первые действия. На следующих — новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.'}</p><p>За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.</p></div></div></section></div>}</TestPageWindowPresence>
  </>;
 }

@@ -40,7 +40,7 @@ import { TestPageLocalDetails } from './TestPageLocalDetails';
 import { TestPageCalendar, type CalendarCreateKind } from './TestPageCalendar';
 import { TestPageEventDialog } from './TestPageEventDialog';
 import { TestPageDeadlineDialog } from './TestPageDeadlineDialog';
-import { AchievementCelebration, TestPageAchievements, usePlannerAchievementProgress } from './TestPageAchievements';
+import { TestPageAchievements, usePlannerAchievementProgress } from './TestPageAchievements';
 import { calendarKey } from './lib/testPageCalendar';
 import { CalendarDays, Repeat } from 'lucide-react';
 import { TestPageIntegrationsDialog } from './TestPageIntegrationsDialog';
@@ -227,21 +227,13 @@ export default function TestPage() {
   const [celebrationKey, setCelebrationKey] = useState(0);
   const [completionQueue,setCompletionQueue]=useState<CompletionProgress[]>([]);
   const completionSequence=useRef(0);
-  const [achievementQueue,setAchievementQueue]=useState<CompletionProgress[]>([]);
-  const achievementCelebration=achievementQueue[0];
   const {progress:achievementProgress,error:achievementError}=usePlannerAchievementProgress(loading?undefined:user?.id,achievementRevision,tasks,changes=>{
     const animations=changes.map(change=>({...change,scope:'tasks' as const,sequence:++completionSequence.current}));
     setCompletionQueue(queue=>[...queue,...animations.filter(item=>item.after<item.total)]);
-    setAchievementQueue(queue=>[...queue,...animations.filter(item=>item.after===item.total)]);
   });
-  useEffect(()=>{setAchievementQueue([]);setCompletionQueue([]);},[user?.id]);
-  useEffect(()=>{
-    if(!achievementCelebration)return;
-    const timer=window.setTimeout(()=>setAchievementQueue(queue=>queue.slice(1)),4600);
-    return()=>window.clearTimeout(timer);
-  },[achievementCelebration]);
+  useEffect(()=>{setCompletionQueue([]);},[user?.id]);
   const planikCompletion=completionQueue[0];
-  const ratingCelebration=useRatingCelebration(user?.id,user?.efficiencyScore,!!planikCompletion||!!achievementCelebration);
+  const ratingCelebration=useRatingCelebration(user?.id,user?.efficiencyScore,!!planikCompletion);
   useEffect(()=>{
     if(!planikCompletion)return;
     setCelebrationKey(key=>key+1);
@@ -867,7 +859,7 @@ export default function TestPage() {
             </div>
             <div className="tp-overview-duo">
               <TestPageHabits key={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
-              <TestPageRating user={user}/>
+              <TestPageRating user={user} achievementProgress={achievementProgress}/>
             </div>
 
             <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>
@@ -939,7 +931,6 @@ export default function TestPage() {
         </>}
       </main>
     </div>
-    {user&&achievementCelebration&&<AchievementCelebration key={achievementCelebration.sequence} progress={achievementCelebration} theme={theme} onClose={()=>setAchievementQueue(queue=>queue.slice(1))}/>}
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
       <TestPageChat historyOwnerId={user.id} key={user.id+':'+Boolean(user.isGuest)} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices}
