@@ -203,7 +203,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
       : ['idle','thinking','telegram-send','mail-send'];
   if (variant === 'planner' && selected === 'ninja') specialModes.push('clearing');
   const isEquipped=selected===wardrobe.selected(variant)&&(selected!=='classic'||[...draft].sort().join(',')===[...wardrobe.accessories(variant)].sort().join(','));
-  const modes=section==='accessories'?Array.from(new Set<Exclude<PlanikMode,'showcase'>>(['idle','hover','thinking',...specialModes])):specialModes;
+  const modes=section==='accessories'||skin?.achievementLevel!==undefined?Array.from(new Set<Exclude<PlanikMode,'showcase'>>(['idle','hover','thinking',...specialModes])):specialModes;
   const equip=async()=>{
     if(training||!allowed||isEquipped||saving)return;
     setSaving(true);setSaveError('');
