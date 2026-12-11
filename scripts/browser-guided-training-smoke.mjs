@@ -612,6 +612,20 @@ try {
   // and contracts as production, without modifying a real account.
   await page.locator('.tp-task-open').filter({hasText:tasks[0].title}).first().click();
   const focus=page.getByRole('dialog',{name:'Фокус задачи'});
+  await focus.getByRole('button',{name:'Режим концентрации',exact:true}).click();
+  const focusTimer=page.locator('.tp-simple-focus-side');
+  await focusTimer.waitFor({state:'visible'});
+  await focusTimer.getByRole('combobox',{name:'Длительность фокус-сессии'}).selectOption('5');
+  await focusTimer.getByRole('button',{name:'Запустить таймер'}).click();
+  await focus.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await focusTimer.getByRole('alert').waitFor();
+  assert.ok(await focus.isVisible(),'Running timer blocks closing');
+  await focusTimer.getByRole('button',{name:'Приостановить таймер'}).click();
+  await focus.getByRole('button',{name:'Сохранить и закрыть',exact:true}).click();
+  assert.ok(await focus.isVisible(),'Paused timer blocks saving and closing');
+  await focusTimer.getByRole('button',{name:'Остановить таймер'}).click();
+  await focusTimer.getByRole('button',{name:'Закрыть таймер'}).click();
+  await focusTimer.waitFor({state:'hidden'});
   const deletePaint=await readPaint(focus.getByRole('button',{name:'Удалить',exact:true}));
   assert.equal(deletePaint.color,'rgb(182, 61, 77)','focus delete must be red');
   assert.equal(deletePaint.background,'rgba(0, 0, 0, 0)','focus delete must be unfilled');

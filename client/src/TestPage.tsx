@@ -135,7 +135,7 @@ export default function TestPage() {
   const [eventDialog,setEventDialog]=useState<{task?:Task;day:string;time?:string;kind?:'EVENT'|'REMINDER'}|null>(null);
   const [sectorEditor, setSectorEditor] = useState<Sphere | 'new' | null>(null);
   const [focusId, setFocusIdRaw] = useState<string | null>(null);
-  const focusSession=useSimpleFocusSession(focusId,user?.id, user?.efficiencyFocusScore??0, (score)=>setUser(current=>current?{...current,...score}:current));
+  const focusSession=useSimpleFocusSession(focusId,user?.id, user?.efficiencyScore??0, (score)=>setUser(current=>current?{...current,...score}:current));
   const guardFocusExit=focusSession.canExit;
   const setFocusId=useCallback((next:string|null|((current:string|null)=>string|null))=>{
     const current=activeFocusRef.current;
@@ -150,6 +150,7 @@ export default function TestPage() {
   const [titleSaving,setTitleSaving]=useState(false);
   useEffect(()=>{setSubtaskFilterOpen(false);setTitleEdit(null);},[focusId]);
   const activeFocusRef=useRef(focusId);activeFocusRef.current=focusId;
+  useEffect(()=>{if(!focusSession.open)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!guardFocusExit()){e.preventDefault();e.stopPropagation();}};window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);},[focusSession.open,guardFocusExit]);
   const [focusChatId, setFocusChatId] = useState<string | null>(null);
   const [taskContextLoading,setTaskContextLoading]=useState(false);
   const activeSubtaskFocusRef=useRef(subtaskFocusId);activeSubtaskFocusRef.current=subtaskFocusId;
@@ -618,8 +619,9 @@ export default function TestPage() {
         setCompletingTaskId(task.id);
         const progress=completionProgress(tasks,task,timeZone,new Date(),++completionSequence.current);
         if(progress)setCompletionQueue(queue=>[...queue,progress]);
+        const eligibleFocusBonus=task.parentTaskId===focusId&&focusSession.phase==='running';
         void api.recordEfficiencyEvent({ delta: task.parentTaskId ? 1.2 : 4, bucket: 'task' })
-          .then(score=>setUser(current=>current?{...current,...score}:current))
+          .then(score=>{setUser(current=>current?{...current,...score}:current);if(eligibleFocusBonus)focusSession.awardAction(1.2);})
           .catch(()=>undefined);
         await new Promise<void>(resolve=>window.setTimeout(resolve,360));
         if (focusId===task.id) setFocusId(null);
@@ -717,8 +719,8 @@ export default function TestPage() {
       </button>
       <div className="tp-task-main">
         <button type="button" className="tp-task-open" onClick={()=>{if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
-        <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task)):sectorChip(task)}
-          {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={(isDone(task)||!inheritedOverdue.has(task.id))&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
+        <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task,fromToday?()=>{setProgressOpen(null);setSubtaskFocusId(null);setFocusId(task.parentTaskId!);}:undefined)):sectorChip(task)}
+          {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={(isDone(task)||!inheritedOverdue.has(task.id))&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(fromToday)setProgressOpen(null);if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
           const progress=subtaskProgress.get(task.id)!;
           return <span className="tp-task-subtask-progress">
@@ -947,7 +949,7 @@ export default function TestPage() {
       {floatingChatTask&&<TestPageChat key={'task:'+user.id+':'+floatingChatTask.id}
         floatingTask task={floatingChatTask} visible={assistantOpen&&!taskContextLoading} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}}
         activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
-        onActivityChange={setTaskAssistantActivity} onClose={()=>setAssistantOpen(false)}
+        onActivityChange={setTaskAssistantActivity} onSuccessfulReply={taskId=>{if(taskId===focusId||taskLookup.get(taskId)?.parentTaskId===focusId)focusSession.awardAction(.1);}} onClose={()=>setAssistantOpen(false)}
         onOpenTask={task=>{resetTaskChat();setAssistantOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else{setSubtaskFocusId(null);setFocusId(task.id);}}}
         onDataChanged={()=>void refresh()}/>}
       <div className="mascot-wardrobe-anchor tp-mascot-dressing">
@@ -1048,7 +1050,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{USE_LEGACY_TASK_CHAT && focusChatId && taskLookup.get(focusChatId) && <TestPageChat key={focusChatId}
       onActivityChange={setTaskAssistantActivity} activeSubscription={activeSubscription}
       theme={theme} onOpenCheckups={() => { setFocusChatId(null);setSettingsSection('checkup'); setSettingsOpen(true); }}
-      task={taskLookup.get(focusChatId)} tasks={tasks} spheres={spheres} onDataChanged={() => void refresh()}
+      task={taskLookup.get(focusChatId)} tasks={tasks} spheres={spheres} onSuccessfulReply={taskId=>{if(taskId===focusId||taskLookup.get(taskId)?.parentTaskId===focusId)focusSession.awardAction(.1);}} onDataChanged={() => void refresh()}
       onClose={() => setFocusChatId(null)}
       onOpenTask={task => { setFocusChatId(null); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}/>}</TestPageWindowPresence>
 

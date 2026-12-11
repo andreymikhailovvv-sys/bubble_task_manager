@@ -42,13 +42,14 @@ type Props = {
   onClose: () => void;
   onOpenTask: (task: Task) => void;
   onDataChanged: () => void;
+  onSuccessfulReply?: (taskId:string)=>void;
   incomingMessage?: ChatMessage | null;
   incomingFiles?: File[] | null;
 };
 const model: AiChatModel = 'gpt-6-luna';
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,onSuccessfulReply}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
@@ -256,6 +257,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         if(latest&&lastUser>=0&&latest.messages.slice(lastUser+1).some(message=>message.role==='assistant'&&message.content===answer.answer)){
           setMessages(latest.messages.map((message,index)=>index===lastUser?{...message,attachmentPreviews:attachmentsPreview}:message));
         }else setMessages(old=>[...old,responseMessage]);
+        onSuccessfulReply?.(task.id);
         onDataChanged();
       }else{
         const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',simpleWorkspace:true,attachments},

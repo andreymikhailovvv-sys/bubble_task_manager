@@ -3798,3 +3798,8 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-no
 .tp-root .tp-calendar-day .tp-calendar-time-slots>[data-calendar-quarter]:not([data-calendar-quarter="00"])>.tp-calendar-slot-label{font-size:10px;color:var(--tp-muted);}
 @media(max-width:850px){.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side){flex-direction:column;align-items:stretch;max-height:95dvh;overflow:auto;}.tp-simple-focus-side{width:100%;flex:0 0 auto;max-height:none;}.tp-simple-focus-timer{grid-template-columns:1fr 1fr;gap:8px;padding:10px;}.tp-simple-focus-timer header,.tp-simple-focus-timer p{grid-column:1/-1;}.tp-simple-focus-clock{font-size:28px;}.tp-root .focused-task-modal-layout:has(.tp-simple-focus-side)>.tp-focus-dialog{flex:0 0 auto;width:100%;}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-focus-timer-toggle{animation:none;}}
+
+.tp-root .tp-focus-actions>.tp-focus-timer-toggle{background:linear-gradient(120deg,#7c3aed,#c026d3,#8b5cf6,#6d28d9);background-size:240% 240%;animation:focus-purple-flow 4s ease infinite;}
+.tp-simple-focus-side .focus-bonus-time{background:linear-gradient(135deg,#e0f2fe,#ccfbf1);color:#0e7490;}
+.tp-root.tp-dark .tp-simple-focus-side .focus-bonus-time{background:linear-gradient(135deg,#22394d,#174139);color:#a1e5d9;}
+@media(prefers-reduced-motion:reduce){.tp-root .tp-focus-actions>.tp-focus-timer-toggle{animation:none;}}

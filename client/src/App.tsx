@@ -3242,9 +3242,10 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   const pushFocusBonusMessage = (type: FocusBonusType, delta: number) => {
     void persistEfficiencyBonus(delta, 'focus');
-    setFocusBonusTotal((total) => total + delta);
+    const creditedDelta=delta*0.7;
+    setFocusBonusTotal((total) => total + creditedDelta);
     setFocusBonusEvents((prev) => {
-      const totalDelta = (prev[type]?.totalDelta ?? 0) + delta;
+      const totalDelta = (prev[type]?.totalDelta ?? 0) + creditedDelta;
       const formattedTotal = totalDelta.toFixed(1).replace(/\.0$/, '');
       const variants: Record<FocusBonusType, string[]> = {
       ai: [
