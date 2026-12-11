@@ -170,7 +170,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
               {models.map(m=><option value={m.value} key={m.value}>{m.label}</option>)}
             </select></div>}
           <div className="tp-task-settings-row"><label htmlFor="tp-task-repeat"><span className="tp-task-field-icon" style={{background:'var(--tp-complete)'}} aria-hidden="true"><Repeat size={15}/></span>Повторение</label>
-            <button id="tp-task-repeat" type="button" className={'tp-setting-toggle'+(recurring?' on':'')}
+            <button id="tp-task-repeat" type="button" disabled={lockedSphereId!==undefined} className={'tp-setting-toggle'+(recurring?' on':'')}
               role="switch" aria-checked={recurring} onClick={()=>setRecurring(x=>!x)}>
               {recurring?'Включено':'Выключено'}</button></div>
           {recurring&&<div className="tp-task-recurrence">
