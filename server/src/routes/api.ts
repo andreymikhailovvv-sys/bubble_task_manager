@@ -2628,7 +2628,7 @@ apiRouter.get('/mascot-wardrobe', requireAuth, asyncHandler(async (req,res) => {
 }));
 apiRouter.put('/mascot-wardrobe', requireAuth, taskProposalSameOrigin, asyncHandler(async (req,res) => {
   try {
-    const state = await equipMascotSkin(req.user!.id,req.body?.variant,req.body?.skinId);
+    const state = await equipMascotSkin(req.user!.id,req.body?.variant,req.body?.skinId,req.body?.accessories);
     if (!state) { res.status(409).json({error:'Подписка изменилась. Откройте гардероб заново.'}); return; }
     res.set('Cache-Control','private, no-store').json(state);
   } catch(error) {

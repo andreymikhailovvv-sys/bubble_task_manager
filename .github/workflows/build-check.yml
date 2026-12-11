@@ -45,7 +45,7 @@ jobs:
         run: node --import tsx --test server/test/subscription-purchase.service.test.ts server/test/subscription-access.test.ts
       - name: Verify mascot wardrobe entitlements and animation integration
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/mascot-wardrobe.test.ts
+        run: node --import tsx --test server/test/mascot-wardrobe.test.ts test/mascot-accessories.test.ts
       - name: Verify experimental Test Page routing and shared planner components
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test client/test/test-page-ui.test.ts client/src/lib/simpleTaskFilters.test.ts client/src/lib/simpleQuickHistory.test.ts client/src/lib/testPageCalendar.test.ts client/src/lib/testPageDeadlines.test.ts client/src/lib/plannerWorkspaceMode.test.ts server/test/planner-achievements.test.ts

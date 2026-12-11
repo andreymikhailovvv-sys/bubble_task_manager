@@ -830,8 +830,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   useEffect(()=>{if(!timelineOnly&&currentUser?.id)return registerVisiblePlannerWorkspace(currentUser.id);},[timelineOnly,currentUser?.id]);
   const wardrobe = useMascotWardrobe(currentUser?.id,currentUser?.subscriptionPlan,currentUser?.subscriptionExpiresAt);
   const mascotSurface = useMascotSurface(Boolean(currentUser));
-  const selectedPlannerSkin = wardrobe.selected('planner');
-  const selectedEconomicSkin = wardrobe.selected('economic');
+  const selectedPlannerSkin = wardrobe.rendered('planner');
+  const selectedEconomicSkin = wardrobe.rendered('economic');
   const mascotIdentity = useMemo(() => ({variant:'planner' as const,skinId:selectedPlannerSkin,economicSkinId:selectedEconomicSkin}), [selectedPlannerSkin,selectedEconomicSkin]);
   const workspaceUserIdRef = useRef<string | null>(null);
   if (currentUser?.id) workspaceUserIdRef.current = currentUser.id;
@@ -7026,7 +7026,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           aria-label={inChat ? "Перейти к вводу сообщения" : "Открыть общий чат с ИИ"}
           onClick={() => { if (inChat) { expandedChatTarget?.querySelector<HTMLTextAreaElement>('textarea')?.focus(); return; } if (guidedStep === "ai-open-chat") { setActiveAiChatProjectId(aiChatProjects[0]?.id ?? ''); setActiveAiChatId(QUICK_AI_CHAT_ID); advanceAdvancedTraining(); return; } if ((hasGeneralAiPane && !mascotSurface.modal) || mascotSurface.expandedChat) { (mascotSurface.expandedChat ? expandedChatTarget : fullscreenChatTarget)?.querySelector<HTMLTextAreaElement>('textarea')?.focus(); return; } setActiveAiChatProjectId(aiChatProjects[0]?.id ?? ''); setActiveAiChatId(QUICK_AI_CHAT_ID); setIsAiChatOpen(true); }}
         >
-          <PlanikMascot notificationCount={unreadSystemNotificationCount} onFilesDrop={files=>{if(!inChat){setActiveAiChatProjectId(aiChatProjects[0]?.id ?? '');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);}addAiChatFiles(files);}} busy={quickAiChatLoading || aiChatLoading || Boolean(aiLoadingTaskId) || focusAiLoading} progress={focusAiLoading ? focusAiProgress : aiLoadingTaskId ? aiProgressByTask[aiLoadingTaskId] : aiChatProgress} celebrationKey={planikCelebrationKey} completion={planikCompletion} rating={ratingCelebration} skinId={wardrobe.selected('planner')} arrivalKey={mascotSurface.arrivalKey} />
+          <PlanikMascot notificationCount={unreadSystemNotificationCount} onFilesDrop={files=>{if(!inChat){setActiveAiChatProjectId(aiChatProjects[0]?.id ?? '');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);}addAiChatFiles(files);}} busy={quickAiChatLoading || aiChatLoading || Boolean(aiLoadingTaskId) || focusAiLoading} progress={focusAiLoading ? focusAiProgress : aiLoadingTaskId ? aiProgressByTask[aiLoadingTaskId] : aiChatProgress} celebrationKey={planikCelebrationKey} completion={planikCompletion} rating={ratingCelebration} skinId={wardrobe.rendered('planner')} arrivalKey={mascotSurface.arrivalKey} />
         </button>
         {currentUser&&<MascotWardrobeTrigger onClick={wardrobe.show}/>}
         </div>
@@ -10167,7 +10167,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
            surfaceRef={setExpandedChatTarget}
            showPlanik={false}
            composerMascot={useExpandedChatMascot ? renderPlanikLauncher(true) : undefined}
-          planikSkinId={wardrobe.selected('planner')}
+          planikSkinId={wardrobe.rendered('planner')}
           onOpenWardrobe={currentUser?wardrobe.show:undefined}
           projects={aiChatProjects}
           activeProject={activeAiChatProject}

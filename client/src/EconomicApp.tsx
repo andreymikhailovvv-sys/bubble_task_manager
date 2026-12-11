@@ -109,7 +109,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   const [user, setUser] = useState<EconomicUser | null>(null);
   const wardrobe = useMascotWardrobe(user?.id);
   const mascotSurface = useMascotSurface(!mobile && Boolean(user));
-  const selectedEconomicSkin = wardrobe.selected('economic');
+  const selectedEconomicSkin = wardrobe.rendered('economic');
   const [mobileFinanceMode,setMobileFinanceMode]=useState<FinancialMascotMode|null>(null);
   useEffect(()=>{if(!mobile)return;let timer=0;const listener=(event:Event)=>{const mode=(event as CustomEvent).detail;if(mode!=='income'&&mode!=='expense')return;window.clearTimeout(timer);setMobileFinanceMode(mode);timer=window.setTimeout(()=>setMobileFinanceMode(null),4200);};window.addEventListener(FINANCIAL_MASCOT_EVENT,listener);return()=>{window.clearTimeout(timer);window.removeEventListener(FINANCIAL_MASCOT_EVENT,listener);};},[mobile]);
   const mascotIdentity = useMemo(() => mobile ? null : ({variant:'economic' as const,skinId:selectedEconomicSkin}), [mobile,selectedEconomicSkin]);
@@ -877,7 +877,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       </main>
     </div>
 
-    {!mobile && <EconomicMascot modal={mascotSurface.modal} arrivalKey={mascotSurface.arrivalKey} active={assistantOpen} busy={assistantBusy} progress={assistantStage} skinId={wardrobe.selected('economic')} onOpenWardrobe={wardrobe.show} onHover={openAssistant} onLeave={scheduleAssistantClose} onClick={toggleAssistant}/>}
+    {!mobile && <EconomicMascot modal={mascotSurface.modal} arrivalKey={mascotSurface.arrivalKey} active={assistantOpen} busy={assistantBusy} progress={assistantStage} skinId={wardrobe.rendered('economic')} onOpenWardrobe={wardrobe.show} onHover={openAssistant} onLeave={scheduleAssistantClose} onClick={toggleAssistant}/>}
     {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="economic" theme={effectiveAppearance}/>}
     {!mobile && assistantOpen && <section id="econ-assistant-dialog" className={"econ-assistant" + (mascotSurface.modal ? " econ-assistant--above-modal" : "")} role="dialog" aria-label="Экономыч AI, финансовый помощник" onPointerEnter={event => { if (event.pointerType === 'mouse') cancelAssistantClose(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') scheduleAssistantClose(); }}>
       <div className="econ-assistant-head">

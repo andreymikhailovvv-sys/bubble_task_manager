@@ -444,6 +444,8 @@ model User {
   subscriptionAllowanceMilli Int @default(0)
   plannerMascotSkin String @default("classic")
   economicMascotSkin String @default("classic")
+  plannerMascotAccessories String[] @default([])
+  economicMascotAccessories String[] @default([])
   subscriptionPurchases SubscriptionPurchase[]
   adminSubscriptionChanges AdminSubscriptionChange[]
   aiCredits    Int      @default(0)
