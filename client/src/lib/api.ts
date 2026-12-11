@@ -1,3 +1,4 @@
+import type {PlannerGoal,PlannerGoalInput} from './types';
 export type SubscriptionWindow = { capMilli: number; remainingMilli: number; remainingPercent: number; resetsAt: string; usedMilli?: number; reservedMilli?: number; ownRemainingMilli?: number; settledRemainingPercent?: number };
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, ChatMode, GeneratedDocument, Habit, Sphere, Task, TaskAttachment, TaskComment, WebCitation, WebSource, TelegramInlineSendDraft, TelegramReadDraft, TelegramReadApproval } from './types';
 
@@ -853,6 +854,13 @@ export const api = {
   createSphere: (payload: Partial<Sphere>) => request<Sphere>('/api/spheres', { method: 'POST', body: JSON.stringify(payload) }),
   updateSphere: (id: string, payload: Partial<Sphere>) => request<Sphere>(`/api/spheres/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteSphere: (id: string) => request<{ ok: true }>(`/api/spheres/${id}`, { method: 'DELETE' }),
+  getGoals:()=>request<PlannerGoal[]>('/api/goals'),
+  createGoal:(payload:PlannerGoalInput)=>request<PlannerGoal>('/api/goals',{method:'POST',body:JSON.stringify(payload)}),
+  updateGoal:(id:string,payload:PlannerGoalInput)=>request<PlannerGoal>('/api/goals/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)}),
+  deleteGoal:(id:string)=>request<{ok:boolean}>('/api/goals/'+encodeURIComponent(id),{method:'DELETE'}),
+  adjustGoal:(id:string,delta:number)=>request<PlannerGoal>('/api/goals/'+encodeURIComponent(id)+'/adjust',{method:'POST',body:JSON.stringify({delta})}),
+  addGoalTasks:(id:string,payload:{taskIds?:string[];taskTitles?:string[]})=>request<PlannerGoal>('/api/goals/'+encodeURIComponent(id)+'/tasks',{method:'POST',body:JSON.stringify(payload)}),
+  detachGoalTask:(id:string,taskId:string)=>request<PlannerGoal>('/api/goals/'+encodeURIComponent(id)+'/tasks/'+encodeURIComponent(taskId),{method:'DELETE'}),
   getTasks: () => request<Task[]>('/api/tasks'),
   createTask: (payload: Partial<Task>) => request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify(payload) }),
   getTaskMonitoringIntroState: (id: string) => request<{ state: 'scheduled' | 'processing' | null }>(`/api/tasks/${encodeURIComponent(id)}/monitoring/intro-state`),

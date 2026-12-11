@@ -6,7 +6,14 @@ export type Sphere = {
   generalPrompt?: string | null;
 };
 
+export type PlannerGoal = {
+  id:string;title:string;description:string|null;sphereId:string|null;dueDate:string;kind:'quantity'|'stages';actionLabel:string|null;target:number|null;count:number;createdAt:string;updatedAt:string;
+  tasks:Array<{id:string;title:string;status:'TODO'|'IN_PROGRESS'|'DONE';sphereId:string|null;dueDate:string|null}>;
+};
+export type PlannerGoalInput=Pick<PlannerGoal,'title'|'description'|'sphereId'|'dueDate'|'kind'|'actionLabel'|'target'>;
+
 export type Task = {
+  goalId?:string|null;
   id: string;
   title: string;
   description?: string | null;

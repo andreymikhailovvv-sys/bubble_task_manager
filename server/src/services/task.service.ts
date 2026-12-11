@@ -381,6 +381,7 @@ export const taskService = {
     const currentTask = await prisma.task.findFirstOrThrow({
       where: { id, AND: [taskAccessWhere(userId)] }
     });
+    if(currentTask.goalId&&(input.sphereId!==undefined&&input.sphereId!==currentTask.sphereId||input.parentTaskId||input.isRecurring===true||input.taskType&&input.taskType!=='TASK'))throw new TypeError('Задача привязана к цели. Сначала отвяжите её, чтобы изменить сектор или тип.');
     if (currentTask.collaborationId && input.collaborationScope === 'all' && currentTask.userId !== userId) throw new Error('Only collaboration owner can update everyone');
     if (input.aiMonitoringEnabled === true &&
         (currentTask.userId !== userId || currentTask.collaborationId || currentTask.parentTaskId || currentTask.taskType !== 'TASK')) {
@@ -768,6 +769,7 @@ export const taskService = {
   },
   createShareLink: async (id: string, userId: string) => {
     const task = await prisma.task.findFirstOrThrow({ where: { id, parentTaskId: null, AND: [taskAccessWhere(userId)] } });
+    if(task.goalId)throw new TypeError('Сначала отвяжите задачу от личной цели.');
     let collaboration = task.collaborationId ? await prisma.collaborativeTask.findUniqueOrThrow({ where: { id: task.collaborationId } }) : null;
     if (!collaboration) {
       collaboration = await prisma.$transaction(async (tx) => {
