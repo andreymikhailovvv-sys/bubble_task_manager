@@ -10,8 +10,10 @@ import { StandaloneNotesWorkspace } from './StandaloneNotesWorkspace';
 import { PrimaryHabitDialog } from './PrimaryHabitDialog';
 import './PrimaryWorkspaceSidebar.css';
 import { completionItems } from '../lib/completionStatistics';
+import {AchievementSummary} from './AchievementRoadmap';
+import type {AchievementProgress} from '../lib/achievementChanges';
 
-const DEFAULT_ORDER = ['upcoming', 'completed', 'habits', 'progress', 'sectors', 'notes'] as const;
+const DEFAULT_ORDER = ['achievements', 'upcoming', 'completed', 'habits', 'progress', 'sectors', 'notes'] as const;
 type WidgetId = typeof DEFAULT_ORDER[number];
 
 const SidebarNotes = memo(function SidebarNotes({ userId, requestedNote, onRequestedNoteDismissed }: {
@@ -23,7 +25,7 @@ const SidebarNotes = memo(function SidebarNotes({ userId, requestedNote, onReque
 function normalizeOrder(saved: unknown): WidgetId[] {
   if (!Array.isArray(saved)) return [...DEFAULT_ORDER];
   const valid = saved.filter((id): id is WidgetId => DEFAULT_ORDER.includes(id) && saved.indexOf(id) === saved.lastIndexOf(id));
-  return [...valid, ...DEFAULT_ORDER.filter(id => !valid.includes(id))];
+  return valid.includes('achievements')?[...valid,...DEFAULT_ORDER.filter(id=>!valid.includes(id))]:['achievements',...valid,...DEFAULT_ORDER.filter(id=>id!=='achievements'&&!valid.includes(id))];
 }
 function readOrder(userId: string): WidgetId[] {
   try { return normalizeOrder(JSON.parse(localStorage.getItem('btm:primary-sidebar:order:' + userId) || 'null')); }
@@ -106,6 +108,9 @@ type Props = {
   timeZone: string;
   requestedNote: { id: string; serial: number } | null;
   onRequestedNoteDismissed?: () => void;
+  achievementProgress:AchievementProgress|null;
+  achievementError:boolean;
+  onOpenAchievements:()=>void;
   onOpenTask: (task: Task) => void;
   onCompleteTask: (task: Task) => void | Promise<void>;
   onRestoreTask: (task: Task) => void | Promise<void>;
@@ -268,6 +273,7 @@ export function PrimaryWorkspaceSidebar(props: Props) {
   };
 
   const widgetBodies: Record<WidgetId, ReactNode> = {
+    achievements:<AchievementSummary progress={props.achievementProgress} error={props.achievementError} onOpen={props.onOpenAchievements}/>,
     upcoming: <>
       <button type="button" className="primary-widget-corner-action" onClick={props.onOpenUpcoming}
         title="Развернуть список подзадач" aria-label="Развернуть ближайшие подзадачи"><Maximize2 size={15}/></button>
@@ -365,7 +371,7 @@ export function PrimaryWorkspaceSidebar(props: Props) {
       className="primary-workspace-sidebar-list" aria-hidden={!isOpen}
       aria-label="Блоки рабочего пространства. Перетаскивайте за маркер в заголовке">
       {order.map(id => <Widget key={id} id={id}
-        title={{ upcoming: 'Ближайшие подзадачи', completed: 'Выполненные задания', habits: 'Привычки',
+        title={{ achievements:'Достижения',upcoming: 'Ближайшие подзадачи', completed: 'Выполненные задания', habits: 'Привычки',
           progress: 'Статистика выполнения', sectors: 'Управление секторами', notes: 'Заметки' }[id]}
         headingExtra={id === 'habits' ?
           <><span className="primary-habit-summary-badge">Выполнено {completedHabitCount} из {todayHabits.length}</span>
