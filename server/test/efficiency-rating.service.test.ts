@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deductEfficiencyPenalty, projectEfficiencyScores } from '../src/services/efficiency-rating.service.js';
+import { deductEfficiencyPenalty, projectEfficiencyScores, EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_PENALTY_MULTIPLIER, EFFICIENCY_DIRECT_GAIN_MULTIPLIER } from '../src/services/efficiency-rating.service.js';
 
 test('списывает весь штраф из первой непустой категории', () => {
   const scores = deductEfficiencyPenalty({ task: 100, habit: 0, ai: 0, focus: 0 }, 4);
@@ -32,4 +32,10 @@ test('frequent profile reads do not extend the inactivity grace period or double
 test('night penalty keeps the existing rate and follows account timezone',()=>{
  const initial={task:100,habit:0,ai:0,focus:0};
  assert.equal(projectEfficiencyScores(initial,new Date('2026-12-10T19:00:00Z'),new Date('2026-12-10T23:00:00Z'),'Europe/Riga').task,98.25);
+});
+
+test('new ordinary and direct rewards are 12.5% lower and inactivity penalties 30% lower',()=>{
+ assert.equal(EFFICIENCY_GAIN_MULTIPLIER,0.7);
+ assert.equal(EFFICIENCY_PENALTY_MULTIPLIER,0.875);
+ assert.ok(Math.abs(EFFICIENCY_DIRECT_GAIN_MULTIPLIER-0.875)<1e-10);
 });

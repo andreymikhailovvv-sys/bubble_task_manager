@@ -489,7 +489,7 @@ test('overdue indicator opens the full list and keeps smart rescheduling, task c
  assert.match(testPage,/postpone\(\[task\],'smart'\)/);
  assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
  assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
- assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task\)\):sectorChip\(task\)/);
+ assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task,fromToday\?/);
  assert.match(testPage,/matchesTaskFilters\(task,\{sphere:sphereFilter,status:statusFilter,deadline:deadlineFilter,importance:importanceFilter\}/);
  assert.match(read('../src/TestPageAchievements.tsx'),/tp-achievements-card/);
  assert.match(testPage,/canPostpone\(task\)/);

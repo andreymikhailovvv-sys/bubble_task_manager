@@ -13,7 +13,7 @@ export function useSimpleFocusSession(taskId:string|null,userId:string|undefined
  const phaseRef=useRef<Phase>(phase);phaseRef.current=phase;
  useEffect(()=>{const before=scoreRef.current;scoreRef.current=score;if(open&&score>before+0.00001)setMessages(old=>['+'+(score-before).toFixed(2)+' рейтинга',...old].slice(0,4));},[score,open]);
  const canExit=useCallback(()=>{if(!locked.current)return true;setWarning('Чтобы выйти из окна задачи, остановите таймер. Пауза не завершает фокус-сессию.');return false;},[]);
- const stop=()=>{locked.current=false;deadline.current=0;remainingRef.current=minutes*60;setRemaining(remainingRef.current);setPhase('idle');setWarning('');awarded.current=0;};
+ const stop=()=>{if(phaseRef.current==='running')settleElapsed();locked.current=false;phaseRef.current='idle';deadline.current=0;remainingRef.current=minutes*60;setRemaining(remainingRef.current);setPhase('idle');setWarning('');awarded.current=0;};
  const toggle=()=>{if(open&&!canExit())return;setOpen(v=>!v);};
  const award=(delta:number)=>{const account=owner.current,session=generation.current;if(!account)return;
   queue.current=queue.current.then(async()=>{if(owner.current!==account)return;const result=await api.recordEfficiencyEvent({delta,bucket:'focus'});if(owner.current===account)handler.current(result);}).catch(()=>{if(owner.current===account&&session===generation.current)setWarning('Не удалось начислить рейтинг за фокус.');});
@@ -22,16 +22,16 @@ export function useSimpleFocusSession(taskId:string|null,userId:string|undefined
  useEffect(()=>{locked.current=false;deadline.current=0;remainingRef.current=1500;awarded.current=0;generation.current++;setOpen(false);setMinutes(25);setRemaining(1500);setPhase('idle');setWarning('');setMessages([]);},[taskId,userId]);
  useEffect(()=>{const unload=(e:BeforeUnloadEvent)=>{if(locked.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',unload);return()=>window.removeEventListener('beforeunload',unload);},[]);
  const select=(value:number)=>{if(locked.current)return;setMinutes(value);remainingRef.current=value*60;setRemaining(value*60);};
- const play=()=>{if(phase==='running'){remainingRef.current=Math.max(0,Math.ceil((deadline.current-Date.now())/1000));setRemaining(remainingRef.current);setPhase('paused');return;}
+ const settleElapsed=()=>{const next=Math.max(0,Math.ceil((deadline.current-Date.now())/1000));remainingRef.current=next;setRemaining(next);const completed=Math.floor((minutes*60-next)/INTERVAL),count=completed-awarded.current;if(count>0){awarded.current=completed;award(BONUS*count);}return next;};
+ const play=()=>{if(phaseRef.current==='running'){const next=settleElapsed();if(next===0){locked.current=false;phaseRef.current='finished';setPhase('finished');}else{phaseRef.current='paused';setPhase('paused');}return;}
   if(!locked.current){awarded.current=0;setMessages([]);remainingRef.current=minutes*60;}
   if(remainingRef.current<=0)return;
-  locked.current=true;deadline.current=Date.now()+remainingRef.current*1000;setRemaining(remainingRef.current);setWarning('');setPhase('running');};
+  locked.current=true;phaseRef.current='running';deadline.current=Date.now()+remainingRef.current*1000;setRemaining(remainingRef.current);setWarning('');setPhase('running');};
  useEffect(()=>{
   if(phase!=='running'||!userId)return;
   const tick=()=>{
-   const next=Math.max(0,Math.ceil((deadline.current-Date.now())/1000));remainingRef.current=next;setRemaining(next);
-   const completed=Math.floor((minutes*60-next)/INTERVAL),count=completed-awarded.current;
-   if(count>0){awarded.current=completed;award(BONUS*count);}
+   if(phaseRef.current!=='running')return;
+   const next=settleElapsed();
    if(next===0){locked.current=false;phaseRef.current='finished';setPhase('finished');setWarning('');}
   };
   tick();const timer=window.setInterval(tick,250);return()=>window.clearInterval(timer);

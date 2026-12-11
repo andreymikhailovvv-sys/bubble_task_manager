@@ -619,7 +619,7 @@ export default function TestPage() {
         setCompletingTaskId(task.id);
         const progress=completionProgress(tasks,task,timeZone,new Date(),++completionSequence.current);
         if(progress)setCompletionQueue(queue=>[...queue,progress]);
-        const eligibleFocusBonus=task.parentTaskId===focusId&&focusSession.phase==='running';
+        const eligibleFocusBonus=!!focusId&&task.parentTaskId===focusId&&focusSession.phase==='running';
         void api.recordEfficiencyEvent({ delta: task.parentTaskId ? 1.2 : 4, bucket: 'task' })
           .then(score=>{setUser(current=>current?{...current,...score}:current);if(eligibleFocusBonus)focusSession.awardAction(1.2);})
           .catch(()=>undefined);
