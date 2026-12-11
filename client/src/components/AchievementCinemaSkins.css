@@ -6,7 +6,7 @@
 .cinema-doctor-arm{transform-box:view-box;animation:cinema-lift-arms .55s cubic-bezier(.2,.8,.3,1) both}
 .cinema-doctor-left{transform-origin:129px 194px}
 .cinema-doctor-right{transform-origin:301px 194px;animation-name:cinema-lift-right}
-.cinema-time-stone-rise{animation:cinema-stone-rise .85s .1s cubic-bezier(.18,.75,.3,1) both}
+.cinema-time-stone-rise{transform-box:fill-box;transform-origin:center;animation:cinema-stone-rise .85s .1s cubic-bezier(.18,.75,.3,1) both}
 .cinema-time-stone{animation:cinema-stone-float 2.4s .95s ease-in-out infinite}
 .cinema-green-aura{transform-box:fill-box;transform-origin:center;animation:cinema-pulse 1.8s .8s ease-in-out infinite}
 .cinema-green-orbit{transform-box:view-box;transform-origin:215px 178px;animation:cinema-rotate 4s linear infinite}
@@ -16,7 +16,7 @@
 .planik-mascot[data-mode=hover] .cinema-potter-scar{animation:cinema-scar-glow 1.7s .45s ease-in-out infinite alternate}
 .planik-mascot[data-mode=hover] .cinema-jedi-belt-hilt{opacity:0}
 .cinema-jedi-draw{transform-box:view-box;transform-origin:301px 194px;animation:cinema-jedi-draw .55s cubic-bezier(.18,.75,.3,1) both}
-.cinema-saber-blade{transform-origin:0 -19px;transform-box:view-box;animation:cinema-saber-ignite .36s .58s cubic-bezier(.2,.7,.3,1) both}
+.cinema-saber-blade{transform-origin:center bottom;transform-box:fill-box;animation:cinema-saber-ignite .36s .58s cubic-bezier(.2,.7,.3,1) both}
 .cinema-saber-aura{animation:cinema-pulse-opacity 1.3s .95s ease-in-out infinite alternate;filter:drop-shadow(0 0 5px #41caff)}
 @keyframes cinema-rotate{to{transform:rotate(360deg)}}
 @keyframes cinema-lift-arms{from{transform:rotate(38deg);opacity:0}to{transform:none;opacity:1}}
