@@ -51,7 +51,8 @@ test('Economic mascot reuses the real Planik SVG and animations with its own pal
   // explicit Economic variant; returning to planner restores its own skin.
   assert.match(mascot, /const variant = baseVariant === 'planner' && swap==='economic' \? 'economic' : baseVariant/);
   assert.match(mascot, /const baseSkinId = skinOverride \?\? identity\?\.skinId \?\? 'classic'/);
-  assert.match(mascot, /const skinId = baseVariant === 'planner' && swap==='economic' \? economicSkinId \?\? 'classic' : baseSkinId/);
+  assert.match(mascot, /const selectedAppearance = baseVariant === 'planner' && swap==='economic' \? economicSkinId \?\? 'classic' : baseSkinId/);
+  assert.match(mascot, /const \{skinId,accessories\}=decodeAccessorySkin\(selectedAppearance\)/);
   assert.match(mascot, /setSwap\('economic'\)/);
   assert.match(mascot, /setSwap\('planner'\)/);
   assert.match(mascotCss, /\.planik-mascot--economic \.planik-body-stop-start/);
