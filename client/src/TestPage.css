@@ -3811,3 +3811,15 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) button.tp-description-no
 @keyframes tp-focus-warning-life{0%,100%{opacity:0}7%,85%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.tp-simple-focus-side .tp-focus-bonus-toast,.tp-focus-bonus-toast>span,.tp-root .tp-focus-exit-warning{animation:none;}}
 @media(prefers-reduced-motion:reduce){.tp-root .tp-focus-actions>.tp-focus-timer-toggle{animation:none;}}
+
+/* Brandbook: clean comment cards and shared footer dimensions. */
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-focus-actions>button.tp-subtask-comments-action{--tp-control-final-fill:#a96932;--tp-control-final-ink:#fff;--tp-control-final-border:#a96932;background:#a96932!important;color:#fff!important;border-color:#a96932!important;}
+body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-focus-actions>button.tp-subtask-comments-action:not(:disabled):hover{--tp-control-final-fill:#925724;background:#925724!important;color:#fff!important;}
+.tp-root .tp-shared-comments{gap:9px;padding:2px;}
+.tp-root .tp-shared-comments article{display:grid;gap:7px;min-width:0;background:var(--tp-panel2);background-clip:padding-box;border:1px solid var(--tp-border);border-radius:13px;padding:12px;overflow:hidden;}
+.tp-root .tp-shared-comments article>header{padding:0;background:transparent;border:0;align-items:center;}
+.tp-root .tp-shared-comments article>p{margin:0;line-height:1.55;}
+.tp-root .tp-comment-reply-quote{margin:0;padding:7px 10px;border-left:3px solid var(--tp-brand);border-radius:5px;background:var(--tp-panel);display:grid;gap:3px;color:var(--tp-muted);font-size:11px;overflow-wrap:anywhere;}
+.tp-root .tp-comment-reply{justify-self:start;display:inline-flex;font-size:12px;font-weight:600;color:var(--tp-edit-text);padding:4px 0;background:none;border:0;}
+.tp-root .tp-comment-footer{display:flex;justify-content:flex-end;padding:0;border:0;}
+.tp-root .tp-comment-footer>.tp-comment-send{min-height:37px;padding:9px 12px;font-size:12px;line-height:1.2;border-radius:10px;display:inline-flex;align-items:center;gap:7px;}

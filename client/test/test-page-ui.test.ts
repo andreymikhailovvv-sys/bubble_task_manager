@@ -916,5 +916,6 @@ test('simple focus uses an out-of-flow timer, transient anchored warnings and un
  assert.match(styles,/\.tp-simple-focus-timer\{[^}]*overflow:hidden/);
  const mascot=read('../src/components/PlanikMascot.tsx');
  assert.match(mascot,/planik-rating-gain/);
- assert.match(mascot,/now-start-900/);
+ assert.match(mascot,/const elapsed=now-start;/);
+ assert.match(mascot,/value.toFixed\(1\)/);
 });
