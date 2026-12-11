@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {goalProgress,remainingGoalTime} from '../src/lib/plannerGoalProgress';
+import {crossedRatingMilestones} from '../src/lib/ratingMilestones';
+import type {PlannerGoal} from '../src/lib/types';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const entry = read('../src/main.tsx');
@@ -916,5 +919,26 @@ test('simple focus uses an out-of-flow timer, transient anchored warnings and un
  assert.match(styles,/\.tp-simple-focus-timer\{[^}]*overflow:hidden/);
  const mascot=read('../src/components/PlanikMascot.tsx');
  assert.match(mascot,/planik-rating-gain/);
- assert.match(mascot,/now-start-900/);
+ assert.match(mascot,/const elapsed=now-start;/);
+ assert.match(mascot,/value.toFixed\(1\)/);
+});
+
+
+test('goal progress preserves small percentages and reflects actual stage status',()=>{
+ const goal={kind:'quantity',target:1000000,count:500,tasks:[]} as unknown as PlannerGoal;
+ assert.equal(goalProgress(goal).percent,0.05);
+ const staged={kind:'stages',tasks:[{id:'one',status:'DONE'},{id:'two',status:'TODO'}]} as unknown as PlannerGoal;
+ assert.equal(goalProgress(staged).percent,50);
+ assert.equal(goalProgress({...staged,tasks:[]}).percent,0);
+});
+test('goal deadline uses calendar months and days',()=>{
+ const now=new Date('2026-01-15T12:00:00Z');
+ assert.equal(remainingGoalTime('2027-03-15T12:00:00Z',now,'UTC'),'Осталось 1 год и 2 мес.');
+ assert.equal(remainingGoalTime('2026-04-25T12:00:00Z',now,'UTC'),'Осталось 3 мес. и 10 дней');
+ assert.equal(remainingGoalTime('2026-01-14T12:00:00Z',now,'UTC'),'Срок истёк');
+});
+test('rating milestones queue only newly reached thresholds',()=>{
+ assert.deepEqual(crossedRatingMilestones(29,81,[]),[30,50,80]);
+ assert.deepEqual(crossedRatingMilestones(25,100,[30,50]),[80,100]);
+ assert.deepEqual(crossedRatingMilestones(90,20,[]),[]);
 });

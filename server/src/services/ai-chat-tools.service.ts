@@ -1,3 +1,4 @@
+import { GOAL_TOOLS, plannerGoalsService, prepareGoalAction, sameGoalAction, type GoalAction } from './planner-goals.service.js';
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
 import { PRODUCTION_RUN_CODE_TOOL,runProductionCode,samePreparedCodeAction } from './ai-production-code-mode.service.js';
@@ -74,6 +75,7 @@ export const PLANNER_FINANCE_CONTEXT_TOOL = {
   parameters:{type:'object',properties:{},required:[],additionalProperties:false}
 } as const;
 export const AI_CHAT_OPENAI_TOOLS = [
+  ...GOAL_TOOLS,
   PLANNER_FINANCE_CONTEXT_TOOL,
   FINANCE_LOOKUP_TOOL,
   FINANCE_TOOL,
@@ -444,7 +446,8 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
   // Freeze relative dates when the user's request starts, not on later approval.
   const dateResolutionNow = input.lab?.now ?? new Date(startedAt);
   const resolvedItemIds = new Set<string>(); const resolvedSphereIds = new Set<string>();
-  const preparedTaskActions: Array<PlannerActionInput | NoteProposalAction | CreateNoteProposalAction | CreateHabitProposalAction | ExistingHabitProposalAction> = [];
+  const preparedTaskActions: Array<PlannerActionInput | NoteProposalAction | CreateNoteProposalAction | CreateHabitProposalAction | ExistingHabitProposalAction | GoalAction> = [];
+  const readGoals=new Map<string,string>();
   const readDescriptions = new Map<string, { description: string | null; parentTaskId: string | null }>();
   const readHabits = new Map<string, { updatedAt: string }>();
   const preparedHabitIds = new Set<string>();
@@ -974,6 +977,18 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
           } catch (error) {
             return { ok: false, code: 'INVALID_HABIT', message: error instanceof Error ? error.message : 'Неверные параметры привычки.' };
           }
+        }
+        if(name==='list_goals'){
+          if(input.lab)return {ok:false,code:'LAB_TOOL_DISABLED'};
+          const goals=await plannerGoalsService.list(input.userId);goals.forEach(goal=>readGoals.set(goal.id,goal.updatedAt.toISOString()));return {ok:true,goals};
+        }
+        if(name==='goal_action'){
+          if(input.lab)return {ok:false,code:'LAB_TOOL_DISABLED'};
+          if(preparedTaskActions.length>=MAX_BATCH_TASK_ACTIONS)return {ok:false,code:'TOO_MANY_ACTIONS'};
+          try{const action=await prepareGoalAction(input.userId,value,readGoals,resolvedItemIds,resolvedSphereIds);
+          if(preparedTaskActions.some(a=>sameGoalAction(a as Record<string,unknown>,action)))return {ok:false,code:'GOAL_ALREADY_PREPARED',message:'Объедините изменения одной цели в одном вызове.'};
+          preparedTaskActions.push(action);return {ok:true,status:'prepared',message:'Изменение цели подготовлено, но не сохранено до подтверждения.'};
+          }catch(error){return {ok:false,code:'INVALID_GOAL',message:error instanceof Error?error.message:'Некорректная цель.'};}
         }
         if (name === 'create_note') {
           if (noteCreated) return { ok: false, code: 'NOTE_ALREADY_PREPARED', message: 'Предложение создания заметки уже подготовлено.' };

@@ -13,6 +13,7 @@ const TestPage = React.lazy(() => import('./TestPage'));
 const TestMainPage = React.lazy(() => import('./TestMainPage'));
 const PublicPages = React.lazy(() => import('./PublicPages'));
 import CookieBanner from './components/CookieBanner';
+import { RatingCentralNotices } from './components/RatingCentralNotices';
 const TelegramAuthPage = React.lazy(() => import('./TelegramAuthPage'));
 const AuthEmailPage = React.lazy(() => import('./AuthEmailPage'))
 import { api } from './lib/api';
@@ -200,6 +201,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               ? <MiniApp runtime="web" />
               : <App />}
       </React.Suspense>
+      {!isClassicTimelineFrame && !isAndroidMascotRoute && !isAndroidPlanikRoute && !isMiniAppRoute && !isTelegramAuthRoute && !isAccountEmailRoute && !isAdminRoute && !isPublicRoute && !isCodeModeLabRoute ? <RatingCentralNotices/> : null}
       {!isClassicTimelineFrame && !isAndroidMascotRoute && !isBusinessRoute && !isMiniAppRoute && !isAndroidPlanikRoute && !isTelegramAuthRoute && !isAdminRoute && !isCodeModeLabRoute ? <CookieBanner /> : null}
     </AppErrorBoundary>
   </React.StrictMode>

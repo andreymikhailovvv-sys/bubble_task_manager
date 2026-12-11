@@ -11,6 +11,7 @@ import { buildManualRecurrence, defaultRecurrenceSlots, loadManualRecurrence, re
 type Props = {
   task?: Task;
   initialDueDate?: string;
+  lockedSphereId?:string|null;
   parentTask?: Task;
   spheres: Sphere[];
   tasks?: Task[];
@@ -50,14 +51,14 @@ function toIso(value:string) {
   if(!Number.isFinite(date.getTime()))throw new Error('Проверьте дату и время.');
   return date.toISOString();
 }
-export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete,onOpenCollaboration}:Props) {
+export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete,onOpenCollaboration,lockedSphereId}:Props) {
   const isSubtask=Boolean(parentTask||task?.parentTaskId);
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
   const [notesOpen,setNotesOpen]=useState(false);
   const [dueDate,setDueDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):initialDueDate||'');
   const [importance,setImportance]=useState(task?.importance??3);
-  const [sphereId,setSphereId]=useState(task?.sphereId??parentTask?.sphereId??'');
+  const [sphereId,setSphereId]=useState(lockedSphereId!==undefined?lockedSphereId??'':task?.sphereId??parentTask?.sphereId??'');
   const [reminder,setReminder]=useState(!task?'0':task.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
   const [monitoring,setMonitoring]=useState(Boolean(task?.aiMonitoringEnabled));
   const [monitoringModel,setMonitoringModel]=useState<AiChatModel>(task?.aiMonitoringModel||'gpt-6-luna');
@@ -140,7 +141,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
           <button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>Редактировать описание</button>
         </div>
         {!isSubtask&&<div className="tp-task-settings-row"><label htmlFor="tp-task-sphere"><span className="tp-task-field-icon" style={{background:'var(--tp-create)'}} aria-hidden="true"><FolderKanban size={15}/></span>Сектор</label>
-          <select id="tp-task-sphere" className="tp-task-native-select" value={sphereId||''}
+          <select id="tp-task-sphere" className="tp-task-native-select" value={sphereId||''} disabled={lockedSphereId!==undefined}
             onChange={e=>setSphereId(e.target.value)}>
             <option value="">Без сектора</option>{spheres.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select></div>}
@@ -169,7 +170,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
               {models.map(m=><option value={m.value} key={m.value}>{m.label}</option>)}
             </select></div>}
           <div className="tp-task-settings-row"><label htmlFor="tp-task-repeat"><span className="tp-task-field-icon" style={{background:'var(--tp-complete)'}} aria-hidden="true"><Repeat size={15}/></span>Повторение</label>
-            <button id="tp-task-repeat" type="button" className={'tp-setting-toggle'+(recurring?' on':'')}
+            <button id="tp-task-repeat" type="button" disabled={lockedSphereId!==undefined} className={'tp-setting-toggle'+(recurring?' on':'')}
               role="switch" aria-checked={recurring} onClick={()=>setRecurring(x=>!x)}>
               {recurring?'Включено':'Выключено'}</button></div>
           {recurring&&<div className="tp-task-recurrence">

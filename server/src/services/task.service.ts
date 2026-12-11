@@ -13,6 +13,7 @@ interface TaskInput {
   title?: string;
   description?: string | null;
   sphereId?: string | null;
+  goalId?:string|null;
   parentTaskId?: string | null;
   importance?: number | string;
   urgency?: number | string;
@@ -298,6 +299,8 @@ export const taskService = {
     if (isReminder && (!input.dueDate || !Number.isFinite(new Date(input.dueDate).getTime()))) throw new TypeError('Для напоминания нужны дата и время.');
     if (isReminder && input.parentTaskId) throw new TypeError('Напоминание не может быть подзадачей.');
     const isSubtask = Boolean(input.parentTaskId);
+    const goal=input.goalId?await prisma.plannerGoal.findFirst({where:{id:input.goalId,userId,kind:'stages'},select:{id:true,sphereId:true}}):null;
+    if(input.goalId&&(!goal||isSubtask||isEvent||isReminder||input.isRecurring||input.sphereId!==goal.sphereId))throw new TypeError('Новая задача должна быть обычной задачей в секторе этапной цели.');
     const importance = toNumber(input.importance ?? 3, 'importance');
     const urgency = toNumber(input.urgency ?? 3, 'urgency');
     const recurrenceSchedule = (!isSubtask && input.recurrenceJson && typeof input.recurrenceJson === 'object'
@@ -337,6 +340,7 @@ export const taskService = {
         user: { connect: { id: userId } },
         description: input.description,
         sphere: input.sphereId ? { connect: { id: input.sphereId } } : undefined,
+        goal: goal?{connect:{id:goal.id}}:undefined,
         parentTask: !isEvent && !isReminder && input.parentTaskId ? { connect: { id: input.parentTaskId } } : undefined,
         taskType: isReminder ? 'REMINDER' : isEvent ? 'EVENT' : 'TASK',
         location: isEvent ? (input.location ?? null) : null,
@@ -381,6 +385,7 @@ export const taskService = {
     const currentTask = await prisma.task.findFirstOrThrow({
       where: { id, AND: [taskAccessWhere(userId)] }
     });
+    if(currentTask.goalId&&(input.sphereId!==undefined&&input.sphereId!==currentTask.sphereId||input.parentTaskId||input.isRecurring===true||input.taskType&&input.taskType!=='TASK'))throw new TypeError('Задача привязана к цели. Сначала отвяжите её, чтобы изменить сектор или тип.');
     if (currentTask.collaborationId && input.collaborationScope === 'all' && currentTask.userId !== userId) throw new Error('Only collaboration owner can update everyone');
     if (input.aiMonitoringEnabled === true &&
         (currentTask.userId !== userId || currentTask.collaborationId || currentTask.parentTaskId || currentTask.taskType !== 'TASK')) {
@@ -768,6 +773,7 @@ export const taskService = {
   },
   createShareLink: async (id: string, userId: string) => {
     const task = await prisma.task.findFirstOrThrow({ where: { id, parentTaskId: null, AND: [taskAccessWhere(userId)] } });
+    if(task.goalId)throw new TypeError('Сначала отвяжите задачу от личной цели.');
     let collaboration = task.collaborationId ? await prisma.collaborativeTask.findUniqueOrThrow({ where: { id: task.collaborationId } }) : null;
     if (!collaboration) {
       collaboration = await prisma.$transaction(async (tx) => {

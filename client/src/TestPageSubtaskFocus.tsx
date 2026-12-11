@@ -115,7 +115,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
         showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
         <button type="button" className="tp-secondary tp-focus-delete" disabled={saving||completing} onClick={()=>void navigate(onDelete)}><Trash2 size={16}/> Удалить</button>
-        {onOpenComments&&<button type="button" className="tp-secondary tp-action-shared" disabled={saving} onClick={()=>void navigate(onOpenComments)}><MessageCircle size={16}/> Комментарии{task.unreadCommentCount?' ('+task.unreadCommentCount+')':''}</button>}
+        {onOpenComments&&<button type="button" className="tp-secondary tp-action-shared tp-subtask-comments-action" disabled={saving} onClick={()=>void navigate(onOpenComments)}><MessageCircle size={16}/> Комментарии{task.unreadCommentCount?' ('+task.unreadCommentCount+')':''}</button>}
         <button type="button" className="tp-secondary tp-task-config-action" disabled={saving} onClick={()=>void navigate(onSettings)}>
           <Settings2 size={16}/> Настроить подзадачу</button>
         <button type="button" className="tp-primary tp-ask-ai tp-action-feature tp-action-soft" disabled={saving} onClick={()=>void navigate(onAskAi)}>

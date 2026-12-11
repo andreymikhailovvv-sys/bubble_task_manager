@@ -283,6 +283,7 @@ export const PlanikMascot = memo(function PlanikMascot({
       onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFileHover(false);}}
       onDrop={event=>{if(!onFilesDrop||!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setFileHover(false);const files=Array.from(event.dataTransfer.files);if(files.length)onFilesDrop(files);}}
       data-completion={showCompletion ? "true" : undefined}
+      data-rating-celebration={showCompletion&&!completion&&rating?"true":undefined}
       data-arriving={arriving}
       data-finance-leaving={leaving || undefined}
       data-skin={skinId}
@@ -606,20 +607,20 @@ function RatingSign({progress}:{progress:RatingCelebration}){
   let frame=0;const start=performance.now();
   const ease=(n:number)=>1-Math.pow(1-Math.min(1,Math.max(0,n)),3);
   const tick=(now:number)=>{
-   const elapsed=now-start-900;
+   const elapsed=now-start;
    const next=elapsed<=0?0:elapsed<850?before*ease(elapsed/850):before+(after-before)*ease((elapsed-850)/700);
    setValue(next);if(elapsed<1550)frame=requestAnimationFrame(tick);
   };
   frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
  },[before,after]);
  const circumference=2*Math.PI*26,base=circumference*Math.min(value,before)/100,gain=circumference*Math.max(0,value-before)/100;
- return <span className="planik-completion-sign"><span className="primary-widget-metric planik-completion-card planik-rating-sign" data-scope="rating" aria-label={'Рейтинг эффективности '+after.toFixed(2)}>
+ return <span className="planik-completion-sign"><span className="primary-widget-metric planik-completion-card planik-rating-sign" data-scope="rating" aria-label={'Рейтинг эффективности '+after.toFixed(1)}>
  <span className="primary-widget-metric-title">Рейтинг эффективности</span>
  <span className="planik-rating-orb"><svg viewBox="0 0 64 64" aria-hidden="true">
  <defs><linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#9561f0"/><stop offset="100%" stopColor="#ef83c9"/></linearGradient></defs>
  <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" opacity=".14" strokeWidth="5"/>
  <circle className="planik-rating-base" cx="32" cy="32" r="26" fill="none" stroke="#20b99a" strokeWidth="5" strokeDasharray={base+' '+(circumference-base)} transform="rotate(-90 32 32)"/>
  <circle className="planik-rating-gain" cx="32" cy="32" r="26" fill="none" stroke={'url(#'+gradientId+')'} strokeWidth="5" strokeDasharray={gain+' '+(circumference-gain)} strokeDashoffset={-circumference*before/100} transform="rotate(-90 32 32)"/>
- </svg><strong>{value.toFixed(2).replace(/\.?0+$/,'')||'0'}</strong></span>
- <small className="planik-rating-gain-label">+{(after-before).toFixed(2)} рейтинга</small></span></span>;
+ </svg><strong>{value.toFixed(1)}</strong></span>
+ <small className="planik-rating-gain-label">+{(after-before).toFixed(1)} рейтинга</small></span></span>;
 }

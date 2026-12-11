@@ -65,6 +65,7 @@ export function selectPilotTools(question:string|undefined,required?:string,cont
     if(changing)add('create_note','update_note');
   }
   if(habit){add('list_habits');if(changing)add('create_habit','complete_habit','update_habit');}
+  if(/(?:цел[ьи]|целями|целях|целей|целью|этапн|количественн|отжиман)/i.test(scope))add('list_goals','goal_action','search_tasks','list_tasks','list_sectors');
   if(financePattern.test(scope))add('read_economic_overview','find_economic_records','propose_economic_changes');
   if(mailPattern.test(scope)||context.assistantKind==='mail')add('search_mailbox','prepare_mail_send');
   if(telegramPattern.test(scope)||context.assistantKind==='telegram')add('request_telegram_chat_read','prepare_telegram_send');
@@ -119,6 +120,7 @@ const PILOT_TOOL_CATALOG:Record<string,string>={
  run_code:'код для нескольких связанных действий с задачами, заметками, привычками, финансами, почтой и документами, выборки, сравнения, группировки и расчётов без передачи больших списков модели; для одной операции или готового массового инструмента лучше обычный вызов',
  search_workspace:'поиск задач и заметок вместе',search_notes:'поиск заметок',read_note:'полный текст найденной заметки',create_note:'карточка создания заметки',update_note:'карточка изменения заметки',
  search_tasks:'поиск задач и подзадач',list_tasks:'полный список по фильтрам и датам',get_task:'полная задача с описаниями',get_task_summary:'краткая карточка задачи',list_sectors:'секторы пользователя',task_action:'карточка изменения или создания задачи, события, напоминания, подзадачи',task_actions:'пакет изменений задач',edit_task_description:'редактирование описания задачи',bulk_reschedule_tasks:'перенос всех просроченных обычных задач',
+ list_goals:'список количественных и этапных целей',goal_action:'создать цель, привязать этапы, изменить количество или выполнить этап',
  list_habits:'расписание и прогресс привычек',create_habit:'карточка новой привычки',complete_habit:'отметка выполнения привычки',update_habit:'изменение привычки',
  read_economic_overview:'счета, балансы, категории, долги и операции',find_economic_records:'поиск финансовых записей',propose_economic_changes:'карточки финансовых действий',
  search_mailbox:'поиск и чтение почты',prepare_mail_send:'карточка письма для отправки',request_telegram_chat_read:'согласие на чтение Telegram',prepare_telegram_send:'карточка сообщения Telegram',

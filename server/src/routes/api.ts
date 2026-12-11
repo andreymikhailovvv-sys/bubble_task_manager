@@ -1,3 +1,4 @@
+import { plannerGoalsService } from '../services/planner-goals.service.js';
 import { getAssistantSettingsProposal, applyAssistantSettingsProposal } from '../services/assistant-settings-proposal.service.js';
 import { getMascotWardrobe, equipMascotSkin } from '../services/mascot-wardrobe.service.js';
 import { requireSubscriptionFeature, SubscriptionAccessError, type PremiumFeature } from '../services/subscription-access.service.js';
@@ -1934,6 +1935,13 @@ apiRouter.get('/spheres', requireAuth, sphereController.list);
 apiRouter.post('/spheres', requireAuth, sphereController.create);
 apiRouter.patch('/spheres/:id', requireAuth, sphereController.update);
 apiRouter.delete('/spheres/:id', requireAuth, sphereController.remove);
+apiRouter.get('/goals', requireAuth, asyncHandler(async(req,res)=>{res.json(await plannerGoalsService.list(req.user!.id));}));
+apiRouter.post('/goals', requireAuth, asyncHandler(async(req,res)=>{res.status(201).json(await plannerGoalsService.create(req.user!.id,req.body));}));
+apiRouter.patch('/goals/:id', requireAuth, asyncHandler(async(req,res)=>{res.json(await plannerGoalsService.update(req.user!.id,req.params.id,req.body));}));
+apiRouter.delete('/goals/:id', requireAuth, asyncHandler(async(req,res)=>{res.json(await plannerGoalsService.remove(req.user!.id,req.params.id));}));
+apiRouter.post('/goals/:id/adjust', requireAuth, asyncHandler(async(req,res)=>{res.json(await plannerGoalsService.adjust(req.user!.id,req.params.id,req.body?.delta));}));
+apiRouter.post('/goals/:id/tasks', requireAuth, asyncHandler(async(req,res)=>{res.json(await plannerGoalsService.add(req.user!.id,req.params.id,req.body));}));
+apiRouter.delete('/goals/:id/tasks/:taskId', requireAuth, asyncHandler(async(req,res)=>{res.json(await plannerGoalsService.detach(req.user!.id,req.params.id,req.params.taskId));}));
 apiRouter.get('/tasks', requireAuth, asyncHandler(taskController.list));
 apiRouter.post('/tasks', requireAuth, asyncHandler(taskController.create));
 apiRouter.patch('/tasks/:id', requireAuth, asyncHandler(taskController.update));

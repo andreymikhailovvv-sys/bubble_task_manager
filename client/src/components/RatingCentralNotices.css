@@ -1,0 +1,15 @@
+.central-notice-backdrop{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:20px;background:#0007;backdrop-filter:blur(8px);--cn-bg:#faf9fc;--cn-ink:#252537;--cn-muted:#647084;--cn-edge:#dfe1ea;--cn-close:#f3f5f7;--cn-close-hover:#e3e8ee;--cn-track:#e5e3ed;}
+body[data-theme=dark] .central-notice-backdrop,html[data-theme=dark] .central-notice-backdrop{--cn-bg:#242331;--cn-ink:#f1eef5;--cn-muted:#b6b2c4;--cn-edge:#514c63;--cn-close:#393744;--cn-close-hover:#4a4655;--cn-track:#454052;}
+.central-notice-card{position:relative;display:grid;justify-items:center;gap:12px;width:min(440px,100%);box-sizing:border-box;padding:32px 25px;border:1px solid var(--cn-edge);border-radius:24px;overflow:hidden;background:var(--cn-bg);background-clip:padding-box;color:var(--cn-ink);box-shadow:0 20px 70px #0006;text-align:center;animation:central-notice-in .3s ease both;}
+.central-notice-card>svg{color:#a476e5;}
+.central-notice-eyebrow{font-size:11px;letter-spacing:.13em;font-weight:700;color:var(--cn-muted);}
+.central-notice-card h2{margin:0;font-size:21px;font-weight:750;}
+.central-notice-card p{margin:0;color:var(--cn-muted);font-size:13px;line-height:1.5;}
+.central-notice-close{position:absolute;right:13px;top:13px;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--cn-edge);border-radius:50%;background:var(--cn-close);color:var(--cn-ink);box-shadow:0 2px 6px #0002;}
+.central-notice-close:hover{background:var(--cn-close-hover);}
+.central-notice-rating{width:128px;height:128px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#a477ed 0%,#d87ebc var(--rating),var(--cn-track) var(--rating));animation:central-notice-rating .65s ease both;}
+.central-notice-rating strong{width:109px;height:109px;border-radius:50%;background:var(--cn-bg);display:grid;place-content:center;font-size:35px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;}
+.central-notice-rating small{font-size:12px;color:var(--cn-muted);font-weight:500;}
+@keyframes central-notice-in{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes central-notice-rating{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.central-notice-card,.central-notice-rating{animation:none;}}

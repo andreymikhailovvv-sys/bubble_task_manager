@@ -15,6 +15,7 @@ type FinancePayload = Record<string, Value>;
 type FinanceOptions = { accounts: Array<{id:string;name:string;isPrimary:boolean}>; categories:Array<{kind:string;name:string}> };
 
 const taskLabels: Record<string,string> = {
+  goal_create:'Новая цель',goal_attach:'Добавление этапов',goal_create_task:'Новые этапы',goal_adjust:'Количество цели',goal_complete_task:'Выполнение этапа',
   set_recurrence:'Повторение задачи',
   create_task:'Новая задача',create_subtask:'Новая подзадача',create_event:'Событие',
   update_task:'Изменение задачи',update_subtask:'Изменение подзадачи',
@@ -186,7 +187,7 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
     }catch(cause){setError(messageOf(cause));}finally{setBusy(false);}
   };
   return <div className="tp-proposal" data-test-task-proposal={proposal.id}>
-    <div className="tp-proposal-head"><ClipboardCheck size={19}/><div><strong>Изменения задач</strong><small>{proposal.operations.length} действий · {statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
+    <div className="tp-proposal-head"><ClipboardCheck size={19}/><div><strong>{proposal.operations.some(item=>item.type.startsWith("goal_"))?"Изменения целей":"Изменения задач"}</strong><small>{proposal.operations.length} действий · {statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
     <div className="tp-proposal-items">{proposal.operations.map((item,i)=><div className="tp-proposal-item" key={i}>
       {checkup&&proposal.status==='PENDING'&&<input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i].sort((a,b)=>a-b):old.filter(k=>k!==i))}/>}
       <div><small>{taskLabels[item.type]||'Изменение'}</small><strong>{item.editable?.title||item.title}</strong>
@@ -200,7 +201,7 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
         <button type="button" className="tp-secondary tp-action-edit" disabled={busy} onClick={()=>setEditing(true)}><Pencil size={15}/> Изменить</button>}
       {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy||(checkup&&!selected.length)} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
         <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
-      {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
+      {proposal.status==='APPLIED'&&!proposal.operations.some(item=>item.type.startsWith('goal_'))&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
     </div>
     {!checkup&&!telegram&&<label className="tp-autoapply"><input type="checkbox" checked={autoApply} disabled={busy} onChange={e=>void toggle(e.target.checked)}/>Применять новые изменения автоматически</label>}
     {editing&&<EditModal title="Изменить задачи" onClose={()=>setEditing(false)} onSave={()=>void edit()} busy={busy}>
