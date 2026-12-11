@@ -2607,13 +2607,14 @@ const taskProposalSameOrigin = (req: Request, res: Response, next: NextFunction)
   next();
 };
 // The order is owned by the authenticated account, not a browser or device.
-const primarySidebarWidgetIds = ['upcoming', 'completed', 'habits', 'progress', 'sectors', 'notes'];
+const primarySidebarWidgetIds = ['achievements', 'upcoming', 'completed', 'habits', 'progress', 'sectors', 'notes'];
 apiRouter.get('/user/primary-sidebar-order', requireAuth, asyncHandler(async (req, res) => {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { primarySidebarOrder: true } });
   res.set('Cache-Control', 'private, no-store').json({ order: user.primarySidebarOrder });
 }));
 apiRouter.put('/user/primary-sidebar-order', requireAuth, taskProposalSameOrigin, asyncHandler(async (req, res) => {
-  const order: unknown = req.body?.order;
+  const supplied:unknown=req.body?.order;
+  const order=Array.isArray(supplied)&&!supplied.includes('achievements')?['achievements',...supplied]:supplied;
   if (!Array.isArray(order) || order.length !== primarySidebarWidgetIds.length ||
       new Set(order).size !== primarySidebarWidgetIds.length ||
       !order.every(id => typeof id === 'string' && primarySidebarWidgetIds.includes(id))) {
