@@ -5,10 +5,12 @@ import { readFileSync } from 'node:fs';
 import { MASCOT_SKINS, effectiveMascotSkin, findMascotSkin } from '../src/config/mascot-skins.js';
 import { wardrobeState } from '../src/services/mascot-wardrobe.service.js';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
-test('only released skins are available; maestro is free and max inherits northern',()=>{
+test('only released skins are available; maestro requires level six and max inherits northern',()=>{
  assert.deepEqual(MASCOT_SKINS.map(s=>[s.variant,s.id,s.rank]),[['planner','classic',0],['planner','cat',0],['planner','northern',2],['planner','maestro',0],['planner','zoomer',2],['planner','pirate',2],['planner','wizard',3],['planner','ninja',3],['planner','space',3],['economic','classic',0],['economic','cat',0],['economic','king',3],['economic','banker',2]]);
  assert.equal(findMascotSkin('planner','aviator'),undefined);
- assert.equal(effectiveMascotSkin('planner','maestro',0),'maestro');
+ assert.equal(effectiveMascotSkin('planner','maestro',0),'classic');
+ assert.equal(effectiveMascotSkin('planner','maestro',3),'classic');
+ assert.equal(effectiveMascotSkin('planner','maestro',0,new Set([6])),'maestro');
  assert.equal(effectiveMascotSkin('planner','northern',1),'classic');
  assert.equal(effectiveMascotSkin('planner','northern',2),'northern');
  assert.equal(effectiveMascotSkin('planner','wizard',2),'classic');
@@ -120,14 +122,15 @@ test('adventure skins respect tiers, keep the covered eye hidden outside hover a
  assert.match(art,/className="ninja-ready"/);
 });
 
-test('both cat outfits are free even after expiration and preserve independent selections',()=>{
+test('both cat outfits require level five, persist after expiry and preserve independent selections',()=>{
  for(const variant of ['planner','economic'] as const){
   assert.equal(findMascotSkin(variant,'cat')?.rank,0);
-  for(const rank of [0,1,2,3])assert.equal(effectiveMascotSkin(variant,'cat',rank),'cat');
+  for(const rank of [0,1,2,3]){assert.equal(effectiveMascotSkin(variant,'cat',rank),'classic');assert.equal(effectiveMascotSkin(variant,'cat',rank,new Set([5])),'cat');}
  }
  const base={id:'u',subscriptionPlan:'pro',subscriptionExpiresAt:new Date('2026-11-01'),plannerMascotSkin:'cat',economicMascotSkin:'cat'};
- assert.deepEqual(wardrobeState(base,new Date('2026-11-24')).selected,{planner:'cat',economic:'cat'});
- assert.deepEqual(wardrobeState({...base,economicMascotSkin:'classic'},new Date('2026-11-24')).selected,{planner:'cat',economic:'classic'});
+ assert.deepEqual(wardrobeState(base,new Date('2026-11-24')).selected,{planner:'classic',economic:'classic'});
+ assert.deepEqual(wardrobeState(base,new Date('2026-11-24'),new Set([5])).selected,{planner:'cat',economic:'cat'});
+ assert.deepEqual(wardrobeState({...base,economicMascotSkin:'classic'},new Date('2026-11-24'),new Set([5])).selected,{planner:'cat',economic:'classic'});
  const rig=read('../../client/src/components/PlanikMascot.tsx');
  const art=read('../../client/src/components/CatMascotEars.tsx');
  const css=read('../../client/src/components/PlanikMascot.css');

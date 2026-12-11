@@ -4,6 +4,8 @@ import type {EfficiencyBucketKey} from './efficiency-rating.service.js';
 import {prisma} from '../db/prisma.js';
 import {ACHIEVEMENT_LEVELS_V2,type AchievementMetricV2} from '../config/planner-achievements-v2.js';
 import {projectEfficiencyScores} from './efficiency-rating.service.js';
+import {MASCOT_ACCESSORIES} from '../config/mascot-accessories.js';
+import {MASCOT_SKINS} from '../config/mascot-skins.js';
 import {ratingStreakDays,readEventNumber} from './planner-achievement-metrics.js';
 
 type Metric='workspaceEntry'|'firstTask'|'firstHabit'|'tasks'|'subtasks'|'combined'|'habitStreak'|'habitDays'|'notes'|'recurrences'|'aiProposals'|'rating';
@@ -98,6 +100,13 @@ export async function getPlannerAchievements(userId:string){
    const now=new Date(),today=localKey(now,tz),launch=localKey(activation.activatedAt,tz);
    let progress=await tx.plannerAchievementProgress.findFirst({where:{userId,level:{lte:ACHIEVEMENT_LEVELS.length}},orderBy:{level:'desc'}});
    if(!progress)progress=await tx.plannerAchievementProgress.create({data:{userId,level:1,startedAt:now}});
+   // A higher unlocked level is durable proof that the introduction is behind the user.
+   // Repair missing or inconsistent intro rows without retroactive rating grants.
+   if(progress.level>1){
+     const intro=await tx.plannerAchievementProgress.findUnique({where:{userId_level:{userId,level:1}}});
+     if(!intro?.completedAt){const data={values:{workspaceEntry:1,firstTask:1,firstHabit:1},completedAt:progress.startedAt,catalogVersion:0};
+       await tx.plannerAchievementProgress.upsert({where:{userId_level:{userId,level:1}},create:{userId,level:1,startedAt:progress.startedAt,...data},update:data});}
+   }
    const rows=await tx.habitCompletion.findMany({where:{userId,source:'MANUAL',createdAt:{gte:activation.activatedAt},completedAt:{gte:activation.activatedAt,lte:now},dateKey:{gte:launch,lte:today}},select:{habitId:true,dateKey:true,amount:true,targetAtCompletion:true,createdAt:true,completedAt:true,habit:{select:{recurrenceType:true,weekdays:true,intervalDays:true,createdAt:true}}}});
    const historical=new Map<string,{day:Day;amount:number;target:number}>();
    for(const row of rows){
@@ -154,6 +163,7 @@ export async function getPlannerAchievements(userId:string){
    const previous=all.find(p=>p.level===progress.level-1);
    const visibleItems=(p:NonNullable<typeof progress>)=>itemsFor(p.level,p.completedAt?Object.fromEntries(ACHIEVEMENT_LEVELS[p.level-1].map(d=>[d.key,d.target])):savedValues(p.values));
    const rewards=all.flatMap(p=>{
+     if(p.catalogVersion===0)return []; // Courtesy intro unlock, not a new rating event.
      const defs=p.catalogVersion===1?LEGACY_ACHIEVEMENT_LEVELS[p.level-1]:ACHIEVEMENT_LEVELS[p.level-1];
      const values=savedValues(p.values);
      return (defs??[]).filter(d=>(values[d.key]??0)>=d.target).map(def=>({level:p.level,def}));
@@ -161,7 +171,8 @@ export async function getPlannerAchievements(userId:string){
    const levels=ACHIEVEMENT_LEVELS_V2.map(l=>{
      const p=all.find(row=>row.level===l.level);
      return {level:l.level,title:l.title,status:p?.completedAt?'completed':p&&l.level===progress!.level?'active':'locked',
-       grandfathered:!!p?.completedAt&&p.catalogVersion===1,
+       grandfathered:!!p?.completedAt&&p.catalogVersion<=1,
+       rewards:[...MASCOT_ACCESSORIES.filter(a=>a.level===l.level).map(a=>({id:a.id,variant:a.variant,kind:'accessory' as const,name:a.name})),...MASCOT_SKINS.filter(s=>s.achievementLevel===l.level).map(s=>({id:s.id,variant:s.variant,kind:'skin' as const,name:s.name}))],
        items:p?visibleItems(p):itemsFor(l.level,{})};
    });
    return {level:progress.level,levelTitle:ACHIEVEMENT_LEVELS_V2[progress.level-1].title,levels,activatedAt:progress.startedAt.toISOString(),

@@ -2,14 +2,14 @@ import { BrainCircuit, CheckCircle2, Flame, Sparkles, Star, X, ChevronRight } fr
 import type { CurrentUser } from './lib/api';
 import { useId, useRef } from 'react';
 import {AchievementRoadmap} from './components/AchievementRoadmap';
-import type {AchievementProgress} from './lib/achievementChanges';
+import type {AchievementProgress,AchievementReward} from './lib/achievementChanges';
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
 const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
   .format(Math.max(0, Number.isFinite(value) ? value : 0));
 
 /** The rating is the *server-supplied* efficiency score, not task completion %. */
-export function TestPageRating({ user,achievementProgress }: { user: CurrentUser;achievementProgress?:AchievementProgress|null }) {
+export function TestPageRating({ user,achievementProgress,onReward }: { user: CurrentUser;achievementProgress?:AchievementProgress|null;onReward?:(reward:AchievementReward)=>void }) {
   const score = clamp(user.efficiencyScore ?? 0);
   const dialog=useRef<HTMLDialogElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -58,7 +58,7 @@ export function TestPageRating({ user,achievementProgress }: { user: CurrentUser
             {key==='focus'&&<p>Бонусы активного режима фокуса в основном пространстве.</p>}
           </section>)}
         </div>
-        <AchievementRoadmap progress={achievementProgress??null}/>
+        <AchievementRoadmap progress={achievementProgress??null} onReward={onReward?reward=>{dialog.current?.close();onReward(reward);}:undefined}/>
         <footer>Начисления ограничены общим рейтингом 100.</footer>
       </div>
     </dialog>

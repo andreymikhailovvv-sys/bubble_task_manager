@@ -1,5 +1,6 @@
 export type AchievementItem={key:string;title:string;target:number;value:number;help?:string};
-export type AchievementLevel={level:number;title:string;status:'active'|'completed'|'locked';grandfathered?:boolean;items:AchievementItem[]};
+export type AchievementReward={id:string;variant:'planner'|'economic';kind:'accessory'|'skin';name:string};
+export type AchievementLevel={level:number;title:string;status:'active'|'completed'|'locked';grandfathered?:boolean;items:AchievementItem[];rewards?:AchievementReward[]};
 export type AchievementProgress={level:number;activatedAt:string;tasks:number;subtasks:number;habitStreak:number;items?:AchievementItem[];levelTitle?:string;levels?:AchievementLevel[];finished?:boolean;previousCompleted?:{level:number;title?:string;items:AchievementItem[]}|null};
 export type AchievementChange={title:string;before:number;after:number;total:number};
 export function achievementItems(progress:AchievementProgress|null):AchievementItem[]{

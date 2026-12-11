@@ -6,7 +6,7 @@ import {api} from './lib/api';
 import type {Task} from './lib/types';
 import type {CompletionProgress} from './lib/completionStatistics';
 type Progress=Awaited<ReturnType<typeof api.getPlannerAchievements>>;
-import {achievementChanges,achievementItems,completedAchievementLevel,type AchievementChange} from './lib/achievementChanges';
+import {achievementChanges,achievementItems,completedAchievementLevel,type AchievementChange,type AchievementReward} from './lib/achievementChanges';
 import {AchievementRoadmap} from './components/AchievementRoadmap';
 export function usePlannerAchievementProgress(userId:string|undefined,revision:number,tasks:Task[],onChange:(changes:AchievementChange[])=>void){
  const [progress,setProgress]=useState<Progress|null>(null),[error,setError]=useState(false);
@@ -59,7 +59,7 @@ export function AchievementCelebration({progress,theme,onClose}:{progress:Comple
    </section>
  </div>,document.body);
 }
-export function TestPageAchievements({progress,error}:{progress:Progress|null;error:boolean}){
+export function TestPageAchievements({progress,error,onReward}:{progress:Progress|null;error:boolean;onReward?:(reward:AchievementReward)=>void}){
  const [open,setOpen]=useState(false);
  const entries=achievementItems(progress).map(item=>({...item,value:progress?item.value:undefined,Icon:item.key==='habitStreak'||item.key==='habitDays'?Flame:item.key==='subtasks'||item.key==='combined'?ListChecks:item.key==='aiProposals'||item.key==='rating'?Sparkles:CheckCircle2}));
  const level=progress?.level??1;
@@ -72,6 +72,6 @@ export function TestPageAchievements({progress,error}:{progress:Progress|null;er
  <button type="button" className="tp-card tp-achievements-card tp-achievements-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}><div className="tp-achievements-header"><span className="tp-card-eyebrow"><Sparkles size={17}/> Достижения</span><span className="tp-achievements-level">{levelTitle} <ChevronRight size={14}/></span></div>{progressBars}</button>
  <TestPageWindowPresence>{open&&<div className="tp-overlay tp-achievements-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
  <section className="tp-dialog tp-achievements-dialog" role="dialog" aria-modal="true" aria-label="Достижения"><header><div><span className="tp-eyebrow">{levelTitle.toUpperCase()}</span><h2>Достижения</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setOpen(false)}><X size={19}/></button></header>
- <div className="tp-dialog-content"><AchievementRoadmap progress={progress}/><div className="tp-achievements-instructions"><p>{progress?.finished?'Вы прошли все десять уровней.':'На первом уровне учитываются первые действия. На следующих — новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.'}</p><p>За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.</p></div></div></section></div>}</TestPageWindowPresence>
+ <div className="tp-dialog-content"><AchievementRoadmap progress={progress} onReward={onReward?reward=>{setOpen(false);onReward(reward);}:undefined}/><div className="tp-achievements-instructions"><p>{progress?.finished?'Вы прошли все десять уровней.':'На первом уровне учитываются первые действия. На следующих — новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.'}</p><p>За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.</p></div></div></section></div>}</TestPageWindowPresence>
  </>;
 }

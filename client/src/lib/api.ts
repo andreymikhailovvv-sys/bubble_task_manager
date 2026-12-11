@@ -617,7 +617,7 @@ export type AdminWorkCreditHistory = { id:string;kind:string;deltaMilli:number;c
 
 
 export type MascotVariant = 'planner' | 'economic';
-export type MascotSkin = { id:string; variant:MascotVariant; name:string; description:string; rank:0|2|3 };
+export type MascotSkin = { id:string; variant:MascotVariant; name:string; description:string; rank:0|2|3;achievementLevel?:number;unlocked?:boolean };
 export type MascotAccessory = {id:string;variant:MascotVariant;category:'hat'|'glasses'|'clothes'|'chain';level:number;name:string;description:string;unlocked:boolean};
 export type MascotWardrobeState = { userId:string; rank:number; expiresAt:string|null; selected:Record<MascotVariant,string>; catalog:MascotSkin[]; accessories?:MascotAccessory[];selectedAccessories?:Record<MascotVariant,string[]> };
 

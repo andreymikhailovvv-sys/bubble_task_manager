@@ -57,6 +57,11 @@ test('unlock is per-account, preserves completed rewards and deduplicates new no
    }
    const first=await getPlannerAchievements(user.id);
    assert.equal(first.level,3);
+   assert.equal(first.levels[0].status,'completed');
+   assert.deepEqual(first.levels[0].items.map(i=>i.value),[1,1,1]);
+   assert.equal(first.levels[0].rewards.length,2);
+   assert.equal(first.levels[4].rewards.filter(r=>r.kind==='skin').length,2);
+   assert.equal(first.levels[5].rewards.find(r=>r.id==='maestro')?.kind,'skin');
    assert.equal(first.previousCompleted?.level,2);
    assert.equal(first.tasks,3);
    assert.equal(first.items.find(i=>i.key==='tasks')?.value,0);
