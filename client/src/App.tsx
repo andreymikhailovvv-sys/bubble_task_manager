@@ -1,4 +1,5 @@
 import { useRatingCelebration } from './hooks/useRatingCelebration';
+import {useAchievementFocusClock} from './hooks/useAchievementFocusClock';
 import { parseTaskReferencesInLine, type AiTaskReference } from './lib/aiTaskReferences';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { ClassicTimelineReminderDialog } from './components/ClassicTimelineReminderDialog';
@@ -926,6 +927,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [focusTimerMinutes, setFocusTimerMinutes] = useState(25);
   const [focusRemainingSeconds, setFocusRemainingSeconds] = useState(25 * 60);
   const [isFocusTimerRunning, setIsFocusTimerRunning] = useState(false);
+  useAchievementFocusClock(currentUser?.id,isFocusTimerRunning);
   const [focusAiDraft, setFocusAiDraft] = useState('');
   const [isFocusAiSearchOpen, setIsFocusAiSearchOpen] = useState(false);
   const [focusAiSearchQuery, setFocusAiSearchQuery] = useState('');
