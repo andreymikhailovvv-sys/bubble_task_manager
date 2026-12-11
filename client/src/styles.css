@@ -17446,3 +17446,14 @@ body[data-theme='light'] [data-classic-timeline-frame]{
  --simple-calendar-chip:#f5f0ff;--simple-calendar-drop:#f0e9fc;--simple-calendar-drop-active:#e4d7fc;--simple-calendar-drop-edge:#6427d9;
  background:var(--timeline-canvas-bg);color:var(--timeline-chip-text);
 }
+
+/* Secondary description action remains outline-only in both planner modes. */
+body[data-theme] button.focused-task-label-button[aria-label="Редактировать описание"],
+body[data-theme] button.miniapp-focus-expand-description,
+body[data-theme] .tp-root button.tp-description-notes-button{
+ background:transparent!important;background-image:none!important;
+ border-color:currentColor!important;color:var(--tp-edit-text,var(--text-primary,#536784))!important;
+}
+body[data-theme] button.focused-task-label-button[aria-label="Редактировать описание"]:hover,
+body[data-theme] button.miniapp-focus-expand-description:hover,
+body[data-theme] .tp-root button.tp-description-notes-button:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;}

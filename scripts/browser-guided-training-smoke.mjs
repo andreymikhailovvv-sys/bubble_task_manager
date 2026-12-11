@@ -495,7 +495,7 @@ try {
   const filledCreate=page.locator('.tp-global-add-button');
   const inlineCreate=page.locator('.tp-overview-tasks-card .tp-add-inline');
   const settingsButton=page.locator('.tp-actions .tp-settings-action');
-  const white='rgb(255, 255, 255)',violet='rgb(87, 33, 200)';
+  const white='rgb(255, 255, 255)',violet='rgb(112, 65, 200)';
   const assertFilled=async(locator,background,name)=>{
     const paint=await readPaint(locator);
     assert.equal(paint.background,background,name+' fill');
@@ -503,8 +503,8 @@ try {
     return paint;
   };
   for(const [theme,label,panel,canvas,brand,hover,panelPaint,textPaint] of [
-    ['dark','Тёмная','#272036','#191426','rgb(112, 64, 213)','rgb(92, 44, 189)','rgb(39, 32, 54)','rgb(249, 245, 255)'],
-    ['light','Светлая','#fcfbff','#eeedf8',violet,'rgb(72, 23, 175)','rgb(252, 251, 255)','rgb(24, 21, 37)']
+    ['dark','Тёмная','#272036','#191426','rgb(128, 83, 213)','rgb(112, 64, 192)','rgb(39, 32, 54)','rgb(249, 245, 255)'],
+    ['light','Светлая','#fcfbff','#eeedf8',violet,'rgb(96, 50, 180)','rgb(252, 251, 255)','rgb(24, 21, 37)']
   ]){
     await page.locator('.tp-actions').getByRole('button',{name:'Настройки',exact:true}).click();
     await simpleSettings.getByRole('button',{name:'Тема интерфейса',exact:true}).click();
@@ -582,6 +582,23 @@ try {
   assert.match(await page.locator('.tp-progress-local').first().locator('.tp-progress-track>span').evaluate(node=>getComputedStyle(node).backgroundImage),/rgb\(8, 125, 85\).*rgb\(25, 187, 162\)/);
   assert.deepEqual(await ratingCard.locator('linearGradient stop').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('stop-color'))),['#42d4b5','#17a87e','#08734e']);
   assert.equal(await hero.locator('h2 em').evaluate(node=>getComputedStyle(node).color),'rgb(8, 119, 85)','Hero subtitle is green');
+  const incompleteAchievement=page.locator('.tp-achievement:not(.is-complete) .tp-progress-track>span').first();
+  assert.match(await incompleteAchievement.evaluate(node=>getComputedStyle(node).backgroundImage),/rgb\(67, 169, 206\).*rgb\(22, 141, 159\)/);
+  await page.getByRole('button',{name:'План на сегодня',exact:true}).click();
+  const todayDialog=page.getByRole('dialog',{name:'План на сегодня',exact:true});
+  await todayDialog.waitFor({state:'visible'});
+  assert.equal(await todayDialog.locator('.tp-progress-task-group').count(),2);
+  await todayDialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await todayDialog.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Общий прогресс',exact:true}).click();
+  const totalDialog=page.getByRole('dialog',{name:'Общий прогресс',exact:true});
+  await totalDialog.waitFor({state:'visible'});
+  assert.ok(await totalDialog.locator('.tp-progress-sector').count()>0);
+  await totalDialog.getByRole('button',{name:'Посмотреть невыполненные задачи'}).click();
+  await totalDialog.waitFor({state:'hidden'});
+  await page.getByRole('heading',{name:'Все задачи',exact:true}).waitFor();
+  await page.locator('.tp-sidebar').getByRole('button',{name:'Обзор',exact:true}).click();
+  await ratingCard.waitFor({state:'visible'});
   const ratingOpen=ratingCard.getByRole('button',{name:'Подробнее о рейтинге эффективности'});
   await ratingOpen.click();
   const ratingModal=page.getByRole('dialog',{name:'Подробности рейтинга эффективности'});
@@ -614,7 +631,7 @@ try {
     assert.notEqual(paint.shadow,'none');
   };
   await assertAction(focus.getByRole('button',{name:'Настроить задачу',exact:true}),'rgb(40, 91, 166)');
-  await assertAction(focus.getByRole('button',{name:'Редактировать описание',exact:true}),'rgb(40, 91, 166)');
+  await assertAction(focus.getByRole('button',{name:'Редактировать описание',exact:true}),'rgba(0, 0, 0, 0)');
   await assertAction(focus.getByRole('button',{name:'Спросить ИИ',exact:true}),'rgb(163, 66, 120)');
   const confirm=focus.getByRole('button',{name:'Сохранить и закрыть',exact:true});
   const close=focus.getByRole('button',{name:'Закрыть',exact:true});
@@ -628,7 +645,7 @@ try {
   await page.mouse.move(1,1);
   await focus.getByRole('button',{name:'Настроить задачу',exact:true}).click();
   const taskSettings=page.getByRole('dialog',{name:'Настройки задачи'});
-  await assertAction(taskSettings.getByRole('button',{name:'Редактировать описание',exact:true}),'rgb(40, 91, 166)');
+  await assertAction(taskSettings.getByRole('button',{name:'Редактировать описание',exact:true}),'rgba(0, 0, 0, 0)');
   await assertAction(taskSettings.getByRole('button',{name:'Выбрать в таймлайне',exact:true}),'rgb(163, 66, 120)');
   await taskSettings.locator('#tp-task-shared').click();
   await page.getByRole('button',{name:'Создать ссылку-приглашение'}).click();
