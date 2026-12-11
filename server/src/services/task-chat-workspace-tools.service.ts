@@ -1,3 +1,4 @@
+import {plannerGoalsService,prepareGoalAction,sameGoalAction} from './planner-goals.service.js';
 import { plannerToolsService, authorizePlannerActionReferences, PLANNER_OPERATIONS, PLANNER_BATCH_OPERATIONS, type PlannerActionInput, type PlannerBatchActionInput, type PlannerSearchInput, type PlannerListInput } from './planner-tools.service.js';
 import { personalNotesToolsService, mergeTaskAndNoteSearchResults, validateNoteSearchInput } from './personal-notes-tools.service.js';
 import { validateAiCreateNoteArgs, validateAiUpdateNoteArgs } from './ai-create-note.service.js';
@@ -8,7 +9,7 @@ import { pilotDateFilters } from './ai-optimized-pilot.service.js';
 import { requireMonitoredTask } from './task-monitoring.service.js';
 
 export const TASK_CHAT_WORKSPACE_TOOL_NAMES = [
-  'search_workspace', 'search_notes', 'read_note', 'create_note', 'update_note',
+  'list_goals', 'goal_action', 'search_workspace', 'search_notes', 'read_note', 'create_note', 'update_note',
   'search_tasks', 'list_tasks', 'get_task', 'edit_task_description', 'list_sectors', 'task_action', 'task_actions'
 ] as const;
 
@@ -29,6 +30,7 @@ export function createTaskChatWorkspaceTools(input: {
   // This task has already been checked for user access by task chat.
   const resolvedItemIds = new Set<string>([input.taskId]);
   const resolvedSphereIds = new Set<string>();
+  const readGoals=new Map<string,string>();
   const noteUpdates = new Set<string>();
   const readDescriptions = new Map<string, { description: string | null; parentTaskId: string | null }>();
   const editedDescriptions = new Set<string>();
@@ -74,6 +76,17 @@ export function createTaskChatWorkspaceTools(input: {
         if (!note) return { ok: false, code: 'NOTE_NOT_FOUND' };
         readNoteVersions.set(args.id, note.updatedAt);
         return { ok: true, note };
+      }
+      if(name==='list_goals'){
+        if(input.autonomousMonitoring)return {ok:false,code:'GOALS_INTERACTIVE_ONLY'};
+        const goals=await plannerGoalsService.list(input.userId);goals.forEach(goal=>readGoals.set(goal.id,goal.updatedAt.toISOString()));return {ok:true,goals};
+      }
+      if(name==='goal_action'){
+        if(input.autonomousMonitoring)return {ok:false,code:'GOALS_INTERACTIVE_ONLY'};
+        if(actions.length>=MAX_ACTIONS)return {ok:false,code:'TOO_MANY_ACTIONS'};
+        const action=await prepareGoalAction(input.userId,args,readGoals,resolvedItemIds,resolvedSphereIds);
+        if(actions.some(a=>sameGoalAction(a,action)))return {ok:false,code:'GOAL_ALREADY_PREPARED'};
+        actions.push(action);return {ok:true,status:'prepared',message:'Изменение цели подготовлено к подтверждению.'};
       }
       if (name === 'create_note' || name === 'update_note') {
         if (actions.length >= MAX_ACTIONS) return { ok: false, code: 'TOO_MANY_ACTIONS' };

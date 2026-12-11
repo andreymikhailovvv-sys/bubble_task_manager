@@ -98,3 +98,5 @@ export async function applyGoalAction(userId:string,a:GoalAction){
  if(a.action==='complete_task')return plannerGoalsService.completeStep(userId,id,a.taskId!,a.expectedUpdatedAt);
  return plannerGoalsService.add(userId,id,a,a.expectedUpdatedAt);
 }
+
+export function sameGoalAction(a:Record<string,unknown>,b:GoalAction){return isGoalAction(a)&&((!!a.goalId&&a.goalId===b.goalId&&(a.action!=='complete_task'||b.action!=='complete_task'||a.taskId===b.taskId))||(!a.goalId&&!b.goalId&&a.title===b.title));}

@@ -1,3 +1,4 @@
+import {isGoalAction,describeGoalAction,applyGoalAction} from './planner-goals.service.js';
 import { captureProposalBefore, captureProposalAfter, undoStoredProposal } from './ai-task-proposal-undo.service.js';
 import { createHash } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
@@ -150,10 +151,12 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
       throw new Error('Заметка изменилась или недоступна. Прочитайте её снова.');
     }
   }
+  const goalDisplays=new Map<TaskProposalAction,Awaited<ReturnType<typeof describeGoalAction>>>();
+  for(const action of actions.filter(isGoalAction))goalDisplays.set(action,await describeGoalAction(userId,action));
   const sphereNames = new Map<string, string>();
   // All existing references must remain reachable by the consenting actor.
   for (const action of actions) {
-    if (isNoteAction(action) || isCreateNoteAction(action) || isCreateHabitAction(action) || isExistingHabitAction(action)) continue;
+    if (isGoalAction(action) || isNoteAction(action) || isCreateNoteAction(action) || isCreateHabitAction(action) || isExistingHabitAction(action)) continue;
     if (action.operation === 'set_description' && Object.prototype.hasOwnProperty.call(action, 'expectedDescription')) {
       const target = byId.get(String(action.itemId ?? ''));
       if (!target || target.description !== action.expectedDescription) throw new Error('Описание изменилось. Прочитайте его заново.');
@@ -176,6 +179,7 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
       ...habits.map(habit => ({ kind: 'habit', id: habit.id, updatedAt: habit.updatedAt.toISOString() }))
     ],
     display: actions.map(action => {
+      if(isGoalAction(action))return goalDisplays.get(action)!;
       if (isCreateHabitAction(action)) {
         const habit = validateAiCreateHabitArgs(action);
         const schedule = habit.recurrenceType === 'DAILY' ? 'Ежедневно' :
@@ -514,6 +518,11 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
             await applyChipEdits(userId,actionTaskIds[actionIndex]!,action.__chipEdit as TaskChipValues);
           continue;
         }
+        if(isGoalAction(action)){
+          const goal=await applyGoalAction(userId,action);
+          reports.push('Цель «'+goal.title+'»: '+(action.action==='create'?'создана.':action.action==='adjust'?'количество '+goal.count+' из '+goal.target+'.':'этапы обновлены.'));
+          continue;
+        }
         if (isExistingHabitAction(action)) {
           const current = await prisma.habit.findFirst({ where:{ id:action.habitId, userId, isArchived:false, isAutoCompleted:false } });
           if (!current || current.updatedAt.toISOString() !== action.expectedUpdatedAt) throw new Error('Привычка изменилась или недоступна.');
@@ -612,6 +621,7 @@ export async function undoTaskProposal(userId: string, id: string): Promise<Task
   const current = await prisma.aiTaskProposal.findFirst({ where: { id, userId } });
   if (!current) throw new Error('Предложение не найдено.');
   if (current.status === 'APPLIED') {
+    if(Array.isArray(current.operations)&&(current.operations as TaskProposalAction[]).some(isGoalAction))throw new Error('Автоматическая отмена пакета с целями пока не поддерживается. Используйте редактор целей.');
     if (Array.isArray(current.operations) && (current.operations as TaskProposalAction[]).some(isExistingHabitAction))
       throw new Error('Автоматическая отмена отметок и изменения срока привычки пока не поддерживается. Используйте редактор привычки.');
     await undoStoredProposal(userId, id);
