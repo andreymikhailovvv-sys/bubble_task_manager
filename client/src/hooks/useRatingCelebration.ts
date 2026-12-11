@@ -1,0 +1,20 @@
+import { useEffect,useRef,useState } from 'react';
+export type RatingCelebration={before:number;after:number;sequence:number};
+/** A single coalesced rating animation waits behind task and achievement celebrations. */
+export function useRatingCelebration(userId:string|undefined,score:number|undefined,blocked:boolean){
+ const last=useRef<{id:string;score:number}|null>(null),sequence=useRef(0);
+ const [pending,setPending]=useState<RatingCelebration|null>(null),[active,setActive]=useState<RatingCelebration|null>(null);
+ useEffect(()=>{
+  if(!userId||score===undefined){last.current=null;setPending(null);setActive(null);return;}
+  const previous=last.current;last.current={id:userId,score};
+  if(!previous||previous.id!==userId){setPending(null);setActive(null);return;}
+  if(score>previous.score+0.00001){const next={before:previous.score,after:score,sequence:++sequence.current};setPending(old=>old?{...next,before:old.before}:next);}
+ },[userId,score]);
+ useEffect(()=>{
+  if(blocked||active||!pending)return;
+  const timer=window.setTimeout(()=>{setActive(pending);setPending(null);},1800);
+  return()=>window.clearTimeout(timer);
+ },[blocked,active,pending]);
+ useEffect(()=>{if(!active||blocked)return;const timer=window.setTimeout(()=>setActive(null),3600);return()=>window.clearTimeout(timer);},[active,blocked]);
+ return blocked?undefined:active??undefined;
+}

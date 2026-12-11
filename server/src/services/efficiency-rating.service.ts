@@ -28,8 +28,8 @@ export const deductEfficiencyPenalty = (
 };
 
 // Adjust every penalty path consistently, without resetting existing scores.
-export const EFFICIENCY_GAIN_MULTIPLIER = 0.8;
-export const EFFICIENCY_PENALTY_MULTIPLIER = 1.25;
+export const EFFICIENCY_GAIN_MULTIPLIER = 0.7;
+export const EFFICIENCY_PENALTY_MULTIPLIER = 0.875;
 
 /** A profile read is not activity. Project inactivity from the last real
  * action without mutating its timestamp or repeatedly charging the same hour. */
@@ -48,3 +48,6 @@ export function projectEfficiencyScores(scores:EfficiencyBucketScores,lastActivi
   }
   return next;
 }
+
+/** Independently configured rewards previously bypassed the ordinary 0.8 factor. */
+export const EFFICIENCY_DIRECT_GAIN_MULTIPLIER = EFFICIENCY_GAIN_MULTIPLIER / 0.8;

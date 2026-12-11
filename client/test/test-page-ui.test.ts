@@ -489,7 +489,7 @@ test('overdue indicator opens the full list and keeps smart rescheduling, task c
  assert.match(testPage,/postpone\(\[task\],'smart'\)/);
  assert.match(testPage,/nextDeadlineAtSameTime\(task.dueDate,now,timeZone\)/);
  assert.match(testPage,/setOverdueOpen\(false\);setSectorEditor\(sector\)/);
- assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task\)\):sectorChip\(task\)/);
+ assert.match(testPage,/task.parentTaskId\?\(insideParent\?null:parentChip\(task,fromToday\?/);
  assert.match(testPage,/matchesTaskFilters\(task,\{sphere:sphereFilter,status:statusFilter,deadline:deadlineFilter,importance:importanceFilter\}/);
  assert.match(read('../src/TestPageAchievements.tsx'),/tp-achievements-card/);
  assert.match(testPage,/canPostpone\(task\)/);
@@ -894,4 +894,14 @@ test('completion dialogs and anchored subtask attachments use live task data',()
  assert.match(preview,/<img/);
  assert.doesNotMatch(read('../src/TestPageEventDialog.tsx'),/tp-save-close/);
  assert.match(styles,/\.tp-achievement:not\(\.is-complete\) .tp-progress-track>span\{background:linear-gradient\(90deg,#43a9ce,#168d9f\)!important/);
+});
+
+test('simple focus uses a separate timer and protects exit even while paused',()=>{
+ const timer=read('../src/TestPageFocusTimer.tsx');
+ assert.match(testPage,/guardFocusExit/);
+ assert.match(testPage,/<SimpleFocusTimer session=\{focusSession\}/);
+ assert.match(timer,/api.recordEfficiencyEvent\(/);
+ assert.match(timer,/locked.current/);
+ assert.match(testPage,/taskRow\(t,true,false,true\)/);
+ assert.match(read('../src/TestPageCalendar.tsx'),/data-calendar-quarter/);
 });

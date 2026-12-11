@@ -3,6 +3,7 @@ import { PLANIK_SEND_EVENT, PlanikSendGesture, type PlanikSendMode } from './Pla
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import './PlanikMascot.css';
 import { CalendarDays, CheckCircle2, ListChecks } from 'lucide-react';
+import type { RatingCelebration } from '../hooks/useRatingCelebration';
 import type { CompletionProgress } from '../lib/completionStatistics';
 import { useMascotIdentity } from './MascotPresence';
 import { MascotArrivalEffects } from './MascotArrivalEffects';
@@ -33,6 +34,7 @@ type Props = {
   progress?: string | null;
   celebrationKey?: number;
   completion?: CompletionProgress;
+  rating?: RatingCelebration;
   size?: 'launcher' | 'composer' | 'sidekick';
   variant?: 'planner' | 'economic';
   className?: string;
@@ -57,6 +59,7 @@ export const PlanikMascot = memo(function PlanikMascot({
   progress,
   celebrationKey = 0,
   completion,
+  rating,
   size = 'launcher',
   variant: variantOverride,
   className = '',
@@ -196,7 +199,7 @@ export const PlanikMascot = memo(function PlanikMascot({
     progress === 'analyzing_retrieved_context' || progress === 'analyzing_subtasks' ||
     progress === 'checking_sectors'
   );
-  const showCompletion = variant === 'planner' && !previewMode && !!completion;
+  const showCompletion = variant === 'planner' && !previewMode && !!(completion||rating);
   const mode: PlanikMode = previewMode ?? financeMode ?? (baseVariant==='planner' && swap==='economic' ? 'idle' : showCompletion ? 'celebrating' : sendGesture ? sendGesture.mode : clearingCount !== null ? 'clearing'
     : celebrating ? 'celebrating'
     : busy ? (isPainting ? 'painting' : isSearching ? 'searching' : isThinking ? 'thinking' : 'typing')
@@ -290,7 +293,7 @@ export const PlanikMascot = memo(function PlanikMascot({
     >
       {arriving && <MascotArrivalEffects key={'rear-'+arrivalKey} skinId={skinId} layer="rear"/>}
       {arriving && <MascotArrivalEffects key={'front-'+arrivalKey} skinId={skinId}/> }
-      {showCompletion && completion && <CompletionSign key={completion.sequence} progress={completion} />}
+      {showCompletion && (completion?<CompletionSign key={completion.sequence} progress={completion}/>:rating?<RatingSign key={rating.sequence} progress={rating}/>:null)}
       <span className="planik-ground-shadow" aria-hidden="true" />
       <svg
         ref={svgRef}
@@ -491,7 +494,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g>
         </g>
 
-        {showCompletion && completion ? <g key={completion.sequence} className="planik-completion-gesture">
+        {showCompletion && (completion||rating) ? <g key={completion?.sequence??rating?.sequence} className="planik-completion-gesture">
           <g className="planik-completion-arm">
             {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 203Q348 197 326 153" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M301 203Q348 197 326 153" strokeWidth="17"/> : <path d="M301 203Q348 197 326 153" fill="none" stroke={north?'#418d89':'#7777b8'} strokeWidth="17" strokeLinecap="round"/>}
           </g>
@@ -591,4 +594,18 @@ function CompletionSign({ progress }: { progress: CompletionProgress }) {
     </span>
   </span>
   </span>;
+}
+
+function RatingSign({progress}:{progress:RatingCelebration}){
+ const [value,setValue]=useState(progress.before);
+ useEffect(()=>{
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setValue(progress.after);return;}
+  let frame=0;const start=performance.now();
+  const tick=(now:number)=>{const t=Math.min(1,Math.max(0,(now-start-650)/1300));setValue(progress.before+(progress.after-progress.before)*(1-Math.pow(1-t,3)));if(t<1)frame=requestAnimationFrame(tick);};
+  frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
+ },[progress]);
+ return <span className="planik-completion-sign"><span className="primary-widget-metric planik-completion-card planik-rating-sign" data-scope="rating" aria-label={'Рейтинг эффективности '+progress.after.toFixed(1)}>
+ <span className="primary-widget-metric-title">Рейтинг эффективности</span>
+ <span className="planik-rating-orb"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" opacity=".14" strokeWidth="5"/><circle cx="32" cy="32" r="26" fill="none" stroke="#20b99a" strokeWidth="5" strokeLinecap="round" strokeDasharray={2*Math.PI*26} strokeDashoffset={2*Math.PI*26*(1-Math.min(100,Math.max(0,value))/100)} transform="rotate(-90 32 32)"/></svg><strong>{value.toFixed(1).replace(/\.0$/,'')}</strong></span>
+ <small>+{(progress.after-progress.before).toFixed(2).replace(/0+$/,'').replace(/\.$/,'')}</small></span></span>;
 }
