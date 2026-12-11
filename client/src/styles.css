@@ -17457,3 +17457,16 @@ body[data-theme] .tp-root button.tp-description-notes-button{
 body[data-theme] button.focused-task-label-button[aria-label="Редактировать описание"]:hover,
 body[data-theme] button.miniapp-focus-expand-description:hover,
 body[data-theme] .tp-root button.tp-description-notes-button:hover{background:color-mix(in srgb,currentColor 7%,transparent)!important;}
+
+/* Card titles never acquire a second rectangular surface; actual controls retain feedback. */
+:is(button,a,[role=button]):focus:not(:focus-visible){outline:none;}
+:is(article,[class$="-card"],[class$="-row"]) > :is(button,a):is([class$="-title"],[class$="-title-button"],[class$="-name"],[class$="-open"]):is(:hover,:active,:focus){
+ background:transparent!important;box-shadow:none!important;outline:none!important;
+}
+:is(article,[class$="-card"],[class$="-row"]):has(> :is(button,a):is([class$="-title"],[class$="-title-button"],[class$="-name"],[class$="-open"]):hover){
+ border-color:var(--tp-depth-edge,var(--panel-border,var(--work-accent-border,var(--ec-border,currentColor))));
+ filter:brightness(1.025);
+}
+:is(article,[class$="-card"],[class$="-row"]):has(> :is(button,a):is([class$="-title"],[class$="-title-button"],[class$="-name"],[class$="-open"]):focus-visible){
+ outline:2px solid var(--tp-accent-strong,var(--accent,#8b5cf6));outline-offset:2px;
+}
