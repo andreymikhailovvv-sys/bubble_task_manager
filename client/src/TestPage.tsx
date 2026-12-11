@@ -855,11 +855,11 @@ export default function TestPage() {
             <div className="tp-progress-grid">
               {progressCard('План на сегодня', todayDone, todayTasks.length, todayTasks.length ? 'Задачи и подзадачи, назначенные на сегодня' : 'На сегодня задач и подзадач пока нет')}
               {progressCard('Общий прогресс', totalDone, rootTasks.length, 'Выполнено из всех ваших задач')}
-              <TestPageAchievements key={user.id} progress={achievementProgress} error={achievementError}/>
+              <TestPageAchievements key={user.id} progress={achievementProgress} error={achievementError} onReward={wardrobe.showReward}/>
             </div>
             <div className="tp-overview-duo">
               <TestPageHabits key={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
-              <TestPageRating user={user} achievementProgress={achievementProgress}/>
+              <TestPageRating user={user} achievementProgress={achievementProgress} onReward={wardrobe.showReward}/>
             </div>
 
             <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>

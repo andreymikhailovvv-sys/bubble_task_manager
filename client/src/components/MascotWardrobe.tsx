@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, LockKeyhole, Shirt, X } from 'lucide-react';
 import { api, type MascotVariant, type MascotAccessory, type MascotWardrobeState } from '../lib/api';
 import { PlanikMascot, type PlanikMode } from './PlanikMascot';
+import type {AchievementReward} from '../lib/achievementChanges';
 import { accessorySkin, MascotAccessoryThumbnail } from './MascotAccessories';
 import './MascotWardrobe.css';
 
@@ -12,6 +13,7 @@ export function useMascotWardrobe(userId?:string, plan?:string, expiresAt?:strin
   const [data,setData]=useState<MascotWardrobeState|null>(null);
   const [error,setError]=useState('');
   const [open,setOpen]=useState(false);
+  const [reward,setReward]=useState<AchievementReward|null>(null);
   const owner=useRef(userId);
   owner.current=userId;
   const sequence=useRef(0);
@@ -26,7 +28,7 @@ export function useMascotWardrobe(userId?:string, plan?:string, expiresAt?:strin
     }
   },[userId]);
   useEffect(()=>{
-    setOpen(false);
+    setOpen(false);setReward(null);
     setData(null);
     setError('');
     return ()=>{sequence.current++;};
@@ -49,11 +51,12 @@ export function useMascotWardrobe(userId?:string, plan?:string, expiresAt?:strin
   const selected=(variant:MascotVariant)=>{
     const id=current?.selected[variant]??'classic';
     const skin=current?.catalog.find(item=>item.id===id&&item.variant===variant);
-    return skin&&skin.rank<=rank?id:'classic';
+    return skin&&(skin.achievementLevel!==undefined?skin.unlocked===true:skin.rank<=rank)?id:'classic';
   };
   const accessories=(variant:MascotVariant)=>current?.selectedAccessories?.[variant]??[];
   const rendered=(variant:MascotVariant)=>accessorySkin(selected(variant),accessories(variant));
-  const show=useCallback(()=>{setOpen(true);void refresh();},[refresh]);
+  const show=useCallback(()=>{setReward(null);setOpen(true);void refresh();},[refresh]);
+  const showReward=useCallback((target:AchievementReward)=>{setReward(target);setOpen(true);void refresh();},[refresh]);
   const save=useCallback(async(variant:MascotVariant,skinId:string,accessoryIds?:string[])=>{
     if(!userId)throw new Error('Войдите в аккаунт.');
     const call=++sequence.current;
@@ -63,7 +66,7 @@ export function useMascotWardrobe(userId?:string, plan?:string, expiresAt?:strin
     else void refresh();
     return result;
   },[userId,refresh]);
-  return {data:current,error,rank,selected,accessories,rendered,open:open&&Boolean(userId),show,close:()=>setOpen(false),save,refresh};
+  return {data:current,error,rank,selected,accessories,rendered,open:open&&Boolean(userId),show,showReward,reward,close:()=>{setOpen(false);setReward(null);},save,refresh};
 }
 export type MascotWardrobeController=ReturnType<typeof useMascotWardrobe>;
 export function MascotWardrobeTrigger({onClick}:{onClick:()=>void}) {
@@ -101,7 +104,7 @@ export function MascotWardrobeTrigger({onClick}:{onClick:()=>void}) {
 }
 const tier=(rank:number)=>rank===3?'Максимум':rank===2?'Про':'Бесплатно';
 export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,training}:{wardrobe:MascotWardrobeController;variant:MascotVariant;theme:'light'|'dark';training?: {skin?:string;onSkin:()=>void;onAnimation:()=>void}}) {
-  const [variant,setVariant]=useState(initialVariant);
+  const [variant,setVariant]=useState(wardrobe.reward?.variant??initialVariant);
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId();
   const exiting=useTestPageWindowExiting();
@@ -174,9 +177,23 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
     setDraft(old=>old.includes(accessory.id)?old.filter(id=>id!==accessory.id):[...old.filter(id=>accessoryCatalog.find(a=>a.id===id)?.category!==accessory.category),accessory.id]);
   };
   const openAccessories=()=>{setSection('accessories');timers.current.forEach(timer=>window.clearTimeout(timer));timers.current=[];setSelected('classic');setDisplayed('classic');setPhase('idle');setSaveError('');};
+  const rewardApplied=useRef<AchievementReward|null>(null);
+  useEffect(()=>{
+    const reward=wardrobe.reward;if(!reward||!wardrobe.data||rewardApplied.current===reward)return;
+    if(reward.kind==='accessory'&&!wardrobe.data.accessories?.some(a=>a.variant===reward.variant&&a.id===reward.id))return;
+    if(reward.kind==='skin'&&!wardrobe.data.catalog.some(a=>a.variant===reward.variant&&a.id===reward.id))return;
+    rewardApplied.current=reward;timers.current.forEach(timer=>window.clearTimeout(timer));timers.current=[];
+    setVariant(reward.variant);setPhase('idle');setPreviewMode('idle');setSaveError('');
+    if(reward.kind==='accessory'){
+      const a=wardrobe.data.accessories!.find(a=>a.variant===reward.variant&&a.id===reward.id)!;
+      setSection('accessories');setSelected('classic');setDisplayed('classic');setDraft([a.id]);setActiveAccessory(a);
+    }else{setSection('skins');setSelected(reward.id);setDisplayed(reward.id);setDraft(wardrobe.accessories(reward.variant));setActiveAccessory(null);}
+  },[wardrobe.reward,wardrobe.data]);
+  useEffect(()=>{if(wardrobe.reward&&rewardApplied.current===wardrobe.reward){const target=list.current?.querySelector('[data-reward-id="'+wardrobe.reward.id+'"]');target?.scrollIntoView({block:'nearest'});}},[variant,section,selected,activeAccessory,wardrobe.reward,wardrobe.data]);
   const skin=catalog.find(item=>item.id===selected);
   const lockedAccessories=selected==='classic'&&draft.some(id=>!accessoryCatalog.find(a=>a.id===id)?.unlocked);
-  const allowed=Boolean(skin&&skin.rank<=wardrobe.rank)&&!lockedAccessories;
+  const lockedSkin=Boolean(skin?.achievementLevel!==undefined&&skin.unlocked!==true);
+  const allowed=Boolean(skin&&skin.rank<=wardrobe.rank)&&!lockedAccessories&&!lockedSkin;
   // Preview the same thinking reaction used during real AI requests. Even
   // locked outfits can be previewed; only applying an outfit requires its tier.
   const specialModes: Exclude<PlanikMode,'showcase'>[] = variant==='economic'
@@ -204,10 +221,10 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
           <span className="mascot-wardrobe-list-label">СКИНЫ</span>
           <div className="mascot-wardrobe-module-switch" role="group" aria-label="Маскот"><button type="button" aria-pressed={variant==='planner'} disabled={saving} onClick={()=>switchVariant('planner')}>Планик</button><button type="button" aria-pressed={variant==='economic'} disabled={saving} onClick={()=>switchVariant('economic')}>Экономыч</button></div>
           {!training&&<div className="mascot-wardrobe-module-switch wardrobe-section-switch" role="group" aria-label="Коллекция"><button type="button" aria-pressed={section==='skins'} onClick={()=>{setSection('skins');setActiveAccessory(null);}}>Скины</button><button type="button" aria-pressed={section==='accessories'} onClick={openAccessories}>Аксессуары</button></div>}
-          {section==='accessories'&&<><span className="mascot-wardrobe-list-label">НАГРАДЫ ЗА УРОВНИ</span>{accessoryCatalog.map(a=><button type="button" key={a.id} aria-pressed={draft.includes(a.id)} className={'mascot-wardrobe-option wardrobe-accessory-option'+(draft.includes(a.id)?' is-selected':'')} disabled={saving} onClick={()=>toggleAccessory(a)}><MascotAccessoryThumbnail id={a.id}/><span><span className="mascot-wardrobe-option-title">{a.name}{draft.includes(a.id)&&<Check size={14}/>}</span><span className="mascot-wardrobe-tier">{!a.unlocked&&<LockKeyhole size={10}/>}Уровень {a.level}</span></span></button>)}<button type="button" className="wardrobe-clear" disabled={saving} onClick={()=>{setDraft([]);setActiveAccessory(null);}}>Снять все аксессуары</button></>}
-          {section==='skins'&&catalog.map(item=><button type="button" key={item.id} aria-pressed={item.id===selected} className={'mascot-wardrobe-option'+(item.id===selected?' is-selected':'')} onClick={()=>select(item.id)} disabled={saving}>
+          {section==='accessories'&&<><span className="mascot-wardrobe-list-label">НАГРАДЫ ЗА УРОВНИ</span>{accessoryCatalog.map(a=><button type="button" key={a.id} data-reward-id={a.id} aria-pressed={draft.includes(a.id)} className={'mascot-wardrobe-option wardrobe-accessory-option'+(draft.includes(a.id)?' is-selected':'')} disabled={saving} onClick={()=>toggleAccessory(a)}><MascotAccessoryThumbnail id={a.id}/><span><span className="mascot-wardrobe-option-title">{a.name}{draft.includes(a.id)&&<Check size={14}/>}</span><span className="mascot-wardrobe-tier">{!a.unlocked&&<LockKeyhole size={10}/>}Уровень {a.level}</span></span></button>)}<button type="button" className="wardrobe-clear" disabled={saving} onClick={()=>{setDraft([]);setActiveAccessory(null);}}>Снять все аксессуары</button></>}
+          {section==='skins'&&catalog.map(item=><button type="button" key={item.id} data-reward-id={item.id} aria-pressed={item.id===selected} className={'mascot-wardrobe-option'+(item.id===selected?' is-selected':'')} onClick={()=>select(item.id)} disabled={saving}>
             <span className="mascot-wardrobe-option-title">{item.name}{item.id===wardrobe.selected(variant)?<Check size={14} aria-label="Выбран"/>:null}</span>
-            <span className={'mascot-wardrobe-tier tier-'+item.rank}>{item.rank>wardrobe.rank?<LockKeyhole size={10}/>:null}{tier(item.rank)}</span>
+            <span className={'mascot-wardrobe-tier tier-'+item.rank}>{(item.achievementLevel!==undefined?item.unlocked!==true:item.rank>wardrobe.rank)?<LockKeyhole size={10}/>:null}{item.achievementLevel!==undefined?'Уровень '+item.achievementLevel:tier(item.rank)}</span>
           </button>)}
           {!catalog.length&&<p className="mascot-wardrobe-message">{wardrobe.error||'Загружаем образы…'}</p>}
         </nav>
@@ -219,7 +236,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
               <PlanikMascot key={variant+':'+replay} variant={variant} skinId={accessorySkin(displayed,draft)} previewMode={previewMode} arrivalKey={phase==='entering' && ['northern','zoomer','pirate','wizard','ninja','space','banker','king'].includes(displayed)?1:0}/>
             </div>
           </div>
-          <div className="mascot-wardrobe-details"><span className={'mascot-wardrobe-tier tier-'+(skin?.rank??0)}>{section==='accessories'?'Награды за достижения':tier(skin?.rank??0)}</span><h3>{section==='accessories'?(activeAccessory?.name??'Ваш комплект'):(skin?.name??'Классический')}</h3><p>{section==='accessories'?(activeAccessory?.description??'Нажимайте на предметы, чтобы надевать и снимать их. Один предмет каждой категории.'):(skin?.description??'Выберите образ из коллекции.')}</p></div>
+          <div className="mascot-wardrobe-details"><span className={'mascot-wardrobe-tier tier-'+(skin?.rank??0)}>{section==='accessories'?'Награды за достижения':skin?.achievementLevel!==undefined?'Уровень '+skin.achievementLevel:tier(skin?.rank??0)}</span><h3>{section==='accessories'?(activeAccessory?.name??'Ваш комплект'):(skin?.name??'Классический')}</h3><p>{section==='accessories'?(activeAccessory?.description??'Нажимайте на предметы, чтобы надевать и снимать их. Один предмет каждой категории.'):(skin?.description??'Выберите образ из коллекции.')}</p></div>
           {modes.length>0&&<div className="mascot-wardrobe-animations" aria-label="Особые анимации">
             <span>Особые анимации:</span>
             <div>{modes.map(mode=>{
@@ -227,8 +244,8 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
             })}</div>
           </div>}
           <div className="mascot-wardrobe-actions">
-            <button type="button" className="mascot-wardrobe-apply" disabled={Boolean(training)||!allowed||isEquipped||saving||phase==='leaving'||phase==='entering'} onClick={()=>void equip()}>{saving?'Сохраняем…':lockedAccessories?<><LockKeyhole size={15}/>Завершите нужный уровень</>:!allowed&&skin?<><LockKeyhole size={15}/>Тариф «{tier(skin.rank)}»</>:isEquipped?<><Check size={16}/>Уже выбран</>:'Применить образ'}</button>
-            <p role={saveError?'alert':undefined}>{training?'Учебная примерка — образ не сохраняется.':saveError||(lockedAccessories?'Можно примерить любую награду. Для сохранения снимите закрытые предметы или завершите нужный уровень.':!allowed&&skin?'Примерка доступна всем. Для применения нужна подписка.':'Выбор сохраняется в вашем аккаунте.')}</p>
+            <button type="button" className="mascot-wardrobe-apply" disabled={Boolean(training)||!allowed||isEquipped||saving||phase==='leaving'||phase==='entering'} onClick={()=>void equip()}>{saving?'Сохраняем…':lockedSkin?<><LockKeyhole size={15}/>Завершите уровень {skin?.achievementLevel}</>:lockedAccessories?<><LockKeyhole size={15}/>Завершите нужный уровень</>:!allowed&&skin?<><LockKeyhole size={15}/>Тариф «{tier(skin.rank)}»</>:isEquipped?<><Check size={16}/>Уже выбран</>:'Применить образ'}</button>
+            <p role={saveError?'alert':undefined}>{training?'Учебная примерка — образ не сохраняется.':saveError||(lockedSkin?'Этот скин открывается за достижения, а не за подписку.':lockedAccessories?'Можно примерить любую награду. Для сохранения снимите закрытые предметы или завершите нужный уровень.':!allowed&&skin?'Примерка доступна всем. Для применения нужна подписка.':'Выбор сохраняется в вашем аккаунте.')}</p>
           </div>
         </div>
       </div>
