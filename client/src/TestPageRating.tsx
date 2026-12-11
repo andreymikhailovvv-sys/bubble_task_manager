@@ -1,13 +1,15 @@
 import { BrainCircuit, CheckCircle2, Flame, Sparkles, Star, X, ChevronRight } from 'lucide-react';
 import type { CurrentUser } from './lib/api';
 import { useId, useRef } from 'react';
+import {AchievementRoadmap} from './components/AchievementRoadmap';
+import type {AchievementProgress} from './lib/achievementChanges';
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
 const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
   .format(Math.max(0, Number.isFinite(value) ? value : 0));
 
 /** The rating is the *server-supplied* efficiency score, not task completion %. */
-export function TestPageRating({ user }: { user: CurrentUser }) {
+export function TestPageRating({ user,achievementProgress }: { user: CurrentUser;achievementProgress?:AchievementProgress|null }) {
   const score = clamp(user.efficiencyScore ?? 0);
   const dialog=useRef<HTMLDialogElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -56,6 +58,7 @@ export function TestPageRating({ user }: { user: CurrentUser }) {
             {key==='focus'&&<p>Бонусы активного режима фокуса в основном пространстве.</p>}
           </section>)}
         </div>
+        <AchievementRoadmap progress={achievementProgress??null}/>
         <footer>Начисления ограничены общим рейтингом 100.</footer>
       </div>
     </dialog>

@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Play,Pause,Square,X} from 'lucide-react';
 import {api} from './lib/api';
+import {useAchievementFocusClock} from './hooks/useAchievementFocusClock';
 
 type RatingResult=Awaited<ReturnType<typeof api.recordEfficiencyEvent>>;
 const OPTIONS=[5,7,10,15,20,25,30,35,40];
@@ -24,6 +25,7 @@ function bonusMessage(kind:BonusKind,delta:number){
 }
 export function useSimpleFocusSession(taskId:string|null,userId:string|undefined,focusScore:number,onScore:(result:RatingResult)=>void){
  const [open,setOpen]=useState(false),[minutes,setMinutes]=useState(25),[remaining,setRemaining]=useState(1500),[phase,setPhase]=useState<Phase>('idle');
+ useAchievementFocusClock(userId,phase==='running');
  const [warning,setWarning]=useState<FocusWarning|null>(null),[messages,setMessages]=useState<BonusNotice[]>([]);
  const locked=useRef(false),deadline=useRef(0),remainingRef=useRef(1500),awarded=useRef(0),queue=useRef(Promise.resolve()),owner=useRef(userId),scoreRef=useRef(focusScore),handler=useRef(onScore),generation=useRef(0),sequence=useRef(0),openRef=useRef(false);
  handler.current=onScore;owner.current=userId;

@@ -1,3 +1,4 @@
+import {useCentralNoticeBusy} from '../lib/centralNoticeState';
 import { EconomicMoneyGesture, FINANCIAL_MASCOT_EVENT, FINANCIAL_CHAT_MASCOT_EVENT, type FinancialMascotMode } from './EconomicMoneyGesture';
 import { PLANIK_SEND_EVENT, PlanikSendGesture, type PlanikSendMode } from './PlanikSendGesture';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
@@ -201,9 +202,10 @@ export const PlanikMascot = memo(function PlanikMascot({
     progress === 'analyzing_retrieved_context' || progress === 'analyzing_subtasks' ||
     progress === 'checking_sectors'
   );
-  const showCompletion = variant === 'planner' && !previewMode && !!(completion||rating);
+  const centralBusy=useCentralNoticeBusy();
+  const showCompletion = variant === 'planner' && !previewMode && !centralBusy && !!(completion||rating);
   const mode: PlanikMode = previewMode ?? financeMode ?? (baseVariant==='planner' && swap==='economic' ? 'idle' : showCompletion ? 'celebrating' : sendGesture ? sendGesture.mode : clearingCount !== null ? 'clearing'
-    : celebrating ? 'celebrating'
+    : celebrating&&!centralBusy ? 'celebrating'
     : busy ? (isPainting ? 'painting' : isSearching ? 'searching' : isThinking ? 'thinking' : 'typing')
     : showcase && skinId !== 'classic' ? 'showcase'
     : hovered ? 'hover' : 'idle');

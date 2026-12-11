@@ -1881,6 +1881,7 @@ model PlannerAchievementProgress {
   completedAt DateTime?
   values Json @default("{}")
   peakRating Float @default(0)
+  catalogVersion Int @default(2)
   @@id([userId, level])
 }
 

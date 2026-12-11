@@ -625,6 +625,7 @@ export const api = {
   getAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)),
   applyAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)+'/apply',{method:'POST'}),
   getPlannerAchievements: () => request<import('./achievementChanges').AchievementProgress>('/api/planner/achievements'),
+  recordAchievementFocus: (sessionId:string,action:'start'|'tick'|'stop') => request<{accepted:boolean}>('/api/planner/achievements/focus',{method:'POST',body:JSON.stringify({sessionId,action})}),
   getMascotWardrobe: () => request<MascotWardrobeState>('/api/mascot-wardrobe'),
   equipMascotSkin: (variant:MascotVariant,skinId:string,accessories?:string[]) => request<MascotWardrobeState>('/api/mascot-wardrobe',{method:'PUT',body:JSON.stringify({variant,skinId,accessories})}),
   transcribeVoice: (input: { audioBase64: string; mimeType: string; durationSeconds: number }) =>
