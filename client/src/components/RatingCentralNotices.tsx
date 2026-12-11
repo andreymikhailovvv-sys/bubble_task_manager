@@ -36,7 +36,7 @@ function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
     <strong className="central-notice-rating-value" aria-hidden="true">{notice.value}<small>/100</small></strong>
     {notice.value===100&&<span className="central-notice-rating-check" aria-hidden="true"><Check size={55} strokeWidth={3}/></span>}
    </div>
-   <b>{complete?'Максимальный рейтинг достигнут!':'Достигнут рейтинг '+notice.value+'!'}</b><p>Результат последовательной работы. Продолжайте в том же темпе.</p></>:
+   <b>{notice.value===100?'Максимальный рейтинг достигнут!':'Достигнут рейтинг '+notice.value+'!'}</b><p>Результат последовательной работы. Продолжайте в том же темпе.</p></>:
   <><span className="central-notice-eyebrow">ДОСТИЖЕНИЕ</span><h2>{notice.title}</h2><strong>{stage?notice.after:notice.before} / {notice.total}</strong><div className="central-level-track central-single-track" role="progressbar" aria-label={notice.title} aria-valuemin={0} aria-valuemax={notice.total} aria-valuenow={stage?notice.after:notice.before}><i style={{width:100*(stage?notice.after:notice.before)/Math.max(1,notice.total)+'%'}}/></div>{stage===2&&<><CheckCircle2 size={44} className="central-level-check"/><b>Достижение выполнено!</b><Fireworks/></>}</>}
   </section></dialog>,document.body);
 }
