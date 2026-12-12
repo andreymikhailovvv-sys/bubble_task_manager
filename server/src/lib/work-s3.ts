@@ -19,15 +19,15 @@ export function signWorkS3(config:WorkS3Config,method:'PUT'|'GET'|'DELETE',key:s
  return {url:config.endpoint+path,headers:{'x-amz-date':amzDate,'x-amz-content-sha256':hash,Authorization:'AWS4-HMAC-SHA256 Credential='+config.accessKey+'/'+scope+', SignedHeaders='+signedHeaders+', Signature='+signature}};
 }
 export class WorkS3Error extends Error{constructor(public status:number){super('S3 operation failed');}}
-export async function workS3Request(config:WorkS3Config,method:'PUT'|'GET'|'DELETE',key:string,body?:Buffer){
+export async function workS3Request(config:WorkS3Config,method:'PUT'|'GET'|'DELETE',key:string,body?:Buffer,timeoutMs=90000){
  const signed=signWorkS3(config,method,key,storageHash(body??''),new Date());
  let res:Response;
- try{res=await fetch(signed.url,{method,headers:{...signed.headers,...(body?{'Content-Type':'application/octet-stream'}:{})},...(body?{body:new Uint8Array(body)}:{}),redirect:'error',signal:AbortSignal.timeout(90000)});}catch{throw new WorkS3Error(0);}
+ try{res=await fetch(signed.url,{method,headers:{...signed.headers,...(body?{'Content-Type':'application/octet-stream'}:{})},...(body?{body:new Uint8Array(body)}:{}),redirect:'error',signal:AbortSignal.timeout(timeoutMs)});}catch{throw new WorkS3Error(0);}
  if(!res.ok&&!(method==='DELETE'&&res.status===404)){await res.body?.cancel().catch(()=>{});throw new WorkS3Error(res.status);}
  return res;
 }
-export async function readWorkS3File(config:WorkS3Config,key:string,expectedSize:number,expectedHash:string){
- const res=await workS3Request(config,'GET',key);
+export async function readWorkS3File(config:WorkS3Config,key:string,expectedSize:number,expectedHash:string,timeoutMs=90000){
+ const res=await workS3Request(config,'GET',key,undefined,timeoutMs);
  const reader=res.body?.getReader();if(!reader)throw new WorkS3Error(0);
  const parts:Buffer[]=[];let size=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>expectedSize||size>WORK_STORAGE_MAX_FILE)throw new WorkS3Error(0);parts.push(Buffer.from(value));}}
