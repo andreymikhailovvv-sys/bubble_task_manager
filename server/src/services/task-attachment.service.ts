@@ -107,7 +107,7 @@ export const taskAttachmentService = {
       }
     });
   },
-  create: async (taskId: string, userId: string, input: CreateTaskAttachmentInput) => {
+  create: async (taskId: string, userId: string, input: CreateTaskAttachmentInput, trustedTelegram = false) => {
     const name = sanitizeName(input.name);
     if (!name) {
       throw new TypeError('Название файла обязательно');
@@ -115,12 +115,12 @@ export const taskAttachmentService = {
 
     const mimeType = String(input.mimeType ?? '').trim();
     const isSupportedMime = SUPPORTED_TASK_ATTACHMENT_TYPES.has(mimeType);
-    if (!isSupportedMime && !isSupportedByExtension(name)) {
+    if (!trustedTelegram && !isSupportedMime && !isSupportedByExtension(name)) {
       throw new TypeError('Поддерживаются PDF, DOCX, XLS/XLSX, TXT и изображения (PNG/JPG/WEBP/GIF)');
     }
 
     const size = Number(input.size);
-    if (!Number.isFinite(size) || size < 1 || size > MAX_ATTACHMENT_BYTES) {
+    if (!Number.isSafeInteger(size) || size < 1 || size > MAX_ATTACHMENT_BYTES) {
       throw new TypeError('Некорректный размер файла (максимум 20MB)');
     }
 
@@ -212,7 +212,9 @@ export const taskAttachmentService = {
         name: true,
         mimeType: true,
         size: true,
-        contentBase64: true
+        contentBase64: true,
+        objectKey: true,
+        objectSha256: true
       }
     });
     const hydrated = [];
