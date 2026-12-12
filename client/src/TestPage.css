@@ -3883,3 +3883,11 @@ body:has(.tp-workspace) .tp-root:is(.tp-light,.tp-dark) .tp-goal-interactive .tp
 .tp-root .tp-calendar-day .tp-calendar-now{left:var(--tp-day-gutter)}
 .tp-root .tp-calendar-day .tp-calendar-cell>.tp-empty{padding:8px}
 @media(max-width:480px){.tp-root .tp-calendar-grid.tp-calendar-day{--tp-day-gutter:45px;--tp-day-quarter:20px}.tp-root .tp-calendar-day .tp-calendar-time-slots>.tp-calendar-drop-slot[data-calendar-quarter]{column-gap:4px}.tp-root .tp-calendar-day .tp-calendar-time-slots>.tp-calendar-drop-slot[data-calendar-quarter="00"]>.tp-calendar-slot-label{padding-left:4px}}
+
+
+/* A deliberately opened calendar menu takes priority over floating Planik.
+   Keep the assistant/launcher at their normal layers as soon as the menu closes,
+   and leave the highest-priority central notifications and dialogs untouched. */
+.tp-calendar-floating-menu:not([data-tp-exiting=true]){z-index:2147483646;}
+body:has(.tp-calendar-floating-menu:not([data-tp-exiting=true])) .tp-root.tp-floating-layer .mascot-wardrobe-anchor.tp-mascot-dressing,
+body:has(.tp-calendar-floating-menu:not([data-tp-exiting=true])) .tp-root.tp-floating-layer .tp-assistant:not(.tp-task-chat){z-index:2147483645;}
