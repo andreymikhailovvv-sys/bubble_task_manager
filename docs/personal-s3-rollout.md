@@ -29,3 +29,20 @@ After redeploy: Admin > Хранилище > Обновить статистик
 - No changes to existing Work keys, data or organization quotas. Do not migrate until backups, capacity and permission checks pass.
 
 Database statistics report original logical file bytes, not actual PostgreSQL disk usage or provider billing. Before migration, confirm sufficient free capacity in Timeweb and separate backup destination.
+
+
+## Stage 2: new task attachments
+
+After CI succeeds, merge and deploy with `PERSONAL_STORAGE_WRITE_MODE=database` unchanged. The new migration creates a reservation/cleanup queue and an AFTER DELETE trigger; no legacy file is updated or moved. Confirm database backups and separate S3 backup destination before storing production files in S3.
+
+1. Find your account ID in Admin > Users. Set `PERSONAL_STORAGE_CANARY_USER_IDS=<your-account-id>` and `PERSONAL_STORAGE_WRITE_MODE=canary` in the backend environment; redeploy. Other users continue to write to PostgreSQL. Empty canary list writes all uploads to PostgreSQL.
+2. Open Admin > Хранилище > Обновить статистику. Check the mode, S3 probe and reserve/cleanup counts.
+3. Upload a small PDF or image to a new task, subtask and event. Confirm that existing and new files download and preview in web, Telegram and installed mobile versions, and that AI can read the stored file. Check a collaboration with an authorized member and an excluded member. Verify a new upload from another account still goes to PostgreSQL. Test single and bulk deletion, task/account cascade on a disposable account, and the cleanup queue. Check the B2B upload/download and directory snapshot refresh.
+4. Confirm new file bytes appear in S3 under personal/v1/attachments/ and in Admin statistics, not in the PostgreSQL file-content total. Compare actual provider usage. Observe errors/latency.
+5. After successful acceptance, set `PERSONAL_STORAGE_WRITE_MODE=s3` and redeploy; no mobile release required. Keep backups. To stop new S3 writes set mode to `database` (or `paused` to block new task uploads). Do not roll back to binaries from stage 1: they cannot read new S3-only attachments. Keep personal credentials configured for reads and cleanup. S3 outages do not silently fall back to DB.
+
+The original 20 MiB per-file and 50/100/150/250 MiB plan quotas remain; the trusted bot retains its original file type support and now also obeys the plan quota. The app reserves user and shared capacity before PUT, verifies the read-back SHA-256, then atomically publishes metadata with empty Base64. On ambiguous failure the reservation remains for at least 15 minutes; the worker retries cleanup. Deletes enqueue work even for DB cascades; a worker checks every minute, retries failed deletes after a five-minute lease, and retains capacity reservations until successful. Do not remove pending reservations manually without checking the object.
+
+The shared capacity check covers application-accounted B2B/ B2C metadata, pending uploads and personal cleanup reservations in serializable transactions. Manual Work uploads and directory snapshots participate when shared storage is configured. It is not a provider-side byte limit: unmanaged objects, versions, failed legacy Work cleanup and transient snapshot replacement bytes can differ from metadata; keep headroom and monitor Timeweb. Existing B2B storage quotas are unchanged.
+
+Stage 2 does not move the 93 historical task attachments or any AI chat/generated file. Direct client uploads and migration remain separate stages.
