@@ -296,5 +296,8 @@ test('accessory and cinema refinements keep idle clean and rating separate',()=>
  assert.match(art,/PlannerMark/);assert.match(art,/reward-chain-back/);assert.match(art,/RewardPoloArm/);
  assert.match(cinema,/cinema-gandalf-staff/);assert.match(arrival,/cinema-arrival-ring/);
  assert.doesNotMatch(read('../../client/src/TestPageRating.tsx'),/AchievementRoadmap/);
- assert.doesNotMatch(read('../../client/src/App.tsx'),/<AchievementRoadmap/);
+ const app=read('../../client/src/App.tsx');
+ assert.match(app,/achievement-professional-dialog/);
+ assert.match(app,/onOpenAchievements=\{\(\)=>\{setIsEfficiencyDetailsOpen\(false\);setIsAchievementDetailsOpen\(true\)/);
+ for(const row of app.split('\n').filter(l=>l.includes('efficiency-details-popover')))assert.doesNotMatch(row,/<AchievementRoadmap/);
 });
