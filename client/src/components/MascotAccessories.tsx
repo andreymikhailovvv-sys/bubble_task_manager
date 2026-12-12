@@ -74,9 +74,9 @@ function Paint({id,suffix,thumbnail=false}:{id:string;suffix:string;thumbnail?:b
      exactly the same path and visibility as the corresponding hand. */}
  {thumbnail&&<g className="reward-polo-thumbnail-sleeves"><path d="M139 181Q125 179 116 190L107 210Q122 218 139 216L151 199Z M291 181Q305 179 314 190L323 210Q308 218 291 216L279 199Z" fill={u('fabric')}/>
  <path d="M108 208L135 215M322 208L295 215" fill="none" stroke={e?'#9ab59b':'#bcb0df'} strokeWidth="4"/></g>}
- <path d="M121 183Q145 197 164 204Q215 221 266 204Q285 197 309 183L310 190Q310 251 247 252H183Q120 251 120 190Z" fill={u('fabric')}/>
- <path d="M122 203Q125 249 183 252H247Q305 249 308 203" fill="none" stroke={e?'#1f5843':'#584785'} strokeWidth="3"/>
- <path d="M151 199L196 215L177 233L150 217Z M279 199L234 215L253 233L280 217Z" fill={e?'#c8d8ae':'#d5c9ef'}/>
+ <path d="M125 188Q148 199 166 206Q215 221 264 206Q282 199 305 188L308 197Q308 251 247 252H183Q122 251 122 197Z" fill={u('fabric')}/>
+ <path d="M124 203Q127 249 183 252H247Q303 249 306 203" fill="none" stroke={e?'#1f5843':'#584785'} strokeWidth="3"/>
+ <path d="M153 202L196 215L177 233L152 219Z M277 202L234 215L253 233L278 219Z" fill={e?'#c8d8ae':'#d5c9ef'}/>
  <path d="M210 216h10v33h-10Z" fill={e?'#28664d':'#655296'}/><circle cx="215" cy="226" r="2" fill={e?'#e1cb8e':'#f1e7ff'}/><circle cx="215" cy="237" r="2" fill={e?'#e1cb8e':'#f1e7ff'}/>
  {e?<path d="M257 230v11m-3-7h6m-6 3h6" stroke="#d9c484" strokeWidth="1.8" strokeLinecap="round"/>:<PlannerMark x={248} y={226} size={16} color="#f0e5ff"/>}
  <path d="M146 241Q215 259 284 241" fill="none" stroke={e?'#82ae94':'#b5a2da'} strokeOpacity=".65" strokeDasharray="3 2"/>

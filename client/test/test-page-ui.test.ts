@@ -965,3 +965,22 @@ test('goals reuse planner task rows and exclude completed attachment candidates'
  assert.ok(goals.includes("t.status!=='DONE'"));
  assert.ok(goals.includes('tp-goal-counter-group'));
 });
+
+test('day calendar, rating rings and full-card actions keep their geometry',()=>{
+ const nav=read('../src/components/PlannerNavigation.tsx'),navCss=read('../src/components/PlannerNavigation.css');
+ const side=read('../src/components/PrimaryWorkspaceSidebar.tsx'),ach=read('../src/components/AchievementRoadmap.css');
+ const app=read('../src/App.tsx'),mascot=read('../src/components/PlanikMascot.css'),central=read('../src/components/RatingCentralNotices.css');
+ const cal=read('../src/TestPageCalendar.tsx');
+ assert.match(nav,/role="button" tabIndex=\{busy\|\|mode===value\?-1:0\}.*onClick=\{\(\)=>void switchMode\(value\)\}/);
+ assert.doesNotMatch(navCss,/:where\(button,\[role=button\]\):[^{]+:hover\{[^}]*outline:/);
+ assert.match(side,/onOpen=\{id==='achievements'\?props.onOpenAchievements:undefined\}/);
+ assert.match(side,/event.target.closest\('button,a,input,select,textarea,\[role=button\]'\)/);
+ assert.match(app,/<div className="achievement-professional-scroll"><AchievementRoadmap/);
+ assert.match(ach,/\.achievement-professional-dialog\{[^}]*overflow:hidden/);
+ assert.match(ach,/\.achievement-professional-scroll\{[^}]*overflow-y:auto/);
+ assert.match(mascot,/\.planik-mascot \.planik-rating-orb>strong\{position:absolute;inset:0;display:grid;place-items:center/);
+ assert.match(central,/\.central-notice-rating>\.central-notice-rating-value\{position:absolute;inset:0;display:grid;place-items:center/);
+ assert.match(cal,/mode==='day'\?'\('\+calendarLocalValue/);
+ assert.match(styles,/--tp-day-gutter:58px/);
+ assert.match(styles,/grid-template-columns:var\(--tp-day-gutter\) minmax\(0,1fr\) var\(--tp-day-quarter\)/);
+});

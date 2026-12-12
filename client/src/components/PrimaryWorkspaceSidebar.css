@@ -840,3 +840,9 @@ body[data-theme='light'] .primary-workspace-sidebar .primary-widget-notes .stand
 .primary-widget-habit-add:hover { background: rgba(20,184,166,.12); }
 .primary-widget-habit-add:focus-visible { outline: 2px solid #0bb7d0; outline-offset: 2px; }
 .app-shell[data-theme='dark'] .primary-widget-habit-add { color: #5eead4; }
+
+/* Achievement card opens from its heading, progress rows and empty space; the drag grip remains independent. */
+.primary-widget[data-primary-widget=achievements]{cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s}
+.primary-workspace-sidebar .primary-widget[data-primary-widget=achievements]:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--panel-border));background:color-mix(in srgb,var(--accent) 5%,var(--card-bg));}
+.primary-widget[data-primary-widget=achievements]:has(.achievement-summary-title:focus-visible){outline:2px solid var(--accent,#8b5cf6);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.primary-widget[data-primary-widget=achievements]{transition:none}}

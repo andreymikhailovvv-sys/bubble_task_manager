@@ -68,8 +68,8 @@ function scheduledToday(habit: Habit, date: Date, dateKey: string, timeZone: str
   return true;
 }
 
-function Widget({ id, title, headingExtra, children, onMove }: {
-  id: WidgetId; title: string; headingExtra?: ReactNode; children: ReactNode; onMove: (direction: -1 | 1) => void;
+function Widget({ id, title, headingExtra, children, onMove, onOpen }: {
+  id: WidgetId; title: string; headingExtra?: ReactNode; children: ReactNode; onMove: (direction: -1 | 1) => void; onOpen?:()=>void;
 }) {
   const controls = useDragControls();
   const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -79,7 +79,7 @@ function Widget({ id, title, headingExtra, children, onMove }: {
   return <Reorder.Item as="section" value={id} dragListener={false} dragControls={controls}
     layout="position" whileDrag={{ scale: 1.015, zIndex: 10 }}
     transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-    className="primary-widget workspace-widget-card rounded-[1.35rem] border p-4" data-primary-widget={id}>
+    className="primary-widget workspace-widget-card rounded-[1.35rem] border p-4" data-primary-widget={id} onClick={onOpen?event=>{if(event.target instanceof Element&&event.target.closest('button,a,input,select,textarea,[role=button]'))return;onOpen();}:undefined}>
     <div className="primary-widget-heading">
       <h3>{title}</h3>
       {headingExtra}
@@ -377,7 +377,7 @@ export function PrimaryWorkspaceSidebar(props: Props) {
           <><span className="primary-habit-summary-badge">Выполнено {completedHabitCount} из {todayHabits.length}</span>
           <button type="button" className="primary-widget-habit-add" onClick={() => setEditingHabitId('new')} aria-label="Создать привычку" title="Создать привычку"><Plus size={17}/></button></>
           : undefined}
-        onMove={direction => updateOrder(direction, id)}>{widgetBodies[id]}</Widget>)}
+        onOpen={id==='achievements'?props.onOpenAchievements:undefined} onMove={direction => updateOrder(direction, id)}>{widgetBodies[id]}</Widget>)}
     </Reorder.Group>
     <div className="primary-workspace-sidebar-toggle-slot" hidden={props.hideToggle} style={props.hideToggle ? {display:"none"} : undefined}>
       <button type="button" className="primary-workspace-sidebar-toggle"

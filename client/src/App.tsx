@@ -10069,8 +10069,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         {!useExpandedChatMascot ? renderPlanikLauncher(false) : null}
       </QuickAiLauncherFrame>}
       {isAchievementDetailsOpen&&<dialog ref={achievementDialogRef} className="dialog-surface achievement-professional-dialog w-full max-w-lg rounded-[1.6rem] border p-5 shadow-2xl" aria-label="Достижения" onClose={()=>setIsAchievementDetailsOpen(false)} onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
-        <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold text-primary">Достижения</h2><button type="button" className="rounded-full p-2 text-muted hover:bg-black/10" aria-label="Закрыть" onClick={()=>achievementDialogRef.current?.close()}><X size={20}/></button></div>
-        <AchievementRoadmap progress={achievementProgress} onReward={reward=>{achievementDialogRef.current?.close();setIsAchievementDetailsOpen(false);wardrobe.showReward(reward);}}/>
+        <div className="achievement-professional-header flex items-center justify-between gap-3"><h2 className="text-xl font-semibold text-primary">Достижения</h2><button type="button" className="rounded-full p-2 text-muted hover:bg-black/10" aria-label="Закрыть" onClick={()=>achievementDialogRef.current?.close()}><X size={20}/></button></div>
+        <div className="achievement-professional-scroll"><AchievementRoadmap progress={achievementProgress} onReward={reward=>{achievementDialogRef.current?.close();setIsAchievementDetailsOpen(false);wardrobe.showReward(reward);}}/></div>
       </dialog>}
       {(wardrobe.open || guidedWardrobe)&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={effectiveThemeMode} training={guidedWardrobe ? {
         skin: guidedStep === 'feature-skins-preview' ? 'pirate' : guidedStep === 'feature-skins-space' ? 'space' : undefined,
