@@ -20,6 +20,7 @@ import { BubbleField } from './components/BubbleField';
 import { FullscreenBlockMenu, FullscreenModePicker, FullscreenWorkspaceSingle, FullscreenWorkspaceSplit } from './components/FullscreenWorkspaceLayout';
 import { replaceFullscreenPanel, resolveFullscreenPanels, requiresCompanionPanel, resolveSearchWindowPanel, type FullscreenWorkspacePanel } from './lib/fullscreenWorkspacePanels';
 import { FullscreenUpcomingTasksPanel } from './components/FullscreenUpcomingTasksPanel';
+import { AchievementRoadmap } from './components/AchievementRoadmap';
 import { PrimaryWorkspaceSidebar } from './components/PrimaryWorkspaceSidebar';
 import { FullscreenPaneFilters, createDefaultWorkspacePaneFilter, type WorkspacePaneFilter } from './components/FullscreenPaneFilters';
 import { WorkspaceActionToast } from './components/WorkspaceActionToast';
@@ -896,6 +897,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'tomorrow' | 'week' | 'month' | 'focus'>('all');
   const [rankingMode, setRankingMode] = useState<BubbleRankingMode>('urgency');
   const [isEfficiencyDetailsOpen, setIsEfficiencyDetailsOpen] = useState(false);
+  const [isAchievementDetailsOpen,setIsAchievementDetailsOpen]=useState(false);
+  const achievementDialogRef=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const dialog=achievementDialogRef.current;if(isAchievementDetailsOpen&&dialog&&!dialog.open)dialog.showModal();},[isAchievementDetailsOpen]);
   const [trainingRewardMessage, setTrainingRewardMessage] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<DisplayMode>(timelineOnly?'timeline':'bubbles');
 
@@ -8152,7 +8156,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               userId={currentUser?.id ?? 'anonymous'}
               forceOpen={basicStep === 'notes' || basicStep === 'habits'} windowCount={fullscreenPanels.length} tasks={tasks} habits={habits} spheres={spheres}
               timeZone={userTimeZone} requestedNote={hasNotesWindow ? null : sidebarRequestedNote}
-              achievementProgress={achievementProgress} achievementError={achievementError} onOpenAchievements={()=>setIsEfficiencyDetailsOpen(true)}
+              achievementProgress={achievementProgress} achievementError={achievementError} onOpenAchievements={()=>{setIsEfficiencyDetailsOpen(false);setIsAchievementDetailsOpen(true);}}
               onRequestedNoteDismissed={() => setSidebarRequestedNote(null)}
               onOpenUpcoming={() => setIsUpcomingSubtasksModalOpen(true)}
               onOpenTask={task => {
@@ -10064,6 +10068,10 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         </div>
         {!useExpandedChatMascot ? renderPlanikLauncher(false) : null}
       </QuickAiLauncherFrame>}
+      {isAchievementDetailsOpen&&<dialog ref={achievementDialogRef} className="dialog-surface achievement-professional-dialog w-full max-w-lg rounded-[1.6rem] border p-5 shadow-2xl" aria-label="Достижения" onClose={()=>setIsAchievementDetailsOpen(false)} onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
+        <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold text-primary">Достижения</h2><button type="button" className="rounded-full p-2 text-muted hover:bg-black/10" aria-label="Закрыть" onClick={()=>achievementDialogRef.current?.close()}><X size={20}/></button></div>
+        <AchievementRoadmap progress={achievementProgress} onReward={reward=>{achievementDialogRef.current?.close();setIsAchievementDetailsOpen(false);wardrobe.showReward(reward);}}/>
+      </dialog>}
       {(wardrobe.open || guidedWardrobe)&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={effectiveThemeMode} training={guidedWardrobe ? {
         skin: guidedStep === 'feature-skins-preview' ? 'pirate' : guidedStep === 'feature-skins-space' ? 'space' : undefined,
         onSkin: () => { if (guidedStep === 'feature-skins-practice') { setGuidedSkinChanged(true); setGuidedAnimationPlayed(false); } },
