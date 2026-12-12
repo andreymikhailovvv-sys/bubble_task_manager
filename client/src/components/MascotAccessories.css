@@ -1,0 +1,8 @@
+.reward-glasses-frame{transform-box:view-box;transform-origin:181px 162px}
+.planik-mascot[data-reward-glasses=true][data-mode=hover] .reward-glasses-frame{animation:reward-glasses-lift 2.6s ease-in-out both}
+.reward-glasses-hand{transform-box:view-box;transform-origin:301px 194px;animation:reward-glasses-reach 2.6s ease-in-out both}
+.planik-mascot[data-reward-glasses=true][data-mode=hover] .planik-eye-right .planik-eye{animation:reward-glasses-wink 2.6s ease-in-out both}
+@keyframes reward-glasses-lift{0%,16%,100%{transform:none}36%,72%{transform:rotate(-25deg)}}
+@keyframes reward-glasses-reach{0%{transform:rotate(-70deg);opacity:0}16%{opacity:1}36%,72%{transform:none;opacity:1}100%{transform:rotate(-70deg);opacity:0}}
+@keyframes reward-glasses-wink{0%,43%,65%,100%{transform:scaleY(1)}49%,57%{transform:scaleY(.13)}}
+@media(prefers-reduced-motion:reduce){.planik-mascot[data-reward-glasses=true][data-mode=hover] .reward-glasses-frame{animation:none!important;transform:rotate(-25deg)}.reward-glasses-hand{animation:none!important}.planik-mascot[data-reward-glasses=true][data-mode=hover] .planik-eye-right .planik-eye{animation:none!important;transform:scaleY(.16)}}

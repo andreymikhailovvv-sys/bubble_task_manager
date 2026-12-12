@@ -10,7 +10,7 @@ import { useMascotIdentity } from './MascotPresence';
 import { MascotArrivalEffects } from './MascotArrivalEffects';
 import { CatMascotEars } from './CatMascotEars';
 import { KingThrone, KingOutfit, KingGesture } from './KingMascotSkin';
-import { MascotAccessoryArtwork, decodeAccessorySkin } from './MascotAccessories';
+import { MascotAccessoryArtwork, decodeAccessorySkin, hasRewardPolo, RewardPoloArm, RewardGlassesHover } from './MascotAccessories';
 import { AchievementCinemaArtwork, AchievementCinemaHover, cinemaSkin } from './AchievementCinemaSkins';
 import { MascotSkinArtwork, isScarfSkin } from './MascotSkinArtwork';
 import { RefinedSkin, Mitten, NorthernHover, WizardHover, WizardCards } from './RefinedMascotSkins';
@@ -85,6 +85,8 @@ export const PlanikMascot = memo(function PlanikMascot({
   const variant = baseVariant === 'planner' && swap==='economic' ? 'economic' : baseVariant;
   const selectedAppearance = baseVariant === 'planner' && swap==='economic' ? economicSkinId ?? 'classic' : baseSkinId;
   const {skinId,accessories}=decodeAccessorySkin(selectedAppearance);
+  const rewardPolo=skinId==='classic'&&hasRewardPolo(accessories,variant);
+  const rewardGlasses=skinId==='classic'&&accessories.includes(variant==='economic'?'e-glasses':'p-glasses');
   const arrivalKey = surfaceArrivalKey + swapArrival;
   useEffect(()=>{
     if(baseVariant!=='economic'||previewMode)return;
@@ -133,10 +135,13 @@ export const PlanikMascot = memo(function PlanikMascot({
     return () => { window.removeEventListener(FINANCIAL_CHAT_MASCOT_EVENT,listener); window.clearTimeout(timer); setSwap('planner'); setFinanceMode(null); setLeaving(false); };
   }, [baseVariant,baseSkinId,economicSkinId,previewMode,showcase]);
   const [arriving, setArriving] = useState(false);
+  const previousArrivalSkin=useRef(skinId);
   useEffect(() => {
-    if (!arrivalKey || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setArriving(false); return; }
+    const changedToDoctor=skinId==='doctor-finance'&&previousArrivalSkin.current!==skinId;
+    previousArrivalSkin.current=skinId;
+    if ((!arrivalKey&&!changedToDoctor) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setArriving(false); return; }
     setArriving(true);
-    const timer = window.setTimeout(() => setArriving(false), skinId==='pirate'||skinId==='banker'||skinId==='king' ? 1600 : 560);
+    const timer = window.setTimeout(() => setArriving(false), skinId==='pirate'||skinId==='banker'||skinId==='king'||skinId==='doctor-finance' ? 1600 : 560);
     return () => window.clearTimeout(timer);
   }, [arrivalKey, skinId]);
   const gradientSuffix = useId().replace(/:/g, '');
@@ -293,6 +298,7 @@ export const PlanikMascot = memo(function PlanikMascot({
       data-arriving={arriving}
       data-finance-leaving={leaving || undefined}
       data-skin={skinId}
+      data-reward-glasses={rewardGlasses||undefined}
       data-skin-gesture={isScarfSkin(skinId) ? 'scarf' : 'hat'}
       data-has-notifs={count > 0 ? 'true' : 'false'}
       role="img"
@@ -324,11 +330,12 @@ export const PlanikMascot = memo(function PlanikMascot({
         </defs>
 
         <g className="planik-character-rig">
+        {skinId==='classic'&&accessories.length>0&&<MascotAccessoryArtwork ids={accessories} suffix={gradientSuffix} variant={variant} layer="rear"/>}
         {cinema && <AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="rear"/>}
         {king && <KingThrone suffix={gradientSuffix}/> }
         {skinId === 'cat' && <CatMascotEars suffix={gradientSuffix} variant={variant}/> }
         {refined && <RefinedSkin skinId={skinId} suffix={gradientSuffix} layer="rear"/>}
-        {!refined && !zoomer && !king && <><path d="M215 77V58" stroke="#8c8ed3" strokeWidth="7" strokeLinecap="round" />
+        {!refined && !zoomer && !king && cinema!=='potter' && !accessories.some(id=>id.endsWith('cap')) && <><path d="M215 77V58" stroke="#8c8ed3" strokeWidth="7" strokeLinecap="round" />
         <circle className="planik-antenna" cx="215" cy="52" r="9" fill="#88e0ed" /></>}
         <rect className="planik-body-surface" x="122" y="76" width="186" height="174" rx="65" fill={`url(#planik-body-${gradientSuffix})`} stroke={`url(#planik-rim-${gradientSuffix})`} strokeWidth="4" />
         <path d="M148 100Q163 83 192 83" fill="none" stroke="#d0eaff" strokeOpacity=".2" strokeLinecap="round" strokeWidth="4" />
@@ -338,7 +345,7 @@ export const PlanikMascot = memo(function PlanikMascot({
 
         {cinema ? <AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="front"/> : king ? <KingOutfit suffix={gradientSuffix}/> : refined ? <RefinedSkin skinId={skinId} suffix={gradientSuffix} layer="front"/> : shirtSkin ? <ShirtOutfit skin={shirtSkin} suffix={gradientSuffix}/> : adventure ? <AdventureOutfit skin={adventure} suffix={gradientSuffix}/> : skinId === 'cat' ? null : <MascotSkinArtwork skinId={skinId} suffix={gradientSuffix} />}
         {skinId==='classic'&&accessories.length>0&&<MascotAccessoryArtwork ids={accessories} suffix={gradientSuffix} variant={variant}/>}
-        {variant==='economic' && (mode==='income'||mode==='expense') && !(banker&&mode==='income') && <EconomicMoneyGesture mode={mode} skinId={skinId} suffix={gradientSuffix}/>}
+        {variant==='economic' && (mode==='income'||mode==='expense') && !(banker&&mode==='income') && <EconomicMoneyGesture mode={mode} skinId={skinId} suffix={gradientSuffix} rewardPolo={rewardPolo}/>}
         {king && (mode==='idle'||mode==='hover'||mode==='thinking'||mode==='showcase') && <KingGesture mode={mode} suffix={gradientSuffix}/>}
         {north && mode === 'idle' && <g pointerEvents="none"><path d="M129 194Q124 218 153 232M301 194Q306 218 277 232" fill="none" stroke="#418d89" strokeWidth="19" strokeLinecap="round"/><Mitten x={153} y={232} dx={29} dy={14} suffix={gradientSuffix}/><Mitten x={277} y={232} dx={-29} dy={14} right suffix={gradientSuffix}/></g>}
         {zoomer && (mode==='idle'||mode==='hover') && <ZoomerPhone key={mode} suffix={gradientSuffix} hide={mode==='hover'}/>}
@@ -383,7 +390,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g>
         </g>}
         <g className="planik-notif-take-arm">
-          {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : <path d="M133 190Q106 178 106 151Q107 126 125 113" fill="none" stroke="#7576b9"
+          {rewardPolo ? <RewardPoloArm variant={variant} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M133 190Q106 178 106 151Q107 126 125 113" strokeWidth="18"/> : <path d="M133 190Q106 178 106 151Q107 126 125 113" fill="none" stroke="#7576b9"
             strokeWidth="18" strokeLinecap="round" strokeLinejoin="round" />}
           {ninja ? <circle cx="125" cy="113" r="10" fill="#454963" stroke="#292c42" strokeWidth="1.5"/> : north ? <Mitten x={125} y={113} dx={18} dy={-13} suffix={gradientSuffix}/> : !wizard && <><circle cx="126" cy="112" r="10" fill="#aca6ef" />
           <path d="M120 109L117 102M129 107L134 101" stroke="#d4ceff"
@@ -419,12 +426,12 @@ export const PlanikMascot = memo(function PlanikMascot({
             <rect x="178" y="267" width="92" height="6" rx="3" />
           </g>
           <g className="planik-type-left">
-            {refined ? <><path d="M135 209C144 226 159 240 182 246" fill="none" stroke={north?'#418d89':'#9290d8'} strokeWidth="16" strokeLinecap="round"/>{north && <Mitten x={182} y={246} dx={23} dy={6} suffix={gradientSuffix} scale={.8}/>}</> : <>{shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M133 211Q147 224 172 244" strokeWidth="16"/> : adventure ? <AdventureArm skin={adventure} d="M133 211Q147 224 172 244" strokeWidth="16"/> : <path d="M133 211Q147 224 172 244" fill="none" stroke="#7777b8" strokeWidth="16" strokeLinecap="round" />}
+            {refined ? <><path d="M135 209C144 226 159 240 182 246" fill="none" stroke={north?'#418d89':'#9290d8'} strokeWidth="16" strokeLinecap="round"/>{north && <Mitten x={182} y={246} dx={23} dy={6} suffix={gradientSuffix} scale={.8}/>}</> : <>{rewardPolo ? <RewardPoloArm variant={variant} d="M133 211Q147 224 172 244" strokeWidth={16}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M133 211Q147 224 172 244" strokeWidth="16"/> : adventure ? <AdventureArm skin={adventure} d="M133 211Q147 224 172 244" strokeWidth="16"/> : <path d="M133 211Q147 224 172 244" fill="none" stroke="#7777b8" strokeWidth="16" strokeLinecap="round" />}
             <circle cx="176" cy="245" r="8" fill="#aaa6f0" />
             <path d="M179 244L189 241" stroke="#c1bcff" strokeWidth="6" strokeLinecap="round" /></>}
           </g>
           <g className="planik-type-right">
-            {refined ? <><path d="M295 209C286 226 271 240 248 246" fill="none" stroke={north?'#418d89':'#9290d8'} strokeWidth="16" strokeLinecap="round"/>{north && <Mitten x={248} y={246} dx={-23} dy={6} right suffix={gradientSuffix} scale={.8}/>}</> : <>{shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M298 211Q282 224 264 244" strokeWidth="16"/> : adventure ? <AdventureArm skin={adventure} d="M298 211Q282 224 264 244" strokeWidth="16"/> : <path d="M298 211Q282 224 264 244" fill="none" stroke="#7777b8" strokeWidth="16" strokeLinecap="round" />}
+            {refined ? <><path d="M295 209C286 226 271 240 248 246" fill="none" stroke={north?'#418d89':'#9290d8'} strokeWidth="16" strokeLinecap="round"/>{north && <Mitten x={248} y={246} dx={-23} dy={6} right suffix={gradientSuffix} scale={.8}/>}</> : <>{rewardPolo ? <RewardPoloArm variant={variant} d="M298 211Q282 224 264 244" strokeWidth={16}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M298 211Q282 224 264 244" strokeWidth="16"/> : adventure ? <AdventureArm skin={adventure} d="M298 211Q282 224 264 244" strokeWidth="16"/> : <path d="M298 211Q282 224 264 244" fill="none" stroke="#7777b8" strokeWidth="16" strokeLinecap="round" />}
             <circle cx="260" cy="245" r="8" fill="#aaa6f0" />
             <path d="M258 244L248 253" stroke="#c1bcff" strokeWidth="6" strokeLinecap="round" /></>}
           </g>
@@ -432,14 +439,14 @@ export const PlanikMascot = memo(function PlanikMascot({
 
         {king && mode==='thinking' ? null : wizard && mode === 'thinking' ? <WizardCards/> : pirate && mode==='thinking' ? <PirateMap suffix={gradientSuffix}/> : space && mode==='thinking' ? <SpaceSignal suffix={gradientSuffix}/> : ninja && mode==='thinking' ? <NinjaNotebook/> : <g className="planik-thinking">
           <g className="planik-scratch-arm">
-            {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth="18"/> : <path d="M301 188Q327 185 330 163Q335 140 309 118" fill="none" stroke="#7274b4" strokeWidth="18" strokeLinecap="round" />}
+            {rewardPolo ? <RewardPoloArm variant={variant} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth="18"/> : <path d="M301 188Q327 185 330 163Q335 140 309 118" fill="none" stroke="#7274b4" strokeWidth="18" strokeLinecap="round" />}
             {north ? <Mitten x={309} y={118} dx={-26} dy={-22} right suffix={gradientSuffix}/> : <><circle cx="306" cy="116" r="10" fill="#a8a3ed" />
             <path d="M296 108L291 99M304 106V96M313 107L317 98" fill="none" stroke="#c3bfff" strokeWidth="3.5" strokeLinecap="round" /></>}
           </g>
         </g>}
 
         <g className="planik-searching">
-          {shirtSkin ? <path className="shirt-search-holding-arm" d="M133 194C126 214 126 239 133 252" stroke={banker?'#e2a35f':'#9792d7'} strokeWidth="16" strokeLinecap="round" fill="none"/> : adventure ? <AdventureArm skin={adventure} d="M133 194C126 214 126 239 133 252" strokeWidth={16}/> : <path d="M130 190Q104 191 102 216" fill="none" stroke="#7375b2" strokeWidth="17" strokeLinecap="round" />}
+          {rewardPolo ? <RewardPoloArm variant={variant} d="M130 190Q104 191 102 216" strokeWidth={17}/> : shirtSkin ? <path className="shirt-search-holding-arm" d="M133 194C126 214 126 239 133 252" stroke={banker?'#e2a35f':'#9792d7'} strokeWidth="16" strokeLinecap="round" fill="none"/> : adventure ? <AdventureArm skin={adventure} d="M133 194C126 214 126 239 133 252" strokeWidth={16}/> : <path d="M130 190Q104 191 102 216" fill="none" stroke="#7375b2" strokeWidth="17" strokeLinecap="round" />}
           <rect x="80" y="151" width="103" height="100" rx="10" fill="#484d84" stroke="#a39cf0" strokeWidth="2.5" />
           <path d="M81 168H182" stroke="#c5c0ff" strokeWidth="3" />
           <circle cx="94" cy="159" r="2.8" fill="#efa9c9" /><circle cx="104" cy="159" r="2.8" fill="#e9d689" /><circle cx="114" cy="159" r="2.8" fill="#9ce4ed" />
@@ -459,7 +466,7 @@ export const PlanikMascot = memo(function PlanikMascot({
             <path d="M136 188h27M136 198h25M99 221h63M99 230h45" stroke="#98bfc7" strokeWidth="3" strokeLinecap="round" />
           </g>
           {shirtSkin ? null : north ? <><path d="M102 216Q131 237 182 222" fill="none" stroke="#418d89" strokeWidth="16" strokeLinecap="round"/><Mitten x={182} y={222} dx={51} dy={-15} suffix={gradientSuffix}/></> : wizard ? <path d="M102 216Q131 237 182 222" fill="none" stroke="#9290d8" strokeWidth="14" strokeLinecap="round"/> : adventure ? null : <circle cx="182" cy="222" r="9" fill="#a9a5ed" />}
-          {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 191Q279 204 249 244" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 191Q279 204 249 244" strokeWidth="18"/> : <path d="M301 191Q279 204 249 244" fill="none" stroke="#7778b8" strokeWidth="18" strokeLinecap="round" />}
+          {rewardPolo ? <RewardPoloArm variant={variant} d="M301 191Q279 204 249 244" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 191Q279 204 249 244" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 191Q279 204 249 244" strokeWidth="18"/> : <path d="M301 191Q279 204 249 244" fill="none" stroke="#7778b8" strokeWidth="18" strokeLinecap="round" />}
           {north ? <Mitten x={249} y={244} dx={-30} dy={40} right suffix={gradientSuffix}/> : wizard || shirtSkin ? null : <circle cx="248" cy="243" r="9" fill="#aaa5ee" />}
           <g className="planik-loupe">
             <path d="M242 240L210 215" fill="none" stroke="#9e94ef" strokeWidth="11" strokeLinecap="round" />
@@ -471,7 +478,7 @@ export const PlanikMascot = memo(function PlanikMascot({
 
         <g className="planik-painting">
           {/* A thin, borderless sheet of paper: no tablet rim, bezel or display. */}
-          {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M130 197Q109 206 105 233" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M130 197Q109 206 105 233" strokeWidth="17"/> : <path d="M130 197Q109 206 105 233" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
+          {rewardPolo ? <RewardPoloArm variant={variant} d="M130 197Q109 206 105 233" strokeWidth={17}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M130 197Q109 206 105 233" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M130 197Q109 206 105 233" strokeWidth="17"/> : <path d="M130 197Q109 206 105 233" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
           <path d="M91 159L177 154L183 246L89 252Z" fill="#56608e" fillOpacity=".2" transform="translate(3 5)" />
           <path d="M91 159L177 154L183 246L89 252Z" fill="#fffdf5" stroke="#c9c5e5" strokeWidth="2.3" strokeLinejoin="round" />
           <path d="M165 155L177 154L178 167Z" fill="#f0e8dd" stroke="#d6cce2" strokeWidth="1" />
@@ -494,7 +501,7 @@ export const PlanikMascot = memo(function PlanikMascot({
             <path d="M159 237V223M153 230L159 219L165 230" fill="none" stroke="#4b8f76" strokeWidth="2.4" strokeLinecap="round" />
           </g>
           {north ? <Mitten x={105} y={233} dx={-4} dy={27} suffix={gradientSuffix}/> : wizard && <path d="M99 231l9 5" stroke="#9290d8" strokeWidth="12" strokeLinecap="round"/>}
-          {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M300 196Q276 207 262 216" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M300 196Q276 207 262 216" strokeWidth="18"/> : <path d="M300 196Q276 207 262 216" fill="none" stroke="#7778b8" strokeWidth="17" strokeLinecap="round" />}
+          {rewardPolo ? <RewardPoloArm variant={variant} d="M300 196Q276 207 262 216" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M300 196Q276 207 262 216" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M300 196Q276 207 262 216" strokeWidth="18"/> : <path d="M300 196Q276 207 262 216" fill="none" stroke="#7778b8" strokeWidth="17" strokeLinecap="round" />}
           <g className="planik-paint-brush">
             <path d="M263 216L227 206" stroke="#b79a74" strokeWidth="9" strokeLinecap="round" />
             <path d="M227 206L213 204L216 216L228 212Z" fill="#d4d8ff" stroke="#a99bff" strokeWidth="2" />
@@ -505,7 +512,7 @@ export const PlanikMascot = memo(function PlanikMascot({
 
         {showCompletion && (completion||rating) ? <g key={completion?.sequence??rating?.sequence} className="planik-completion-gesture">
           <g className="planik-completion-arm">
-            {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 203Q348 197 326 153" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M301 203Q348 197 326 153" strokeWidth="17"/> : <path d="M301 203Q348 197 326 153" fill="none" stroke={north?'#418d89':'#7777b8'} strokeWidth="17" strokeLinecap="round"/>}
+            {rewardPolo ? <RewardPoloArm variant={variant} d="M301 203Q348 197 326 153" strokeWidth={17}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 203Q348 197 326 153" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M301 203Q348 197 326 153" strokeWidth="17"/> : <path d="M301 203Q348 197 326 153" fill="none" stroke={north?'#418d89':'#7777b8'} strokeWidth="17" strokeLinecap="round"/>}
           </g>
           {/* The pole and grip rise as one object, aligned with the HTML metric above. */}
           <g className="planik-completion-hold">
@@ -519,8 +526,8 @@ export const PlanikMascot = memo(function PlanikMascot({
         </g> : <g className="planik-celebrating">
           {/* Both arms lift a real party popper, aimed toward the left. */}
           <g className="planik-celebrate-rig">
-            {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M132 207Q146 235 173 224" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M132 207Q146 235 173 224" strokeWidth="18"/> : <path d="M132 207Q146 235 173 224" fill="none" stroke="#7272b3" strokeWidth="19" strokeLinecap="round" />}
-            {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 208Q281 237 258 230" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 208Q281 237 258 230" strokeWidth="18"/> : <path d="M301 208Q281 237 258 230" fill="none" stroke="#7272b3" strokeWidth="19" strokeLinecap="round" />}
+            {rewardPolo ? <RewardPoloArm variant={variant} d="M132 207Q146 235 173 224" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M132 207Q146 235 173 224" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M132 207Q146 235 173 224" strokeWidth="18"/> : <path d="M132 207Q146 235 173 224" fill="none" stroke="#7272b3" strokeWidth="19" strokeLinecap="round" />}
+            {rewardPolo ? <RewardPoloArm variant={variant} d="M301 208Q281 237 258 230" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 208Q281 237 258 230" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 208Q281 237 258 230" strokeWidth="18"/> : <path d="M301 208Q281 237 258 230" fill="none" stroke="#7272b3" strokeWidth="19" strokeLinecap="round" />}
             <path d="M118 132Q103 140 104 163Q105 179 119 190L258 237Q273 232 267 219Z" fill="#8569d0" stroke="#c5a8ff" strokeWidth="3" />
             <path d="M145 140L171 151L202 217L178 207Z" fill="#f5cd70" />
             <path d="M198 176L219 190L241 231L223 224Z" fill="#f5cd70" />
@@ -556,7 +563,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g>
         </g>}
 
-        {(mode === 'telegram-send' || mode === 'mail-send') && <PlanikSendGesture key={sendGesture?.sequence ?? mode} mode={mode}
+        {(mode === 'telegram-send' || mode === 'mail-send') && <PlanikSendGesture key={sendGesture?.sequence ?? mode} mode={mode} rewardPolo={rewardPolo}
           armColor={north ? '#418d89' : '#7777b8'} handColor={north ? '#70c9bf' : '#b2aaff'}/>}
         {trainingPoint && <g className="planik-training-point" aria-hidden="true" transform={trainingPoint === 'left' ? 'translate(430 0) scale(-1 1)' : undefined}>
           <path d="M300 191Q324 188 340 172" fill="none" stroke="#7777b8" strokeWidth="16" strokeLinecap="round"/>
@@ -568,14 +575,13 @@ export const PlanikMascot = memo(function PlanikMascot({
           <circle cx={isScarfSkin(skinId) ? 254 : 265} cy={isScarfSkin(skinId) ? 233 : 83} r="10" fill="#aaa6f0"/>
           <path d={isScarfSkin(skinId) ? 'M252 226l-6 2M251 233l-8 2' : 'M262 75l-4-7M270 76l1-8'} fill="none" stroke="#c4c0f4" strokeWidth="3.5" strokeLinecap="round"/>
         </g>}
-        {skinId==='classic'&&accessories.length>0&&mode==='idle'&&<g className="reward-idle-arms"><path d="M129 194Q109 208 105 232M301 194Q321 208 325 232" fill="none" stroke={variant==='economic'?'#b67a44':'#7777b8'} strokeWidth="17" strokeLinecap="round"/><circle cx="105" cy="232" r="9" fill={variant==='economic'?'#f3bc74':'#b2aaff'}/><circle cx="325" cy="232" r="9" fill={variant==='economic'?'#f3bc74':'#b2aaff'}/></g>}
-        {cinema && cinema!=='gandalf' && mode==='hover' ? <AchievementCinemaHover skin={cinema} suffix={gradientSuffix}/> : king && mode==='hover' ? null : north && mode === 'hover' ? <NorthernHover suffix={gradientSuffix}/> : wizard && mode === 'hover' ? <WizardHover suffix={gradientSuffix}/> : adventure && mode==='hover' ? <AdventureHover skin={adventure}/> : banker && mode==='hover' ? null : <g className="planik-hover">
+        {rewardGlasses&&mode==='hover' ? <RewardGlassesHover variant={variant} polo={rewardPolo}/> : cinema && mode==='hover' ? <AchievementCinemaHover skin={cinema} suffix={gradientSuffix}/> : king && mode==='hover' ? null : north && mode === 'hover' ? <NorthernHover suffix={gradientSuffix}/> : wizard && mode === 'hover' ? <WizardHover suffix={gradientSuffix}/> : adventure && mode==='hover' ? <AdventureHover skin={adventure}/> : banker && mode==='hover' ? null : <g className="planik-hover">
           <g className="planik-hover-left"><g>
-            {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M129 194Q141 219 170 224" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M129 194Q141 219 170 224" strokeWidth="17"/> : <path d="M129 194Q141 219 170 224" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
+            {rewardPolo ? <RewardPoloArm variant={variant} d="M129 194Q141 219 170 224" strokeWidth={17}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M129 194Q141 219 170 224" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M129 194Q141 219 170 224" strokeWidth="17"/> : <path d="M129 194Q141 219 170 224" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
             <circle cx="170" cy="224" r="10" fill="#b2aaff" />
           </g></g>
           <g className="planik-hover-right"><g>
-            {shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M303 194Q283 218 254 225" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M303 194Q283 218 254 225" strokeWidth="17"/> : <path d="M303 194Q283 218 254 225" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
+            {rewardPolo ? <RewardPoloArm variant={variant} d="M303 194Q283 218 254 225" strokeWidth={17}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M303 194Q283 218 254 225" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M303 194Q283 218 254 225" strokeWidth="17"/> : <path d="M303 194Q283 218 254 225" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
             <circle cx="254" cy="225" r="10" fill="#b2aaff" />
           </g></g>
         </g>}

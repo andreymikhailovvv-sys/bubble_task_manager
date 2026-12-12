@@ -3,11 +3,11 @@ import type { MascotVariant } from './mascot-skins.js';
 export type AccessoryCategory='hat'|'glasses'|'clothes'|'chain';
 export type MascotAccessory={id:string;variant:MascotVariant;category:AccessoryCategory;level:number;name:string;description:string};
 export const MASCOT_ACCESSORIES:readonly MascotAccessory[]=[
- {id:'p-cap',variant:'planner',category:'hat',level:1,name:'Фирменная бейсболка',description:'Лавандовая кепка с фирменной галочкой.'},
+ {id:'p-cap',variant:'planner',category:'hat',level:1,name:'Фирменная бейсболка',description:'Лавандовая бейсболка с фирменным календарём и звездой.'},
  {id:'p-glasses',variant:'planner',category:'glasses',level:2,name:'Солнечные очки',description:'Дымчатые линзы и серебристая оправа.'},
- {id:'p-vest',variant:'planner',category:'clothes',level:3,name:'Безрукавка',description:'Графитовая жилетка с молнией, карманами и открытыми руками.'},
- {id:'p-silver',variant:'planner',category:'chain',level:4,name:'Серебряная цепочка',description:'Серебряный кулон с галочкой.'},
- {id:'p-gold',variant:'planner',category:'chain',level:7,name:'Золотой медальон',description:'Золотая цепочка с эмалевым медальоном.'},
+ {id:'p-vest',variant:'planner',category:'clothes',level:3,name:'Лавандовое поло',description:'Фирменное поло с контрастным воротником и короткими рукавами.'},
+ {id:'p-silver',variant:'planner',category:'chain',level:4,name:'Серебряная цепочка',description:'Серебряная цепочка вокруг корпуса с фирменным медальоном.'},
+ {id:'p-gold',variant:'planner',category:'chain',level:7,name:'Золотой медальон',description:'Золотая цепочка вокруг корпуса с эмалевым фирменным медальоном.'},
  {id:'e-cap',variant:'economic',category:'hat',level:1,name:'Кепка для гольфа',description:'Изумрудный текстиль с золотой монограммой.'},
  {id:'e-glasses',variant:'economic',category:'glasses',level:2,name:'Золотые солнечные очки',description:'Тёмные линзы в золотой оправе.'},
  {id:'e-polo',variant:'economic',category:'clothes',level:3,name:'Изумрудное поло',description:'Контрастный воротник и короткие рукава.'},

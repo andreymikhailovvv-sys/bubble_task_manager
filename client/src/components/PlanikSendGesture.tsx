@@ -1,3 +1,4 @@
+import {RewardPoloArm} from './MascotAccessories';
 export type PlanikSendMode = 'telegram-send' | 'mail-send';
 export const PLANIK_SEND_EVENT = 'planirovych:confirmed-send';
 const recent = new Map<string, number>();
@@ -10,10 +11,10 @@ export function announcePlanikSend(mode: PlanikSendMode, deliveryId: string) {
   recent.set(key, now);
   window.dispatchEvent(new CustomEvent<PlanikSendMode>(PLANIK_SEND_EVENT, { detail: mode }));
 }
-export function PlanikSendGesture({ mode, armColor, handColor }: {mode: PlanikSendMode; armColor: string; handColor: string}) {
+export function PlanikSendGesture({ mode, armColor, handColor,rewardPolo=false }: {mode: PlanikSendMode; armColor: string; handColor: string;rewardPolo?:boolean}) {
   return mode === 'telegram-send' ? <g className="planik-send-gesture planik-send-telegram" aria-hidden="true">
     <g className="planik-plane-arm">
-      <path d="M133 194Q104 207 88 180" fill="none" stroke={armColor} strokeWidth="17" strokeLinecap="round"/>
+      {rewardPolo?<RewardPoloArm variant="planner" d="M133 194Q104 207 88 180"/>:<path d="M133 194Q104 207 88 180" fill="none" stroke={armColor} strokeWidth="17" strokeLinecap="round"/>}
       <circle cx="88" cy="180" r="10" fill={handColor}/>
     </g>
     <g className="planik-paper-plane">
@@ -36,7 +37,7 @@ export function PlanikSendGesture({ mode, armColor, handColor }: {mode: PlanikSe
       </g>
     </g>
     <g className="planik-mail-arm">
-      <path d="M133 194Q122 163 96 162" fill="none" stroke={armColor} strokeWidth="17" strokeLinecap="round"/>
+      {rewardPolo?<RewardPoloArm variant="planner" d="M133 194Q122 163 96 162"/>:<path d="M133 194Q122 163 96 162" fill="none" stroke={armColor} strokeWidth="17" strokeLinecap="round"/>}
       <circle cx="96" cy="162" r="10" fill={handColor}/>
     </g>
     <g className="planik-mail-letter">

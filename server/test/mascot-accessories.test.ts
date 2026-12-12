@@ -18,3 +18,7 @@ test('completed level rewards persist after subscription expiry and native skin 
  assert.deepEqual(state.selectedAccessories,{planner:['p-cap','p-vest'],economic:['e-gold']});
  assert.equal(state.accessories.find(a=>a.id==='p-glasses')?.unlocked,false);
 });
+
+test('polo replaces vest without losing the saved reward identifier',()=>{
+ const polo=MASCOT_ACCESSORIES.find(a=>a.id==='p-vest');assert.equal(polo?.name,'Лавандовое поло');assert.equal(polo?.level,3);assert.deepEqual(accessorySelection('planner',['p-vest'],new Set([3]),true),['p-vest']);
+});

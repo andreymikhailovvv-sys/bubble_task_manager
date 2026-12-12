@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 /** The front and rear clouds surround the silhouette; late particles outlive the reveal. */
 export function MascotArrivalEffects({skinId,layer='front'}:{skinId:string;layer?:'front'|'rear'}) {
+  if(skinId==='doctor-finance')return <span className={'mascot-arrival-effect mascot-arrival-'+layer} aria-hidden="true">{layer==='rear'?<span className="cinema-arrival-ring"><i/></span>:<span className="cinema-arrival-sparks">{Array.from({length:42},(_,i)=>{const a=i*Math.PI*2/42;return <span key={i} className="cinema-arrival-spark" style={{left:(50+39*Math.cos(a))+'%',top:(50+46*Math.sin(a))+'%','--spark-angle':(a*180/Math.PI+90)+'deg','--spark-delay':(i%9)*.055+'s'} as CSSProperties}/>;})}</span>}</span>;
   const money=skinId==='pirate'||skinId==='banker'||skinId==='king';
   if (!['northern','zoomer','pirate','wizard','ninja','space','banker','king'].includes(skinId)||(!money&&layer==='rear')) return null;
   return <span className={'mascot-arrival-effect mascot-arrival-'+layer} data-arrival-skin={skinId} aria-hidden="true">

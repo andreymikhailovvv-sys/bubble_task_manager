@@ -280,10 +280,24 @@ test('only the four approved cinema rewards unlock at their exact levels, irresp
  const css=read('../../client/src/components/AchievementCinemaSkins.css');
  assert.ok(rig.indexOf('<AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="rear"/>')<rig.indexOf('className="planik-body-surface"'));
  assert.ok(rig.indexOf('<AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="front"/>')>rig.indexOf('className="planik-body-surface"'));
- assert.match(rig,/cinema && cinema!=='gandalf' && mode==='hover' \? <AchievementCinemaHover/);
+ assert.match(rig,/cinema && mode==='hover' \? <AchievementCinemaHover/);
  assert.match(art,/cinema-time-stone/);
  assert.match(art,/cinema-wand-glow/);
  assert.match(art,/cinema-saber-blade/);
  assert.match(css,/prefers-reduced-motion/);
  assert.match(css,/data-mode=hover.*cinema-potter-scar/);
+});
+
+test('accessory and cinema refinements keep idle clean and rating separate',()=>{
+ const rig=read('../../client/src/components/PlanikMascot.tsx'),art=read('../../client/src/components/MascotAccessories.tsx'),cinema=read('../../client/src/components/AchievementCinemaSkins.tsx'),arrival=read('../../client/src/components/MascotArrivalEffects.tsx');
+ assert.doesNotMatch(rig,/reward-idle-arms/);
+ assert.match(rig,/rewardGlasses&&mode==='hover' \? <RewardGlassesHover/);
+ assert.match(rig,/cinema!=='potter'/);
+ assert.match(art,/PlannerMark/);assert.match(art,/reward-chain-back/);assert.match(art,/RewardPoloArm/);
+ assert.match(cinema,/cinema-gandalf-staff/);assert.match(arrival,/cinema-arrival-ring/);
+ assert.doesNotMatch(read('../../client/src/TestPageRating.tsx'),/AchievementRoadmap/);
+ const app=read('../../client/src/App.tsx');
+ assert.match(app,/achievement-professional-dialog/);
+ assert.match(app,/onOpenAchievements=\{\(\)=>\{setIsEfficiencyDetailsOpen\(false\);setIsAchievementDetailsOpen\(true\)/);
+ for(const row of app.split('\n').filter(l=>l.includes('efficiency-details-popover')))assert.doesNotMatch(row,/<AchievementRoadmap/);
 });

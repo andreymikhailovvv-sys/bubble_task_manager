@@ -141,7 +141,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
     setPhase('leaving');
     timers.current.push(window.setTimeout(()=>{
       setDisplayed(id);setPhase('entering');
-      timers.current.push(window.setTimeout(()=>setPhase('idle'),id==='pirate'||id==='banker'||id==='king'?1600:560));
+      timers.current.push(window.setTimeout(()=>setPhase('idle'),id==='pirate'||id==='banker'||id==='king'||id==='doctor-finance'?1600:560));
     },220));
   };
   useEffect(()=>{ if(training?.skin) select(training.skin); },[training?.skin]);
@@ -173,7 +173,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
   const accessoryCatalog=wardrobe.data?.accessories?.filter(a=>a.variant===variant)??[];
   const toggleAccessory=(accessory:MascotAccessory)=>{
     timers.current.forEach(timer=>window.clearTimeout(timer));timers.current=[];
-    setSelected('classic');setDisplayed('classic');setPhase('idle');setActiveAccessory(accessory);setSaveError('');
+    setSelected('classic');setDisplayed('classic');setPhase('idle');setPreviewMode('idle');setActiveAccessory(accessory);setSaveError('');
     setDraft(old=>old.includes(accessory.id)?old.filter(id=>id!==accessory.id):[...old.filter(id=>accessoryCatalog.find(a=>a.id===id)?.category!==accessory.category),accessory.id]);
   };
   const openAccessories=()=>{setSection('accessories');timers.current.forEach(timer=>window.clearTimeout(timer));timers.current=[];setSelected('classic');setDisplayed('classic');setPhase('idle');setSaveError('');};
@@ -233,7 +233,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
         <div className="mascot-wardrobe-preview">
           <div className="mascot-wardrobe-stage" aria-label={'Примерка: '+(skin?.name??'Классический')}>
             <div key={variant+':'+displayed} className={'mascot-wardrobe-character phase-'+phase} data-arrival-outfit={displayed}>
-              <PlanikMascot key={variant+':'+replay} variant={variant} skinId={accessorySkin(displayed,draft)} previewMode={previewMode} arrivalKey={phase==='entering' && ['northern','zoomer','pirate','wizard','ninja','space','banker','king'].includes(displayed)?1:0}/>
+              <PlanikMascot key={variant+':'+replay} variant={variant} skinId={accessorySkin(displayed,draft)} previewMode={previewMode} arrivalKey={phase==='entering' && ['northern','zoomer','pirate','wizard','ninja','space','banker','king','doctor-finance'].includes(displayed)?1:0}/>
             </div>
           </div>
           <div className="mascot-wardrobe-details"><span className={'mascot-wardrobe-tier tier-'+(skin?.rank??0)}>{section==='accessories'?'Награды за достижения':skin?.achievementLevel!==undefined?'Уровень '+skin.achievementLevel:tier(skin?.rank??0)}</span><h3>{section==='accessories'?(activeAccessory?.name??'Ваш комплект'):(skin?.name??'Классический')}</h3><p>{section==='accessories'?(activeAccessory?.description??'Нажимайте на предметы, чтобы надевать и снимать их. Один предмет каждой категории.'):(skin?.description??'Выберите образ из коллекции.')}</p></div>
