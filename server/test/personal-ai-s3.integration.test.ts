@@ -72,10 +72,22 @@ test('PostgreSQL + mock S3: generated files, retained uploads, duplicate message
     assert.equal((await hydrateAiFile('ai-uploads',upload)).contentBase64,'YWJj');
     assert.equal(await prisma.personalTaskObjectReservation.count({where:{userId:owner.id}}),0);
     // Retention must enqueue deletion for an expired S3 upload, not just delete its row.
+    // Establish a deterministic order: new upload > filler > legacy > expired S3.
+    // The existing greedy retention policy skips oversized candidates, so an
+    // accidentally newer legacy file would cause the filler itself to be skipped.
+    await prisma.aiConversationAttachment.updateMany({where:{userId:owner.id,objectKey:null},data:{createdAt:new Date(1000)}});
     await prisma.aiConversationAttachment.update({where:{id:upload.id},data:{createdAt:new Date(0)}});
-    const filler=await prisma.aiConversationAttachment.create({data:{userId:owner.id,projectId:'project',chatId:'chat',messageId:randomUUID(),ordinal:0,fileName:'quota fixture',mimeType:'text/plain',size:AI_CHAT_ATTACHMENT_RETENTION_BYTES-3,contentBase64:'fixture',createdAt:new Date(Date.now()-1000)}});
-    await saveConversationUploads({...scope,messageId:randomUUID()});
+    const filler=await prisma.aiConversationAttachment.create({data:{userId:owner.id,projectId:'project',chatId:'chat',messageId:randomUUID(),ordinal:0,fileName:'quota fixture',mimeType:'text/plain',size:AI_CHAT_ATTACHMENT_RETENTION_BYTES-3,contentBase64:'fixture',createdAt:new Date(2000)}});
+    const newestMessageId=randomUUID();
+    await saveConversationUploads({...scope,messageId:newestMessageId});
     assert.equal(await prisma.aiConversationAttachment.findUnique({where:{id:upload.id}}),null);
+    const retained=await prisma.aiConversationAttachment.findMany({where:{userId:owner.id},select:{id:true,messageId:true,size:true}});
+    assert.equal(retained.length,2);
+    assert.ok(retained.some(row=>row.id===filler.id));
+    assert.ok(retained.some(row=>row.messageId===newestMessageId));
+    assert.equal(retained.reduce((sum,row)=>sum+row.size,0),AI_CHAT_ATTACHMENT_RETENTION_BYTES);
+    const deletion=await prisma.personalTaskObjectReservation.findUniqueOrThrow({where:{objectKey:upload.objectKey!}});
+    assert.equal(deletion.state,'CLEANUP');
     await drainPersonalTaskCleanup();
     assert.ok(![...objects.keys()].some(key=>key.endsWith(upload.objectKey!)));
     await prisma.aiConversationAttachment.delete({where:{id:filler.id}});
