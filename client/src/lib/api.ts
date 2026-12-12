@@ -7,6 +7,14 @@ export type TaskMonitoringTrigger = { id: string; dueAt: string; title: string |
 
 export type ApiError = Error & { status?: number; code?: string };
 export type AiCheckupSchedule = { id: string; time: string; instructions: string };
+export type AdminStorageStatus = {
+  personal: { kind: string; count: number; logicalBytes: number; databaseBytes: number; s3Bytes: number; migratedCount: number }[];
+  business: { count: number; reservedBytes: number; readyBytes: number };
+  accountedS3Bytes: number; projectedS3Bytes: number; capacityBytes: number | null;
+  connection: 'configured' | 'not_configured' | 'target_mismatch' | 'shared_credentials';
+  writeMode: 'database'; unsupportedWriteMode: boolean; checkedAt: string;
+};
+export type AdminStorageProbe = { ok: boolean; stage: 'configuration' | 'busy' | 'write' | 'read' | 'delete' | 'complete'; cleanupFailed: boolean; checkedAt: string };
 export type AttachmentStorage = { usedBytes: number; limitBytes: number; count: number; overLimit: boolean; plan: string };
 export type AccountAttachment = { id: string; taskId: string; name: string; mimeType: string; size: number; createdAt: string; taskTitle: string; parentTaskId: string | null; parentTaskTitle: string | null };
 export const formatStorageMiB = (bytes: number) => (bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' МБ';
@@ -728,6 +736,8 @@ export const api = {
   deleteWorkStorageFile:(id:string,fileId:string)=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files/${encodeURIComponent(fileId)}`,{method:'DELETE'}),
   getWorkStorageDownloadUrl:(id:string,fileId:string)=>`/api/business/organizations/${encodeURIComponent(id)}/storage/files/${encodeURIComponent(fileId)}/download`,
   uploadWorkStorageFile:(id:string,file:File,folderId:string|null)=>request<{file:WorkStorageFile}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files?${new URLSearchParams({name:file.name,...(folderId?{folderId}:{})})}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),
+  adminStorageStatus: (password: string) => request<AdminStorageStatus>('/api/admin/storage/status', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
+  adminStorageProbe: (password: string) => request<AdminStorageProbe>('/api/admin/storage/probe', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
   adminListWorkOrganizations: (password: string) => request<{organizations:AdminWorkOrganization[]}>('/api/admin/organizations',{method:'POST',body:JSON.stringify({password})}),
   adminGrantWorkCredits: (password: string, id:string, creditsToAdd:number) => request<{organizationId:string;aiCreditsMilli:number}>(`/api/admin/organizations/${encodeURIComponent(id)}/credits`,{method:'POST',body:JSON.stringify({password,creditsToAdd})}),
   adminWorkCreditHistory: (password:string,id:string)=>request<{history:AdminWorkCreditHistory[]}>(`/api/admin/organizations/${encodeURIComponent(id)}/credit-history`,{method:'POST',body:JSON.stringify({password})}),
