@@ -40,14 +40,15 @@ export default function AdminPersonalStorage({ password }: { password: string })
   const usagePercent = capacity && status ? 100 * status.accountedS3Bytes / capacity : null;
   return <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-900/70 p-4" aria-label="Файловое хранилище">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 2: вложения задач.</p></div>
+      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 3: вложения задач и файлы ИИ.</p></div>
       <button type="button" className={button} disabled={!password || busy} onClick={() => void refresh()}>Обновить статистику</button>
     </div>
     {!status && !busy && <p className="text-sm text-slate-400">Введите пароль администратора и загрузите статистику.</p>}
     {busy && <p role="status" className="text-sm text-slate-400">Выполняется запрос…</p>}
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
     {status && <>
-      <div className="rounded-xl border border-slate-700 p-3 text-sm">Новые вложения задач: <strong>{modeLabels[status.writeMode]}</strong>{status.writeMode === 'canary' ? ' · тестовых аккаунтов: ' + status.canaryCount : ''}. Файлы ИИ пока записываются в PostgreSQL.</div>
+      <div className="rounded-xl border border-slate-700 p-3 text-sm">Новые вложения задач: <strong>{modeLabels[status.writeMode]}</strong>{status.writeMode === 'canary' ? ' · тестовых аккаунтов: ' + status.canaryCount : ''}.</div>
+      <div className="rounded-xl border border-slate-700 p-3 text-sm">Новые файлы ИИ: <strong>{modeLabels[status.aiWriteMode ?? 'database']}</strong>{status.aiWriteMode === 'canary' ? ' · тестовых аккаунтов: ' + status.aiCanaryCount : ''}.{status.aiUnsupportedWriteMode && <p role="alert" className="mt-1 text-amber-300">Неподдерживаемый режим ИИ. Используется PostgreSQL.</p>}</div>
       <div className="grid gap-3 sm:grid-cols-3">
         {[['Личные файлы в PostgreSQL', fmt(database)], ['Личные файлы в S3', fmt(personalS3)], ['B2B в S3 (с резервами)', fmt(status.business.reservedBytes)]].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3"><div className="text-xs text-slate-400">{label}</div><div className="mt-1 text-xl font-semibold tabular-nums">{value}</div></div>)}
       </div>
