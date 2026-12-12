@@ -38,6 +38,7 @@ const readBroadcastImage = (file: File): Promise<{ payload: AdminBroadcastImage;
 import WorkSchedulePresetAdmin from './WorkSchedulePresetAdmin';
 import {WorkManagedMembersAdmin} from './WorkManagedCredentials';
 import WorkStorageQuota from './WorkStorageQuota';
+import AdminPersonalStorage from './components/AdminPersonalStorage';
 import WorkModuleSettings from './WorkModuleSettings';
 import WorkCreateDialog from './WorkCreateDialog';
 
@@ -56,7 +57,7 @@ export default function AdminPage() {
   const [workCreatePolicy,setWorkCreatePolicy]=useState<WorkModulePolicy>({enabledModules:['projects'],hiddenTabs:['ai']});
   const [workCreateBusy,setWorkCreateBusy]=useState(false);
   const [workCreateError,setWorkCreateError]=useState('');
-  const [workView,setWorkView]=useState<'users'|'organizations'>('users');
+  const [workView,setWorkView]=useState<'users'|'organizations'|'storage'>('users');
   const [error, setError] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -470,7 +471,9 @@ export default function AdminPage() {
         <div className="flex gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-2">
           <button type="button" onClick={()=>setWorkView('users')} className={`rounded-lg px-4 py-2 text-sm ${workView==='users'?'bg-cyan-700 text-white':'text-slate-300'}`}>Пользователи</button>
           <button type="button" onClick={()=>setWorkView('organizations')} className={`rounded-lg px-4 py-2 text-sm ${workView==='organizations'?'bg-cyan-700 text-white':'text-slate-300'}`}>Организации ({workOrganizations.length})</button>
+          <button type="button" onClick={()=>setWorkView('storage')} className={`rounded-lg px-4 py-2 text-sm ${workView==='storage'?'bg-cyan-700 text-white':'text-slate-300'}`}>Хранилище</button>
         </div>
+        {workView==='storage'&&<AdminPersonalStorage key={password} password={password}/>}
         {workView==='organizations'&&<div className="grid gap-4 md:grid-cols-[320px_1fr]">
           <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold">Корпоративные аккаунты</h2>
