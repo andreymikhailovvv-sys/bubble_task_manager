@@ -201,7 +201,10 @@ export const taskAttachmentService = {
     if (!attachment) {
       throw new Error('Файл не найден');
     }
-    return hydrateTaskAttachment(attachment);
+    const hydrated = await hydrateTaskAttachment(attachment);
+    // S3 reads can take longer than DB reads; check membership again before returning bytes.
+    if (attachment.objectKey) await ensureTaskAccess(taskId, userId);
+    return hydrated;
   },
   listForAi: async (taskId: string, userId: string) => {
     await ensureTaskAccess(taskId, userId);
