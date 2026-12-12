@@ -1,3 +1,4 @@
+import { createGeneratedAiFile } from './personal-ai-object.service.js';
 import { prisma } from '../db/prisma.js';
 import { buildStoredZip, type GeneratedDocumentMeta } from './word-document.service.js';
 
@@ -126,7 +127,7 @@ export const excelWorkbookService = {
       if (!task) throw new Error('Задача для Excel-файла недоступна пользователю.');
     }
     const { spec, buffer } = buildExcelWorkbookBuffer(input.spec);
-    return prisma.aiGeneratedDocument.create({
+    return createGeneratedAiFile({
       data: { userId: input.userId, taskId: input.taskId ?? null, fileName: spec.fileName, mimeType: EXCEL_MIME, size: buffer.length, contentBase64: buffer.toString('base64') },
       select: { id: true, fileName: true, mimeType: true, size: true }
     });
