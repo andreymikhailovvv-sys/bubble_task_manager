@@ -27,7 +27,7 @@ export function RewardGlassesHover({variant,polo}:{variant:Variant;polo:boolean}
  <circle cx="263" cy="121" r="9" fill={e?'#f3bc74':'#b2aaff'}/><path d="M259 114l-3-5m9 4 2-6" fill="none" stroke={e?'#f6d69d':'#d7ceff'} strokeWidth="3.5" strokeLinecap="round"/>
  </g></g>;
 }
-function Paint({id,suffix}:{id:string;suffix:string}){
+function Paint({id,suffix,thumbnail=false}:{id:string;suffix:string;thumbnail?:boolean}){
  const e=id.startsWith('e-'),gold=id.endsWith('gold'),p='reward-'+suffix+'-';
  const u=(name:string)=>'url(#'+p+name+')',edge=e?'#173e31':'#433557',seam=e?'#b8c5a6':'#c6b7e7';
  const metal=u(gold||e&&id.endsWith('glasses')?'gold':'silver');
@@ -62,8 +62,11 @@ function Paint({id,suffix}:{id:string;suffix:string}){
  <path d="M162 146Q181 140 199 145M226 146Q245 140 266 145" fill="none" stroke="#f3f5ff" strokeWidth="1.5" strokeOpacity=".38" strokeLinecap="round"/>
  </g>}
  {(id==='p-vest'||id==='e-polo')&&<g stroke={e?'#164e3c':'#493c79'} strokeWidth="2" strokeLinejoin="round">
- <path d="M139 181Q125 179 116 190L107 210Q122 218 139 216L151 199Z M291 181Q305 179 314 190L323 210Q308 218 291 216L279 199Z" fill={u('fabric')}/>
- <path d="M108 208L135 215M322 208L295 215" fill="none" stroke={e?'#9ab59b':'#bcb0df'} strokeWidth="4"/>
+ {/* Static sleeves are only for the isolated garment thumbnail.
+     On the mascot, RewardPoloArm owns each sleeve and cuff, so both follow
+     exactly the same path and visibility as the corresponding hand. */}
+ {thumbnail&&<g className="reward-polo-thumbnail-sleeves"><path d="M139 181Q125 179 116 190L107 210Q122 218 139 216L151 199Z M291 181Q305 179 314 190L323 210Q308 218 291 216L279 199Z" fill={u('fabric')}/>
+ <path d="M108 208L135 215M322 208L295 215" fill="none" stroke={e?'#9ab59b':'#bcb0df'} strokeWidth="4"/></g>}
  <path d="M121 183Q145 197 164 204Q215 221 266 204Q285 197 309 183L310 190Q310 251 247 252H183Q120 251 120 190Z" fill={u('fabric')}/>
  <path d="M122 203Q125 249 183 252H247Q305 249 308 203" fill="none" stroke={e?'#1f5843':'#584785'} strokeWidth="3"/>
  <path d="M151 199L196 215L177 233L150 217Z M279 199L234 215L253 233L280 217Z" fill={e?'#c8d8ae':'#d5c9ef'}/>
@@ -93,5 +96,5 @@ export function MascotAccessoryArtwork({ids,suffix,variant,layer='front'}:{ids:r
 }
 export function MascotAccessoryThumbnail({id}:{id:string}){
  const suffix=useId().replace(/:/g,''),viewBox=id.endsWith('cap')?'110 25 210 120':id.endsWith('glasses')?'134 125 163 66':id==='p-vest'||id==='e-polo'?'102 174 226 86':'110 176 210 104';
- return <svg className="reward-accessory-thumbnail" viewBox={viewBox} aria-hidden="true"><Paint id={id} suffix={suffix}/></svg>;
+ return <svg className="reward-accessory-thumbnail" viewBox={viewBox} aria-hidden="true"><Paint id={id} suffix={suffix} thumbnail/></svg>;
 }

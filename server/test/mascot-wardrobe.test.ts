@@ -301,3 +301,19 @@ test('accessory and cinema refinements keep idle clean and rating separate',()=>
  assert.match(app,/onOpenAchievements=\{\(\)=>\{setIsEfficiencyDetailsOpen\(false\);setIsAchievementDetailsOpen\(true\)/);
  for(const row of app.split('\n').filter(l=>l.includes('efficiency-details-popover')))assert.doesNotMatch(row,/<AchievementRoadmap/);
 });
+
+test('reward polo sleeves belong to the moving arm, never the idle mascot outfit',()=>{
+ const art=read('../../client/src/components/MascotAccessories.tsx');
+ const rig=read('../../client/src/components/PlanikMascot.tsx');
+ const finance=read('../../client/src/components/EconomicMoneyGesture.tsx');
+ assert.match(art,/function Paint\(\{id,suffix,thumbnail=false\}/);
+ assert.match(art,/\{thumbnail&&<g className="reward-polo-thumbnail-sleeves"/);
+ assert.match(art,/<Paint key=\{id\} id=\{id\} suffix=\{suffix\+'-'\+id\}\/>/);
+ assert.match(art,/<Paint id=\{id\} suffix=\{suffix\} thumbnail\/>/);
+ assert.match(art,/className="reward-polo-arm"/);
+ assert.match(art,/data-arm=\{part\?part\+'-sleeve'/);
+ assert.match(art,/data-arm=\{part\?part\+'-cuff'/);
+ assert.doesNotMatch(rig,/reward-idle-arms/);
+ assert.match(finance,/<RewardPoloArm variant="economic" part=\{side\}/);
+ assert.match(finance,/\[data-arm=.*-sleeve.*-cuff/);
+});
