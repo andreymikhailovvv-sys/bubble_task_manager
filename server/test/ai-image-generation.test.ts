@@ -31,7 +31,7 @@ test('PNG payload is validated and no base64 is delivered to the language model'
   assert.match(src, /settleAiCreditReservation/);
   assert.match(src, /recordAiCreditCharge/);
   assert.match(src, /image_generation/);
-  assert.match(src, /prisma\.aiGeneratedDocument\.create/);
+  assert.match(src, /createGeneratedAiFile\(/);
 });
 
 test('general chat, task chat and focus path use the same image tool and download file', async () => {

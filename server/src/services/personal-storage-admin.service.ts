@@ -1,3 +1,4 @@
+import { personalAiWriteSettings } from '../lib/personal-ai-storage-mode.js';
 import { sharedStorageCapacity } from '../lib/shared-storage-capacity.js';
 import { personalTaskWriteSettings } from '../lib/personal-task-storage-mode.js';
 import { prisma } from '../db/prisma.js';
@@ -57,7 +58,9 @@ export async function getPersonalStorageAdminStatus() {
   const accountedS3Bytes = personal.reduce((n, row) => n + row.s3Bytes, business.reservedBytes + pendingBytes + cleanupBytes);
   const capacityBytes = sharedStorageCapacity();
   const { mode, canaryUsers, unsupportedWriteMode } = personalTaskWriteSettings();
+  const ai = personalAiWriteSettings();
   return {
+    aiWriteMode: ai.mode, aiCanaryCount: ai.canaryUsers.size, aiUnsupportedWriteMode: ai.unsupportedWriteMode,
     pendingBytes, cleanupBytes, pendingCount: safeNumber(pending?.count ?? 0n), cleanupCount: safeNumber(cleanup?.count ?? 0n),
     canaryCount: canaryUsers.size,
     personal, business, accountedS3Bytes, capacityBytes,

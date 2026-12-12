@@ -44,7 +44,7 @@ export const aiGeneratedDocumentController = {
   },
 
   createDownloadLink: async (req: Request, res: Response) => {
-    const document = await wordDocumentService.getForDownload(req.user!.id, req.params.id);
+    const document = await wordDocumentService.getMetadataForDownload(req.user!.id, req.params.id);
     if (!document) {
       res.status(404).json({ error: 'Документ не найден' });
       return;

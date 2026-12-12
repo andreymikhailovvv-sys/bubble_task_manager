@@ -12,6 +12,7 @@ export type AdminStorageStatus = {
   business: { count: number; reservedBytes: number; readyBytes: number };
   accountedS3Bytes: number; projectedS3Bytes: number; capacityBytes: number | null;
   connection: 'configured' | 'not_configured' | 'target_mismatch' | 'shared_credentials';
+  aiWriteMode: 'database' | 'canary' | 's3' | 'paused'; aiCanaryCount: number; aiUnsupportedWriteMode: boolean;
   writeMode: 'database' | 'canary' | 's3' | 'paused'; unsupportedWriteMode: boolean; checkedAt: string;
   pendingBytes: number; cleanupBytes: number; pendingCount: number; cleanupCount: number; canaryCount: number;
 };

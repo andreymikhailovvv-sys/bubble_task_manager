@@ -1,3 +1,4 @@
+import { hydrateAiFile } from '../services/personal-ai-object.service.js';
 import { getPersonalStorageAdminStatus } from '../services/personal-storage-admin.service.js';
 import { probePersonalS3 } from '../lib/personal-s3.js';
 import { plannerGoalsService } from '../services/planner-goals.service.js';
@@ -2039,21 +2040,22 @@ apiRouter.delete('/habits/:id', requireAuth, asyncHandler(habitController.remove
 // Download only the requesting user's still-retained chat uploads.
 apiRouter.get('/ai-chat/uploaded-attachments/:messageId/:ordinal/download', requireAuth, asyncHandler(async (req, res) => {
   const ordinal = Number(req.params.ordinal);
-  if (!/^[0-9a-z_-]{8,128}$/i.test(req.params.messageId) || !Number.isInteger(ordinal) || ordinal < 0 || ordinal > 2) {
+  if (!/^[0-9a-z_-]{8,128}$/i.test(req.params.messageId) || !Number.isInteger(ordinal) || ordinal < 0 || ordinal > 7) {
     res.status(400).json({ error: 'Некорректный идентификатор вложения' }); return;
   }
   const file = await prisma.aiConversationAttachment.findFirst({
     where: { userId: req.user!.id, messageId: req.params.messageId, ordinal },
-    select: { fileName: true, mimeType: true, contentBase64: true }
+    select: { fileName: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true }
   });
   if (!file) { res.status(404).json({ error: 'Вложение больше не хранится на сервере. Прикрепите его заново.' }); return; }
+  const hydrated = await hydrateAiFile('ai-uploads', file);
   const safeName = file.fileName.replace(/[^\\x20-\\x7e]|["\\\\]/g, '_') || 'attachment';
   res.set({
     'Content-Type': file.mimeType || 'application/octet-stream',
     'Content-Disposition': `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Type-Options': 'nosniff'
   });
-  res.send(Buffer.from(file.contentBase64, 'base64'));
+  res.send(Buffer.from(hydrated.contentBase64, 'base64'));
 }));
 apiRouter.get('/user/attachments/storage', requireAuth, asyncHandler(taskAttachmentController.storage));
 apiRouter.get('/user/attachments', requireAuth, asyncHandler(taskAttachmentController.listOwned));

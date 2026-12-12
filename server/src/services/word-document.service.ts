@@ -1,3 +1,4 @@
+import { createGeneratedAiFile, hydrateAiFile } from './personal-ai-object.service.js';
 import { prisma } from '../db/prisma.js';
 
 export const WORD_DOCUMENT_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -338,7 +339,7 @@ export const wordDocumentService = {
     }
 
     const { spec, buffer } = buildWordDocumentBuffer(input.spec);
-    const document = await prisma.aiGeneratedDocument.create({
+    const document = await createGeneratedAiFile({
       data: {
         userId: input.userId,
         taskId: input.taskId ?? null,
@@ -366,15 +367,19 @@ export const wordDocumentService = {
     select: { id: true, fileName: true, mimeType: true, size: true }
   }),
 
-  getForDownload: async (userId: string, id: string) => prisma.aiGeneratedDocument.findFirst({
-    where: {
+  getForDownload: async (userId: string, id: string) => {
+    const where = {
       id,
       OR: [
         { userId },
         { task: { userId } },
         { task: { collaboration: { members: { some: { userId, isHidden: false } } } } }
       ]
-    },
-    select: { id: true, fileName: true, mimeType: true, size: true, contentBase64: true }
-  })
+    };
+    const file = await prisma.aiGeneratedDocument.findFirst({ where, select: { id: true, fileName: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true } });
+    if (!file) return null;
+    const hydrated = await hydrateAiFile('ai-generated', file);
+    if (file.objectKey && !await prisma.aiGeneratedDocument.findFirst({ where, select: { id: true } })) return null;
+    return hydrated;
+  }
 };

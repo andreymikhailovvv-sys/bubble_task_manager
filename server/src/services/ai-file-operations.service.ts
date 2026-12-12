@@ -1,3 +1,4 @@
+import { hydrateAiFile } from './personal-ai-object.service.js';
 import { hydrateTaskAttachment } from './personal-task-object.service.js';
 import { SubscriptionAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
@@ -89,18 +90,18 @@ async function resolveFile(input: FileToolContext, fileId: unknown): Promise<Raw
   if (source === 'generated_document') {
     const file = await prisma.aiGeneratedDocument.findFirst({
       where: { id: key, userId: input.userId, taskId: input.taskId ?? null },
-      select: { fileName: true, mimeType: true, size: true, contentBase64: true }
+      select: { fileName: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true }
     });
-    return file ? { name: file.fileName, mimeType: file.mimeType, size: file.size, contentBase64: file.contentBase64 } : null;
+    return file ? { name: file.fileName, mimeType: file.mimeType, size: file.size, contentBase64: (await hydrateAiFile('ai-generated', file)).contentBase64 } : null;
   }
   if (source === 'chat_upload') {
     const file = await prisma.aiConversationAttachment.findFirst({
       where: { id: key, userId: input.userId, ...(input.taskId
         ? { taskId: input.taskId }
         : { taskId: null, projectId: input.projectId ?? null, chatId: input.chatId ?? null }) },
-      select: { fileName: true, mimeType: true, size: true, contentBase64: true }
+      select: { fileName: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true }
     });
-    return file ? { name: file.fileName, mimeType: file.mimeType, size: file.size, contentBase64: file.contentBase64 } : null;
+    return file ? { name: file.fileName, mimeType: file.mimeType, size: file.size, contentBase64: (await hydrateAiFile('ai-uploads', file)).contentBase64 } : null;
   }
   return null;
 }

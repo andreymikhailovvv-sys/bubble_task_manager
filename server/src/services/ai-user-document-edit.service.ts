@@ -1,3 +1,4 @@
+import { createGeneratedAiFile } from './personal-ai-object.service.js';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import { runDynamicResponsesCall, refundDynamicResponsesCall, settleDynamicResponsesCall, type DynamicResponsesCall } from './dynamic-responses-billing.service.js';
@@ -253,7 +254,7 @@ export async function editUserDocumentIfRequested(input:Input) {
     const newBuffer=applyOfficeEdits(sourceBuffer,format,edits);
     const fileName=(sourceName.replace(/\.(docx|xlsx)$/i,'').replace(/[\\/:*?"<>|]/g,'_').slice(0,140)||'edited')
       +'-edited.'+format;
-    const document=await prisma.aiGeneratedDocument.create({
+    const document=await createGeneratedAiFile({
       data:{userId:input.userId,taskId:input.taskId ?? null,fileName,
         mimeType:format==='docx'?WORD_DOCUMENT_MIME:EXCEL_MIME,
         size:newBuffer.length,contentBase64:newBuffer.toString('base64')},

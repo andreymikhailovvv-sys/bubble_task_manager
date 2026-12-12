@@ -22,7 +22,7 @@ export async function serializableStorage<T>(fn: (tx: Prisma.TransactionClient) 
 }
 
 export async function pendingTaskBytes(tx: Prisma.TransactionClient, userId: string) {
-  const aggregate = await tx.personalTaskObjectReservation.aggregate({ where: { userId, state: 'PENDING' }, _sum: { size: true } });
+  const aggregate = await tx.personalTaskObjectReservation.aggregate({ where: { userId, state: 'PENDING', objectKey: { startsWith: 'personal/v1/attachments/' } }, _sum: { size: true } });
   return aggregate._sum.size ?? 0;
 }
 
@@ -86,9 +86,16 @@ export async function drainPersonalTaskCleanup() {
       if (!claimed.count) continue;
       try {
         // Defensive check: never delete an object still referenced by a live task.
-        if (await prisma.taskAttachment.findUnique({ where: { objectKey: job.objectKey }, select: { id: true } }))
-          throw new Error('Referenced object');
-        await deletePersonalObject('attachments', job.objectKey);
+        const kind = (['attachments', 'ai-uploads', 'ai-generated'] as const).find(k => job.objectKey.startsWith('personal/v1/' + k + '/'));
+        if (!kind) throw new Error('Unknown personal namespace');
+        const where = { objectKey: job.objectKey }, select = { id: true } as const;
+        const refs = await prisma.$transaction([
+          prisma.taskAttachment.findUnique({ where, select }),
+          prisma.aiConversationAttachment.findUnique({ where, select }),
+          prisma.aiGeneratedDocument.findUnique({ where, select })
+        ]);
+        if (refs.some(Boolean)) throw new Error('Referenced object');
+        await deletePersonalObject(kind, job.objectKey);
         await prisma.personalTaskObjectReservation.deleteMany({ where: { objectKey: job.objectKey, state: 'CLEANUP' } });
       } catch {
         // Retry on a subsequent worker tick; keep the bytes reserved.
