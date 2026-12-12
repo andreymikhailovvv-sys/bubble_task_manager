@@ -2059,12 +2059,12 @@ apiRouter.get('/user/attachments/storage', requireAuth, asyncHandler(taskAttachm
 apiRouter.get('/user/attachments', requireAuth, asyncHandler(taskAttachmentController.listOwned));
 apiRouter.delete('/user/attachments', requireAuth, mailOrigin, asyncHandler(taskAttachmentController.removeAllOwned));
 apiRouter.delete('/user/attachments/:attachmentId', requireAuth, asyncHandler(taskAttachmentController.removeOwned));
-apiRouter.get('/tasks/:id/attachments', requireAuth, taskAttachmentController.list);
-apiRouter.get('/tasks/:id/attachments/:attachmentId/download', requireAuth, taskAttachmentController.download);
-apiRouter.post('/tasks/:id/attachments/:attachmentId/download-link', requireAuth, taskAttachmentController.createDownloadLink);
-apiRouter.get('/task-attachments/download', taskAttachmentController.downloadWithToken);
-apiRouter.post('/tasks/:id/attachments', requireAuth, taskAttachmentController.create);
-apiRouter.delete('/tasks/:id/attachments/:attachmentId', requireAuth, taskAttachmentController.remove);
+apiRouter.get('/tasks/:id/attachments', requireAuth, asyncHandler(taskAttachmentController.list));
+apiRouter.get('/tasks/:id/attachments/:attachmentId/download', requireAuth, asyncHandler(taskAttachmentController.download));
+apiRouter.post('/tasks/:id/attachments/:attachmentId/download-link', requireAuth, asyncHandler(taskAttachmentController.createDownloadLink));
+apiRouter.get('/task-attachments/download', asyncHandler(taskAttachmentController.downloadWithToken));
+apiRouter.post('/tasks/:id/attachments', requireAuth, asyncHandler(taskAttachmentController.create));
+apiRouter.delete('/tasks/:id/attachments/:attachmentId', requireAuth, asyncHandler(taskAttachmentController.remove));
 apiRouter.get('/dashboard/insights', requireAuth, async (req, res) => res.json(await insightService.list(req.user!.id)));
 
 // PR7: the normal AI chat is available to a signed-in Telegram account owner.
