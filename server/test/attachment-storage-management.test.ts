@@ -115,3 +115,15 @@ test('profile storage is calm and attachment filenames are teal; upcoming cards 
   assert.match(css, /\.upcoming-subtasks-list \.upcoming-subtask-row \{[\s\S]*?border-radius: 1\.25rem;[\s\S]*?box-shadow:/);
   assert.match(css, /body\[data-theme='light'\] \.upcoming-subtasks-list \.upcoming-subtask-row/);
 });
+
+test('settings show occupied bytes rather than remaining bytes in both web modes', async () => {
+  const [summary, professional, simple] = await Promise.all([
+    readFile(new URL('../../client/src/components/AttachmentStorageSettings.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../client/src/App.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../client/src/TestPageSettings.tsx', import.meta.url), 'utf8')
+  ]);
+  assert.match(summary, /formatStorageMiB\(storage\.usedBytes\)\} занято из \{formatStorageMiB\(storage\.limitBytes\)/);
+  assert.doesNotMatch(summary, /свободно из/);
+  assert.match(professional, /<AttachmentStorageSummary storage=\{settingsAttachmentStorage\.storage\}/);
+  assert.match(simple, /<AttachmentStorageSummary storage=\{attachmentState\.storage\}/);
+});
