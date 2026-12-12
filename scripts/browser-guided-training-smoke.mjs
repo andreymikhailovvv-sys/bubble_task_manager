@@ -810,6 +810,12 @@ try {
     console.log('[Simple weekly drag] PASS: precise hour drop persisted');
     await target.locator('.tp-calendar-slot-label').click();
     const slotMenu=page.getByRole('group',{name:'Что добавить',exact:true});
+    await slotMenu.waitFor({state:'visible'});
+    const layers=await slotMenu.evaluate(menu=>{
+      const mascot=document.querySelector('.tp-floating-layer .tp-mascot-dressing');
+      return {menu:Number(getComputedStyle(menu).zIndex),mascot:mascot?Number(getComputedStyle(mascot).zIndex):null};
+    });
+    assert.ok(layers.mascot!==null&&layers.menu>layers.mascot,'Calendar creation menu must be above floating Planik at every selected hour');
     await slotMenu.getByRole('button',{name:'Задачу',exact:true}).click();
     const newTask=page.getByRole('dialog',{name:'Настройки задачи'});
     assert.equal(await newTask.locator('#tp-task-due').inputValue(),source.day+'T'+nextTime);
