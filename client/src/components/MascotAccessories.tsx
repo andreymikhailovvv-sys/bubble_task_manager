@@ -10,15 +10,22 @@ export function decodeAccessorySkin(value:string){
  return {skinId,accessories:skinId==='classic'?(raw??'').split(',').filter(Boolean):[]};
 }
 // The original favicon is a calendar outline, check and four-point sparkle.
-function PlannerMark({x,y,size,color}:{x:number;y:number;size:number;color:string}){
- return <g transform={'translate('+x+' '+y+') scale('+size/24+')'} stroke={color} fill="none" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+function PlannerMark({x,y,size,color,weight=2.1}:{x:number;y:number;size:number;color:string;weight?:number}){
+ return <g transform={'translate('+x+' '+y+') scale('+size/24+')'} stroke={color} fill="none" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round">
  <path d="M18 20H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v7M2 9h20M7 2v4M17 2v4M7 13l4 4 6-7"/><path d="M20 15q.9 3.1 4 4-3.1.9-4 4-.9-3.1-4-4 3.1-.9 4-4Z" fill={color} stroke="none"/>
  </g>;
 }
 export function hasRewardPolo(ids:readonly string[],variant:Variant){return ids.includes(variant==='planner'?'p-vest':'e-polo');}
 export function RewardPoloArm({variant,d,strokeWidth=17,part}:{variant:Variant;d:string;strokeWidth?:number;part?:string}){
  const e=variant==='economic',color=e?'#b67a44':'#7777b8',cloth=e?'#36765c':'#7663aa',trim=e?'#9ab59b':'#bcb0df';
- return <g className="reward-polo-arm"><path data-arm={part} d={d} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" fill="none"/><path data-arm={part?part+'-sleeve':undefined} d={d} pathLength="100" stroke={cloth} strokeWidth={strokeWidth+9} strokeDasharray="32 100" strokeLinecap="butt" fill="none"/><path data-arm={part?part+'-cuff':undefined} d={d} pathLength="100" stroke={trim} strokeWidth={strokeWidth+9} strokeDasharray="4 100" strokeDashoffset="-28" strokeLinecap="butt" fill="none"/></g>;
+ // The bare arm has a round cap at its root. Cover that cap with fabric
+ // before drawing the straight-cut sleeve and cuff along the same moving path.
+ return <g className="reward-polo-arm">
+  <path data-arm={part} d={d} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" fill="none"/>
+  <path data-arm={part?part+'-shoulder':undefined} d={d} pathLength="100" stroke={cloth} strokeWidth={strokeWidth+9} strokeDasharray="1 200" strokeLinecap="round" fill="none"/>
+  <path data-arm={part?part+'-sleeve':undefined} d={d} pathLength="100" stroke={cloth} strokeWidth={strokeWidth+9} strokeDasharray="46 200" strokeLinecap="butt" fill="none"/>
+  <path data-arm={part?part+'-cuff':undefined} d={d} pathLength="100" stroke={trim} strokeWidth={strokeWidth+9} strokeDasharray="5 200" strokeDashoffset="-41" strokeLinecap="butt" fill="none"/>
+ </g>;
 }
 export function RewardGlassesHover({variant,polo}:{variant:Variant;polo:boolean}){
  const e=variant==='economic',d='M301 194Q318 151 263 121';
@@ -31,7 +38,7 @@ function Paint({id,suffix,thumbnail=false}:{id:string;suffix:string;thumbnail?:b
  const e=id.startsWith('e-'),gold=id.endsWith('gold'),p='reward-'+suffix+'-';
  const u=(name:string)=>'url(#'+p+name+')',edge=e?'#173e31':'#433557',seam=e?'#b8c5a6':'#c6b7e7';
  const metal=u(gold||e&&id.endsWith('glasses')?'gold':'silver');
- const thick=id==='e-gold',y=gold?242:239,n=thick?15:e?19:25;
+ const thick=id==='e-gold',y=gold?242:239,n=thick?21:25;
  return <g aria-hidden="true">
  <defs>
  {Object.entries({cap:e?['#7fa98a','#31644c','#1a3e31']:['#ad9bd6','#766295','#453758'],brim:e?['#5b8264','#19452f']:['#8e77b6','#443359'],fabric:e?['#74a28b','#36765c','#194e3c']:['#b4a1dd','#7663aa','#493c79'],vest:['#77718d','#4b465f','#302c40'],gold:['#8c612b','#ffefb0','#d3a13f','#f6d78b','#8e622a'],silver:['#7f8a9b','#f4f7ff','#abb5c7','#f2f6fd','#738197'],lens:e?['#514539','#292420','#0d0e17']:['#434e66','#202637','#0b101d']}).map(([name,colors])=><linearGradient key={name} id={p+name} x1="0" y1="0" x2="1" y2="1">{colors.map((c,i)=><stop key={i} offset={i/(colors.length-1)} stopColor={c}/>)}</linearGradient>)}
@@ -75,12 +82,12 @@ function Paint({id,suffix,thumbnail=false}:{id:string;suffix:string;thumbnail?:b
  <path d="M146 241Q215 259 284 241" fill="none" stroke={e?'#82ae94':'#b5a2da'} strokeOpacity=".65" strokeDasharray="3 2"/>
  </g>}
  {(gold||id.endsWith('silver'))&&<g>
- {Array.from({length:n},(_,i)=>{const t=i/(n-1),x=(e?151:119)+t*(e?128:192),yy=(e?214:185)+(y-(e?214:185))*Math.sin(t*Math.PI),a=Math.atan2((y-(e?214:185))*Math.PI*Math.cos(t*Math.PI),e?128:192)*180/Math.PI;const form={cx:x,cy:yy,rx:thick?6.1:3.8,ry:thick?3.9:2.2,transform:'rotate('+(a+(i%2?25:-9))+' '+x+' '+yy+')',fill:'none'};return <g key={i}><ellipse {...form} stroke="#000" strokeOpacity=".25" strokeWidth={thick?4.7:2.8}/><ellipse {...form} stroke={metal} strokeWidth={thick?3.3:1.9}/></g>})}
+ {Array.from({length:n},(_,i)=>{const t=i/(n-1),x=119+t*192,yy=185+(y-185)*Math.sin(t*Math.PI),a=Math.atan2((y-185)*Math.PI*Math.cos(t*Math.PI),192)*180/Math.PI;const form={cx:x,cy:yy,rx:thick?6.1:3.8,ry:thick?3.9:2.2,transform:'rotate('+(a+(i%2?25:-9))+' '+x+' '+yy+')',fill:'none'};return <g key={i}><ellipse {...form} stroke="#000" strokeOpacity=".25" strokeWidth={thick?4.7:2.8}/><ellipse {...form} stroke={metal} strokeWidth={thick?3.3:1.9}/></g>})}
  <ellipse cx="215" cy={y+2} rx="3" ry="4" fill="none" stroke={metal} strokeWidth="2.5"/>
  {id==='p-gold'?<g><path d="M207 249L223 249L230 256V268L223 275H207L200 268V256Z" fill={metal} stroke="#886329" strokeWidth="1.5"/><path d="M209 253H221L226 258V266L221 271H209L204 266V258Z" fill="#564270"/><PlannerMark x={206} y={253} size={18} color="#ffe0a0"/></g>:<g>
- <circle cx="215" cy={y+13} r={gold?14:11} fill={metal} stroke={gold?'#91672d':'#788397'} strokeWidth="1.4"/>
- <circle cx="215" cy={y+13} r={gold?10.5:8} fill="none" stroke={gold?'#a16c24':'#788397'} strokeWidth="1.1"/>
- {e?<path d={'M212 '+(y+6)+'v14m0-14h5q5 0 5 4t-5 4h-8m0 3h11'} stroke={gold?'#80501a':'#606d7a'} fill="none" strokeWidth={gold?2:1.5} strokeLinecap="round" strokeLinejoin="round"/>:<PlannerMark x={208} y={y+6} size={14} color="#626e88"/>}</g>}
+ <circle cx="215" cy={y+13} r="14" fill={metal} stroke={gold?'#91672d':'#788397'} strokeWidth="1.4"/>
+ <circle cx="215" cy={y+13} r="10.5" fill={gold?'none':'#edf1f7'} stroke={gold?'#a16c24':'#a0a9b9'} strokeWidth="1.1"/>
+ {e?<path d={gold?'M212 '+(y+6)+'v14m0-14h5q5 0 5 4t-5 4h-8m0 3h11':'M212 '+(y+5)+'v16m0-16h5q5.5 0 5.5 4.5t-5.5 4.5h-9m0 3.5h12'} stroke={gold?'#80501a':'#202631'} fill="none" strokeWidth={gold?2:2.5} strokeLinecap="round" strokeLinejoin="round"/>:<PlannerMark x={206} y={y+4} size={18} color="#252d3b" weight={2.8}/>}</g>}
  </g>}
  </g>;
 }
@@ -88,9 +95,10 @@ export function MascotAccessoryArtwork({ids,suffix,variant,layer='front'}:{ids:r
  // Garments before jewellery; original hands and interaction overlays are painted afterwards.
  const valid=idsByVariant[variant].filter(id=>ids.includes(id));
  if(layer==='rear'){
-  const chain=variant==='planner'?valid.find(id=>id==='p-silver'||id==='p-gold'):undefined;
+  const chain=valid.find(id=>id.endsWith('silver')||id.endsWith('gold'));
   if(!chain)return null;
-  return <g className="reward-chain-back" pointerEvents="none"><path d="M119 185C109 165 149 148 215 148C281 148 321 165 311 185" fill="none" stroke={chain==='p-gold'?'#d3a13f':'#aab5c7'} strokeWidth="4" strokeDasharray="5 2" strokeLinecap="round"/></g>;
+  const gold=chain.endsWith('gold'),thick=chain==='e-gold';
+  return <g className="reward-chain-back" pointerEvents="none"><path d="M119 185C109 165 149 148 215 148C281 148 321 165 311 185" fill="none" stroke={gold?'#d3a13f':'#aab5c7'} strokeWidth={thick?6:4} strokeDasharray={thick?'7 3':'5 2'} strokeLinecap="round"/></g>;
  }
  return <g className="mascot-reward-accessories" pointerEvents="none">{valid.map(id=><Paint key={id} id={id} suffix={suffix+'-'+id}/>)}</g>;
 }

@@ -317,3 +317,16 @@ test('reward polo sleeves belong to the moving arm, never the idle mascot outfit
  assert.match(finance,/<RewardPoloArm variant="economic" part=\{side\}/);
  assert.match(finance,/\[data-arm=.*-sleeve.*-cuff/);
 });
+
+test('reward polo covers the rounded shoulder and both chain variants wrap the body',()=>{
+ const art=read('../../client/src/components/MascotAccessories.tsx');
+ const finance=read('../../client/src/components/EconomicMoneyGesture.tsx');
+ assert.match(art,/data-arm=\{part\?part\+'-shoulder':undefined\} d=\{d\} pathLength="100" stroke=\{cloth\} strokeWidth=\{strokeWidth\+9\} strokeDasharray="1 200" strokeLinecap="round"/);
+ assert.match(art,/strokeDasharray="46 200"/);
+ assert.match(art,/strokeDasharray="5 200" strokeDashoffset="-41"/);
+ assert.match(finance,/\[data-arm=.*-shoulder.*-sleeve.*-cuff/);
+ assert.match(art,/x=119\+t\*192,yy=185\+\(y-185\)/);
+ assert.match(art,/const chain=valid\.find\(id=>id\.endsWith\('silver'\)\|\|id\.endsWith\('gold'\)\)/);
+ assert.match(art,/stroke=\{gold\?'#80501a':'#202631'\}/);
+ assert.match(art,/size=\{18\} color="#252d3b" weight=\{2\.8\}/);
+});
