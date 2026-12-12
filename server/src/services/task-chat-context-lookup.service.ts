@@ -1,3 +1,4 @@
+import { hydrateTaskAttachment } from './personal-task-object.service.js';
 import { prisma } from '../db/prisma.js';
 
 // Include the shared assistant's five tool steps plus monitoring follow-ups/research.
@@ -107,8 +108,8 @@ export async function executeTaskContextLookup(input: {
   }
   if (!args.attachmentId) return { result: { ok: false, code: 'INVALID_ARGUMENTS' } };
   if (input.isSubtaskChat) return { result: { ok: false, code: 'NOT_AVAILABLE' } };
-  const attachment = await prisma.taskAttachment.findFirst({ where: { id: args.attachmentId, userId: input.userId, taskId: input.taskId }, select: { id: true, name: true, mimeType: true, size: true, contentBase64: true } });
+  const attachment = await prisma.taskAttachment.findFirst({ where: { id: args.attachmentId, userId: input.userId, taskId: input.taskId }, select: { id: true, name: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true } });
   return attachment
-    ? { result: { ok: true, attachment: { id: attachment.id, name: attachment.name, mimeType: attachment.mimeType, size: attachment.size } }, attachment }
+    ? { result: { ok: true, attachment: { id: attachment.id, name: attachment.name, mimeType: attachment.mimeType, size: attachment.size } }, attachment: await hydrateTaskAttachment(attachment) }
     : { result: { ok: false, code: 'NOT_FOUND' } };
 }
