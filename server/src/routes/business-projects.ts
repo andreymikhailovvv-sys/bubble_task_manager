@@ -79,7 +79,8 @@ const rejectConflicts = (error:unknown,res:Response) => {
   }
   return false;
 };
-workProjectsRouter.use((req,res,next)=>{
+// Only project/assignment mutations are JSON. Other organization routers share this mount.
+workProjectsRouter.use(['/:organizationId/projects','/:organizationId/assignments'],(req,res,next)=>{
   if (['POST','PATCH'].includes(req.method) && !req.is('application/json')) {
     res.status(415).json({error:'Нужен Content-Type: application/json'});return;
   }
