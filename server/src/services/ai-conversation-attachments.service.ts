@@ -1,3 +1,6 @@
+import { personalAiWriteTarget } from '../lib/personal-ai-storage-mode.js';
+import { assertAiFileScope, assertAiReservation, prepareAiObjects } from './personal-ai-object.service.js';
+import { serializableStorage, TaskStorageUnavailableError } from './personal-task-object.service.js';
 import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
 import { Prisma } from '@prisma/client';
@@ -47,6 +50,34 @@ export async function saveConversationUploads(input: UploadScope & { files?: Con
     if (!task) throw new Error('Недоступная задача');
   } else if (!scopedId(input.projectId) || !scopedId(input.chatId)) {
     // Quick requests and unscoped chats don't have stable durable storage.
+    return;
+  }
+  const target = personalAiWriteTarget(input.userId);
+  if (target === 'paused') throw new TaskStorageUnavailableError('Сохранение файлов ИИ временно приостановлено.');
+  if (target === 's3') {
+    // Retries of the same message do not upload existing ordinals again.
+    const existing = await prisma.aiConversationAttachment.findMany({ where: { userId: input.userId, messageId: input.messageId! }, select: { ordinal: true } });
+    const present = new Set(existing.map(row => row.ordinal));
+    const missing = files.map((file, ordinal) => ({ file, ordinal })).filter(row => !present.has(row.ordinal));
+    const objects = await prepareAiObjects('ai-uploads', input.userId, input.taskId, missing.map(row => row.file));
+    await serializableStorage(async tx => {
+      await assertAiFileScope(tx, input.userId, input.taskId);
+      for (let i = 0; i < missing.length; i++) {
+        const { file, ordinal } = missing[i], object = objects[i];
+        await assertAiReservation(tx, object.objectKey, input.userId);
+        const inserted = await tx.aiConversationAttachment.createMany({ data: [{
+          userId: input.userId, taskId: input.taskId ?? null,
+          projectId: input.taskId ? null : input.projectId!, chatId: input.taskId ? null : input.chatId!,
+          messageId: input.messageId!, ordinal, fileName: file.name, mimeType: file.mimeType,
+          size: file.size, contentBase64: '', ...object
+        }], skipDuplicates: true });
+        if (inserted.count) await tx.personalTaskObjectReservation.delete({ where: { objectKey: object.objectKey } });
+        else await tx.personalTaskObjectReservation.update({ where: { objectKey: object.objectKey }, data: { state: 'CLEANUP', nextAttemptAt: new Date() } });
+      }
+      const records = await tx.aiConversationAttachment.findMany({ where: { userId: input.userId }, select: { id: true, size: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+      const expired = getExpiredAiChatUploadIds(records);
+      if (expired.length) await tx.aiConversationAttachment.deleteMany({ where: { userId: input.userId, id: { in: expired } } });
+    });
     return;
   }
   // One 160 MiB budget across all AI chat uploads of this account,
