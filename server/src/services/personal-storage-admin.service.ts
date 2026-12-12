@@ -1,3 +1,5 @@
+import { sharedStorageCapacity } from '../lib/shared-storage-capacity.js';
+import { personalTaskWriteSettings } from '../lib/personal-task-storage-mode.js';
 import { prisma } from '../db/prisma.js';
 import { personalS3Configuration } from '../lib/personal-s3.js';
 
@@ -9,16 +11,9 @@ const safeNumber = (n: bigint) => {
   return value;
 };
 
-export function sharedStorageCapacity(env: NodeJS.ProcessEnv = process.env) {
-  // Timeweb plan capacity is operator-supplied; this is not provider billing data.
-  const value = env.PERSONAL_S3_SHARED_CAPACITY_BYTES?.trim() || '100000000000';
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) <= 0) return null;
-  return Number(value);
-}
-
 export async function getPersonalStorageAdminStatus() {
   // Aggregate in PostgreSQL; never load file contents into the application process.
-  const [personalRows, workRows] = await prisma.$transaction([
+  const [personalRows, workRows, reservations] = await prisma.$transaction([
     prisma.$queryRaw<PersonalUsageRow[]>`
       SELECT 'attachments' AS kind, COUNT(*) AS count,
         COALESCE(SUM("size"),0) AS "logicalBytes",
@@ -41,8 +36,9 @@ export async function getPersonalStorageAdminStatus() {
     prisma.$queryRaw<WorkUsageRow[]>`
       SELECT COUNT(*) AS count, COALESCE(SUM("sizeBytes"),0) AS "reservedBytes",
         COALESCE(SUM("sizeBytes") FILTER (WHERE state = 'READY'),0) AS "readyBytes"
-      FROM "OrganizationStorageFile"`
-  ]);
+      FROM "OrganizationStorageFile"`,
+    prisma.personalTaskObjectReservation.groupBy({ by: ['state'], _sum: { size: true }, _count: { _all: true } })
+  ], { isolationLevel: 'RepeatableRead' });
   const personal = personalRows.map(row => ({
     kind: row.kind, count: safeNumber(row.count), logicalBytes: safeNumber(row.logicalBytes),
     databaseBytes: safeNumber(row.databaseBytes), s3Bytes: safeNumber(row.s3Bytes),
@@ -50,15 +46,21 @@ export async function getPersonalStorageAdminStatus() {
   }));
   const work = workRows[0];
   const business = { count: safeNumber(work.count), reservedBytes: safeNumber(work.reservedBytes), readyBytes: safeNumber(work.readyBytes) };
-  const accountedS3Bytes = personal.reduce((n, row) => n + row.s3Bytes, business.reservedBytes);
+  const pending = reservations.find(row => row.state === 'PENDING');
+  const cleanup = reservations.find(row => row.state === 'CLEANUP');
+  const pendingBytes = pending?._sum.size ?? 0;
+  const cleanupBytes = cleanup?._sum.size ?? 0;
+  const accountedS3Bytes = personal.reduce((n, row) => n + row.s3Bytes, business.reservedBytes + pendingBytes + cleanupBytes);
   const capacityBytes = sharedStorageCapacity();
+  const { mode, canaryUsers, unsupportedWriteMode } = personalTaskWriteSettings();
   return {
+    pendingBytes, cleanupBytes, pendingCount: pending?._count._all ?? 0, cleanupCount: cleanup?._count._all ?? 0,
+    canaryCount: canaryUsers.size,
     personal, business, accountedS3Bytes, capacityBytes,
     projectedS3Bytes: accountedS3Bytes + personal.reduce((n, row) => n + row.logicalBytes - row.s3Bytes, 0),
     connection: personalS3Configuration().status,
-    writeMode: 'database' as const,
-    // Any other value is deliberately ignored until the write rollout PR.
-    unsupportedWriteMode: (process.env.PERSONAL_STORAGE_WRITE_MODE?.trim() || 'database') !== 'database',
+    writeMode: mode,
+    unsupportedWriteMode,
     checkedAt: new Date().toISOString()
   };
 }
