@@ -46,3 +46,18 @@ The original 20 MiB per-file and 50/100/150/250 MiB plan quotas remain; the trus
 The shared capacity check covers application-accounted B2B/ B2C metadata, pending uploads and personal cleanup reservations in serializable transactions. Manual Work uploads and directory snapshots participate when shared storage is configured. It is not a provider-side byte limit: unmanaged objects, versions, failed legacy Work cleanup and transient snapshot replacement bytes can differ from metadata; keep headroom and monitor Timeweb. Existing B2B storage quotas are unchanged.
 
 Stage 2 does not move the 93 historical task attachments or any AI chat/generated file. Direct client uploads and migration remain separate stages.
+
+
+## Stage 3: new AI files
+
+Deploy after CI with `PERSONAL_AI_STORAGE_WRITE_MODE=database` (default when absent). Task attachment mode is independent. The migration adds only deletion triggers to both AI file tables. Existing files are not moved.
+
+Set `PERSONAL_AI_STORAGE_WRITE_MODE=canary` on the backend, retaining the existing personal S3 credentials. By default the AI canary uses `PERSONAL_STORAGE_CANARY_USER_IDS`; optionally set `PERSONAL_AI_STORAGE_CANARY_USER_IDS` to a separate comma-separated list. Confirm both effective modes in Admin > Хранилище. No client releases or new Timeweb configuration are needed.
+
+Test with the canary account:
+- upload an image and a document to a persistent general chat and a task chat, reopen history, download the retained file, ask AI to read it again;
+- generate PNG, Word and Excel files; download/open them, edit previously generated images and Office documents via explicit file selection;
+- verify old generated and uploaded files still work, and that non-canary uploads remain in PostgreSQL;
+- compare the two AI rows in admin statistics and real provider usage; verify deletion/retention using disposable data and verify B2B still works.
+
+Once accepted and independent backups are confirmed, set AI mode to `s3` and redeploy. Rollback new writes via `database`, not older binaries. Keep S3 credentials to read existing objects and finish cleanup. `paused` rejects persistence of new durable AI files; it does not prevent all model requests or all model costs. Quick unscoped chat uploads remain non-durable as before. AI chat retention remains 160 MiB per account; pending uploads are reserved against shared storage capacity, not the permanent task quota. Existing generation size limits remain. Old files stay in PostgreSQL until stage 4. Provider outages can fail file persistence, and the existing AI request/billing flow still applies; no silent DB fallback.
