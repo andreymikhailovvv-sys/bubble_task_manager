@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { RewardPoloArm } from './MascotAccessories';
 import { ShirtArm } from './ShirtMascotSkins';
 
 export type FinancialMascotMode = 'income' | 'expense';
@@ -38,7 +39,7 @@ const clamp=(x:number)=>Math.min(1,Math.max(0,x));
 const ease=(x:number)=>{const p=clamp(x);return p*p*(3-2*p);};
 const mix=(a:number,b:number,p:number)=>a+(b-a)*p;
 
-export function EconomicMoneyGesture({mode,skinId,suffix}:{mode:FinancialMascotMode;skinId:string;suffix:string}){
+export function EconomicMoneyGesture({mode,skinId,suffix,rewardPolo=false}:{mode:FinancialMascotMode;skinId:string;suffix:string;rewardPolo?:boolean}){
   const king=skinId==='king',banker=skinId==='banker',income=mode==='income';
   const ref=useRef<SVGGElement>(null);
 
@@ -48,7 +49,7 @@ export function EconomicMoneyGesture({mode,skinId,suffix}:{mode:FinancialMascotM
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
     const nodes=Array.from(root.querySelectorAll<SVGGElement>('[data-money]'));
     const arms=['left','right'].map(side=>({
-      paths:Array.from(root.querySelectorAll<SVGPathElement>('[data-arm="'+side+'"],[data-arm="'+side+'-sleeve"]')),
+      paths:Array.from(root.querySelectorAll<SVGPathElement>('[data-arm="'+side+'"],[data-arm="'+side+'-sleeve"],[data-arm="'+side+'-cuff"]')),
       hand:root.querySelector<SVGGElement>('[data-hand="'+side+'"]')
     }));
     const moveHand=(i:number,x:number,y:number,cx:number,cy:number)=>{
@@ -143,7 +144,7 @@ export function EconomicMoneyGesture({mode,skinId,suffix}:{mode:FinancialMascotM
   },[king,income,banker]);
 
   const arm=(side:'left'|'right')=><g>
-    {banker
+    {rewardPolo ? <RewardPoloArm variant="economic" part={side} d="M132 194Q145 230 170 230"/> : banker
       ? <ShirtArm skin="banker" suffix={suffix} part={side} d="M132 194Q145 230 170 230"/>
       : <path data-arm={side} d="M132 194Q145 230 170 230" fill="none" stroke={king?'#9f214c':'#d69a49'} strokeWidth={king?22:18} strokeLinecap="round"/>}
     <g data-hand={side}><circle r="10" fill={king?'#f5c95f':'#f5d287'} stroke="#a46c32" strokeWidth="1.5"/><path d="M-4 -3l-2 5M0 -4l-1 6M4 -3v5" stroke="#a46c32" strokeWidth="1.3" strokeLinecap="round"/></g>

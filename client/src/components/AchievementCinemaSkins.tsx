@@ -63,7 +63,7 @@ export function AchievementCinemaArtwork({skin,suffix,layer}:{skin:CinemaSkin;su
 function Hand({x,y,e=false}:{x:number;y:number;e?:boolean}){
  return <g><circle cx={x} cy={y} r="10" fill={e?'#f5d287':'#b2aaff'} stroke={e?'#a46c32':'#7772b3'} strokeWidth="1.1"/><path d={'M'+(x-4)+' '+(y-3)+'l-1 5m5-6l-1 6m5-5v5'} stroke={e?'#a46c32':'#7772b3'} strokeWidth="1.3" strokeLinecap="round" fill="none"/></g>;
 }
-export function AchievementCinemaHover({skin,suffix}:{skin:Exclude<CinemaSkin,'gandalf'>;suffix:string}){
+export function AchievementCinemaHover({skin,suffix}:{skin:CinemaSkin;suffix:string}){
  const p='cinema-hover-'+suffix+'-',u=(n:string)=>'url(#'+p+n+')';
  return <g className="cinema-hover" pointerEvents="none" aria-hidden="true">
  <defs>
@@ -76,6 +76,12 @@ export function AchievementCinemaHover({skin,suffix}:{skin:Exclude<CinemaSkin,'g
   <g className="cinema-doctor-arm cinema-doctor-right"><path d="M301 194Q304 228 259 197" fill="none" stroke="#243449" strokeWidth="23" strokeLinecap="round"/><path d="M301 194Q304 228 259 197" fill="none" stroke="#476081" strokeWidth="17" strokeLinecap="round"/><path d="M272 203l-5-3" stroke="#d9b469" strokeWidth="17" strokeLinecap="round"/><Hand x={259} y={197} e/></g>
   <g className="cinema-time-stone-rise"><g className="cinema-time-stone"><circle className="cinema-green-aura" cx="215" cy="178" r="49" fill={u('green')}/><circle cx="215" cy="178" r="21" fill="none" stroke="#65ffa0" strokeWidth="1.2" strokeOpacity=".85"/><g className="cinema-green-orbit"><circle cx="215" cy="178" r="27" fill="none" stroke="#a1ffd0" strokeDasharray="3 7" strokeWidth="1.5"/><circle cx="215" cy="151" r="2" fill="#e1ffcd"/><circle cx="215" cy="205" r="2" fill="#e1ffcd"/></g><circle cx="215" cy="178" r="12" fill={u('gem')} stroke="#d7ffba" strokeWidth="2"/><path d="M215 168L222 178L215 188L208 178Z" fill="#afffd3" stroke="#e7ffbd" strokeWidth="1"/><path d="M215 168L215 188" stroke="#1eab67" strokeOpacity=".8"/></g></g>
  </>}
+ {skin==='gandalf'&&<g className="cinema-gandalf-staff">
+   <path d="M301 194Q331 208 325 222" fill="none" stroke="#454b56" strokeWidth="23" strokeLinecap="round"/><path d="M301 194Q331 208 325 222" fill="none" stroke="#858892" strokeWidth="17" strokeLinecap="round"/>
+   <path d="M325 270Q321 232 325 194L328 146Q327 124 317 111Q303 100 317 88Q329 79 340 93Q350 107 337 119" stroke="#4a3728" strokeWidth="8" fill="none" strokeLinecap="round"/><path d="M325 270Q321 232 325 194L328 146Q327 124 317 111Q303 100 317 88Q329 79 340 93Q350 107 337 119" stroke="#a58054" strokeWidth="4.3" fill="none" strokeLinecap="round"/>
+   <path d="M321 123L332 105M331 124L342 109M316 107L326 95" stroke="#6b4c31" strokeWidth="3" fill="none" strokeLinecap="round"/>
+   <g className="cinema-gandalf-light"><circle cx="329" cy="103" r="42" fill={u('cyan')}/><circle cx="329" cy="103" r="9" fill="#e1fbff" stroke="#bce8ff" strokeWidth="2"/><circle cx="329" cy="103" r="4.5" fill="#fff"/><path d="M329 82v-7m0 56v-7m-21-21h-7m56 0h-7" stroke="#e0f9ff" strokeWidth="2" strokeLinecap="round"/></g><Hand x={325} y={222}/>
+ </g>}
  {skin==='potter'&&<g className="cinema-potter-draw">
    <path d="M301 194Q323 218 291 229" fill="none" stroke="#2b2b36" strokeWidth="22" strokeLinecap="round"/><path d="M301 194Q323 218 291 229" fill="none" stroke="#51515d" strokeWidth="16" strokeLinecap="round"/>
    <path d="M291 229L258 152" stroke="#342220" strokeWidth="7" strokeLinecap="round"/><path d="M291 229L258 152" stroke="#a87d52" strokeWidth="3.5" strokeLinecap="round"/><path d="M291 229L284 213" stroke="#573d2d" strokeWidth="7" strokeLinecap="round"/>

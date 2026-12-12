@@ -859,7 +859,7 @@ export default function TestPage() {
             </div>
             <div className="tp-overview-duo">
               <TestPageHabits key={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
-              <TestPageRating user={user} achievementProgress={achievementProgress} onReward={wardrobe.showReward}/>
+              <TestPageRating user={user}/>
             </div>
 
             <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>

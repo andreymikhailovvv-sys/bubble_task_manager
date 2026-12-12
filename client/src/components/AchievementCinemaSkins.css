@@ -35,3 +35,21 @@
  .cinema-art *,.cinema-hover *,.planik-mascot[data-mode=hover] .cinema-potter-scar{animation:none!important;transition:none!important}
  .planik-mascot[data-mode=hover] .cinema-potter-scar{stroke:#91f5ff}
 }
+
+/* A restrained combat squint; ordinary eyes return on pointer leave. */
+.planik-mascot[data-skin=jedi][data-mode=hover] .planik-eye{animation:none;transform:scaleY(.62)}
+.planik-mascot[data-skin=jedi][data-mode=hover] .planik-eye-left .planik-eye{transform:scaleY(.62) rotate(13deg)}
+.planik-mascot[data-skin=jedi][data-mode=hover] .planik-eye-right .planik-eye{transform:scaleY(.62) rotate(-13deg)}
+.cinema-gandalf-staff{transform-box:view-box;transform-origin:301px 194px;animation:cinema-staff-draw .55s cubic-bezier(.2,.8,.3,1) both}
+.cinema-gandalf-light{transform-box:fill-box;transform-origin:center;animation:cinema-wand-ignite .55s .45s both,cinema-pulse 2s 1s ease-in-out infinite}
+@keyframes cinema-staff-draw{from{transform:rotate(55deg);opacity:0}to{transform:none;opacity:1}}
+/* Orange ring of sparks: portal is behind the character, sparks in front. */
+.cinema-arrival-ring{position:absolute;inset:4% 12%;border-radius:50%;border:3px solid #ffc16b;box-shadow:0 0 6px #ff9a37,0 0 16px #f47321,inset 0 0 15px #f78a30;background:radial-gradient(ellipse,#57281077,transparent 65%);animation:cinema-portal-ring 1.6s ease-in-out both}
+.cinema-arrival-ring i{position:absolute;inset:3%;border:2px dashed #ffb047;border-radius:50%;animation:cinema-rotate .95s linear infinite}
+.cinema-arrival-sparks{position:absolute;inset:0;animation:cinema-portal-ring 1.6s ease-in-out both}
+.cinema-arrival-spark{position:absolute;width:3px;height:13px;border-radius:4px;background:linear-gradient(#fff9ce,#ff9a39,transparent);box-shadow:0 0 6px #ff9d42;transform:rotate(var(--spark-angle));animation:cinema-portal-spark .65s linear infinite;animation-delay:var(--spark-delay)}
+.planik-mascot[data-arriving=true][data-skin=doctor-finance] .planik-svg{animation:cinema-portal-reveal 1.6s cubic-bezier(.2,.75,.3,1) both!important;transform-origin:52% 55%}
+@keyframes cinema-portal-ring{0%{opacity:0;transform:scale(.2)}25%,68%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.88)}}
+@keyframes cinema-portal-spark{0%{opacity:0;transform:rotate(var(--spark-angle)) translateY(0)}25%{opacity:1}100%{opacity:0;transform:rotate(var(--spark-angle)) translateY(-18px)}}
+@keyframes cinema-portal-reveal{0%,21%{opacity:0;transform:scale(.35) translateY(12px)}65%,100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.cinema-gandalf-staff,.cinema-gandalf-light{animation:none!important}.planik-mascot[data-arriving=true][data-skin=doctor-finance] .planik-svg{animation:none!important}.cinema-arrival-ring,.cinema-arrival-sparks{display:none}}
