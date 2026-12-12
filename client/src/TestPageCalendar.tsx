@@ -118,7 +118,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           onClick={event=>{if(draggingId.current||moving||!(event.target instanceof Element)||event.target.closest('button'))return;setSlotMenu({day,time,anchor:event.currentTarget});}}
           onDragOver={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();event.dataTransfer.dropEffect='move';setDropTarget(day+'T'+time);}}
           onDrop={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();void drop(day,time);}}>
-          <button type="button" className="tp-calendar-slot-label" aria-label={'Добавить на '+dateLabel(day,{day:'numeric',month:'long'})+' '+time} aria-haspopup="true" aria-expanded={slotMenu?.day===day&&slotMenu?.time===time} onClick={event=>{if(!draggingId.current&&!moving)setSlotMenu({day,time,anchor:event.currentTarget.parentElement!});}}>{time}</button>
+          <button type="button" className="tp-calendar-slot-label" aria-label={'Добавить на '+dateLabel(day,{day:'numeric',month:'long'})+' '+time} aria-haspopup="true" aria-expanded={slotMenu?.day===day&&slotMenu?.time===time} onClick={event=>{if(!draggingId.current&&!moving)setSlotMenu({day,time,anchor:event.currentTarget.parentElement!});}}>{mode==='day'&&!time.endsWith(':00')?time.slice(3):time}</button>
           {day===nowPosition.day&&time===nowPosition.slot&&<span className="tp-calendar-now" data-tp-calendar-now style={{top:nowPosition.percent+'%'}} aria-label={'Текущее время '+nowPosition.time}><span>{nowPosition.time}</span></span>}
           {(slotGroups.get(day+'T'+time)||[]).map(renderEntry)}
         </div>)}</div>}
