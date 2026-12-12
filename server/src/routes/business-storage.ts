@@ -1,3 +1,4 @@
+import { assertWorkSharedStorageCapacity, SharedStorageCapacityError } from '../lib/shared-storage-capacity.js';
 import express,{Router,type Request,type Response,type NextFunction} from 'express';
 import {Prisma} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
@@ -30,6 +31,7 @@ const canReadDirectory=(actor:Awaited<ReturnType<typeof access>>)=>workModuleEna
 function guardDirectoryWrite(organizationId:string,folderId:string|null){if(isDirectory(organizationId,folderId))return fail(403,'Папка Данные обновляется автоматически');}
 const transaction=<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>)=>prisma.$transaction(fn,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 function respond(res:Response,error:unknown){
+ if(error instanceof SharedStorageCapacityError){res.status(409).json({error:error.message});return;}
  if(error instanceof StorageError){res.status(error.status).json({error:error.message});return;}
  if(error instanceof WorkS3Error){res.status(502).json({error:'Хранилище S3 недоступно. Проверьте конфигурацию и права доступа.'});return;}
  if(error instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(error.code)){res.status(409).json({error:'Данные изменились одновременно. Обновите хранилище.'});return;}
@@ -91,6 +93,7 @@ workStorageRouter.post('/:organizationId/storage/files',asyncHandler(async(req,r
   const actor=await access(tx,req,true);guardDirectoryWrite(organizationId,folderId);await folder(tx,organizationId,folderId);
   if(await tx.organizationStorageFile.count({where:{organizationId,folderId}})>=500)return fail(409,'В папке уже 500 файлов');
   if(!fitsWorkStorage(await usage(tx,organizationId),bytes.length,actor.organization.storageQuotaMiB))return fail(409,'Недостаточно места в хранилище');
+  await assertWorkSharedStorageCapacity(tx,bytes.length);
   return tx.organizationStorageFile.create({data:{organizationId,folderId,name,objectKey,sizeBytes:bytes.length,sha256:hash,createdByUserId:req.user!.id}});
  });
  // Reservation is retained on ambiguous network errors until explicit cleanup; it prevents exceeding quota.

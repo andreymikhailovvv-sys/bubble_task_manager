@@ -14,6 +14,7 @@ const stageLabels: Record<AdminStorageProbe['stage'], string> = {
   configuration: 'Проверьте конфигурацию', busy: 'Проверка уже выполняется', write: 'Ошибка записи',
   read: 'Ошибка чтения или контрольной суммы', delete: 'Ошибка удаления', complete: 'Запись, чтение и удаление успешны'
 };
+const modeLabels: Record<AdminStorageStatus['writeMode'], string> = { database: 'PostgreSQL', canary: 'S3 для тестовых аккаунтов', s3: 'S3 для всех', paused: 'Загрузка приостановлена' };
 const button = 'rounded-lg border border-slate-600 px-3 py-2 text-sm disabled:opacity-50';
 
 export default function AdminPersonalStorage({ password }: { password: string }) {
@@ -39,33 +40,35 @@ export default function AdminPersonalStorage({ password }: { password: string })
   const usagePercent = capacity && status ? 100 * status.accountedS3Bytes / capacity : null;
   return <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-900/70 p-4" aria-label="Файловое хранилище">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 1: запись в PostgreSQL.</p></div>
+      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 2: вложения задач.</p></div>
       <button type="button" className={button} disabled={!password || busy} onClick={() => void refresh()}>Обновить статистику</button>
     </div>
     {!status && !busy && <p className="text-sm text-slate-400">Введите пароль администратора и загрузите статистику.</p>}
     {busy && <p role="status" className="text-sm text-slate-400">Выполняется запрос…</p>}
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
     {status && <>
+      <div className="rounded-xl border border-slate-700 p-3 text-sm">Новые вложения задач: <strong>{modeLabels[status.writeMode]}</strong>{status.writeMode === 'canary' ? ' · тестовых аккаунтов: ' + status.canaryCount : ''}. Файлы ИИ пока записываются в PostgreSQL.</div>
       <div className="grid gap-3 sm:grid-cols-3">
         {[['Личные файлы в PostgreSQL', fmt(database)], ['Личные файлы в S3', fmt(personalS3)], ['B2B в S3 (с резервами)', fmt(status.business.reservedBytes)]].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3"><div className="text-xs text-slate-400">{label}</div><div className="mt-1 text-xl font-semibold tabular-nums">{value}</div></div>)}
       </div>
       <div className="rounded-xl border border-slate-700 p-3">
         <div className="flex flex-wrap justify-between gap-2 text-sm"><strong>Учтено в общем S3</strong><span>{fmt(status.accountedS3Bytes)} из {capacity ? fmt(capacity) : 'не задано'}</span></div>
         {usagePercent !== null && <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-700" role="progressbar" aria-label="Учтённое заполнение S3" aria-valuenow={Math.min(100, Math.round(usagePercent))} aria-valuemin={0} aria-valuemax={100}><div className={usagePercent >= 85 ? 'h-full bg-amber-400' : 'h-full bg-cyan-500'} style={{ width: Math.min(100, usagePercent) + '%' }}/></div>}
+        <p className="mt-2 text-xs text-slate-400">Резерв загрузок: {status.pendingCount} · {fmt(status.pendingBytes)}; очередь удаления: {status.cleanupCount} · {fmt(status.cleanupBytes)}.</p>
         <p className="mt-2 text-sm">После полного переноса: <strong>{fmt(status.projectedS3Bytes)}</strong></p>
         {capacity && status.projectedS3Bytes > capacity ? <p role="alert" className="mt-1 text-sm text-amber-300">Прогноз превышает заданную ёмкость. Не запускайте миграцию.</p> : null}
-        <p className="mt-2 text-xs text-slate-400">Оценка по метаданным приложения, включая резервы B2B. Не учитывает сторонние объекты, версии, резервные копии и физический размер PostgreSQL. Фактический объём и тариф проверяйте в Timeweb.</p>
+        <p className="mt-2 text-xs text-slate-400">Оценка по метаданным приложения, включая резервы загрузок и ожидающие удаления объекты. Не учитывает сторонние объекты, версии, резервные копии и физический размер PostgreSQL. Фактический объём и тариф проверяйте в Timeweb.</p>
       </div>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-xs text-slate-400"><tr><th className="p-2">Личные файлы</th><th className="p-2">Количество</th><th className="p-2">В базе</th><th className="p-2">В S3</th></tr></thead><tbody>
         {status.personal.map(item => <tr key={item.kind} className="border-t border-slate-700"><td className="p-2">{names[item.kind] ?? item.kind}</td><td className="p-2 tabular-nums">{item.count.toLocaleString('ru-RU')}</td><td className="p-2">{fmt(item.databaseBytes)}</td><td className="p-2">{fmt(item.s3Bytes)}</td></tr>)}
       </tbody></table></div>
       <div className="space-y-2 rounded-xl border border-slate-700 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>Подключение личного S3</strong><button type="button" className={button} disabled={busy || status.connection !== 'configured'} onClick={() => void check()}>Проверить S3</button></div>
-        <p className="text-sm">{connectionLabels[status.connection]}</p>
+        <p className="text-sm">{probe?.ok ? 'Подключено' : probe ? 'Проверка не пройдена' : connectionLabels[status.connection]}</p>
         <p className="text-xs text-slate-400">Проверка создаёт и удаляет только временный объект в personal/v1/health/. Корпоративные файлы не затрагиваются.</p>
         {probe && <p role="status" className={probe.ok ? 'text-sm text-emerald-300' : 'text-sm text-amber-300'}>{stageLabels[probe.stage]} · {new Date(probe.checkedAt).toLocaleString('ru-RU')}{probe.cleanupFailed ? '. Временный объект мог остаться в health/.' : ''}</p>}
-        {status.unsupportedWriteMode && <p role="alert" className="text-sm text-amber-300">Неподдерживаемый режим записи проигнорирован. На этом этапе используется PostgreSQL.</p>}
-        <p className="text-xs text-slate-400">Статистика: {new Date(status.checkedAt).toLocaleString('ru-RU')}. Перенос файлов не запущен.</p>
+        {status.unsupportedWriteMode && <p role="alert" className="text-sm text-amber-300">Неподдерживаемый режим записи проигнорирован. Используется безопасный режим PostgreSQL.</p>}
+        <p className="text-xs text-slate-400">Статистика: {new Date(status.checkedAt).toLocaleString('ru-RU')}. Старые файлы не мигрировали.</p>
       </div>
     </>}
   </section>;

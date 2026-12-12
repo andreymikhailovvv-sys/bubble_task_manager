@@ -12,7 +12,8 @@ export type AdminStorageStatus = {
   business: { count: number; reservedBytes: number; readyBytes: number };
   accountedS3Bytes: number; projectedS3Bytes: number; capacityBytes: number | null;
   connection: 'configured' | 'not_configured' | 'target_mismatch' | 'shared_credentials';
-  writeMode: 'database'; unsupportedWriteMode: boolean; checkedAt: string;
+  writeMode: 'database' | 'canary' | 's3' | 'paused'; unsupportedWriteMode: boolean; checkedAt: string;
+  pendingBytes: number; cleanupBytes: number; pendingCount: number; cleanupCount: number; canaryCount: number;
 };
 export type AdminStorageProbe = { ok: boolean; stage: 'configuration' | 'busy' | 'write' | 'read' | 'delete' | 'complete'; cleanupFailed: boolean; checkedAt: string };
 export type AttachmentStorage = { usedBytes: number; limitBytes: number; count: number; overLimit: boolean; plan: string };

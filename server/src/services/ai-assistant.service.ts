@@ -1,3 +1,4 @@
+import { hydrateTaskAttachment } from './personal-task-object.service.js';
 import { fileToolFailure, terminalFileToolAnswer } from './ai-file-operations.service.js';
 import { getSubscriptionRank, modelAccessError, premiumToolFeature, featureAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
@@ -3413,7 +3414,9 @@ ${lines}`}] }) });
             name: true,
             mimeType: true,
             size: true,
-            contentBase64: true
+            contentBase64: true,
+            objectKey: true,
+            objectSha256: true
           },
           orderBy: { createdAt: 'asc' }
         }
@@ -3426,7 +3429,9 @@ ${lines}`}] }) });
 
     const taskContext = formatTaskContext(task, input.userTimeZone || MOSCOW_TIMEZONE);
     const requestId = randomUUID();
-    const taskAttachmentsMessage = buildAttachmentsPromptMessage(task.attachments);
+    const hydratedAttachments = [];
+    for (const attachment of task.attachments) hydratedAttachments.push(await hydrateTaskAttachment(attachment));
+    const taskAttachmentsMessage = buildAttachmentsPromptMessage(hydratedAttachments);
     const modelForSubtasks = taskAttachmentsMessage ? ATTACHMENTS_MODEL : FAST_MODEL;
 
     const now = new Date();

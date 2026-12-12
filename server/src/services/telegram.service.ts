@@ -1,3 +1,4 @@
+import { taskAttachmentService } from './task-attachment.service.js';
 import { habitScheduledOnLocalDay } from '../lib/habit-notification-schedule.js';
 import { authService } from '../auth/auth.service.js';
 import crypto from 'node:crypto';
@@ -955,16 +956,14 @@ const createTaskFromAiPrompt = async (userId: string, prompt: string, attachment
   });
 
   if (attachment) {
-    await prisma.taskAttachment.create({
-      data: {
-        taskId: createdTask.id,
-        userId,
-        name: attachment.name,
-        mimeType: attachment.mimeType,
-        size: attachment.size,
-        contentBase64: attachment.contentBase64
-      }
-    });
+    try {
+      // Telegram file bytes came from the authenticated bot download, not a client MIME override.
+      await taskAttachmentService.create(createdTask.id, userId, attachment, true);
+    } catch (error) {
+      // The generated task has not been announced or populated with subtasks yet.
+      await prisma.task.deleteMany({ where: { id: createdTask.id, userId } });
+      throw error;
+    }
   }
 
   if (generated.task.subtasks.length > 0) {

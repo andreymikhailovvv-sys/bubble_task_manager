@@ -1,3 +1,4 @@
+import { hydrateTaskAttachment } from './personal-task-object.service.js';
 import { SubscriptionAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
@@ -80,9 +81,9 @@ async function resolveFile(input: FileToolContext, fileId: unknown): Promise<Raw
       if (task.parentTaskId) return null;
       const file = await prisma.taskAttachment.findFirst({
         where: { id: key, taskId: input.taskId, userId: input.userId },
-        select: { name: true, mimeType: true, size: true, contentBase64: true }
+        select: { name: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true }
       });
-      return file ?? null;
+      return file ? await hydrateTaskAttachment(file) : null;
     }
   }
   if (source === 'generated_document') {

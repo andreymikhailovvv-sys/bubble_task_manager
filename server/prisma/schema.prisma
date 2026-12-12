@@ -2259,3 +2259,19 @@ model OrganizationSocialRubric {
   name String
   @@id([organizationId,key])
 }
+
+
+// Durable reservation and cleanup queue. Intentionally no foreign keys:
+// account/task cascade deletion must not discard the only object cleanup record.
+model PersonalTaskObjectReservation {
+  objectKey     String   @id
+  userId        String
+  size          Int
+  state         String   @default("PENDING")
+  nextAttemptAt DateTime
+  attempts      Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([state, nextAttemptAt])
+  @@index([userId, state])
+}

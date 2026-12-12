@@ -1,3 +1,5 @@
+import { startPersonalTaskCleanupWorker, TaskStorageUnavailableError } from './services/personal-task-object.service.js';
+import { SharedStorageCapacityError } from './lib/shared-storage-capacity.js';
 import { SubscriptionAccessError } from './services/subscription-access.service.js';
 import { startSubscriptionWelcomeWorker } from './services/subscription-welcome-worker.service.js';
 import 'dotenv/config';
@@ -100,6 +102,9 @@ app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(
 app.use('/api', apiRouter);
 
 app.use('/api', (error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (error instanceof TaskStorageUnavailableError || error instanceof SharedStorageCapacityError) {
+    res.status(error instanceof SharedStorageCapacityError ? 409 : 503).json({ error: error.message }); return;
+  }
   if (error instanceof SubscriptionAccessError) { res.status(403).json({error:error.message,code:error.code,requiredPlan:error.requiredPlan}); return; }
   const errorCode = typeof error === 'object' && error !== null && 'code' in error
     ? String(error.code)
@@ -206,6 +211,7 @@ startTaskMonitoringWorker();
 startAndroidPushWorker();
 startIosPushWorker();
 startSubscriptionWelcomeWorker();
+startPersonalTaskCleanupWorker();
 
 const CHECKUP_POLL_INTERVAL_MS = Number(process.env.AI_CHECKUP_POLL_INTERVAL_MS ?? 60_000);
 const formatLocalCheckupSlot = (date: Date, timeZone: string) => {

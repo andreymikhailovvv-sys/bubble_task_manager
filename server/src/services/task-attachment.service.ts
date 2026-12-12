@@ -1,6 +1,8 @@
 import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
 import { Prisma } from '@prisma/client';
+import { personalTaskWriteTarget } from '../lib/personal-task-storage-mode.js';
+import { createS3TaskAttachment, hydrateTaskAttachment, pendingTaskBytes, TaskStorageUnavailableError } from './personal-task-object.service.js';
 
 type CreateTaskAttachmentInput = {
   name: string;
@@ -105,7 +107,7 @@ export const taskAttachmentService = {
       }
     });
   },
-  create: async (taskId: string, userId: string, input: CreateTaskAttachmentInput) => {
+  create: async (taskId: string, userId: string, input: CreateTaskAttachmentInput, trustedTelegram = false) => {
     const name = sanitizeName(input.name);
     if (!name) {
       throw new TypeError('Название файла обязательно');
@@ -113,12 +115,12 @@ export const taskAttachmentService = {
 
     const mimeType = String(input.mimeType ?? '').trim();
     const isSupportedMime = SUPPORTED_TASK_ATTACHMENT_TYPES.has(mimeType);
-    if (!isSupportedMime && !isSupportedByExtension(name)) {
+    if (!trustedTelegram && !isSupportedMime && !isSupportedByExtension(name)) {
       throw new TypeError('Поддерживаются PDF, DOCX, XLS/XLSX, TXT и изображения (PNG/JPG/WEBP/GIF)');
     }
 
     const size = Number(input.size);
-    if (!Number.isFinite(size) || size < 1 || size > MAX_ATTACHMENT_BYTES) {
+    if (!Number.isSafeInteger(size) || size < 1 || size > MAX_ATTACHMENT_BYTES) {
       throw new TypeError('Некорректный размер файла (максимум 20MB)');
     }
 
@@ -135,24 +137,28 @@ export const taskAttachmentService = {
       throw new TypeError('Некорректное содержимое вложения или несовпадение размера файла.');
     }
 
-    // Serializable prevents two concurrent uploads from each observing the
-    // same remaining quota. Existing over-limit files are never removed.
+    const checkQuota = async (tx: Prisma.TransactionClient, ownReservationBytes = 0) => {
+      const task = await tx.task.findFirst({
+        where: { id: taskId, AND: [taskAccessWhere(userId)] }, select: { id: true }
+      });
+      if (!task) throw new Error('Задача недоступна');
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionPlan: true } });
+      const aggregate = await tx.taskAttachment.aggregate({ where: { userId }, _sum: { size: true } });
+      const usedBytes = (aggregate._sum.size ?? 0) + await pendingTaskBytes(tx, userId) - ownReservationBytes;
+      const limitBytes = taskAttachmentLimitBytes(user.subscriptionPlan);
+      if (usedBytes + size > limitBytes) throw new TaskAttachmentQuotaError(usedBytes, limitBytes);
+    };
+    const target = personalTaskWriteTarget(userId);
+    if (target === 'paused') throw new TaskStorageUnavailableError('Загрузка вложений временно приостановлена.');
+    if (target === 's3') return createS3TaskAttachment({
+      taskId, userId, name, mimeType: mimeType || 'application/octet-stream', size, contentBase64
+    }, checkQuota);
+
+    // Serializable prevents concurrent uploads from exceeding quota.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         return await prisma.$transaction(async (tx) => {
-          const task = await tx.task.findFirst({
-            where: { id: taskId, AND: [taskAccessWhere(userId)] }, select: { id: true }
-          });
-          if (!task) throw new Error('Задача недоступна');
-          const user = await tx.user.findUniqueOrThrow({
-            where: { id: userId }, select: { subscriptionPlan: true }
-          });
-          const aggregate = await tx.taskAttachment.aggregate({
-            where: { userId }, _sum: { size: true }
-          });
-          const usedBytes = aggregate._sum.size ?? 0;
-          const limitBytes = taskAttachmentLimitBytes(user.subscriptionPlan);
-          if (usedBytes + size > limitBytes) throw new TaskAttachmentQuotaError(usedBytes, limitBytes);
+          await checkQuota(tx);
           return tx.taskAttachment.create({
             data: {
               taskId, userId, name, mimeType: mimeType || 'application/octet-stream',
@@ -175,6 +181,10 @@ export const taskAttachmentService = {
       throw new Error('Файл не найден');
     }
   },
+  getDownloadMetadata: async (taskId: string, attachmentId: string, userId: string) => {
+    await ensureTaskAccess(taskId, userId);
+    return prisma.taskAttachment.findFirstOrThrow({ where: { id: attachmentId, taskId }, select: { name: true } });
+  },
   getContent: async (taskId: string, attachmentId: string, userId: string) => {
     await ensureTaskAccess(taskId, userId);
     const attachment = await prisma.taskAttachment.findFirst({
@@ -182,25 +192,36 @@ export const taskAttachmentService = {
       select: {
         name: true,
         mimeType: true,
-        contentBase64: true
+        size: true,
+        contentBase64: true,
+        objectKey: true,
+        objectSha256: true
       }
     });
     if (!attachment) {
       throw new Error('Файл не найден');
     }
-    return attachment;
+    const hydrated = await hydrateTaskAttachment(attachment);
+    // S3 reads can take longer than DB reads; check membership again before returning bytes.
+    if (attachment.objectKey) await ensureTaskAccess(taskId, userId);
+    return hydrated;
   },
   listForAi: async (taskId: string, userId: string) => {
     await ensureTaskAccess(taskId, userId);
-    return prisma.taskAttachment.findMany({
+    const files = await prisma.taskAttachment.findMany({
       where: { taskId },
       orderBy: { createdAt: 'asc' },
       select: {
         name: true,
         mimeType: true,
         size: true,
-        contentBase64: true
+        contentBase64: true,
+        objectKey: true,
+        objectSha256: true
       }
     });
+    const hydrated = [];
+    for (const file of files) hydrated.push(await hydrateTaskAttachment(file));
+    return hydrated;
   }
 };

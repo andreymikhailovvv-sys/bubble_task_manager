@@ -1,3 +1,4 @@
+import { assertWorkSharedStorageCapacity } from '../lib/shared-storage-capacity.js';
 import {randomUUID} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {prisma} from '../db/prisma.js';
@@ -17,8 +18,8 @@ async function writeSnapshot(config:WorkS3Config,organizationId:string,kind:Data
  const name=label+(page===1?'':' ('+page+')')+'.xlsx';
  const bytes=buildExcelWorkbookBuffer({fileName:name,sheets:[{name:'Данные',columns,rows}]}).buffer;
  const sha256=storageHash(bytes),objectKey='work/v1/'+organizationId+'/directory/'+kind+'/'+page+'/'+randomUUID()+'.xlsx';
- let obsolete:string|null=null;
- await prisma.$transaction(async tx=>{
+ let obsolete:string|null=null, attemptedUpload=false;
+ try { await prisma.$transaction(async tx=>{
   // A tenant lock prevents concurrent workers from replacing the same snapshot.
   const [lock]=await tx.$queryRaw<{locked:boolean}[]>`SELECT pg_try_advisory_xact_lock(hashtext(${folderId})) AS locked`;
   if(!lock?.locked)return;
@@ -28,10 +29,23 @@ async function writeSnapshot(config:WorkS3Config,organizationId:string,kind:Data
   if(previous?.sha256===sha256&&previous.state==='READY')return;
   const [usage]=await tx.$queryRaw<{total:bigint}[]>`SELECT COALESCE(SUM("sizeBytes"),0)::bigint AS total FROM "OrganizationStorageFile" WHERE "organizationId"=${organizationId}`;
   if(!fitsWorkStorage(Number(usage?.total??0n)-(previous?.sizeBytes??0),bytes.length,org.storageQuotaMiB))throw new Error('Directory snapshot exceeds quota');
+  await assertWorkSharedStorageCapacity(tx,bytes.length);
+  attemptedUpload=true;
   const response=await workS3Request(config,'PUT',objectKey,bytes);await response.body?.cancel().catch(()=>{});
   await tx.organizationStorageFile.upsert({where:{id},create:{id,organizationId,folderId,name,objectKey,sha256,sizeBytes:bytes.length,state:'READY',createdByUserId:systemUser},update:{objectKey,sha256,sizeBytes:bytes.length,state:'READY',name}});
   if(previous&&previous.objectKey!==objectKey)obsolete=previous.objectKey;
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:110000});
+ } catch(error) {
+  // A serializable conflict can happen after PUT. Only remove our unique unreferenced key.
+  if(attemptedUpload){
+   try {
+    if(!await prisma.organizationStorageFile.findUnique({where:{objectKey},select:{id:true}})){
+     const response=await workS3Request(config,'DELETE',objectKey);await response.body?.cancel().catch(()=>{});
+    }
+   } catch {console.warn('[Work] failed directory snapshot cleanup deferred to reconciliation');}
+  }
+  throw error;
+ }
  // Old objects are never removed until the new DB reference has committed.
  // Do not delete an object if another snapshot has started referencing it.
  if(obsolete&&!await prisma.organizationStorageFile.findUnique({where:{objectKey:obsolete},select:{id:true}})){

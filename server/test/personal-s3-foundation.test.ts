@@ -65,7 +65,7 @@ test('probe performs private PUT, GET and DELETE only on its own generated key a
   }
 });
 
-test('foundation is additive, admin-only, and does not redirect production uploads', () => {
+test('foundation remains additive and admin-only; AI file rollout remains disabled', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
   const migration = read('../prisma/migrations/20261212190000_personal_s3_foundation/migration.sql');
   assert.doesNotMatch(migration, /\b(DROP|DELETE|UPDATE|TRUNCATE)\b/i);
@@ -75,9 +75,9 @@ test('foundation is additive, admin-only, and does not redirect production uploa
     assert.ok(start >= 0);
     assert.match(routes.slice(start, start + 300), /if \(!requireAdminPassword\(req, res\)\) return;/);
   }
-  for (const path of ['task-attachment.service.ts', 'ai-conversation-attachments.service.ts', 'word-document.service.ts']) {
+  for (const path of ['ai-conversation-attachments.service.ts', 'word-document.service.ts']) {
     assert.doesNotMatch(read('../src/services/' + path), /personal-s3|putPersonalObject/);
   }
-  assert.match(read('../src/services/personal-storage-admin.service.ts'), /writeMode: 'database'/);
+  assert.match(read('../src/services/personal-storage-admin.service.ts'), /personalTaskWriteSettings/);
   assert.match(read('../../client/src/AdminPage.tsx'), /workView==='storage'/);
 });

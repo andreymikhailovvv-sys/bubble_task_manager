@@ -72,7 +72,7 @@ export const taskAttachmentController = {
     sendAttachment(res, attachment);
   },
   createDownloadLink: async (req: Request, res: Response) => {
-    const attachment = await taskAttachmentService.getContent(req.params.id, req.params.attachmentId, req.user!.id);
+    const attachment = await taskAttachmentService.getDownloadMetadata(req.params.id, req.params.attachmentId, req.user!.id);
     const token = signTaskAttachmentDownloadToken({ taskId: req.params.id, attachmentId: req.params.attachmentId, userId: req.user!.id });
     res.json({
       url: `${publicAppUrl(req)}/api/task-attachments/download?token=${encodeURIComponent(token)}`,
