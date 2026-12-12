@@ -1,3 +1,4 @@
+import { createGeneratedAiFile, hydrateAiFile } from './personal-ai-object.service.js';
 import { requireSubscriptionFeature } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
@@ -127,7 +128,7 @@ export async function generateAiImage(input: {
   const sourceImage = !input.uploadedSourceImage && input.sourceImageId
     ? await prisma.aiGeneratedDocument.findFirst({
         where: { id: input.sourceImageId, userId: input.userId, mimeType: 'image/png' },
-        select: { id: true, size: true, contentBase64: true }
+        select: { id: true, size: true, contentBase64: true, objectKey: true, objectSha256: true }
       })
     : null;
   if (input.sourceImageId && !input.uploadedSourceImage && !sourceImage) {
@@ -139,7 +140,7 @@ export async function generateAiImage(input: {
 
   const sources: ValidatedImage[] = input.sourceImages ?? (input.uploadedSourceImage
     ? [input.uploadedSourceImage]
-    : sourceImage ? [{ mimeType: 'image/png', contentBase64: sourceImage.contentBase64 }] : []);
+    : sourceImage ? [{ mimeType: 'image/png', contentBase64: (await hydrateAiFile('ai-generated', sourceImage)).contentBase64 }] : []);
   if (sources.length > AI_IMAGE_MAX_REFERENCE_FILES) throw new TypeError('Слишком много изображений-референсов.');
   const reservation = await reserveAiCreditsMilliUpTo(
     input.userId, AI_IMAGE_MIN_RESERVATION_MILLI, AI_IMAGE_MAX_RESERVATION_MILLI, undefined, 'premium'
@@ -162,7 +163,7 @@ export async function generateAiImage(input: {
     const buffer = decodeGeneratedImage(result.data?.[0]?.b64_json);
 
     // Reuse the existing auth-protected Word/Excel download pipeline.
-    const document = await prisma.aiGeneratedDocument.create({
+    const document = await createGeneratedAiFile({
       data: {
         userId: input.userId, taskId: input.taskId ?? null,
         fileName: `image-${input.actionId.slice(0, 8)}.png`,
