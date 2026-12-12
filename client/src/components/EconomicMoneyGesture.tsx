@@ -49,7 +49,7 @@ export function EconomicMoneyGesture({mode,skinId,suffix,rewardPolo=false}:{mode
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
     const nodes=Array.from(root.querySelectorAll<SVGGElement>('[data-money]'));
     const arms=['left','right'].map(side=>({
-      paths:Array.from(root.querySelectorAll<SVGPathElement>('[data-arm="'+side+'"],[data-arm="'+side+'-sleeve"],[data-arm="'+side+'-cuff"]')),
+      paths:Array.from(root.querySelectorAll<SVGPathElement>('[data-arm="'+side+'"],[data-arm="'+side+'-shoulder"],[data-arm="'+side+'-sleeve"],[data-arm="'+side+'-cuff"]')),
       hand:root.querySelector<SVGGElement>('[data-hand="'+side+'"]')
     }));
     const moveHand=(i:number,x:number,y:number,cx:number,cy:number)=>{
