@@ -76,7 +76,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
     return map;
   },[groups,mode,timeZone]);
   const dateLabel=(key:string,options:Intl.DateTimeFormatOptions)=>new Date(key+'T12:00:00Z').toLocaleDateString('ru-RU',{...options,timeZone:'UTC'});
-  const title=mode==='month'?dateLabel(anchor,{month:'long',year:'numeric'}):mode==='day'?dateLabel(anchor,{day:'numeric',month:'long',year:'numeric'}):dateLabel(days[0],{day:'numeric',month:'short'})+' – '+dateLabel(days[6],{day:'numeric',month:'short'});
+  const title=mode==='month'?dateLabel(anchor,{month:'long',year:'numeric'}):mode==='day'?dateLabel(anchor,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):dateLabel(days[0],{day:'numeric',month:'short'})+' – '+dateLabel(days[6],{day:'numeric',month:'short'});
   const drop=async(day:string,time?:string)=>{
     const task=items.find(item=>item.id===draggingId.current);
     clearDrag();
@@ -99,7 +99,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
           return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')+(dragging===task.id?' is-being-dragged':'')+(arrival===task.id?' is-arrived':'')} data-tp-calendar-task={task.id} data-calendar-kind={kind} data-calendar-overdue={late||undefined} style={{'--tp-calendar-task-color':color} as CSSProperties} title={task.title} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{dragOrigin.current=event.currentTarget.getBoundingClientRect();setArrival(null);draggingId.current=task.id;event.dataTransfer.setData('text/task-id',task.id);event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={clearDrag}>
-            {kind==='subtask'&&<span className="tp-calendar-entry-mark" style={{background:spheres.find(s=>s.id===task.sphereId)?.color||color}}/>}<Icon className="tp-calendar-kind-icon" size={13}/><span><small>{late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
+            {kind==='subtask'&&<span className="tp-calendar-entry-mark" style={{background:spheres.find(s=>s.id===task.sphereId)?.color||color}}/>}<Icon className="tp-calendar-kind-icon" size={13}/><span className="tp-calendar-entry-copy"><small>{mode==='day'?'('+calendarLocalValue(task.dueDate!,timeZone).slice(11)+')':late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{mode!=='day'&&task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
   };
   return <div ref={calendarRef} className={'tp-calendar'+(compact?' tp-calendar-compact':'')+(dragging?' is-dragging':'')} aria-label="Календарь задач и событий">
@@ -118,7 +118,7 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
           onClick={event=>{if(draggingId.current||moving||!(event.target instanceof Element)||event.target.closest('button'))return;setSlotMenu({day,time,anchor:event.currentTarget});}}
           onDragOver={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();event.dataTransfer.dropEffect='move';setDropTarget(day+'T'+time);}}
           onDrop={event=>{if(!canDrop(event))return;event.stopPropagation();event.preventDefault();void drop(day,time);}}>
-          <button type="button" className="tp-calendar-slot-label" aria-label={'Добавить на '+dateLabel(day,{day:'numeric',month:'long'})+' '+time} aria-haspopup="true" aria-expanded={slotMenu?.day===day&&slotMenu?.time===time} onClick={event=>{if(!draggingId.current&&!moving)setSlotMenu({day,time,anchor:event.currentTarget.parentElement!});}}>{time}</button>
+          <button type="button" className="tp-calendar-slot-label" aria-label={'Добавить на '+dateLabel(day,{day:'numeric',month:'long'})+' '+time} aria-haspopup="true" aria-expanded={slotMenu?.day===day&&slotMenu?.time===time} onClick={event=>{if(!draggingId.current&&!moving)setSlotMenu({day,time,anchor:event.currentTarget.parentElement!});}}>{mode==='day'&&!time.endsWith(':00')?time.slice(3):time}</button>
           {day===nowPosition.day&&time===nowPosition.slot&&<span className="tp-calendar-now" data-tp-calendar-now style={{top:nowPosition.percent+'%'}} aria-label={'Текущее время '+nowPosition.time}><span>{nowPosition.time}</span></span>}
           {(slotGroups.get(day+'T'+time)||[]).map(renderEntry)}
         </div>)}</div>}

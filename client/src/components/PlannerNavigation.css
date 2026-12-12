@@ -179,7 +179,7 @@
 .professional-settings-copy>small{font-size:11px;color:var(--text-muted,var(--text-secondary,#64748b));font-weight:450;line-height:1.4;}
 [data-theme=light] .professional-settings-index>button{background:#fff;color:var(--text-primary);}
 @media(hover:hover) and (pointer:fine){
- :where(button,[role=button]):not(:disabled):not([aria-disabled=true]):hover{cursor:pointer;outline:1px solid color-mix(in srgb,currentColor 23%,transparent);outline-offset:-1px;}
+ :where(button,[role=button]):not(:disabled):not([aria-disabled=true]):hover{cursor:pointer;}
  .professional-settings-index>button:not(:disabled):hover{background:color-mix(in srgb,var(--accent,#8b7bd5) 7%,var(--card-bg,#fff));border-color:var(--accent);}
  .planner-mode-menu>button:not(:disabled):hover{background:color-mix(in srgb,currentColor 12%,transparent);}
 }
@@ -276,3 +276,11 @@
     grid-column:1/-1;min-width:0;justify-content:flex-end;
   }
 }
+
+/* Select the whole preview, not just the segmented header. */
+.planner-mode-comparison .planner-mode-info[role=button]{cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s;outline:none}
+.planner-mode-comparison .planner-mode-info[aria-disabled=true]{cursor:default}
+.planner-mode-comparison .planner-mode-info[role=button]:not([aria-disabled=true]):hover{background:color-mix(in srgb,var(--tp-accent,var(--accent,#8b5cf6)) 7%,var(--tp-panel,var(--card-bg)));border-color:var(--tp-accent,var(--accent,#8b5cf6));}
+.planner-mode-comparison .planner-mode-info[role=button]:focus-visible{outline:2px solid var(--tp-accent-strong,var(--accent,#8b5cf6));outline-offset:2px}
+.planner-mode-comparison .planner-mode-info[role=button]:focus:not(:focus-visible){outline:none}
+@media(prefers-reduced-motion:reduce){.planner-mode-comparison .planner-mode-info[role=button]{transition:none}}

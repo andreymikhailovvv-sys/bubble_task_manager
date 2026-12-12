@@ -17401,7 +17401,7 @@ body[data-theme='light'] [data-classic-timeline-frame]{
 [data-classic-timeline-frame] :is(.timeline-nav-button,.timeline-mode-switch){border-radius:8px;box-shadow:none;}
 [data-classic-timeline-frame] .timeline-mode-button-active{box-shadow:none;background:var(--accent-strong);color:white;}
 [data-classic-timeline-frame] :is(.timeline-task-chip,.timeline-event-chip,.timeline-reminder-chip){box-shadow:none;border-radius:7px;transition:filter .15s,translate .15s;}
-[data-classic-timeline-frame] :is(.timeline-task-chip,.timeline-event-chip,.timeline-reminder-chip):hover{filter:none;outline:1px solid var(--accent);outline-offset:1px;translate:0 -1px;}
+[data-classic-timeline-frame] :is(.timeline-task-chip,.timeline-event-chip,.timeline-reminder-chip):hover{filter:brightness(1.035);outline:none;translate:0 -1px;}
 [data-classic-timeline-frame] :is(.timeline-month-cell-today,.timeline-week-header-today,.timeline-week-cell-today){border-color:var(--timeline-control-border);--tw-ring-color:transparent;}
 [data-classic-timeline-frame] .timeline-task-ai-icon{filter:none;}
 @media(prefers-reduced-motion:reduce){[data-classic-timeline-frame] .timeline-task-chip{transition:none;translate:none;}}
@@ -17470,3 +17470,11 @@ body[data-theme] .tp-root button.tp-description-notes-button:hover{background:co
 :is(article,[class$="-card"],[class$="-row"]):has(> :is(button,a):is([class$="-title"],[class$="-title-button"],[class$="-name"],[class$="-open"]):focus-visible){
  outline:2px solid var(--tp-accent-strong,var(--accent,#8b5cf6));outline-offset:2px;
 }
+
+/* Pointer interaction is painted on the actual rounded surface. Never use a
+   generic rectangular hover outline. Keep keyboard focus on real controls. */
+:where(button,a[href],summary,[role=button]){-webkit-tap-highlight-color:transparent}
+:is(button,a[href],summary,[role=button]):focus:not(:focus-visible){outline:none}
+:is(.primary-widget-task-title,.primary-widget-sector-name,.achievement-summary-title):is(:hover,:active,:focus){outline:none!important;box-shadow:none!important;background:transparent!important}
+:is(.primary-widget-task,.primary-widget-sector):has(> :is(.primary-widget-task-title,.primary-widget-sector-name):hover){background:color-mix(in srgb,var(--accent) 5%,var(--card-bg));border-color:var(--accent)}
+:is(.primary-widget-task,.primary-widget-sector):has(> :is(.primary-widget-task-title,.primary-widget-sector-name):focus-visible){outline:2px solid var(--accent,#8b5cf6);outline-offset:2px}
