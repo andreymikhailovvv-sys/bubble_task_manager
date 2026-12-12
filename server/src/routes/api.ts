@@ -1,3 +1,5 @@
+import { getPersonalStorageAdminStatus } from '../services/personal-storage-admin.service.js';
+import { probePersonalS3 } from '../lib/personal-s3.js';
 import { plannerGoalsService } from '../services/planner-goals.service.js';
 import { getAssistantSettingsProposal, applyAssistantSettingsProposal } from '../services/assistant-settings-proposal.service.js';
 import { getMascotWardrobe, equipMascotSkin } from '../services/mascot-wardrobe.service.js';
@@ -1093,6 +1095,17 @@ const requireAdminPassword = (req: any, res: any): boolean => {
   }
   return true;
 };
+
+apiRouter.post('/admin/storage/status', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!requireAdminPassword(req, res)) return;
+  res.json(await getPersonalStorageAdminStatus());
+}));
+apiRouter.post('/admin/storage/probe', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!requireAdminPassword(req, res)) return;
+  res.json(await probePersonalS3());
+}));
 
 apiRouter.post('/admin/organizations', asyncHandler(async(req,res)=>{
   if(!requireAdminPassword(req,res))return;
