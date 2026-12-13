@@ -1,5 +1,5 @@
 import { TestPageGoals } from './TestPageGoals';
-import { goalProgress } from './lib/plannerGoalProgress';
+import { completedGoalTransitions } from './lib/plannerGoalProgress';
 import { SharedTaskIcon, TestPageCollaboration, TestPageInvitation, TestPageSubtaskComments } from './TestPageCollaboration';
 import { ModuleSwitcher } from './components/PlannerNavigation';
 import { TestPageCalendarAdd } from './TestPageCalendarAdd';
@@ -113,7 +113,7 @@ export default function TestPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   // Observe goal transitions across all tabs, not just while the goals page is mounted.
   useEffect(()=>{if(!user?.id||user.isGuest)return;const userId=user.id;let alive=true,running=false,again=false;let previous:Map<string,boolean>|null=null;
-    const poll=async()=>{if(running){again=true;return;}running=true;try{const goals=await api.getGoals();if(!alive)return;const next=new Map(goals.map(goal=>[goal.id,goalProgress(goal).percent>=100] as const));if(previous)for(const goal of goals){if(previous.get(goal.id)===false&&next.get(goal.id))window.dispatchEvent(new CustomEvent('btm:central-goal',{detail:{userId,id:goal.id,title:goal.title}}));}previous=next;}catch{/* Retry on next refresh. */}finally{running=false;if(again&&alive){again=false;void poll();}}};
+    const poll=async()=>{if(running){again=true;return;}running=true;try{const goals=await api.getGoals();if(!alive)return;const {next,completed}=completedGoalTransitions(previous,goals);previous=next;for(const goal of completed)window.dispatchEvent(new CustomEvent('btm:central-goal',{detail:{userId,id:goal.id,title:goal.title}}));}catch{/* Retry on next refresh. */}finally{running=false;if(again&&alive){again=false;void poll();}}};
     const refreshGoals=()=>void poll();window.addEventListener('btm:goals-changed',refreshGoals);window.addEventListener('focus',refreshGoals);void poll();const timer=window.setInterval(refreshGoals,20000);return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('btm:goals-changed',refreshGoals);window.removeEventListener('focus',refreshGoals);};
   },[user?.id,user?.isGuest]);
   const goalTaskSignature=tasks.filter(task=>task.goalId).map(task=>task.id+':'+task.goalId+':'+task.status).sort().join('|');
