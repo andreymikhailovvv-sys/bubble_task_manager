@@ -45,10 +45,10 @@ export function TestPageGoals({tasks,spheres,timeZone,clock,onChanged,renderTask
  const current=goals.find(g=>g.id===selected);
  const replace=(goal:PlannerGoal)=>{window.dispatchEvent(new Event('btm:goals-changed'));requestSeq.current++;setGoals(old=>old.some(g=>g.id===goal.id)?old.map(g=>g.id===goal.id?goal:g):[goal,...old]);};
  const run=async(id:string,fn:()=>Promise<unknown>)=>{if(busy)return;setBusy(id);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(null);}};
- const adjust=(goal:PlannerGoal,delta:number)=>void run(goal.id,async()=>{replace(await api.adjustGoal(goal.id,delta));});
+ const adjust=(goal:PlannerGoal,delta:number)=>void run(goal.id,async()=>{const saved=await api.adjustGoal(goal.id,delta);replace(saved);if(goalProgress(goal).percent<100&&goalProgress(saved).percent>=100)await onChanged();});
  const stats=(goal:PlannerGoal)=>goalProgress(goal);
  const candidates=current?tasks.filter(t=>!t.parentTaskId&&!t.isCollaborative&&!t.isRecurring&&(!t.taskType||t.taskType==='TASK')&&(t.sphereId??null)===current.sphereId&&!t.goalId&&t.status!=='DONE'):[];
- return <section className="tp-work-area tp-goals-area"><div className="tp-section-heading"><div><h2>Мои цели</h2><p>Долгосрочные результаты и этапы их достижения.</p></div><button type="button" className="tp-secondary tp-action-create" onClick={()=>setEditor('new')}><Plus size={17}/> Цель</button></div>
+ return <section className="tp-work-area tp-goals-area"><div className="tp-section-heading"><div><p>Долгосрочные результаты и этапы их достижения.</p></div><button type="button" className="tp-secondary tp-action-create" onClick={()=>setEditor('new')}><Plus size={17}/> Цель</button></div>
  {error&&<p className="tp-alert" role="alert">{error}</p>}
  {loading&&<p className="tp-empty">Загружаем цели…</p>}{!loading&&!goals.length&&<p className="tp-card tp-empty">Целей пока нет. Создайте первую цель.</p>}
  <div className="tp-goal-grid">{goals.map(goal=>{const progress=stats(goal),sphere=spheres.find(s=>s.id===goal.sphereId);return <article className="tp-goal-card tp-goal-interactive" key={goal.id} onClick={event=>{if(event.target instanceof Element&&event.target.closest('button,a,input,select,textarea'))return;setSelected(goal.id);setAttachId('');setAmount('1');}}>

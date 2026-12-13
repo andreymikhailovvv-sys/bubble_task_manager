@@ -1,6 +1,7 @@
 import {Prisma} from '@prisma/client';
 import {prisma} from '../db/prisma.js';
 import {taskService} from './task.service.js';
+import {grantGoalCompletionRating} from './ai-request-rating.service.js';
 
 type Db=Prisma.TransactionClient;
 const selectTasks={id:true,title:true,status:true,sphereId:true,dueDate:true} as const;
@@ -43,7 +44,7 @@ export const plannerGoalsService={
   return db.plannerGoal.update({where:{id},data:{...payload,count:payload.kind==='quantity'?Math.min(goal.count,payload.target!):0},include:goalInclude});});},
  async remove(userId:string,id:string){return serial(async db=>{await ownGoal(db,userId,id);await db.plannerGoal.delete({where:{id}});return {ok:true};});},
  async adjust(userId:string,id:string,delta:unknown,expected?:string){const amount=integer(delta,-1000000000,1000000000,'Некорректное изменение количества.');if(!amount)throw new TypeError('Укажите ненулевое количество.');
-  for(let i=0;i<4;i++){try{return await serial(async db=>{const goal=await ownGoal(db,userId,id);if(expected&&goal.updatedAt.toISOString()!==expected)throw new TypeError('Цель изменилась. Получите её заново.');if(goal.kind!=='quantity'||goal.target===null)throw new TypeError('Цель не количественная.');return db.plannerGoal.update({where:{id},data:{count:Math.max(0,Math.min(goal.target,goal.count+amount))},include:goalInclude});});}catch(e){if(!(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')||i===3)throw e;}}throw new Error('Не удалось изменить количество.');},
+  for(let i=0;i<4;i++){try{return await serial(async db=>{const goal=await ownGoal(db,userId,id);if(expected&&goal.updatedAt.toISOString()!==expected)throw new TypeError('Цель изменилась. Получите её заново.');if(goal.kind!=='quantity'||goal.target===null)throw new TypeError('Цель не количественная.');const count=Math.max(0,Math.min(goal.target,goal.count+amount));const updated=await db.plannerGoal.update({where:{id},data:{count},include:goalInclude});if(goal.count<goal.target&&count>=goal.target)await grantGoalCompletionRating(db,userId,id);return updated;});}catch(e){if(!(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')||i===3)throw e;}}throw new Error('Не удалось изменить количество.');},
  async add(userId:string,id:string,raw:unknown,expected?:string){const a=object(raw),ids=strings(a.taskIds,160,'Некорректные задачи.'),titles=strings(a.taskTitles,180,'Некорректное название задачи.');
   if(!ids.length&&!titles.length)throw new TypeError('Выберите или создайте задачу.');
   return serial(async db=>{const goal=await ownGoal(db,userId,id);if(expected&&goal.updatedAt.toISOString()!==expected)throw new TypeError('Цель изменилась. Получите её заново.');if(ids.length)await attach(db,userId,goal,ids);await createSteps(db,userId,goal,titles);await db.plannerGoal.update({where:{id},data:{updatedAt:new Date()}});return ownGoal(db,userId,id);});},
