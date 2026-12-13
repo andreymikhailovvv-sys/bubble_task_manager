@@ -131,6 +131,7 @@ export async function tickStorageBackup() {
     const lease=await prisma.storageBackupRun.updateMany({where:{id:run.id,status:'RUNNING',OR:[{leaseUntil:null},{leaseUntil:{lte:new Date()}}]},data:{leaseToken:token,leaseUntil:new Date(Date.now()+LEASE)}});
     if(!lease.count) return;
     runId=run.id;
+    const activeRunId=run.id;
     if(run.targetHash!==backupFingerprint(target)||run.sourceHash!==backupFingerprint(work)) throw new StorageBackupControlError('Настройки бакетов изменились.');
     if(Date.now()-run.startedAt.getTime()>=DAY) throw new StorageBackupControlError('Снимок не завершён в пределах суток.');
     const item=await prisma.storageBackupItem.findFirst({where:{runId:run.id,verifiedAt:null},orderBy:{sourceKey:'asc'}});
@@ -140,9 +141,9 @@ export async function tickStorageBackup() {
       const bytes=await readWorkS3File(item.kind==='work'?work:personal,item.sourceKey,item.size,item.sha256);
       await putVerified(target,objectPath(run.id,item.sourceKey),bytes,item.sha256);
       await serializableStorage(async tx=>{
-        const active=await tx.storageBackupRun.updateMany({where:{id:run.id,leaseToken:token,leaseUntil:{gt:new Date()},status:{in:['RUNNING','PAUSED']}},data:{leaseUntil:new Date(Date.now()+LEASE)}});
+        const active=await tx.storageBackupRun.updateMany({where:{id:activeRunId,leaseToken:token,leaseUntil:{gt:new Date()},status:{in:['RUNNING','PAUSED']}},data:{leaseUntil:new Date(Date.now()+LEASE)}});
         if(!active.count) throw new StorageBackupControlError('Истекла аренда задания.');
-        await tx.storageBackupItem.update({where:{runId_sourceKey:{runId:run.id,sourceKey:item.sourceKey}},data:{verifiedAt:new Date()}});
+        await tx.storageBackupItem.update({where:{runId_sourceKey:{runId:activeRunId,sourceKey:item.sourceKey}},data:{verifiedAt:new Date()}});
       });
       return;
     }
