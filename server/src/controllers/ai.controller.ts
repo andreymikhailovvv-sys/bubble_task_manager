@@ -157,7 +157,7 @@ export const aiController = {
       const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : undefined;
       // Persist uploads under the authenticated user and this message ID.
       // Model tools, not pre-model regex routes, decide read versus edit.
-      const attachments = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
+      const attachments: ChatAttachment[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
       const messageId = req.body?.clientRequestId ?? (isQuickChat ? requestId : undefined);
       const uploadsSaved = await saveConversationUploads({
         userId: req.user!.id, messageId,
