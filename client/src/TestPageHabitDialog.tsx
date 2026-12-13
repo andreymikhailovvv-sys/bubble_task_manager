@@ -105,8 +105,8 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
             <option value="FOREVER">Постоянно</option><option value="UNTIL_DATE">До даты</option>
             <option value="REPEAT_COUNT">По количеству повторов</option>
           </select></div>
-        {durationMode==='UNTIL_DATE'&&<div className="tp-task-settings-row"><span>Дата завершения</span>
-          <DateTimePickerWithApply dateOnly title="Дата завершения" className="tp-habit-date-picker" buttonLabel={endDate?new Date(endDate+"T12:00:00").toLocaleDateString("ru-RU"):"Выбрать дату"} value={endDate?new Date(endDate+"T12:00:00").toISOString():null} onChange={value=>{if(!value){setEndDate("");return;}const date=new Date(value);setEndDate(date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0"));}}/></div>}
+        {durationMode==='UNTIL_DATE'&&<div className="tp-task-settings-row"><label>Дата завершения</label>
+          <DateTimePickerWithApply dateOnly detachedPopup popupZIndex={2147483647} title="Дата завершения" className="tp-habit-date-picker" buttonLabel={endDate?new Date(endDate+"T12:00:00").toLocaleDateString("ru-RU"):"Выбрать дату"} value={endDate?new Date(endDate+"T12:00:00").toISOString():null} onChange={value=>{if(!value){setEndDate("");return;}const date=new Date(value);setEndDate(date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0"));}}/></div>}
         {durationMode==='REPEAT_COUNT'&&<div className="tp-task-settings-row"><label htmlFor="tp-habit-total">Всего повторов</label>
           <input id="tp-habit-total" type="number" min={1} max={9999} value={totalRepeats}
             onChange={e=>setTotalRepeats(Math.max(1,Math.min(9999,Number(e.target.value)||1)))}/></div>}

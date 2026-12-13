@@ -87,7 +87,7 @@ export function DateTimePickerWithApply({
   const [previewMode, setPreviewMode] = useState<'month' | 'day'>('month');
   const previewDayScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const formattedValue = useMemo(() => formatValue(value), [value]);
+  const formattedValue = useMemo(() => dateOnly ? (value ? new Date(value).toLocaleDateString('ru-RU') : 'Выбрать дату') : formatValue(value), [value,dateOnly]);
 
 
   useEffect(() => {
@@ -135,7 +135,7 @@ export function DateTimePickerWithApply({
       const triggerRect = triggerRef.current?.getBoundingClientRect();
       if (!triggerRect) return;
       const popupWidth = 288;
-      const popupHeight = 220;
+      const popupHeight = dateOnly ? 132 : 220;
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
       const preferredLeft = popupAlign === 'right'
@@ -161,7 +161,7 @@ export function DateTimePickerWithApply({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [detachedOffset, detachedPopup, isOpen, popupAlign]);
+  }, [detachedOffset, detachedPopup, isOpen, popupAlign,dateOnly]);
 
   useEffect(() => {
     if (!isTimelinePreviewOpen) return;
