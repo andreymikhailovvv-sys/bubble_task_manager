@@ -66,8 +66,21 @@ export async function readPersonalContent(kind: PersonalFileKind, file: {
   assertPersonalObjectKey(file.objectKey, kind);
   if (!file.objectSha256 || !/^[0-9a-f]{64}$/.test(file.objectSha256))
     throw new Error('Invalid personal object checksum');
-  const bytes = await readWorkS3File(requirePersonalConfig(), file.objectKey, file.size, file.objectSha256);
-  return bytes.toString('base64');
+  try {
+    const bytes = await readWorkS3File(requirePersonalConfig(), file.objectKey, file.size, file.objectSha256);
+    return bytes.toString('base64');
+  } catch (error) {
+    // During legacy copy the verified original remains available. Never use a
+    // mismatching backup or allow fallback during read-back verification (null).
+    if (file.contentBase64) {
+      const original = Buffer.from(file.contentBase64, 'base64');
+      if (original.length === file.size && storageHash(original) === file.objectSha256) {
+        console.warn('[personal-storage] using verified legacy copy after S3 read failure');
+        return file.contentBase64;
+      }
+    }
+    throw error;
+  }
 }
 
 export type PersonalProbeResult = { ok: boolean; stage: 'configuration' | 'busy' | 'write' | 'read' | 'delete' | 'complete'; cleanupFailed: boolean; checkedAt: string };

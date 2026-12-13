@@ -7,8 +7,10 @@ export type TaskMonitoringTrigger = { id: string; dueAt: string; title: string |
 
 export type ApiError = Error & { status?: number; code?: string };
 export type AiCheckupSchedule = { id: string; time: string; instructions: string };
+export type AdminStorageMigration = { status: string; copiedCount: number; lastError: string | null; lastKind: string | null; lastFileId: string | null; inFlight: boolean; startedAt: string | null; updatedAt: string | null; prerequisiteError: string | null };
 export type AdminStorageStatus = {
-  personal: { kind: string; count: number; logicalBytes: number; databaseBytes: number; s3Bytes: number; migratedCount: number }[];
+  migration: AdminStorageMigration;
+  personal: { kind: string; count: number; logicalBytes: number; databaseBytes: number; s3Bytes: number; migratedCount: number; remainingCount: number; copiedCount: number; copiedBytes: number }[];
   business: { count: number; reservedBytes: number; readyBytes: number };
   accountedS3Bytes: number; projectedS3Bytes: number; capacityBytes: number | null;
   connection: 'configured' | 'not_configured' | 'target_mismatch' | 'shared_credentials';
@@ -739,6 +741,7 @@ export const api = {
   getWorkStorageDownloadUrl:(id:string,fileId:string)=>`/api/business/organizations/${encodeURIComponent(id)}/storage/files/${encodeURIComponent(fileId)}/download`,
   uploadWorkStorageFile:(id:string,file:File,folderId:string|null)=>request<{file:WorkStorageFile}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files?${new URLSearchParams({name:file.name,...(folderId?{folderId}:{})})}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),
   adminStorageStatus: (password: string) => request<AdminStorageStatus>('/api/admin/storage/status', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
+  adminStorageMigrationControl: (password: string, action: 'start' | 'pause', backupConfirmed: boolean) => request<AdminStorageMigration>('/api/admin/storage/migration/control', { method: 'POST', body: JSON.stringify({ password, action, backupConfirmed }), cache: 'no-store' }),
   adminStorageProbe: (password: string) => request<AdminStorageProbe>('/api/admin/storage/probe', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
   adminListWorkOrganizations: (password: string) => request<{organizations:AdminWorkOrganization[]}>('/api/admin/organizations',{method:'POST',body:JSON.stringify({password})}),
   adminGrantWorkCredits: (password: string, id:string, creditsToAdd:number) => request<{organizationId:string;aiCreditsMilli:number}>(`/api/admin/organizations/${encodeURIComponent(id)}/credits`,{method:'POST',body:JSON.stringify({password,creditsToAdd})}),

@@ -22,7 +22,7 @@ export async function serializableStorage<T>(fn: (tx: Prisma.TransactionClient) 
 }
 
 export async function pendingTaskBytes(tx: Prisma.TransactionClient, userId: string) {
-  const aggregate = await tx.personalTaskObjectReservation.aggregate({ where: { userId, state: 'PENDING', objectKey: { startsWith: 'personal/v1/attachments/' } }, _sum: { size: true } });
+  const aggregate = await tx.personalTaskObjectReservation.aggregate({ where: { userId, state: 'PENDING', purpose: 'upload', objectKey: { startsWith: 'personal/v1/attachments/' } }, _sum: { size: true } });
   return aggregate._sum.size ?? 0;
 }
 
