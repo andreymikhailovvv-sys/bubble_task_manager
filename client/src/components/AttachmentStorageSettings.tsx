@@ -10,7 +10,7 @@ export function useAttachmentStorage(enabled:boolean) {
 export function AttachmentStorageSummary({storage}:{storage:AttachmentStorage|null}){
   if(!storage)return <span>Загрузка хранилища…</span>;
   const pct=storage.limitBytes>0?Math.min(100,100*storage.usedBytes/storage.limitBytes):0;
-  return <span style={{display:'grid',gap:4,minWidth:100}}><span>{formatStorageMiB(Math.max(0,storage.limitBytes-storage.usedBytes))} свободно из {formatStorageMiB(storage.limitBytes)}</span>
+  return <span style={{display:'grid',gap:4,minWidth:100}}><span>{formatStorageMiB(storage.usedBytes)} занято из {formatStorageMiB(storage.limitBytes)}</span>
     <span role="progressbar" aria-label="Заполненность вложений" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} style={{display:'block',height:5,borderRadius:6,background:'rgba(128,128,160,.22)',overflow:'hidden'}}><span style={{display:'block',height:'100%',width:pct+'%',background:storage.overLimit?'#d85c71':'#9180d4',borderRadius:6}}/></span>
   </span>;
 }
