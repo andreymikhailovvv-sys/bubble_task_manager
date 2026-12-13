@@ -1,3 +1,4 @@
+import { startStorageBackupWorker } from './services/storage-backup.service.js';
 import { startPersonalMigrationWorker } from './services/personal-storage-migration.service.js';
 import { startPersonalTaskCleanupWorker, TaskStorageUnavailableError } from './services/personal-task-object.service.js';
 import { SharedStorageCapacityError } from './lib/shared-storage-capacity.js';
@@ -214,6 +215,7 @@ startIosPushWorker();
 startSubscriptionWelcomeWorker();
 startPersonalTaskCleanupWorker();
 startPersonalMigrationWorker();
+startStorageBackupWorker();
 
 const CHECKUP_POLL_INTERVAL_MS = Number(process.env.AI_CHECKUP_POLL_INTERVAL_MS ?? 60_000);
 const formatLocalCheckupSlot = (date: Date, timeZone: string) => {
