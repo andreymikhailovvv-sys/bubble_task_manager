@@ -43,7 +43,7 @@ export function TestPageGoals({tasks,spheres,timeZone,clock,onChanged,renderTask
  const requestSeq=useRef(0);
  useEffect(()=>{let active=true;const load=async()=>{const seq=++requestSeq.current;try{const result=await api.getGoals();if(active&&seq===requestSeq.current){setGoals(result);setError('');}}catch(e){if(active&&seq===requestSeq.current)setError(errorText(e));}finally{if(active)setLoading(false);}};void load();const tick=window.setInterval(load,20000);return()=>{active=false;window.clearInterval(tick);};},[tasks]);
  const current=goals.find(g=>g.id===selected);
- const replace=(goal:PlannerGoal)=>{requestSeq.current++;setGoals(old=>old.some(g=>g.id===goal.id)?old.map(g=>g.id===goal.id?goal:g):[goal,...old]);};
+ const replace=(goal:PlannerGoal)=>{window.dispatchEvent(new Event('btm:goals-changed'));requestSeq.current++;setGoals(old=>old.some(g=>g.id===goal.id)?old.map(g=>g.id===goal.id?goal:g):[goal,...old]);};
  const run=async(id:string,fn:()=>Promise<unknown>)=>{if(busy)return;setBusy(id);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(null);}};
  const adjust=(goal:PlannerGoal,delta:number)=>void run(goal.id,async()=>{replace(await api.adjustGoal(goal.id,delta));});
  const stats=(goal:PlannerGoal)=>goalProgress(goal);
