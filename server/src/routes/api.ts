@@ -1,3 +1,4 @@
+import { getStorageBackupStatus, controlStorageBackup, StorageBackupControlError } from '../services/storage-backup.service.js';
 import { controlPersonalMigration, MigrationControlError } from '../services/personal-storage-migration.service.js';
 import { hydrateAiFile } from '../services/personal-ai-object.service.js';
 import { getPersonalStorageAdminStatus } from '../services/personal-storage-admin.service.js';
@@ -1102,6 +1103,22 @@ apiRouter.post('/admin/storage/status', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!requireAdminPassword(req, res)) return;
   res.json(await getPersonalStorageAdminStatus());
+}));
+apiRouter.post('/admin/storage/backup/status', asyncHandler(async (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res)) return;
+  res.json(await getStorageBackupStatus());
+}));
+apiRouter.post('/admin/storage/backup/control', asyncHandler(async (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res)) return;
+  const action=req.body?.action;
+  if(action!=='start' && action!=='pause' && action!=='resume' && action!=='abandon') {res.status(400).json({error:'Неизвестная операция'});return;}
+  try {res.json(await controlStorageBackup(action));}
+  catch(error) {
+    if(error instanceof StorageBackupControlError){res.status(409).json({error:error.message});return;}
+    throw error;
+  }
 }));
 apiRouter.post('/admin/storage/probe', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');

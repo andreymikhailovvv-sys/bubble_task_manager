@@ -1,3 +1,4 @@
+import AdminStorageBackup from './AdminStorageBackup';
 import { useEffect, useState } from 'react';
 import { api, type AdminStorageStatus, type AdminStorageProbe } from '../lib/api';
 
@@ -73,7 +74,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
   const usagePercent = capacity && status ? 100 * status.accountedS3Bytes / capacity : null;
   return <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-900/70 p-4" aria-label="Файловое хранилище">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 4: копирование старых файлов без удаления оригиналов.</p></div>
+      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 5.1: резервное копирование без удаления оригиналов.</p></div>
       <button type="button" className={button} disabled={!password || busy} onClick={() => void refresh()}>Обновить статистику</button>
     </div>
     {!status && !busy && <p className="text-sm text-slate-400">Введите пароль администратора и загрузите статистику.</p>}
@@ -96,6 +97,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-xs text-slate-400"><tr><th className="p-2">Личные файлы</th><th className="p-2">Количество</th><th className="p-2">В базе</th><th className="p-2">В S3</th></tr></thead><tbody>
         {status.personal.map(item => <tr key={item.kind} className="border-t border-slate-700"><td className="p-2">{names[item.kind] ?? item.kind}</td><td className="p-2 tabular-nums">{item.count.toLocaleString('ru-RU')}</td><td className="p-2">{fmt(item.databaseBytes)}</td><td className="p-2">{fmt(item.s3Bytes)}</td></tr>)}
       </tbody></table></div>
+      <AdminStorageBackup key={password} password={password}/>
       {migration && <div className="space-y-3 rounded-xl border border-slate-700 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>Перенос существующих файлов</strong><span className="text-sm">{({IDLE:'Не запущен',RUNNING:'Выполняется',PAUSED:'Приостановлен',FAILED:'Остановлен из-за ошибки',COMPLETE:'Копирование завершено'} as Record<string,string>)[migration.status] ?? migration.status}</span></div>
         <div className="flex justify-between gap-2 text-sm"><span>Проверенные копии: {copied} · {fmt(copiedBytes)}</span><span>Осталось: {remaining}</span></div>

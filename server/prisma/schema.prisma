@@ -2291,3 +2291,36 @@ model PersonalStorageMigration {
   startedAt   DateTime?
   updatedAt   DateTime  @updatedAt
 }
+
+
+// An immutable inventory per backup run; no source file bodies in PostgreSQL.
+model StorageBackupRun {
+  id            String   @id
+  status        String   @default("RUNNING")
+  targetHash    String
+  sourceHash    String
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+  leaseToken    String?
+  leaseUntil    DateTime?
+  lastError     String?
+  manifestKey   String?
+  manifestHash  String?
+  manifestSize  Int?
+  items         StorageBackupItem[]
+
+  @@index([startedAt])
+}
+
+model StorageBackupItem {
+  runId         String
+  run           StorageBackupRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  sourceKey     String
+  kind          String
+  size          Int
+  sha256        String
+  verifiedAt    DateTime?
+
+  @@id([runId, sourceKey])
+  @@index([runId, verifiedAt])
+}
