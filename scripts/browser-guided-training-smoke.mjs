@@ -596,7 +596,10 @@ try {
   assert.ok(await totalDialog.locator('.tp-progress-sector').count()>0);
   await totalDialog.getByRole('button',{name:'Посмотреть невыполненные задачи'}).click();
   await totalDialog.waitFor({state:'hidden'});
-  await page.getByRole('heading',{name:'Все задачи',exact:true}).waitFor();
+  await page.locator('.tp-topbar').getByRole('heading',{name:'Задачи',exact:true}).waitFor();
+  await page.locator('.tp-work-area .tp-filters').waitFor({state:'visible'});
+  assert.equal(await page.getByRole('heading',{name:'Все задачи',exact:true}).count(),0,'Task view must not repeat its title');
+  assert.equal(await page.locator('.tp-sidebar').getByRole('button',{name:'Задачи',exact:true}).getAttribute('aria-current'),'page');
   await page.locator('.tp-sidebar').getByRole('button',{name:'Обзор',exact:true}).click();
   await ratingCard.waitFor({state:'visible'});
   const ratingOpen=ratingCard.getByRole('button',{name:'Подробнее о рейтинге эффективности'});
