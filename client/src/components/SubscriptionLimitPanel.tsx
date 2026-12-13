@@ -1,7 +1,12 @@
 import './PrimaryWorkspaceSidebar.css';
 import type { CSSProperties } from 'react';
-import type { CurrentUser, SubscriptionWindow } from '../lib/api';
-export const PLAN_FEATURES = {"start":["Базовый месячный лимит ×1","Модель Luna","Запросы и управление задачами","Создание Word и Excel","Поиск в интернете"],"pro":["Месячный лимит ×2","Модели Luna, Terra","Все функции Старта","Создание изображений","Почтовый ИИ-ассистент","Живое общение с ИИ","Набор образов для Планика и Экономыча"],"max":["Месячный лимит ×4,33","Модели Luna, Terra, Sol; Astra (готовится)","Все функции Про","Telegram ИИ-ассистент","Автомониторинг задач","Расширенный набор образов для Планика и Экономыча"]} as const;
+import type { CurrentUser, SubscriptionPlan, SubscriptionWindow } from '../lib/api';
+export const PLAN_FEATURES = {"start":["Запросы и управление задачами","Создание Word и Excel","Поиск в интернете"],"pro":["Все функции Старта","Почтовый ИИ-ассистент","Живое общение с ИИ","Набор образов для ИИ-ассистента"],"max":["Все функции Про","Создание и редактирование изображений","Telegram ИИ-ассистент","Автомониторинг задач","Расширенный набор образов для ИИ-ассистента"]} as const;
+export const PLAN_BADGES = { start: 'Для регулярного старта', pro: 'Оптимальный выбор', max: 'Все возможности' } as const;
+export function subscriptionPlanFeatures(plan: SubscriptionPlan): string[] {
+  return [`${plan.creditsAmount.toLocaleString('ru-RU')} кредитов в месяц`, ...PLAN_FEATURES[plan.key]];
+}
+export function isWardrobeFeature(feature: string) { return /набор образов для ИИ-ассистента/i.test(feature); }
 
 export function subscriptionDailyRemaining(limit: CurrentUser['subscriptionLimit']): number | undefined {
   if (!limit?.daily) return undefined;

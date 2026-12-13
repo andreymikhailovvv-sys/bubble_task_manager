@@ -12,10 +12,10 @@ test('subscription rank and expiry gate expensive features',()=>{
     assert.equal(modelAccessError(rank,'gpt-6-luna'),null);
     assert.equal(Boolean(modelAccessError(rank,'gpt-6.1-terra')),rank<2);
     assert.equal(Boolean(modelAccessError(rank,'gpt-6.1-sol')),rank<3);
-    for(const feature of ['image','mail','live'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<2);
-    for(const feature of ['telegram','monitoring'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<3);
+    for(const feature of ['mail','live'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<2);
+    for(const feature of ['image','telegram','monitoring'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<3);
   }
-  assert.match(featureAccessError(1,'image')!.message,/Про/);
+  assert.match(featureAccessError(2,'image')!.message,/Максимум/);
   assert.match(featureAccessError(2,'telegram')!.message,/Максимум/);
   assert.equal(premiumToolFeature('generate_image'),'image');
   assert.equal(premiumToolFeature('search_mailbox'),'mail');
@@ -28,10 +28,11 @@ test('file tool subscription denial stays explicit and never becomes a format er
   const { fileToolFailure, terminalFileToolAnswer } = await import('../src/services/ai-file-operations.service.js');
   const { subscriptionAccessRepository, SubscriptionAccessError } = await import('../src/services/subscription-access.service.js');
   const { generateAiImage } = await import('../src/services/ai-image-generation.service.js');
-  const stub = t.mock.method(subscriptionAccessRepository, 'findUser', async () => ({ subscriptionPlan: 'start', subscriptionExpiresAt: new Date(Date.now()+86400000) }));
+  const stub = t.mock.method(subscriptionAccessRepository, 'findUser', async () => ({ subscriptionPlan: 'pro', subscriptionExpiresAt: new Date(Date.now()+86400000) }));
   const input = { userId: 'test', actionId: 'test', apiKey: 'unused', args: { prompt: 'square version', size: '1024x1024', sourceFileIds: [] } };
   await assert.rejects(() => generateAiImage(input), (error: unknown) => {
     assert.ok(error instanceof SubscriptionAccessError);
+    assert.equal(error.requiredPlan, 'max');
     const result = fileToolFailure(error, '', 'IMAGE_GENERATION_FAILED');
     assert.equal(result.code, 'SUBSCRIPTION_FEATURE_UNAVAILABLE');
     assert.equal(terminalFileToolAnswer('generate_image', result), error.message);
