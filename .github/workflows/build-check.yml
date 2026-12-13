@@ -100,6 +100,7 @@ jobs:
           node --import tsx --test server/test/economic-ai-proposals.integration.test.ts server/test/ai-task-chip-edit.integration.test.ts server/test/admin-subscription.integration.test.ts server/test/planner-achievements.integration.test.ts server/test/personal-task-s3.integration.test.ts
           node --import tsx --test server/test/work-storage-upload.integration.test.ts
           node --import tsx --test server/test/personal-ai-s3.integration.test.ts
+          node --import tsx --test server/test/personal-storage-migration.integration.test.ts
       - name: Verify personal Planner boot without Telegram SDK blocking
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test client/test/planner-startup-splash.test.ts
