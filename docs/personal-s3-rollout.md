@@ -74,3 +74,29 @@ Progress refreshes every 15 seconds while active. Pause finishes an in-flight fi
 During this stage copied files are served from S3, with a fallback to the original only if its size and SHA-256 still match. Direct read-back verification passes no fallback bytes. Files originally written to S3 have no DB copy. If the S3 service is unavailable, those files still require S3 recovery. Normal user deletion and AI retention continue to apply to both copies.
 
 When status is COMPLETE and remaining count is zero, verify old files from every category across web and installed apps, compare provider usage, check cleanup/reservation queue and backup restoration. The DB logical byte total will remain largely unchanged by design. Stage 5 must independently audit every copied object without fallback and require explicit authorization before clearing original Base64. Never run manual blanket SQL to clear content or VACUUM FULL during normal traffic. The migration is not a backup for objects written directly to S3. No new Timeweb credentials or mobile release needed.
+
+
+## Stage 5.1: independent S3 backup (before any database cleanup)
+
+Deploy only after CI. The backup worker is disabled by default; no source files or legacy Base64 are deleted. Create a private separate S3 destination, preferably in a separate account/provider and in an approved data region, with independent credentials restricted to the backup bucket. Same-account storage is a weaker failure domain; the app can reject identical buckets/credentials but cannot prove account isolation, privacy, encryption or lifecycle configuration. Consider provider-level immutability and restrict who can delete backups. Do not send access keys in chat or commit them.
+
+Set lifecycle expiration on the **backup** bucket for prefix `bubble-backups/v1/` after 14 days (including incomplete runs); if versioning is enabled, configure expiration of noncurrent versions too. Never apply this rule to the production bucket. Align this policy with data deletion obligations and DB backup retention; review actual storage consumption. The app does not set provider lifecycle rules, delete backup objects, or provision storage.
+
+Set backend runtime variables:
+
+```dotenv
+BACKUP_S3_ENDPOINT=<backup provider endpoint>
+BACKUP_S3_BUCKET=<different private backup bucket>
+BACKUP_S3_REGION=<backup region>
+BACKUP_S3_ACCESS_KEY=<independent backup key>
+BACKUP_S3_SECRET_KEY=<independent backup secret>
+STORAGE_BACKUP_RETENTION_CONFIRMED=true
+STORAGE_BACKUP_ENABLED=true
+STORAGE_BACKUP_DAILY=false
+```
+
+Only set the retention confirmation after configuring lifecycle. Deploy, open Admin > Хранилище > Резервное копирование S3, press Создать резервную копию and inspect the result. It inventories committed application-referenced S3 files (three personal categories and READY Work objects), not arbitrary unmanaged bucket objects or pending uploads. It copies one file at a time, verifies source hash and size directly from S3 without DB fallback, copies to a unique run prefix and verifies the target. It writes and reads back manifest.json last. The manifest contains original keys, backup keys, size and SHA-256, not names or file content. A failed/incomplete run is not a valid recovery snapshot. The last successful run is shown separately. Pause/resume works across restarts; abandoned runs expire via provider lifecycle. A source file deleted while copying may fail the job; retry with a fresh inventory. No silent skipping. Current limits: 10,000 files per run, 25 MiB per file, run deadline 24 h, one object per 5-second worker tick (network operations may take longer).
+
+After successful manual backup and restore drill, set `STORAGE_BACKUP_DAILY=true`. The worker starts a fresh snapshot when the previous start is at least 24 h old; paused jobs require operator intervention. Failures are shown in admin; external monitoring/alerts are not implemented. Full daily snapshots use roughly 14 times current referenced bytes at steady state, plus manifest/versions/incomplete snapshots and provider overhead. A run can include objects created after the last database backup or omit objects deleted before inventory; it is not an atomic PostgreSQL+S3 snapshot. Keep coordinated DB copies and manifest(s), and validate coverage of the specific restored database before serving it.
+
+Restore drill (never overwrite production): download the manifest and verify its SHA-256 against the recorded digest; use restricted recovery credentials and a separate temporary private restore location. Copy each backup object to its original key in that temporary bucket, verify size and SHA-256 against the manifest. Restore PostgreSQL to an isolated instance, ensure every S3 reference in the chosen DB backup has a matching restored object (key, size, hash), and test file reads via an isolated service; reconcile missing objects before considering recovery successful. Test database-only recovery separately. Do not expose backup contents publicly. The stage 5.2 cleanup must independently confirm coverage and reverify the selected backup objects and source objects; a status flag alone is insufficient. No automated restore to production is provided in this PR.
