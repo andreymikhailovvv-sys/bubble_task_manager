@@ -1,3 +1,4 @@
+import { controlPersonalMigration, MigrationControlError } from '../services/personal-storage-migration.service.js';
 import { hydrateAiFile } from '../services/personal-ai-object.service.js';
 import { getPersonalStorageAdminStatus } from '../services/personal-storage-admin.service.js';
 import { probePersonalS3 } from '../lib/personal-s3.js';
@@ -1106,6 +1107,19 @@ apiRouter.post('/admin/storage/probe', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!requireAdminPassword(req, res)) return;
   res.json(await probePersonalS3());
+}));
+
+apiRouter.post('/admin/storage/migration/control', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!requireAdminPassword(req, res)) return;
+  const action = req.body?.action;
+  if (action !== 'start' && action !== 'pause') { res.status(400).json({ error: 'Неизвестная операция миграции' }); return; }
+  try {
+    res.json(await controlPersonalMigration(action, req.body?.backupConfirmed === true));
+  } catch (error) {
+    if (error instanceof MigrationControlError) { res.status(409).json({ error: error.message }); return; }
+    throw error;
+  }
 }));
 
 apiRouter.post('/admin/organizations', asyncHandler(async(req,res)=>{
