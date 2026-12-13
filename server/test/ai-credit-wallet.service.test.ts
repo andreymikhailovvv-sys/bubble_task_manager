@@ -24,6 +24,7 @@ type State = {
   aiCredits: number;
   aiCreditsPeriod: string;
   subscriptionPlan?: string;
+  subscriptionAllowanceMilli?: number;
   subscriptionExpiresAt?: Date | null;
   aiIncludedCreditsMilli: number;
   aiBonusCreditsMilli: number;
@@ -318,7 +319,7 @@ test('reservation migration has database-level identity, balance constraints and
 
 
 test('subscription daily cap includes concurrent reservations and refunds release capacity', async () => {
-  const db = wallet({ subscriptionPlan: 'start', subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3000, aiIncludedCreditsMilli: 3000000 });
+  const db = wallet({ subscriptionPlan: 'start', subscriptionAllowanceMilli: 3000000, subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3000, aiIncludedCreditsMilli: 3000000 });
   const first = await reserveAiCreditsMilli('user-1', 100000, db as any);
   const second = await reserveAiCreditsMilli('user-1', 50000, db as any);
   await assert.rejects(reserveAiCreditsMilli('user-1', 1, db as any), /Недостаточно/);
@@ -331,7 +332,7 @@ test('subscription daily cap includes concurrent reservations and refunds releas
 });
 
 test('subscription limit never consumes additional balance until eligible included credits are spent', async () => {
-  const db = wallet({ subscriptionPlan: 'start', subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3100, aiIncludedCreditsMilli: 3000000, aiPurchasedCreditsMilli: 100000 });
+  const db = wallet({ subscriptionPlan: 'start', subscriptionAllowanceMilli: 3000000, subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3100, aiIncludedCreditsMilli: 3000000, aiPurchasedCreditsMilli: 100000 });
   const debit = await reserveAiCreditsMilliUpTo('user-1', 1000, 300000, db as any);
   assert.equal(debit.includedMilli, 150000);
   assert.equal(debit.purchasedMilli, 100000);
@@ -345,7 +346,7 @@ test('weekly UTC boundary and remaining budget constrain each new day', async ()
     createdAt: new Date(Date.UTC(2026,10,23+day)), status:'SETTLED', includedMilli:150000, chargedMilli:150000
   }));
   const db = { aiCreditReservationRecord: { findMany: async () => [...records, { createdAt: now, status:'RESERVED', includedMilli:100000, chargedMilli:0 }] } } as any;
-  const limit = await getSubscriptionWindowLimits(db, { id:'user', subscriptionPlan:'start', subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2300000 }, now);
+  const limit = await getSubscriptionWindowLimits(db, { id:'user', subscriptionPlan:'start', subscriptionAllowanceMilli:3000000, subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2300000 }, now);
   assert.equal(limit?.weekly.capMilli,750000);
   assert.equal(limit?.weekly.remainingMilli,50000);
   assert.equal(limit?.daily.capMilli,150000);
@@ -354,7 +355,7 @@ test('weekly UTC boundary and remaining budget constrain each new day', async ()
 });
 
 test('short subscription limits block costly reservations but keep Luna and nano on the real monthly balance', async () => {
-  const db = wallet({ subscriptionPlan: 'start', subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3100, aiIncludedCreditsMilli: 3000000, aiPurchasedCreditsMilli: 100000 });
+  const db = wallet({ subscriptionPlan: 'start', subscriptionAllowanceMilli: 3000000, subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3100, aiIncludedCreditsMilli: 3000000, aiPurchasedCreditsMilli: 100000 });
   const first = await reserveAiCreditsMilli('user-1', 150000, db as any, 'premium');
   await settleAiCreditReservation(first, 150000, db as any);
   await assert.rejects(reserveAiCreditsMilli('user-1', 1, db as any, 'premium'), /Недостаточно/);
@@ -374,7 +375,7 @@ test('short subscription limits block costly reservations but keep Luna and nano
 test('weekly window exhaustion still allows Luna on a new day', async () => {
   const now = new Date();
   const {weekStart} = subscriptionWindowBounds(now);
-  const db = wallet({ subscriptionPlan:'start', subscriptionExpiresAt:new Date(Date.now()+86400000), aiCreditsPeriod:'subscription:test', aiCredits:2250, aiIncludedCreditsMilli:2250000 });
+  const db = wallet({ subscriptionPlan:'start', subscriptionAllowanceMilli:3000000, subscriptionExpiresAt:new Date(Date.now()+86400000), aiCreditsPeriod:'subscription:test', aiCredits:2250, aiIncludedCreditsMilli:2250000 });
   db.reservations.set('week-spend',{ id:'week-spend', userId:'user-1', period:'subscription:test', includedMilli:750000, bonusMilli:0, purchasedMilli:0, totalMilli:750000, status:'SETTLED', chargedMilli:750000, refundedMilli:0, expiredIncludedMilli:0, settledAt:weekStart, createdAt:weekStart });
   await assert.rejects(reserveAiCreditsMilli('user-1', 1000, db as any, 'premium'), /Недостаточно/);
   const basic=await reserveAiCreditsMilli('user-1', 1000, db as any, 'basic');
@@ -466,7 +467,7 @@ test('daily availability distinguishes settled spend, reservations and weekly co
     { createdAt: now, status:'SETTLED', includedMilli:75000, chargedMilli:30000 },
     { createdAt: now, status:'RESERVED', includedMilli:115500, chargedMilli:0 }
   ] } } as any;
-  const limit = await getSubscriptionWindowLimits(db, { id:'user', subscriptionPlan:'start', subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2800000 }, now);
+  const limit = await getSubscriptionWindowLimits(db, { id:'user', subscriptionPlan:'start', subscriptionAllowanceMilli:3000000, subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2800000 }, now);
   assert.equal(limit?.daily.remainingPercent,3);
   assert.equal(limit?.daily.settledRemainingPercent,80);
   assert.equal(limit?.daily.usedMilli,30000);
@@ -488,4 +489,17 @@ test('tracked settlement writes the actual charge once, even on a replay', async
   assert.equal(db.chargeEvents[0].billingMode, 'CHARGE');
   await settleAiCreditReservation(held, 4500, db as any, tracking);
   assert.equal(db.chargeEvents.length, 1);
+});
+
+
+test('new Start grants use 125 daily and 625 weekly credits; existing 3000-credit terms keep their caps', async () => {
+  const now = new Date('2026-11-27T12:00:00Z');
+  const db = { aiCreditReservationRecord: { findMany: async () => [] } } as any;
+  const base = { id:'user', subscriptionPlan:'start', subscriptionExpiresAt:new Date('2026-12-20'), aiCreditsPeriod:'subscription:1', aiIncludedCreditsMilli:2500000 };
+  const current = await getSubscriptionWindowLimits(db, base, now);
+  assert.equal(current?.daily.capMilli,125000);
+  assert.equal(current?.weekly.capMilli,625000);
+  const old = await getSubscriptionWindowLimits(db, {...base, subscriptionAllowanceMilli:3000000}, now);
+  assert.equal(old?.daily.capMilli,150000);
+  assert.equal(old?.weekly.capMilli,750000);
 });

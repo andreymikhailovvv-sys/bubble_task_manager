@@ -3,7 +3,7 @@ import { api, type AdminBroadcastImage, type AdminBroadcastTarget, type AdminSub
 import { CreditUsageStats } from './components/CreditUsageStats';
 
 const PLAN_LABELS: Record<AdminSubscriptionPlan, string> = { free: 'Без подписки', start: 'Старт', pro: 'Про', max: 'Максимум' };
-const PLAN_CREDITS: Record<AdminSubscriptionPlan, number> = { free: 0, start: 3000, pro: 6000, max: 13000 };
+const PLAN_CREDITS: Record<AdminSubscriptionPlan, number> = { free: 0, start: 2500, pro: 6000, max: 13000 };
 const formatAdminDate = (value: string | null) => value ? new Date(value).toLocaleString('ru-RU') : '—';
 const activePlan = (user: AdminUser) => user.subscriptionPlan !== 'free' && Boolean(user.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt).getTime() > Date.now());
 const BROADCAST_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -582,7 +582,7 @@ export default function AdminPage() {
                     Новый тариф
                     <select value={subscriptionDraft} disabled={subscriptionUpdating} onChange={event => setSubscriptionDraft(event.target.value as AdminSubscriptionPlan)} className="mt-1 w-full rounded-md border border-slate-600 bg-slate-950 px-3 py-2 text-sm">
                       <option value="free">Без подписки (отменить)</option>
-                      <option value="start">Старт · 3 000 кредитов</option>
+                      <option value="start">Старт · 2 500 кредитов</option>
                       <option value="pro">Про · 6 000 кредитов</option>
                       <option value="max">Максимум · 13 000 кредитов</option>
                     </select>

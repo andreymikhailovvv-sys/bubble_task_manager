@@ -122,7 +122,7 @@ test('mismatched amount, plan and shop cannot activate a subscription', async ()
 
 
 test('new subscriptions use rounded prices and exact monthly allowances', () => {
-  assert.deepEqual(SUBSCRIPTION_PLANS.map(p=>[p.key,p.creditsAmount,p.price,p.amountKopecks]), [['start',3000,290,29000],['pro',6000,590,59000],['max',13000,1290,129000]]);
+  assert.deepEqual(SUBSCRIPTION_PLANS.map(p=>[p.key,p.creditsAmount,p.price,p.amountKopecks]), [['start',2500,290,29000],['pro',6000,590,59000],['max',13000,1290,129000]]);
   for (const p of SUBSCRIPTION_PLANS) {
     assert.equal(SUBSCRIPTION_FEATURES[p.key][0], p.creditsAmount.toLocaleString('ru-RU')+' кредитов в месяц');
     assert.ok(!SUBSCRIPTION_FEATURES[p.key].some(f=>/Luna|Terra|Sol|Astra/.test(f)));
