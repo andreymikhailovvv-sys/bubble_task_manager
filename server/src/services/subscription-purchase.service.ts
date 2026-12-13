@@ -83,7 +83,7 @@ export async function reconcileSubscriptionPurchaseFromYooKassa(
       aiIncludedCreditsMilli: included,
       aiCredits: Math.floor((included + user.aiBonusCreditsMilli + user.aiPurchasedCreditsMilli) / 1000)
     } });
-    await enqueueSubscriptionWelcome(tx, user.id, current.planKey, `purchase:${current.id}`);
+    await enqueueSubscriptionWelcome(tx, user.id, current.planKey, `purchase:${current.id}`, current.creditsMilli / 1000);
     return tx.subscriptionPurchase.update({ where: { id: current.id }, data: {
       yookassaPaymentId: payment.id, status: 'succeeded', providerStatus: 'succeeded',
       providerCheckedAt: now, activatedAt: now

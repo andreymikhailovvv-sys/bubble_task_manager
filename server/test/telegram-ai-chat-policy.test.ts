@@ -253,7 +253,7 @@ test('Telegram assistant accordion headers show neutral 1–4 circles without co
 test('assistant subscription cap supports zero and follows the current tariff',()=>{
   const now=new Date('2026-11-27T12:00:00Z'), owner={subscriptionPlan:'start',subscriptionExpiresAt:new Date('2026-12-01T00:00:00Z')};
   assert.equal(effectiveAssistantDailyLimit(50000,0,owner,now),0);
-  assert.equal(effectiveAssistantDailyLimit(50000,50,owner,now),75000);
+  assert.equal(effectiveAssistantDailyLimit(50000,50,owner,now),62500);
   assert.equal(effectiveAssistantDailyLimit(50000,100,{...owner,subscriptionPlan:'pro'},now),300000);
   assert.equal(effectiveAssistantDailyLimit(50000,null,owner,now),50000);
   assert.equal(effectiveAssistantDailyLimit(50000,100,null,now),0);

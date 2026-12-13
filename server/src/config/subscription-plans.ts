@@ -1,5 +1,5 @@
 export const SUBSCRIPTION_PLANS = [
-  { key: 'start', name: 'Старт', creditsAmount: 3000, price: 290, amountKopecks: 29_000 },
+  { key: 'start', name: 'Старт', creditsAmount: 2500, price: 290, amountKopecks: 29_000 },
   { key: 'pro', name: 'Про', creditsAmount: 6000, price: 590, amountKopecks: 59_000 },
   { key: 'max', name: 'Максимум', creditsAmount: 13000, price: 1290, amountKopecks: 129_000 }
 ] as const;
