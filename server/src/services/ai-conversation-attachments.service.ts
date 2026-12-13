@@ -9,6 +9,7 @@ export type ConversationUpload = { name: string; mimeType: string; size: number;
 type UploadScope = { userId: string; messageId?: string; taskId?: string; projectId?: string; chatId?: string };
 const MAX_UPLOADS = 8;
 const MAX_BYTES = 20 * 1024 * 1024;
+export const QUICK_AI_CHAT_ID = 'quick-ai-requests';
 export const AI_CHAT_ATTACHMENT_RETENTION_BYTES = 160 * 1024 * 1024;
 export function getExpiredAiChatUploadIds(recordsNewestFirst: Array<{ id: string; size: number }>, maxBytes = AI_CHAT_ATTACHMENT_RETENTION_BYTES): string[] {
   let used = 0;
@@ -42,15 +43,17 @@ export function validateConversationUploads(files: ConversationUpload[]): Conver
  * task scoping are never derived from client-provided attachment metadata.
  * Fails closed on storage errors to prevent claiming that a file was saved.
  */
-export async function saveConversationUploads(input: UploadScope & { files?: ConversationUpload[] }): Promise<void> {
-  if (!input.files?.length || !isUuid(input.messageId)) return;
+export async function saveConversationUploads(input: UploadScope & { files?: ConversationUpload[] }): Promise<boolean> {
+  if (!input.files?.length || !isUuid(input.messageId)) return false;
   const files = validateConversationUploads(input.files);
+  const quick = !input.taskId && input.chatId === QUICK_AI_CHAT_ID;
+  const projectId = input.taskId || quick ? null : input.projectId!;
   if (input.taskId) {
     const task = await prisma.task.findFirst({ where: { id: input.taskId, AND: [taskAccessWhere(input.userId)] }, select: { id: true } });
     if (!task) throw new Error('Недоступная задача');
-  } else if (!scopedId(input.projectId) || !scopedId(input.chatId)) {
-    // Quick requests and unscoped chats don't have stable durable storage.
-    return;
+  } else if (!quick && (!scopedId(input.projectId) || !scopedId(input.chatId))) {
+    // Only the canonical quick dialog may omit a project. Other unscoped chats remain transient.
+    return false;
   }
   const target = personalAiWriteTarget(input.userId);
   if (target === 'paused') throw new TaskStorageUnavailableError('Сохранение файлов ИИ временно приостановлено.');
@@ -67,7 +70,7 @@ export async function saveConversationUploads(input: UploadScope & { files?: Con
         await assertAiReservation(tx, object.objectKey, input.userId);
         const inserted = await tx.aiConversationAttachment.createMany({ data: [{
           userId: input.userId, taskId: input.taskId ?? null,
-          projectId: input.taskId ? null : input.projectId!, chatId: input.taskId ? null : input.chatId!,
+          projectId, chatId: input.taskId ? null : input.chatId!,
           messageId: input.messageId!, ordinal, fileName: file.name, mimeType: file.mimeType,
           size: file.size, contentBase64: '', ...object
         }], skipDuplicates: true });
@@ -78,7 +81,7 @@ export async function saveConversationUploads(input: UploadScope & { files?: Con
       const expired = getExpiredAiChatUploadIds(records);
       if (expired.length) await tx.aiConversationAttachment.deleteMany({ where: { userId: input.userId, id: { in: expired } } });
     });
-    return;
+    return true;
   }
   // One 160 MiB budget across all AI chat uploads of this account,
   // separate from permanent task attachments. Keep newest bytes first.
@@ -89,7 +92,7 @@ export async function saveConversationUploads(input: UploadScope & { files?: Con
         await tx.aiConversationAttachment.createMany({
           data: files.map((file, ordinal) => ({
             userId: input.userId, taskId: input.taskId ?? null,
-            projectId: input.taskId ? null : input.projectId!,
+            projectId,
             chatId: input.taskId ? null : input.chatId!,
             messageId: input.messageId!, ordinal,
             fileName: file.name, mimeType: file.mimeType, size: file.size,
@@ -109,10 +112,11 @@ export async function saveConversationUploads(input: UploadScope & { files?: Con
           where: { userId: input.userId, id: { in: expired } }
         });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-      return;
+      return true;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && attempt < 2) continue;
       throw error;
     }
   }
+  return false;
 }
