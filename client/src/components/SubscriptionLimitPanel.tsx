@@ -49,6 +49,6 @@ export function SubscriptionLimitPanel({ limit }: { limit: CurrentUser['subscrip
     <WindowProgress title="Недельный лимит" window={limit.weekly}/>
     {limit.daily.ownRemainingMilli !== undefined && limit.daily.remainingMilli < limit.daily.ownRemainingMilli && <p className="mt-2 text-xs text-muted">Доступный дневной остаток дополнительно ограничен недельным или месячным балансом.</p>}
     <p className="mt-2 text-xs text-muted">Лимиты обновляются по UTC. В выгрузке расходы сгруппированы по часовому поясу аккаунта. Резерв не является окончательным списанием.</p>
-    {Math.min(limit.daily.remainingMilli,limit.weekly.remainingMilli) <= 0 && <p className="mt-3 text-sm text-secondary">Дорогие модели, веб-поиск и изображения недоступны до обновления лимита. Luna и базовые функции продолжают работать в пределах месячного баланса.</p>}
+    {Math.min(limit.daily.remainingMilli,limit.weekly.remainingMilli) <= 0 && <p className="mt-3 text-sm text-secondary">Функции с дневным и недельным ограничением, включая веб-поиск и изображения, недоступны до обновления лимита. Базовые функции продолжают работать в пределах доступного баланса.</p>}
   </div>;
 }
