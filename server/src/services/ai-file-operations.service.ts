@@ -1,3 +1,4 @@
+import { QUICK_AI_CHAT_ID } from './ai-conversation-attachments.service.js';
 import { hydrateAiFile } from './personal-ai-object.service.js';
 import { hydrateTaskAttachment } from './personal-task-object.service.js';
 import { SubscriptionAccessError } from './subscription-access.service.js';
@@ -98,7 +99,7 @@ async function resolveFile(input: FileToolContext, fileId: unknown): Promise<Raw
     const file = await prisma.aiConversationAttachment.findFirst({
       where: { id: key, userId: input.userId, ...(input.taskId
         ? { taskId: input.taskId }
-        : { taskId: null, projectId: input.projectId ?? null, chatId: input.chatId ?? null }) },
+        : input.chatId === QUICK_AI_CHAT_ID ? { taskId: null, chatId: QUICK_AI_CHAT_ID } : { taskId: null, projectId: input.projectId ?? null, chatId: input.chatId ?? null }) },
       select: { fileName: true, mimeType: true, size: true, contentBase64: true, objectKey: true, objectSha256: true }
     });
     return file ? { name: file.fileName, mimeType: file.mimeType, size: file.size, contentBase64: (await hydrateAiFile('ai-uploads', file)).contentBase64 } : null;

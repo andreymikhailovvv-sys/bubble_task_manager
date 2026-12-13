@@ -1993,7 +1993,7 @@ export const aiAssistantService = {
     }));
   },
 
-  appendGeneralDialogMessages: async (input: { userId: string; messages: ChatMessage[] }) => {
+  appendGeneralDialogMessages: async (input: { userId: string; messages: ChatMessage[]; messageId?: string }) => {
     const normalizedMessages = normalizeGeneralPersistedHistory(input.messages);
     if (normalizedMessages.length === 0) {
       return;
@@ -2001,6 +2001,7 @@ export const aiAssistantService = {
 
     await prisma.generalAiMessage.createMany({
       data: normalizedMessages.map((message) => ({
+        ...(input.messageId && normalizedMessages.length === 1 && message.role === 'user' ? { id: input.messageId } : {}),
         userId: input.userId,
         role: message.role,
         content: message.content

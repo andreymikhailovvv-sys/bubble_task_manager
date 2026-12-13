@@ -1,3 +1,4 @@
+import { QUICK_AI_CHAT_ID } from './ai-conversation-attachments.service.js';
 import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
 
@@ -209,16 +210,18 @@ export async function loadAiFileCatalog(input: {
     return file ? [{ ...file, messageId: ref.messageId }] : [];
   });
   const historyMessageIds = [...new Set([input.quotedMessageId, ...(input.history ?? []).slice(-50).map((message) => message.id)].filter(validId))];
-  const quotedUploads = validId(input.projectId) && validId(input.chatId) && validId(input.quotedMessageId)
+  const quick = input.chatId === QUICK_AI_CHAT_ID;
+  const scoped = quick || (validId(input.projectId) && validId(input.chatId));
+  const scope = quick ? { chatId: QUICK_AI_CHAT_ID } : { projectId: input.projectId, chatId: input.chatId };
+  const quotedUploads = scoped && validId(input.quotedMessageId)
     ? await prisma.aiConversationAttachment.findMany({
-        where: { userId: input.userId, taskId: null, projectId: input.projectId,
-          chatId: input.chatId, messageId: input.quotedMessageId },
+        where: { userId: input.userId, taskId: null, ...scope, messageId: input.quotedMessageId },
         select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true, messageId: true },
         take: AI_FILE_CATALOG_RECENT_PER_SOURCE
       }) : [];
-  const savedUploads = validId(input.projectId) && validId(input.chatId) && historyMessageIds.length
+  const savedUploads = scoped && (quick || historyMessageIds.length)
     ? await prisma.aiConversationAttachment.findMany({
-        where: { userId: input.userId, taskId: null, projectId: input.projectId, chatId: input.chatId, messageId: { in: historyMessageIds.filter((id) => id !== input.currentMessageId) } },
+        where: { userId: input.userId, taskId: null, ...scope, ...(quick ? (validId(input.currentMessageId) ? { messageId: { not: input.currentMessageId } } : {}) : { messageId: { in: historyMessageIds.filter((id) => id !== input.currentMessageId) } }) },
         select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true, messageId: true },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: AI_FILE_CATALOG_RECENT_PER_SOURCE
