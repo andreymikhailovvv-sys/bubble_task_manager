@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
-import { Prisma } from '@prisma/client';
 import { storageBackupConfiguration, backupFingerprint, BACKUP_PREFIX } from '../lib/storage-backup-config.js';
 import { assertPersonalObjectKey, type PersonalFileKind } from '../lib/personal-s3.js';
 import { readWorkS3File, workS3Request, storageHash, WORK_STORAGE_MAX_FILE, type WorkS3Config } from '../lib/work-s3.js';
@@ -69,17 +68,23 @@ export async function getStorageBackupStatus() {
     prisma.storageBackupRun.findFirst({orderBy:{startedAt:'desc'},select:runSelect}),
     prisma.storageBackupRun.findFirst({where:{status:'COMPLETE'},orderBy:{completedAt:'desc'},select:runSelect})
   ]);
-  const [total, verified] = latest ? await prisma.$transaction([
-    prisma.storageBackupItem.aggregate({where:{runId:latest.id},_count:{_all:true},_sum:{size:true}}),
-    prisma.storageBackupItem.aggregate({where:{runId:latest.id,verifiedAt:{not:null}},_count:{_all:true},_sum:{size:true}})
-  ]) : [null,null];
+  const [totals] = latest ? await prisma.$queryRaw<{count:bigint;bytes:bigint;verifiedCount:bigint;verifiedBytes:bigint}[]>`
+    SELECT COUNT(*) AS count, COALESCE(SUM("size"),0) AS bytes,
+      COUNT(*) FILTER (WHERE "verifiedAt" IS NOT NULL) AS "verifiedCount",
+      COALESCE(SUM("size") FILTER (WHERE "verifiedAt" IS NOT NULL),0) AS "verifiedBytes"
+    FROM "StorageBackupItem" WHERE "runId"=${latest.id}` : [];
+  const count = (value:bigint|undefined) => {
+    const n=Number(value??0n);
+    if(!Number.isSafeInteger(n)||n<0) throw new Error('Invalid backup total');
+    return n;
+  };
   const targetMatches = !!settings.config && !!completed && completed.targetHash===backupFingerprint(settings.config.target) && completed.sourceHash===backupFingerprint(settings.config.work);
   return { enabled:settings.enabled,automatic:settings.automatic,reason:settings.reason,
     status:latest?.status??'IDLE',runId:latest?.id??null,startedAt:latest?.startedAt??null,
     completedAt:latest?.completedAt??null,lastError:latest?.lastError??null,
     inFlight:!!latest?.leaseUntil && latest.leaseUntil>new Date(),
-    count:total?._count._all??0,bytes:total?._sum.size??0,
-    verifiedCount:verified?._count._all??0,verifiedBytes:verified?._sum.size??0,
+    count:count(totals?.count),bytes:count(totals?.bytes),
+    verifiedCount:count(totals?.verifiedCount),verifiedBytes:count(totals?.verifiedBytes),
     lastSuccess:completed ? {id:completed.id,startedAt:completed.startedAt,completedAt:completed.completedAt,manifestKey:completed.manifestKey,manifestHash:completed.manifestHash,targetMatches,
       withinRetention:Date.now()-completed.startedAt.getTime()<13*DAY} : null };
 }
@@ -117,6 +122,8 @@ export async function tickStorageBackup() {
   try {
     let run=await prisma.storageBackupRun.findFirst({where:{status:'RUNNING'},select:runSelect});
     if(!run && settings.automatic) {
+      const latest=await prisma.storageBackupRun.findFirst({orderBy:{startedAt:'desc'},select:{status:true,startedAt:true}});
+      if(latest?.status==='PAUSED' || (latest && Date.now()-latest.startedAt.getTime()<DAY)) return;
       await startRun(true);
       run=await prisma.storageBackupRun.findFirst({where:{status:'RUNNING'},select:runSelect});
     }
