@@ -22,3 +22,10 @@ export function remainingGoalTime(dueDate:string,now:Date,timeZone:string){
  const parts=[years?years+' '+plural(years,['год','года','лет']):'',rest?rest+' мес.':'',days?days+' '+plural(days,['день','дня','дней']):''].filter(Boolean).slice(0,2);
  return parts.length?'Осталось '+parts.join(' и '):'Сегодня';
 }
+
+/** Only previously known, incomplete goals can produce a completion notice. */
+export function completedGoalTransitions(previous:ReadonlyMap<string,boolean>|null,goals:readonly PlannerGoal[]){
+ const next=new Map(goals.map(goal=>[goal.id,goalProgress(goal).percent>=100] as const));
+ const completed=previous?goals.filter(goal=>previous.get(goal.id)===false&&next.get(goal.id)):[];
+ return {next,completed};
+}

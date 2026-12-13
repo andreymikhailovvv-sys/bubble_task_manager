@@ -6,7 +6,7 @@ import {observeRating,getRatingNoticeSnapshot,subscribeRatingNotices,getRatingOb
 import {setCentralNoticeBusy} from '../lib/centralNoticeState';
 import type {AchievementChange,CompletedAchievementLevel} from '../lib/achievementChanges';
 import './RatingCentralNotices.css';
-type Notice={kind:'rating';value:Milestone}|({kind:'level'}&CompletedAchievementLevel)|({kind:'achievement'}&AchievementChange);
+type Notice={kind:'goal';id:string;title:string}|{kind:'rating';value:Milestone}|({kind:'level'}&CompletedAchievementLevel)|({kind:'achievement'}&AchievementChange);
 function Fireworks(){return <div className="central-fireworks" aria-hidden="true">{Array.from({length:36},(_,i)=>{
  const a=i*Math.PI*2/36;
  return <i key={i} style={{'--fx':Math.cos(a)*(130+i%3*35)+'px','--fy':Math.sin(a)*(120+i%4*22)+'px','--fc':['#a18bd5','#f7c66e','#56d5a1','#7cc9f2','#f59ab6'][i%5],'--fd':i%4*35+'ms'} as CSSProperties}/>;
@@ -22,11 +22,12 @@ function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
   if(reduced)setStage(notice.kind==='level'?4:2);
   return()=>{timers.forEach(t=>window.clearTimeout(t));dialog.current?.close();};
  },[notice]);
- return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':'Достижение выполнено'} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+ return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
   <section className="central-notice-card"><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={onClose}><X size={19}/></button><Sparkles size={28}/>
   {notice.kind==='level'?<><span className="central-notice-eyebrow">УРОВЕНЬ {notice.level} ПРОЙДЕН</span><h2>{notice.title}</h2><div className="central-level-items">
    {notice.items.map((item,i)=><div className="central-level-item" key={item.key}><div><span>{item.title}</span>{stage>i+1?<CheckCircle2 className="central-level-check" size={19}/>:<b>{stage>i?item.target:0}/{item.target}</b>}</div><div className="central-level-track" role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={item.target} aria-valuenow={stage>i?item.target:0}><i style={{width:stage>i?'100%':'0%'}}/></div></div>)}
   </div>{stage===4?<><b>Все три достижения выполнены!</b><Fireworks/></>:<p>Завершаем испытания…</p>}</>:
+  notice.kind==='goal'?<><span className="central-notice-eyebrow">ЦЕЛЬ ДОСТИГНУТА</span><h2>{notice.title}</h2><strong>{stage?100:0}%</strong><div className="central-level-track central-single-track" role="progressbar" aria-label="Прогресс цели" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage?100:0}><i style={{width:stage?'100%':'0%'}}/></div>{stage===2&&<><CheckCircle2 size={44} className="central-level-check"/><b>Цель достигнута!</b><Fireworks/></>}</>:
   notice.kind==='rating'?<><span className="central-notice-eyebrow">НОВЫЙ РУБЕЖ</span><h2>Рейтинг эффективности</h2><div className="central-notice-rating" data-complete={notice.value===100} role="img" aria-label={'Рейтинг '+notice.value+' из 100'} style={{'--rating-offset':100-notice.value} as CSSProperties}>
     <svg viewBox="0 0 128 128" aria-hidden="true">
      <defs><linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#a477ed"/><stop offset="100%" stopColor="#d87ebc"/></linearGradient></defs>
@@ -66,15 +67,16 @@ export function RatingCentralNotices(){
   };
   const level=(e:Event)=>{const {userId,...value}=(e as CustomEvent<CompletedAchievementLevel&{userId:string}>).detail;append(userId,{kind:'level',...value});};
   const achievement=(e:Event)=>{const {userId,...value}=(e as CustomEvent<AchievementChange&{userId:string}>).detail;append(userId,{kind:'achievement',...value});};
+  const goal=(e:Event)=>{const {userId,id,title}=(e as CustomEvent<{userId:string;id:string;title:string}>).detail;append(userId,{kind:'goal',id,title});};
   const poll=async()=>{if(busy||document.visibilityState==='hidden')return;busy=true;const revision=getRatingObservationRevision();
    try{const {user}=await api.getMe();if(alive&&user&&revision===getRatingObservationRevision())observeRating({id:user.id,score:user.efficiencyScore??0});}
    catch{/* transient */}finally{busy=false;}
   };
   const ratingChanged=()=>{const snapshot=getRatingNoticeSnapshot();if(snapshot.id)account(snapshot.id);};
   const unsubscribe=subscribeRatingNotices(ratingChanged);
-  window.addEventListener('btm:central-level',level);window.addEventListener('btm:central-achievement',achievement);window.addEventListener('focus',poll);
+  window.addEventListener('btm:central-goal',goal);window.addEventListener('btm:central-level',level);window.addEventListener('btm:central-achievement',achievement);window.addEventListener('focus',poll);
   ratingChanged();void poll();const interval=window.setInterval(poll,15000);
-  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);window.removeEventListener('focus',poll);window.clearInterval(interval);setCentralNoticeBusy(false);};
+  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);window.removeEventListener('focus',poll);window.clearInterval(interval);setCentralNoticeBusy(false);};
  },[]);
  useEffect(()=>{
   if(active)return;
@@ -88,5 +90,5 @@ export function RatingCentralNotices(){
   activeRef.current=null;setActive(null);
  };
  useEffect(()=>{if(!active)return;const timeout=window.setTimeout(dismiss,active.notice.kind==='level'?5400:4600);return()=>window.clearTimeout(timeout);},[active]);
- return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
+ return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:active.notice.kind==='goal'?'goal-'+active.notice.id:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
 }

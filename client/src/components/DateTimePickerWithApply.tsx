@@ -12,6 +12,7 @@ type Props = {
   buttonClassName?: string;
   popupAlign?: 'left' | 'right';
   iconOnly?: boolean;
+  dateOnly?: boolean;
   buttonLabel?: string;
   detachedPopup?: boolean;
   popupZIndex?: number;
@@ -62,6 +63,7 @@ export function DateTimePickerWithApply({
   buttonClassName = '',
   popupAlign = 'left',
   iconOnly = false,
+  dateOnly = false,
   buttonLabel,
   detachedPopup = false,
   popupZIndex,
@@ -85,7 +87,7 @@ export function DateTimePickerWithApply({
   const [previewMode, setPreviewMode] = useState<'month' | 'day'>('month');
   const previewDayScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const formattedValue = useMemo(() => formatValue(value), [value]);
+  const formattedValue = useMemo(() => dateOnly ? (value ? new Date(value).toLocaleDateString('ru-RU') : 'Выбрать дату') : formatValue(value), [value,dateOnly]);
 
 
   useEffect(() => {
@@ -133,7 +135,7 @@ export function DateTimePickerWithApply({
       const triggerRect = triggerRef.current?.getBoundingClientRect();
       if (!triggerRect) return;
       const popupWidth = 288;
-      const popupHeight = 220;
+      const popupHeight = dateOnly ? 132 : 220;
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
       const preferredLeft = popupAlign === 'right'
@@ -159,7 +161,7 @@ export function DateTimePickerWithApply({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [detachedOffset, detachedPopup, isOpen, popupAlign]);
+  }, [detachedOffset, detachedPopup, isOpen, popupAlign,dateOnly]);
 
   useEffect(() => {
     if (!isTimelinePreviewOpen) return;
@@ -272,7 +274,7 @@ export function DateTimePickerWithApply({
       style={detachedPopup && detachedPosition ? { top: detachedPosition.top, left: detachedPosition.left, ...(popupZIndex!==undefined?{zIndex:popupZIndex}:{}) } : undefined}
       onClick={(event) => event.stopPropagation()}
     >
-      <p className="mb-2 text-xs text-muted">Выбор даты и времени</p>
+      <p className="mb-2 text-xs text-muted">{dateOnly?"Выбор даты":"Выбор даты и времени"}</p>
       <div className="space-y-2">
         <input
           type="date"
@@ -280,7 +282,7 @@ export function DateTimePickerWithApply({
           value={draftDate}
           onChange={(event) => setDraftDate(event.target.value)}
         />
-        <input
+        {!dateOnly&&<><input
           type="time"
           className="form-field w-full rounded border px-2 py-1.5 text-sm"
           value={draftTime}
@@ -309,7 +311,7 @@ export function DateTimePickerWithApply({
         >
           <PanelsTopLeft size={14} />
           Выбрать в таймлайне
-        </button>
+        </button></>}
       </div>
       <div className="mt-3 flex gap-2">
         <button
@@ -329,7 +331,7 @@ export function DateTimePickerWithApply({
             if (!draftDate) {
               void onChange(null);
             } else {
-              const nextDate = new Date(`${draftDate}T${draftTime || '00:00'}`);
+              const nextDate = new Date(`${draftDate}T${dateOnly?'12:00':draftTime || '00:00'}`);
               void onChange(nextDate.toISOString());
             }
             setIsOpen(false);

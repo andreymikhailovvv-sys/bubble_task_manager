@@ -11,7 +11,7 @@ const BONUS=.75;
 type Phase='idle'|'running'|'paused'|'finished';
 type BonusKind='time'|'subtask'|'ai';
 type BonusNotice={id:number;kind:BonusKind;text:string};
-type FocusWarning={id:number;anchor:HTMLElement|null;text:string};
+export type FocusWarning={id:number;anchor:HTMLElement|null;text:string};
 const NOTICE_MS=4400;
 const WARNING_MS=3800;
 const EXIT_WARNING='Чтобы выйти из окна задачи, остановите таймер. Пауза не завершает фокус-сессию.';
@@ -78,7 +78,7 @@ function BonusToast({notice,onDismiss}:{notice:BonusNotice;onDismiss:(id:number)
  return <div className={'focus-bonus-message focus-bonus-'+notice.kind+' tp-focus-bonus-toast'} role="status"><span>{notice.text}</span></div>;
 }
 
-function ExitWarning({warning,theme}:{warning:FocusWarning;theme:'light'|'dark'}){
+export function ExitWarning({warning,theme}:{warning:FocusWarning;theme:'light'|'dark'}){
  const [position,setPosition]=useState<{left:number;top:number;above:boolean}|null>(null);
  useEffect(()=>{
   const place=()=>{

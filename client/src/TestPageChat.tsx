@@ -187,7 +187,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       return;
     }
     const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
-    if(!anchor||!streamTurn||skipAnchorTurn.current===streamTurn.key){tail.style.height='0px';preserveScrollTop.current=null;return;}
+    if(!busy||!anchor||!streamTurn||skipAnchorTurn.current===streamTurn.key){tail.style.height='0px';preserveScrollTop.current=null;return;}
     // Only a newly submitted turn is anchored. Preserve the reader's actual
     // position on streaming-to-final handoff, even if Markdown is shorter.
     const previousTop=preserveScrollTop.current??list.scrollTop;

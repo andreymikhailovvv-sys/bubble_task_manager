@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {goalProgress,remainingGoalTime} from '../src/lib/plannerGoalProgress';
+import {goalProgress,remainingGoalTime,completedGoalTransitions} from '../src/lib/plannerGoalProgress';
 import {crossedRatingMilestones} from '../src/lib/ratingMilestones';
 import type {PlannerGoal} from '../src/lib/types';
 
@@ -674,7 +674,7 @@ test('simple overview defaults to week and filters both task lists in account ti
  assert.match(testPage,/matchesDeadline\(effectiveDue\(task\),isDone\(task\),overviewPeriod,clock,timeZone\)/);
  assert.match(testPage,/subtasks\.filter\(task=>matchesTaskFilters\(task,overviewFilters,task.dueDate,clock,timeZone\)/);
  assert.match(testPage,/aria-label="Период задач на обзоре"/);
- assert.match(testPage,/calendar\(\[\.\.\.overviewSearchTasks/);
+ assert.match(testPage,/overviewCalendar==='tasks'\?calendar\(tasks,true\)/);
 });
 test('simple controls preserve semantic colors, keyboard focus and full-height canvas',()=>{
  const deadline=read('../src/TestPageDeadlineDialog.tsx'),timeline=read('../src/TestPageTimelinePick.tsx'),settings=read('../src/TestPageSettings.tsx'),taskDialog=read('../src/TestPageTaskDialog.tsx'),event=read('../src/TestPageEventDialog.tsx');
@@ -750,7 +750,7 @@ test('simple workspace new focus, chat and filter contracts',()=>{
  assert.match(testPage,/overviewFilterCount=taskFilterCount/);
  assert.match(testPage,/allFilterCount=taskFilterCount/);
  assert.match(testPage,/onClick=\{resetOverviewFilters\}/);
- assert.match(testPage,/onClick=\{resetAllFilters\}/);
+ assert.match(testPage,/setFilterWarning\(null\);resetAllFilters\(\)/);
  assert.match(testPage,/sectorChip\(focusTask,true\)/);
  assert.match(testPage,/setSectorPickTaskId\(task.id\)/);
  assert.match(testPage,/tp-parent-completion-actions/);
@@ -983,4 +983,36 @@ test('day calendar, rating rings and full-card actions keep their geometry',()=>
  assert.match(cal,/mode==='day'\?'\('\+calendarLocalValue/);
  assert.match(styles,/--tp-day-gutter:58px/);
  assert.match(styles,/grid-template-columns:var\(--tp-day-gutter\) minmax\(0,1fr\) var\(--tp-day-quarter\)/);
+});
+
+test('simple calendar bypasses saved list filters and uses an aligned time axis',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx');
+ assert.match(testPage,/tasksCalendar\?calendar\(tasks\)/);
+ assert.match(testPage,/disabled=\{tasksCalendar\} value=\{sphereFilter\}/);
+ assert.match(testPage,/disabled=\{overviewCalendar==='tasks'\}/);
+ assert.match(testPage,/Активных фильтров нет/);
+ assert.match(testPage,/onClick=\{openAllTasks\}/);
+ assert.match(calendar,/tp-week-time-header/);
+ assert.match(calendar,/gridColumn:dayIndex\+2,gridRow:slotIndex\+2/);
+});
+test('completed chat clears the artificial tail while keeping stream anchoring',()=>{
+ const chat=read('../src/TestPageChat.tsx');
+ assert.match(chat,/if\(!busy\|\|!anchor\|\|!streamTurn/);
+ assert.match(chat,/tail.style.height='0px'/);
+});
+test('goal notices are triggered by a real transition rather than historical completions',()=>{
+ const goal={id:'g',title:'Goal',kind:'quantity',target:10,count:9,tasks:[]} as unknown as PlannerGoal;
+ const initial=completedGoalTransitions(null,[goal]);
+ assert.equal(initial.completed.length,0);
+ const complete={...goal,count:10};
+ const changed=completedGoalTransitions(initial.next,[complete]);
+ assert.deepEqual(changed.completed.map(g=>g.id),['g']);
+ assert.equal(completedGoalTransitions(changed.next,[complete]).completed.length,0);
+ assert.equal(completedGoalTransitions(null,[complete]).completed.length,0);
+ assert.equal(completedGoalTransitions(new Map(),[complete]).completed.length,0);
+ const staged={...goal,id:'stages',kind:'stages',tasks:[{status:'TODO'}]} as unknown as PlannerGoal;
+ const stagesBefore=completedGoalTransitions(null,[staged]);
+ const stagesAfter={...staged,tasks:[{status:'DONE'}]} as unknown as PlannerGoal;
+ assert.equal(completedGoalTransitions(stagesBefore.next,[stagesAfter]).completed.length,1);
+ assert.match(read('../src/components/RatingCentralNotices.tsx'),/btm:central-goal/);
 });
