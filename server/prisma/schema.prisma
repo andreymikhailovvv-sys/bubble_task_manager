@@ -2268,10 +2268,26 @@ model PersonalTaskObjectReservation {
   userId        String
   size          Int
   state         String   @default("PENDING")
+  purpose       String   @default("upload")
   nextAttemptAt DateTime
   attempts      Int      @default(0)
   createdAt     DateTime @default(now())
 
   @@index([state, nextAttemptAt])
   @@index([userId, state])
+}
+
+
+// Single durable, operator-controlled legacy copy job, never destructive.
+model PersonalStorageMigration {
+  id          String    @id
+  status      String    @default("IDLE")
+  leaseToken  String?
+  leaseUntil  DateTime?
+  copiedCount Int       @default(0)
+  lastError   String?
+  lastKind    String?
+  lastFileId  String?
+  startedAt   DateTime?
+  updatedAt   DateTime  @updatedAt
 }
