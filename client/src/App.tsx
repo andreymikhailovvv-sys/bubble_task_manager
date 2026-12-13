@@ -8,7 +8,7 @@ import { announcePlanikSend } from './components/PlanikSendGesture';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
 import { useScrollFade } from './hooks/useScrollFade';
-import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
+import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { subscribeAccountEmailVerified } from './lib/account-email-status-events';
@@ -41,7 +41,7 @@ import { TaskCompletionReportDialog } from './components/TaskCompletionReportDia
 import { TaskAiEmptyState } from './components/TaskAiEmptyState';
 import { CustomSelect } from './components/CustomSelect';
 import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
-import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, formatStorageMiB, type AttachmentStorage, type AccountAttachment, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
+import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, formatStorageMiB, type AttachmentStorage, type AccountAttachment, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type SubscriptionPlan, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
 import { calcScore, getTaskCoefficient, type BubbleRankingMode } from './lib/layout';
 import { resolveSphereIcon } from './lib/sphereIcons';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Habit, Sphere, Task, TaskAttachment, TaskComment } from './lib/types';
@@ -150,11 +150,6 @@ const AI_CHAT_MODEL_OPTIONS: Array<{ value: AiChatModel; label: string }> = [
 const AI_CHAT_MODEL_SELECT_OPTIONS = AI_CHAT_MODEL_OPTIONS.map(({ value, label }) => ({ value, label }));
 
 
-const SUBSCRIPTION_PLANS: Array<{ key: keyof SubscriptionLinks; name: string; price: string; badge: string; features: string[] }> = [
-  { key: 'start', name: 'Старт', price: '299 ₽/мес', badge: 'Для регулярного старта', features: [...PLAN_FEATURES.start] },
-  { key: 'pro', name: 'Про', price: '599 ₽/мес', badge: 'Оптимальный выбор', features: [...PLAN_FEATURES.pro] },
-  { key: 'max', name: 'Максимум', price: '1290 ₽/мес', badge: 'Все возможности', features: [...PLAN_FEATURES.max] }
-];
 const MAX_AI_ATTACHMENTS = 8;
 const MAX_AI_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 const SUPPORTED_AI_FILE_TYPES = new Set([
@@ -957,6 +952,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [creditPacks, setCreditPacks] = useState<CreditPack[]>([]);
   const [creditPurchaseAvailable, setCreditPurchaseAvailable] = useState(false);
   const [subscriptionPurchaseAvailable, setSubscriptionPurchaseAvailable] = useState(false);
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>([]);
+  const [subscriptionPlansError, setSubscriptionPlansError] = useState(false);
   const activeSubscription = Boolean(currentUser?.subscriptionExpiresAt &&
     new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now());
   const shortLimitExhausted = activeSubscription && (currentUser?.subscriptionLimit?.daily?.remainingMilli === 0 || currentUser?.subscriptionLimit?.weekly?.remainingMilli === 0);
@@ -1609,8 +1606,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   useEffect(() => {
     api.getSubscriptionPlans()
-      .then((result) => setSubscriptionPurchaseAvailable(result.purchaseAvailable))
-      .catch(() => setSubscriptionPurchaseAvailable(false));
+      .then((result) => { setSubscriptionPlans(result.plans); setSubscriptionPurchaseAvailable(result.purchaseAvailable); setSubscriptionPlansError(false); })
+      .catch(() => { setSubscriptionPurchaseAvailable(false); setSubscriptionPlansError(true); });
   }, []);
 
   useEffect(() => {
@@ -7834,22 +7831,22 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             ) : (
               <div key="credits-purchase" className="credit-switch-content">
             <div className="grid gap-3 p-4 sm:grid-cols-3">
-              {SUBSCRIPTION_PLANS.map((plan) => {
+              {!subscriptionPlans.length && <p className="text-sm text-muted sm:col-span-3" role="status">{subscriptionPlansError ? 'Не удалось загрузить тарифы. Обновите страницу.' : 'Загружаем тарифы…'}</p>}
+              {subscriptionPlans.map((plan) => {
                 const isCreating = subscriptionPurchase.creatingPlanKey === plan.key;
                 return (
                   <article key={plan.key} className="subscription-plan-card flex min-h-full flex-col rounded-2xl border p-4 shadow-xl sm:p-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-fuchsia-300">{plan.badge}</div>
+                        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-fuchsia-300">{PLAN_BADGES[plan.key]}</div>
                         <h3 className="mt-1 text-xl font-bold text-primary">{plan.name}</h3>
                       </div>
-                      <div className="flex h-10 min-w-[92px] items-center justify-center whitespace-nowrap rounded-2xl bg-gradient-to-br from-fuchsia-500 to-rose-500 px-3 text-sm font-bold text-white shadow-lg">{plan.price}</div>
+                      <div className="flex h-10 min-w-[92px] items-center justify-center whitespace-nowrap rounded-2xl bg-gradient-to-br from-fuchsia-500 to-rose-500 px-3 text-sm font-bold text-white shadow-lg">{plan.price.toLocaleString('ru-RU')} ₽/мес</div>
                     </div>
                     <ul className="mt-3 flex-1 space-y-1.5 text-sm text-secondary">
-                      {plan.features.map((feature) => (
-                        <li key={feature} className="subscription-feature-pill flex items-start gap-2 rounded-xl px-3 py-1.5"><Check size={15} className="mt-0.5 shrink-0 text-emerald-300" /> <span>{feature}</span></li>
+                      {subscriptionPlanFeatures(plan).map((feature) => (
+                        <li key={feature} className="subscription-feature-pill flex items-start gap-2 rounded-xl px-3 py-1.5"><Check size={15} className="mt-0.5 shrink-0 text-emerald-300" /> <div className="min-w-0 flex-1"><span>{feature}</span>{isWardrobeFeature(feature) && <button type="button" className="mt-2 w-full rounded-lg bg-gradient-to-r from-fuchsia-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white" onClick={() => { setIsSubscriptionModalOpen(false); wardrobe.show(); }}>Показать образы</button>}</div></li>
                       ))}
-                      {plan.key !== 'start' && <li><button type="button" className="surface-muted rounded-xl px-3 py-2 text-sm font-semibold text-primary" onClick={() => { setIsSubscriptionModalOpen(false); wardrobe.show(); }}>Посмотреть образы</button></li>}
                     </ul>
                     <button type="button" disabled={!subscriptionPurchaseAvailable || (activeSubscription && currentUser?.subscriptionPlan === plan.key) || subscriptionPurchase.creatingPlanKey !== null}
                       onClick={() => void subscriptionPurchase.start(plan.key)}

@@ -2,7 +2,7 @@ import { registerVisiblePlannerWorkspace } from './lib/browser-system-notificati
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
-import { SubscriptionLimitPanel, SubscriptionDailyRing, subscriptionDailyRemaining, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
+import { SubscriptionLimitPanel, SubscriptionDailyRing, subscriptionDailyRemaining, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { subscribeAccountEmailVerified } from './lib/account-email-status-events';
@@ -4767,7 +4767,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                       {creditPurchase.message ? <p className="miniapp-credit-message mt-3 rounded-xl border p-2.5 text-xs" role="status">{creditPurchase.message}</p> : null}
                     </> : <>
                       <div className="mt-3 space-y-2">{subscriptionPlans.map(plan => <div key={plan.key} className="miniapp-credit-pack-card flex items-center justify-between gap-2 rounded-xl border p-2.5">
-                        <div><div className="text-xs font-bold text-primary">{plan.name}: {plan.key === 'start' ? 'базовый лимит' : plan.key === 'pro' ? 'лимит ×2' : 'лимит ×4,33'}</div><div className="mt-0.5 text-[11px] text-muted">{plan.price.toLocaleString('ru-RU')} ₽ за месяц</div><ul className="mt-2 space-y-1 text-[11px] text-secondary">{PLAN_FEATURES[plan.key].map(feature => <li key={feature}>✓ {feature}</li>)}</ul></div>
+                        <div><div className="text-xs font-bold text-primary">{plan.name}</div><div className="mt-0.5 text-[11px] text-muted">{plan.price.toLocaleString('ru-RU')} ₽ за месяц</div><ul className="mt-2 space-y-1 text-[11px] text-secondary">{subscriptionPlanFeatures(plan).map(feature => <li key={feature}>✓ {feature}{isWardrobeFeature(feature)&&<button type="button" className="miniapp-credit-buy-button mt-1 block w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-white" onClick={()=>{setIsCreditPurchaseOpen(false);wardrobe.show();}}>Показать образы</button>}</li>)}</ul></div>
                         <button type="button" disabled={!subscriptionPurchaseAvailable || (activeSubscription && currentUser?.subscriptionPlan === plan.key) || subscriptionPurchase.creatingPlanKey !== null} onClick={() => void subscriptionPurchase.start(plan.key)} className="miniapp-credit-buy-button rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{subscriptionPurchase.creatingPlanKey === plan.key ? 'Создаём…' : activeSubscription ? (currentUser?.subscriptionPlan === plan.key ? 'Подписка активна' : 'Сменить тариф') : 'Купить'}</button>
                       </div>)}</div>
                       <p className="mt-2 text-[11px] text-muted">Подписка на один календарный месяц, без автопродления.</p>

@@ -5,7 +5,7 @@ import { formatKopecks, parseProviderAmountKopecks, resolveReceiptEmail, YooKass
 
 test('trusted credit pack configuration contains exact prices and credits', () => {
   assert.deepEqual(CREDIT_PACKS.map(({ key, creditsAmount, amountKopecks }) => ({ key, creditsAmount, amountKopecks })), [
-    { key: 'credit_start', creditsAmount: 1800, amountKopecks: 19_900 },
+    { key: 'credit_start', creditsAmount: 1800, amountKopecks: 19_000 },
     { key: 'credit_pro', creditsAmount: 6200, amountKopecks: 69_000 },
     { key: 'credit_max', creditsAmount: 14000, amountKopecks: 149_000 }
   ]);
@@ -71,10 +71,10 @@ test('createPayment sends a matching receipt for YooKassa receipts', async () =>
   };
 
   try {
-    const payment = await yookassaService.createPayment({ amountKopecks: 19_900, returnUrl: 'https://example.test/return', description: 'Планировыч: 1800 AI-кредитов', receiptDescription: 'AI-кредиты Планировыч — 1800 кредитов', customerEmail: 'customer@example.com', purchaseId: 'purchase-1', creditPackKey: 'credit_start', idempotenceKey: 'idempotence-1' });
+    const payment = await yookassaService.createPayment({ amountKopecks: getCreditPackByKey('credit_start')!.amountKopecks, returnUrl: 'https://example.test/return', description: 'Планировыч: 1800 AI-кредитов', receiptDescription: 'AI-кредиты Планировыч — 1800 кредитов', customerEmail: 'customer@example.com', purchaseId: 'purchase-1', creditPackKey: 'credit_start', idempotenceKey: 'idempotence-1' });
     assert.equal(payment.status, 'pending');
     assert.equal(payment.confirmation?.confirmation_url, 'https://yookassa.test/pay');
-    assert.deepEqual(providerBody?.amount, { value: '199.00', currency: 'RUB' });
+    assert.deepEqual(providerBody?.amount, { value: '190.00', currency: 'RUB' });
     assert.equal(providerBody?.receipt.customer.email, 'customer@example.com');
     assert.deepEqual(providerBody?.receipt.items[0].amount, providerBody?.amount);
     assert.equal(providerBody?.receipt.items[0].quantity, '1.000');

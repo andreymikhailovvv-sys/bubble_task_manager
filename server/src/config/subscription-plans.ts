@@ -1,6 +1,6 @@
 export const SUBSCRIPTION_PLANS = [
-  { key: 'start', name: 'Старт', creditsAmount: 3000, price: 299, amountKopecks: 29_900 },
-  { key: 'pro', name: 'Про', creditsAmount: 6000, price: 599, amountKopecks: 59_900 },
+  { key: 'start', name: 'Старт', creditsAmount: 3000, price: 290, amountKopecks: 29_000 },
+  { key: 'pro', name: 'Про', creditsAmount: 6000, price: 590, amountKopecks: 59_000 },
   { key: 'max', name: 'Максимум', creditsAmount: 13000, price: 1290, amountKopecks: 129_000 }
 ] as const;
 
@@ -17,8 +17,5 @@ export function subscriptionEndDate(start: Date): Date {
 }
 
 export const subscriptionRank = (key: string) => SUBSCRIPTION_PLANS.findIndex(plan => plan.key === key) + 1;
-export const SUBSCRIPTION_FEATURES = {
-  start: ['Базовый месячный лимит (×1)', 'Модель Luna', 'Запросы и управление задачами', 'Создание Word и Excel', 'Поиск в интернете'],
-  pro: ['Месячный лимит ×2', 'Модели Luna и Terra', 'Все функции Старта', 'Создание изображений', 'Почтовый ИИ-ассистент', 'Живое общение с ИИ', 'Образы «Полярник фокуса», «Зумер рабочего потока», «Расхититель задач» и «Хранитель бюджета» в веб-версии'],
-  max: ['Месячный лимит ×4,33', 'Модели Luna, Terra, Sol; Astra (готовится)', 'Все функции Про', 'Telegram ИИ-ассистент', 'Автомониторинг задач', 'Образы «Астролог приоритетов», «Ниндзя дедлайнов» и «Космонавт продуктивности», «Король» в веб-версии']
-} as const;
+const PLAN_FEATURES = {"start":["Запросы и управление задачами","Создание Word и Excel","Поиск в интернете"],"pro":["Все функции Старта","Почтовый ИИ-ассистент","Живое общение с ИИ","Набор образов для ИИ-ассистента"],"max":["Все функции Про","Создание и редактирование изображений","Telegram ИИ-ассистент","Автомониторинг задач","Расширенный набор образов для ИИ-ассистента"]} as const;
+export const SUBSCRIPTION_FEATURES = Object.fromEntries(SUBSCRIPTION_PLANS.map(plan => [plan.key, [`${plan.creditsAmount.toLocaleString('ru-RU')} кредитов в месяц`, ...PLAN_FEATURES[plan.key]]])) as Record<SubscriptionPlanKey, string[]>;

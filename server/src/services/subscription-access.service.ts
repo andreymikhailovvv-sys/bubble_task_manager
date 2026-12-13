@@ -3,7 +3,7 @@ import { subscriptionRank, getSubscriptionPlanByKey } from '../config/subscripti
 
 export type PremiumFeature = 'image' | 'mail' | 'live' | 'telegram' | 'monitoring';
 const requirements: Record<PremiumFeature, {rank: number; label: string}> = {
-  image: {rank: 2, label: 'Создание и редактирование изображений'},
+  image: {rank: 3, label: 'Создание и редактирование изображений'},
   mail: {rank: 2, label: 'Почтовый ИИ-ассистент'},
   live: {rank: 2, label: 'Живое общение с ИИ'},
   telegram: {rank: 3, label: 'Telegram ИИ-ассистент'},

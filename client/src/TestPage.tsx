@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageAttachmentPopover } from './TestPageAttachmentPopover';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
-import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_FEATURES } from './components/SubscriptionLimitPanel';
+import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type CSSProperties } from 'react';
 import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
@@ -16,7 +16,7 @@ import {
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
   TrendingUp, UserPlus, MessageCircle, Pencil, Target, X
 } from 'lucide-react';
-import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks } from './lib/api';
+import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks, type SubscriptionPlan } from './lib/api';
 import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
 import type { ChatAttachmentPayload, ChatMessage, Sphere, Task } from './lib/types';
 import { TaskEditor } from './components/TaskEditor';
@@ -196,6 +196,8 @@ export default function TestPage() {
   const [creditPacks,setCreditPacks]=useState<CreditPack[]>([]);
   const [creditPurchaseAvailable,setCreditPurchaseAvailable]=useState(false);
   const [subscriptionPurchaseAvailable,setSubscriptionPurchaseAvailable]=useState(false);
+  const [subscriptionPlans,setSubscriptionPlans]=useState<SubscriptionPlan[]>([]);
+  const [subscriptionPlansError,setSubscriptionPlansError]=useState('');
   const activeSubscription=Boolean(user?.subscriptionExpiresAt&&new Date(user.subscriptionExpiresAt).getTime()>Date.now());
   const subscriptionPurchase=useSubscriptionPurchase({
     surface:'web', openConfirmation:url=>window.location.assign(url),
@@ -669,6 +671,7 @@ export default function TestPage() {
     const purchaseId = params.get('payment') === 'subscription' ? params.get('subscriptionPurchaseId') : null;
     if (!purchaseId) return;
     setCreditsOpen(true); setCreditTab('plans');
+    void api.getSubscriptionPlans().then(result=>{setSubscriptionPlans(result.plans);setSubscriptionPurchaseAvailable(result.purchaseAvailable);setSubscriptionPlansError('');}).catch(cause=>{setSubscriptionPurchaseAvailable(false);setSubscriptionPlansError(errorText(cause));});
     subscriptionPurchase.setPendingPurchaseId(purchaseId);
     void subscriptionPurchase.check(purchaseId).catch(() => undefined);
     params.delete('payment'); params.delete('subscriptionPurchaseId');
@@ -680,6 +683,7 @@ export default function TestPage() {
     setCreditsBusy(true);
     setCreditError('');
     setCreditPacksError('');
+    setSubscriptionPlansError('');
     try {
       const [stats,links,packs,plans,profile]=await Promise.allSettled([
         api.getCreditUsageStatistics(),api.getSubscriptionLinks(),api.getCreditPacks(),api.getSubscriptionPlans(),api.getMe()
@@ -688,6 +692,8 @@ export default function TestPage() {
       if(stats.status==='fulfilled')setCreditStats(stats.value.statistics);
       if(links.status==='fulfilled')setSubscriptionLinks(links.value.links);
       setSubscriptionPurchaseAvailable(plans.status==='fulfilled'&&plans.value.purchaseAvailable);
+      if(plans.status==='fulfilled')setSubscriptionPlans(plans.value.plans);
+      else {setSubscriptionPlans([]);setSubscriptionPlansError(errorText(plans.reason));}
       if(packs.status==='fulfilled'){
         setCreditPacks(packs.value.packs);
         setCreditPurchaseAvailable(packs.value.purchaseAvailable);
@@ -1133,16 +1139,15 @@ export default function TestPage() {
             <p className="tp-credit-offer">Покупка означает согласие с <a href="/legal/offer" target="_blank"
               rel="noopener noreferrer">публичной офертой</a>.</p>
           </>:
-          creditError?<p className="tp-alert">{creditError}</p>:
-          <div className="tp-plans">{([
-            ['start','Старт','299 ₽/мес','Для регулярного старта'],['pro','Про','599 ₽/мес','Оптимальный выбор'],['max','Максимум','1290 ₽/мес','Все возможности']
-          ] as const).map(([key,name,desc,badge])=><div key={key} className="tp-plan">
-            <div className="tp-limit-plan-head"><div><small>{badge}</small><strong>{name}</strong></div><b>{desc}</b></div>
-            <ul className="tp-limit-features">{PLAN_FEATURES[key as keyof typeof PLAN_FEATURES].map(feature => <li key={feature}>✓ {feature}</li>)}{key!=='start'&&<li><button type="button" className="surface-muted rounded-xl px-3 py-2 text-xs font-semibold" onClick={()=>{setCreditsOpen(false);wardrobe.show();}}>Посмотреть образы</button></li>}</ul><button type="button" disabled={!subscriptionPurchaseAvailable||(activeSubscription&&user?.subscriptionPlan===key)||subscriptionPurchase.creatingPlanKey!==null}
-              onClick={()=>void subscriptionPurchase.start(key)}>
-              {subscriptionPurchase.creatingPlanKey===key?'Создаём платёж…':activeSubscription?(user?.subscriptionPlan===key?'Подписка активна':'Сменить тариф'):subscriptionPurchaseAvailable?'Купить':'Оплата недоступна'}
+          subscriptionPlansError?<p className="tp-alert" role="alert">{subscriptionPlansError}</p>:
+          <div className="tp-plans">{subscriptionPlans.map(plan=><div key={plan.key} className="tp-plan">
+            <div className="tp-limit-plan-head"><div><small>{PLAN_BADGES[plan.key]}</small><strong>{plan.name}</strong></div><b>{plan.price.toLocaleString('ru-RU')} ₽/мес</b></div>
+            <ul className="tp-limit-features">{subscriptionPlanFeatures(plan).map(feature => <li key={feature} className={isWardrobeFeature(feature)?'tp-plan-wardrobe':undefined}><span><Check size={15} aria-hidden="true"/>{feature}</span>{isWardrobeFeature(feature)&&<button type="button" className="tp-plan-wardrobe-button" onClick={()=>{setCreditsOpen(false);wardrobe.show();}}>Показать образы</button>}</li>)}</ul><button className="tp-plan-buy" type="button" disabled={!subscriptionPurchaseAvailable||(activeSubscription&&user?.subscriptionPlan===plan.key)||subscriptionPurchase.creatingPlanKey!==null}
+              onClick={()=>void subscriptionPurchase.start(plan.key)}>
+              {subscriptionPurchase.creatingPlanKey===plan.key?'Создаём платёж…':activeSubscription?(user?.subscriptionPlan===plan.key?'Подписка активна':'Сменить тариф'):subscriptionPurchaseAvailable?'Купить':'Оплата недоступна'}
             </button>
           </div>)}
+          {!subscriptionPlans.length&&<p className="tp-empty">Загружаем тарифы…</p>}
           <p className="tp-credit-note">Тариф действует один календарный месяц, без автопродления.</p>
           {subscriptionPurchase.isReceiptEmailRequired&&<div className="tp-credit-receipt">
             <input type="email" value={subscriptionPurchase.receiptEmail}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { subscriptionEndDate } from '../src/config/subscription-plans.js';
+import { subscriptionEndDate, SUBSCRIPTION_PLANS, SUBSCRIPTION_FEATURES } from '../src/config/subscription-plans.js';
 import { reconcileSubscriptionPurchaseFromYooKassa } from '../src/services/subscription-purchase.service.js';
 
 test('month boundaries clamp correctly, including leap years', () => {
@@ -117,5 +117,15 @@ test('mismatched amount, plan and shop cannot activate a subscription', async ()
   } finally {
     if (prior === undefined) delete process.env.YOOKASSA_SHOP_ID;
     else process.env.YOOKASSA_SHOP_ID = prior;
+  }
+});
+
+
+test('new subscriptions use rounded prices and exact monthly allowances', () => {
+  assert.deepEqual(SUBSCRIPTION_PLANS.map(p=>[p.key,p.creditsAmount,p.price,p.amountKopecks]), [['start',3000,290,29000],['pro',6000,590,59000],['max',13000,1290,129000]]);
+  for (const p of SUBSCRIPTION_PLANS) {
+    assert.equal(SUBSCRIPTION_FEATURES[p.key][0], p.creditsAmount.toLocaleString('ru-RU')+' кредитов в месяц');
+    assert.ok(!SUBSCRIPTION_FEATURES[p.key].some(f=>/Luna|Terra|Sol|Astra/.test(f)));
+    assert.equal(SUBSCRIPTION_FEATURES[p.key].some(f=>f.includes('изображений')),p.key==='max');
   }
 });
