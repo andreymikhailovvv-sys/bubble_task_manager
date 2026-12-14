@@ -447,7 +447,8 @@ test('overview progress uses local disclosures and rating opens an accessible de
   assert.match(rating,/<dialog ref=\{dialog\}/);
   assert.match(rating,/showModal\(\)/);
   assert.match(rating,/details\.map/);
-  assert.match(rating,/onClose=\{\(\)=>trigger\.current\?\.focus/);
+  assert.match(rating,/onClose=\{\(\)=>\{setDetailsOpen\(false\);trigger\.current\?\.focus\(\{preventScroll:true\}\)/);
+  assert.match(rating,/\{detailsOpen&&<RatingStrikeSummary/);
   assert.match(testPage,/className="tp-overview-duo"/);
   assert.match(testPage,/tp-progress-local/);
   assert.match(testPage,/key: 'calendar', title: 'Календарь'/);

@@ -171,7 +171,9 @@ test('completed matches stay searchable but render last in a separate group, ric
   assert.doesNotMatch(results.task[0].preview, /<\/?(?:h2|li)>/);
   assert.match(results.task[0].preview, /Важный маршрут/);
   const component = await readFile(new URL('../../client/src/components/WorkspaceGlobalSearch.tsx', import.meta.url), 'utf8');
-  assert.match(component, /Завершённые задачи, подзадачи и события/);
+  assert.match(component, /Завершённые задачи и подзадачи/);
+  assert.match(component, /События и напоминания/);
+  assert.doesNotMatch(component, /Завершённые задачи, подзадачи и события/);
   assert.match(component, /\.\.\.results\.closed/);
 });
 
