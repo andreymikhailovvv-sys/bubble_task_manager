@@ -141,7 +141,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
     if (next && !subscriptionAllowed) { setError('Автомониторинг недоступен на вашем тарифе. Требуется подписка «Максимум».'); return; }
     setSaving(true); setError('');
     try {
-      const task = await api.updateTask(taskId, { aiMonitoringEnabled: next, aiMonitoringModel: showModelSelection?monitorModel:DEFAULT_TASK_AI_CHAT_MODEL });
+      const task = await api.updateTask(taskId, { aiMonitoringEnabled: next, ...(showModelSelection?{aiMonitoringModel:monitorModel}:next?{aiMonitoringModel:DEFAULT_TASK_AI_CHAT_MODEL}:{}) });
       setMonitorEnabled(task.aiMonitoringEnabled === true);
       setMonitorModel(task.aiMonitoringModel ?? monitorModel);
       onTaskUpdated?.(task);
@@ -154,7 +154,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
   };
 
   const updateMonitoringModel = async (next: AiChatModel) => {
-    if (!allowed || saving || next === monitorModel) return;
+    if (!showModelSelection || !allowed || saving || next === monitorModel) return;
     setSaving(true); setError('');
     try {
       const task = await api.updateTask(taskId, { aiMonitoringModel: next });

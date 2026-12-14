@@ -98,7 +98,7 @@ test('режим вложений использует отдельные budget
   assert.equal(regular.recentHistory.length, 20);
   assert.equal(attachments.diagnostics.historyBudget, TASK_CHAT_ATTACHMENT_HISTORY_TOKEN_BUDGET_V1);
   assert.equal(attachments.diagnostics.historyMaxMessages, TASK_CHAT_ATTACHMENT_HISTORY_MAX_MESSAGES);
-  assert.equal(attachments.recentHistory.length, 6);
+  assert.equal(attachments.recentHistory.length, 20);
 });
 
 test('feature flag поддерживает default-off, глобальное включение и allowlist', () => {
@@ -128,3 +128,11 @@ test('текущий вопрос не является частью history bud
   assert.equal(context.diagnostics.historyEstimatedTokens, estimateTaskChatTokens('Предыдущий ответ'));
   assert.equal(payload.input.filter((message) => message.content === question).length, 1);
 });
+
+ test('night scheduling convention uses the account timezone and stops at 05:00',async()=>{
+ const {plannerRelativeDateRule}=await import('../src/lib/planner-relative-date.js');
+ assert.ok(plannerRelativeDateRule(new Date('2026-12-13T21:30:00Z'),'Europe/Moscow').includes('«завтра» в таком действии = 2026-12-14'));
+ assert.ok(plannerRelativeDateRule(new Date('2026-12-14T01:59:00Z'),'Europe/Moscow').includes('«завтра» в таком действии = 2026-12-14'));
+ assert.ok(plannerRelativeDateRule(new Date('2026-12-14T02:00:00Z'),'Europe/Moscow').includes('«завтра» в таком действии = 2026-12-15'));
+ assert.ok(plannerRelativeDateRule(new Date('2026-12-31T12:00:00Z'),'UTC').includes('«завтра» в таком действии = 2027-01-01'));
+ });

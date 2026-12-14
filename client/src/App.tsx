@@ -7643,7 +7643,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               <div className="focus-task-ai-header flex shrink-0 items-center justify-between gap-3">
                 <div className="min-w-0 flex shrink-0 items-center gap-2"><Bot size={18} className="focus-task-ai-bot-icon shrink-0" /><h3 className="truncate font-semibold ai-panel-title">Помощь ИИ</h3></div>
                 <div className="focus-task-ai-header-actions flex min-w-0 items-center justify-end gap-2">
-                  {!guidedFocusMode && <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} showModelSelection={false} taskId={focusActiveTask.id}
+                  {!guidedFocusMode && <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusActiveTask.id} showModelSelection={false}
                     model={focusActiveTask.aiMonitoringModel}
                     generation={focusActiveTask.aiMonitoringGeneration}
                     enabled={focusActiveTask.aiMonitoringEnabled === true}
@@ -7694,7 +7694,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               </div>
               <div className="task-ai-fullscreen-actions flex shrink-0 flex-wrap items-center justify-end gap-3">
                 <div className="task-ai-fullscreen-monitor shrink-0">
-                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} showModelSelection={false} taskId={focusActiveTask.id}
+                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusActiveTask.id} showModelSelection={false}
                     model={focusActiveTask.aiMonitoringModel}
                     generation={focusActiveTask.aiMonitoringGeneration}
                     enabled={focusActiveTask.aiMonitoringEnabled === true}
@@ -8850,7 +8850,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 <div>
                   <p className="flex items-center gap-2 text-sm font-semibold ai-panel-title"><Bot size={16} /><span className="focused-task-ai-toolbar-title">Помощь ИИ</span></p>
                 </div>
-                <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} showModelSelection={false} tourStage={activeTourStep === 'ai-monitor-model' ? 'model' : activeTourStep === 'ai-monitor-button' ? 'button' : null} taskId={focusedTask.id}
+                <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} tourStage={activeTourStep === 'ai-monitor-model' ? 'model' : activeTourStep === 'ai-monitor-button' ? 'button' : null} taskId={focusedTask.id} showModelSelection={false}
                   model={focusedTask.aiMonitoringModel}
                   generation={focusedTask.aiMonitoringGeneration}
                   enabled={focusedTask.aiMonitoringEnabled === true}
@@ -9671,7 +9671,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               </div>
               <div className="task-ai-fullscreen-actions flex shrink-0 flex-wrap items-center justify-end gap-3">
                 <div className="task-ai-fullscreen-monitor shrink-0">
-                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} showModelSelection={false} taskId={focusedTask.id}
+                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusedTask.id} showModelSelection={false}
                     model={focusedTask.aiMonitoringModel}
                   generation={focusedTask.aiMonitoringGeneration}
                     enabled={focusedTask.aiMonitoringEnabled === true}

@@ -717,6 +717,16 @@ try {
   await richPanel.getByRole('button',{name:'Обычный текст',exact:true}).click();
   assert.equal(await richEditor.locator('.note-checklist,strong,b,h1,h2,u,em,s').count(),0);
   assert.equal(await richEditor.innerText(),'Первая строка\nВторая строка');
+  await richEditor.evaluate(node=>{
+    node.innerHTML='<div class="note-checklist"><div class="note-checkbox-item"><input type="checkbox" contenteditable="false"><span>Начало конец</span></div><div class="note-checkbox-item"><input type="checkbox" contenteditable="false"><span>Соседняя строка</span></div></div>';
+    node.focus();const range=document.createRange();range.setStart(node.querySelector('.note-checkbox-item > span').firstChild,7);range.collapse(true);
+    getSelection().removeAllRanges();getSelection().addRange(range);
+    const clipboardData=new DataTransfer();clipboardData.setData('text/plain','Первая\nВторая\nТретья');
+    node.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  });
+  assert.equal(await richEditor.locator('.note-checkbox-item').count(),4,'Multiline paste should create sibling items');
+  assert.equal(await richEditor.locator('.note-checkbox-item .note-checkbox-item').count(),0);
+  assert.deepEqual(await richEditor.locator('.note-checkbox-item > span').allTextContents(),['Начало Первая','Вторая','Третьяконец','Соседняя строка']);
   await richEditor.evaluate((node,html)=>{node.innerHTML=html;node.dispatchEvent(new Event('input',{bubbles:true}));},previousHtml);
   console.log('[Rich editor] PASS: flat checklist, repeat format and reset');
   const simpleLauncher=page.locator('.tp-floating-layer .tp-mascot');
