@@ -644,6 +644,7 @@ export type MascotWardrobeState = { userId:string; rank:number; expiresAt:string
 export const api = {
   getAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)),
   applyAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)+'/apply',{method:'POST'}),
+  getTaskCompletionRewards:()=>request<{userId:string;rewards:{id:string;scope:'daily'|'all';bonus:number}[]}>('/api/planner/task-completion-rewards'),
   getPlannerStrike: () => request<import('./strikeMode').StrikeStatus>('/api/planner/strike'),
   getPlannerAchievements: () => request<import('./achievementChanges').AchievementProgress>('/api/planner/achievements'),
   recordAchievementFocus: (sessionId:string,action:'start'|'tick'|'stop') => request<{accepted:boolean}>('/api/planner/achievements/focus',{method:'POST',body:JSON.stringify({sessionId,action})}),

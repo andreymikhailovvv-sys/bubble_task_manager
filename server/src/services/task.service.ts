@@ -1,4 +1,4 @@
-import { grantCompletedStageGoalRating } from './ai-request-rating.service.js';
+import { grantCompletedStageGoalRating, grantTaskCompletionRewards } from './ai-request-rating.service.js';
 import { requireSubscriptionFeature } from './subscription-access.service.js';
 import { Prisma, type Prisma as PrismaTypes } from '@prisma/client';
 import { createCollaborationInviteToken } from '../lib/collaboration-security.js';
@@ -666,6 +666,7 @@ export const taskService = {
       let finalTask = updatedTask;
       const statusBefore = ownMember?.statusOverride ?? currentTask.status;
       const statusAfter = input.status ?? statusBefore;
+      const completedDueDates:(Date|null)[]=[currentTask.dueDate];
       const details = {
         beforeStatus: statusBefore, afterStatus: statusAfter,
         ...(statusBefore !== statusAfter ? { source: context.source ?? 'internal' } : {}),
@@ -694,8 +695,9 @@ export const taskService = {
       } else if (input.status === 'DONE' && !currentTask.parentTaskId) {
         const autoCompleted = await tx.task.findMany({
           where: { parentTaskId: id, status: { not: 'DONE' } },
-          select: { id: true, status: true, title: true }
+          select: { id: true, status: true, title: true, dueDate:true }
         });
+        completedDueDates.push(...autoCompleted.map(item=>item.dueDate));
         await tx.task.updateMany({
           where: { parentTaskId: id, status: { not: 'DONE' } },
           data: { status: 'DONE', telegramNotifiedAt: null }
@@ -725,6 +727,7 @@ export const taskService = {
       if(finalTask.goalId&&currentTask.status!=='DONE'&&finalTask.status==='DONE'&&input.status==='DONE'){
         await grantCompletedStageGoalRating(tx,finalTask.userId,finalTask.goalId);
       }
+      if(currentTask.taskType==='TASK'&&statusBefore!=='DONE'&&statusAfter==='DONE')await grantTaskCompletionRewards(tx,userId,completedDueDates);
       return finalTask;
     });
 
