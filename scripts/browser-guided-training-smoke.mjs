@@ -81,6 +81,9 @@ try {
     let payload={};
     if(path==='/api/auth/me'||path==='/api/economic/session')payload={user};
     else if(path==='/api/economic/snapshot')payload={accounts:[],recent:[],debts:[],loans:[],categories:[],assistantMessages:[],totals:{balanceMinor:'0',monthIncomeMinor:'0',monthExpenseMinor:'0',operationCount:0,topExpenseCategory:null,topExpenseCategoryMinor:'0'}};
+    // The overview fetches its own paginated operations after the snapshot.
+    // Return the same empty-account contract as the real Economic API.
+    else if(path==='/api/economic/operations'&&method==='GET')payload={operations:[],nextCursor:null,totals:{receivedMinor:'0',spentMinor:'0',netMinor:'0'}};
     else if(/^\/api\/training\/windows\/[^/]+\/claim$/.test(path)){
       const lesson=path.split('/')[4],marker=lesson+'-seen-v1';
       const show=!user.completedLessonIds.includes(marker)&&!user.completedLessonIds.includes('window-training-disabled-v1');
