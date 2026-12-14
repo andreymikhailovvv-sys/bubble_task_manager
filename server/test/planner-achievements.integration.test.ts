@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {prisma} from '../src/db/prisma.js';
 import {getPlannerAchievements} from '../src/services/planner-achievements.service.js';
-test('achievement migration excludes history and preserves unique post-launch task completions',async()=>{
+test('task migration excludes old events while habit streaks include historical scheduled days',async()=>{
  assert.ok(process.env.DATABASE_URL?.startsWith('postgresql://'));
  const activation=await prisma.plannerAchievementLevel.findUniqueOrThrow({where:{level:1}});
  const user=await prisma.user.create({data:{email:'achievement-'+randomUUID()+'@example.test',timeZone:'UTC'}});
@@ -19,12 +19,14 @@ test('achievement migration excludes history and preserves unique post-launch ta
    await completion(task.id);await completion(task.id);await completion(subtask.id);await completion(event.id);
    let progress=await getPlannerAchievements(user.id);
    assert.equal(progress.tasks,1);assert.equal(progress.subtasks,1);assert.equal(progress.habitStreak,0);
-   const habit=await prisma.habit.create({data:{userId:user.id,name:'Habit',targetCount:2}});
+   const yesterday=new Date(Date.now()-86400000);
+   const historicalKey=yesterday.toISOString().slice(0,10);
+   const habit=await prisma.habit.create({data:{userId:user.id,name:'Habit',targetCount:2,createdAt:new Date(yesterday.getTime()-86400000)}});
    const today=new Date().toISOString().slice(0,10);
-   await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:today,amount:2,targetAtCompletion:2,createdAt:old,completedAt:old}});
-   assert.equal((await getPlannerAchievements(user.id)).habitStreak,0);
+   await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:historicalKey,amount:2,targetAtCompletion:2,createdAt:yesterday,completedAt:yesterday}});
+   assert.equal((await getPlannerAchievements(user.id)).habitStreak,1,'A genuine historical completion counts without a post-launch event');
    await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:today,amount:1,targetAtCompletion:2}});
-   assert.equal((await getPlannerAchievements(user.id)).habitStreak,0);
+   assert.equal((await getPlannerAchievements(user.id)).habitStreak,1,'An incomplete current day does not extend the series');
    assert.equal(await prisma.plannerAchievementEvent.count({where:{userId:user.id,kind:'habitDays'}}),0);
    // A real completion can arrive after a transaction starts. The old trigger
    // compared against the frozen transaction timestamp and lost the day.
@@ -36,7 +38,7 @@ test('achievement migration excludes history and preserves unique post-launch ta
    });
    progress=await getPlannerAchievements(user.id);
    assert.equal(await prisma.plannerAchievementEvent.count({where:{userId:user.id,kind:'habitDays'}}),1);
-   assert.equal(progress.habitStreak,1);
+   assert.equal(progress.habitStreak,2,'Completing today extends yesterday’s series');
    const futureHabit=await prisma.habit.create({data:{userId:user.id,name:'Future',targetCount:1}});
    await prisma.habitCompletion.create({data:{userId:user.id,habitId:futureHabit.id,dateKey:today,amount:1,targetAtCompletion:1,completedAt:new Date(Date.now()+60_000)}});
    assert.equal(await prisma.plannerAchievementEvent.count({where:{userId:user.id,kind:'habitDays'}}),1);
@@ -55,8 +57,17 @@ test('unlock is per-account, preserves completed rewards and deduplicates new no
      const task=await prisma.task.create({data:{userId:user.id,title:'Task '+i}});
      await prisma.plannerAchievementTask.create({data:{userId:user.id,level:1,taskId:task.id,isSubtask:i>=5}});
    }
+   const stale=await getPlannerAchievements(user.id);
+   assert.equal(stale.level,2,'A cached streak without an active habit must not unlock a level');
+   assert.equal(stale.items.find(i=>i.key==='habitStreak')?.value,0);
+   const base=Date.now();
+   const habit=await prisma.habit.create({data:{userId:user.id,name:'Active historical habit',targetCount:1,createdAt:new Date(base-6*86400000)}});
+   for(const offset of [4,3]){
+     const completedAt=new Date(base-offset*86400000);
+     await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:completedAt.toISOString().slice(0,10),amount:1,targetAtCompletion:1,createdAt:completedAt,completedAt}});
+   }
    const first=await getPlannerAchievements(user.id);
-   assert.equal(first.level,3);
+   assert.equal(first.level,3,'The best historical series counts even after a break');
    assert.equal(first.levels[0].status,'completed');
    assert.deepEqual(first.levels[0].items.map(i=>i.value),[1,1,1]);
    assert.equal(first.levels[0].rewards.length,2);

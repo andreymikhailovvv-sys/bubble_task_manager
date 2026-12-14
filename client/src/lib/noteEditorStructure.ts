@@ -201,6 +201,14 @@ export function clearNoteInlineSelection(editor:HTMLElement,range:Range):boolean
   if(node.contains(range.startContainer)){selected.setStart(range.startContainer,range.startOffset);before.setEnd(range.startContainer,range.startOffset);}
   if(node.contains(range.endContainer)){selected.setEnd(range.endContainer,range.endOffset);after.setStart(range.endContainer,range.endOffset);}
   const prefix=before.cloneContents(),suffix=after.cloneContents(),plain=document.createDocumentFragment();
+  // cloneContents preserves partially selected ancestors even when their
+  // intersection with the remaining text is empty. Remove these empty inline
+  // wrappers bottom-up; leave spaces, line breaks and unselected text intact.
+  for(const fragment of [prefix,suffix]){
+   for(const element of Array.from(fragment.querySelectorAll('a,b,strong,i,em,u,s,del,strike,span,font')).reverse()){
+    if(!element.textContent&&!element.querySelector('br'))element.remove();
+   }
+  }
   const unwrap=(part:Node)=>{if(part.nodeType===Node.TEXT_NODE)plain.append(document.createTextNode(part.textContent??''));else if(part instanceof Element&&part.tagName==='BR')plain.append(document.createElement('br'));else Array.from(part.childNodes).forEach(unwrap);};
   unwrap(selected.cloneContents());
   return {node,prefix,suffix,plain};
