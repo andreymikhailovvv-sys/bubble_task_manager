@@ -185,3 +185,32 @@ export function pasteIntoNoteChecklist(editor:HTMLElement,text:string):boolean{
  if(caretNode){const caret=document.createRange();caret.setStart(caretNode,caretNode.length);caret.collapse(true);selection.removeAllRanges();selection.addRange(caret);}
  return true;
 }
+
+/** Clear just selected inline text inside ordinary paragraphs. Reconstruct the
+ * prefix and suffix with their original wrappers, avoiding browser-dependent
+ * removeFormat and preserving styles on the unselected parts of the line. */
+export function clearNoteInlineSelection(editor:HTMLElement,range:Range):boolean{
+ if(range.collapsed)return false;
+ const expanded=noteEditorBlockRange(editor,range);
+ const blocks=Array.from(editor.childNodes).slice(expanded.startOffset,expanded.endOffset);
+ if(!blocks.length||blocks.some(node=>!(node instanceof HTMLElement)||!node.matches('div,p')||node.className||node.hasAttribute('style')||node.querySelector('div,p,h1,h2,ul,ol,li,.note-checkbox-item,.note-checklist')))return false;
+ const plans=blocks.map(node=>{
+  const selected=document.createRange();selected.selectNodeContents(node);
+  const before=document.createRange();before.selectNodeContents(node);before.collapse(true);
+  const after=document.createRange();after.selectNodeContents(node);after.collapse(false);
+  if(node.contains(range.startContainer)){selected.setStart(range.startContainer,range.startOffset);before.setEnd(range.startContainer,range.startOffset);}
+  if(node.contains(range.endContainer)){selected.setEnd(range.endContainer,range.endOffset);after.setStart(range.endContainer,range.endOffset);}
+  const prefix=before.cloneContents(),suffix=after.cloneContents(),plain=document.createDocumentFragment();
+  const unwrap=(part:Node)=>{if(part.nodeType===Node.TEXT_NODE)plain.append(document.createTextNode(part.textContent??''));else if(part instanceof Element&&part.tagName==='BR')plain.append(document.createElement('br'));else Array.from(part.childNodes).forEach(unwrap);};
+  unwrap(selected.cloneContents());
+  return {node,prefix,suffix,plain};
+ });
+ let first:Node|null=null,last:Node|null=null;
+ for(const {node,prefix,suffix,plain} of plans){
+  if(plain.firstChild){first??=plain.firstChild;last=plain.lastChild;}
+  node.replaceChildren(prefix,plain,suffix);
+  if(!node.hasChildNodes())node.append(document.createElement('br'));
+ }
+ if(first&&last){const next=document.createRange();next.setStartBefore(first);next.setEndAfter(last);const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(next);}
+ return true;
+}
