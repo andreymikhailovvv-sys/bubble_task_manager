@@ -894,6 +894,14 @@ try {
       const subtask=week.locator('[data-tp-calendar-task="'+tasks[4].id+'"]');
       await subtask.waitFor();
       assert.equal(await subtask.evaluate(node=>node.style.getPropertyValue('--tp-calendar-task-color')),spheres[0].color,'Subtask without a stored sector inherits the parent color');
+      const paint=await subtask.evaluate(node=>{
+        const stripe=node.querySelector('.tp-calendar-entry-mark');
+        const root=node.closest('.tp-workspace');
+        const style=getComputedStyle(node);
+        return {background:style.backgroundColor,border:style.borderTopColor,stripe:getComputedStyle(stripe).backgroundColor,light:root.classList.contains('tp-light')};
+      });
+      assert.equal(paint.stripe,'rgb(139, 92, 246)','Only the stripe uses the inherited sector color');
+      assert.equal(paint.background,paint.light?'rgb(241, 245, 249)':'rgb(48, 58, 72)','Subtask background remains neutral');
     }
     const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
     await card.waitFor();

@@ -1139,3 +1139,18 @@ test('simple workspace uses shared module rail, card-level hover and correct cap
  assert.ok(capabilities.includes("title==='Электронная почта'||title==='Чтение и отправка сообщений')return {name:'Про'"));
  assert.ok(read('../src/TestPageCalendar.tsx').includes('calendarEntryColor(task,taskById,sphereColors)'));
 });
+
+test('calendar subtasks retain neutral surfaces and show the parent sector only on the left stripe',()=>{
+ const calendar=read('../src/TestPageCalendar.tsx');
+ assert.ok(calendar.includes('calendarEntryColor(task,taskById,sphereColors)'));
+ assert.ok(calendar.includes('className="tp-calendar-entry-mark" style={{background:color}}'));
+ for(const theme of ['light','dark']){
+  const selector='.tp-root.tp-workspace.tp-'+theme+' .tp-calendar-entry[data-calendar-kind=subtask]';
+  const base=styles.split(selector+'{')[1]?.split('}')[0];
+  const hover=styles.split(selector+':hover{')[1]?.split('}')[0];
+  assert.ok(base&&hover);
+  assert.match(base,/background:#[0-9a-f]{6};border-color:#[0-9a-f]{6}/);
+  assert.match(hover,/background:#[0-9a-f]{6};border-color:#[0-9a-f]{6}/);
+  assert.ok(!base.includes('--tp-calendar-task-color')&&!hover.includes('--tp-calendar-task-color'));
+ }
+});
