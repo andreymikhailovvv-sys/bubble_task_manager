@@ -81,6 +81,9 @@ try {
     let payload={};
     if(path==='/api/auth/me'||path==='/api/economic/session')payload={user};
     else if(path==='/api/economic/snapshot')payload={accounts:[],recent:[],debts:[],loans:[],categories:[],assistantMessages:[],totals:{balanceMinor:'0',monthIncomeMinor:'0',monthExpenseMinor:'0',operationCount:0,topExpenseCategory:null,topExpenseCategoryMinor:'0'}};
+    // The overview fetches its own paginated operations after the snapshot.
+    // Return the same empty-account contract as the real Economic API.
+    else if(path==='/api/economic/operations'&&method==='GET')payload={operations:[],nextCursor:null,totals:{receivedMinor:'0',spentMinor:'0',netMinor:'0'}};
     else if(/^\/api\/training\/windows\/[^/]+\/claim$/.test(path)){
       const lesson=path.split('/')[4],marker=lesson+'-seen-v1';
       const show=!user.completedLessonIds.includes(marker)&&!user.completedLessonIds.includes('window-training-disabled-v1');
@@ -419,6 +422,13 @@ try {
   await primary.waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await primary.waitFor({state:'visible',timeout:30000});
+  const moduleRail=page.getByRole('navigation',{name:'Переключение модулей'});
+  await moduleRail.getByRole('link',{name:'Экономыч AI'}).click();
+  await page.waitForURL('**/economic');
+  await page.locator('.econ-main').waitFor({state:'visible',timeout:30000});
+  await moduleRail.getByRole('link',{name:'Планировыч AI'}).click();
+  await page.waitForURL('**/?enter=1');
+  await primary.waitFor({state:'visible',timeout:30000});
   await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Настройки',exact:true}).click();
   const professionalSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
   await professionalSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
@@ -430,12 +440,18 @@ try {
   tasks[0].dueDate=new Date(dayNow).toISOString();
   if(tasks[2])tasks[2].dueDate=new Date(dayNow+dayMs).toISOString();
   if(tasks[3])tasks[3].dueDate=new Date(dayNow+3*dayMs).toISOString();
-  if(tasks[4])Object.assign(tasks[4],{parentTaskId:tasks[0].id,dueDate:new Date(dayNow).toISOString()});
+  if(tasks[4])Object.assign(tasks[4],{parentTaskId:tasks[0].id,sphereId:null,dueDate:new Date(dayNow).toISOString()});
   if(tasks[5])Object.assign(tasks[5],{parentTaskId:tasks[0].id,dueDate:new Date(dayNow+dayMs).toISOString()});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
+  await moduleRail.getByRole('link',{name:'Экономыч AI'}).click();
+  await page.waitForURL('**/economic');
+  await page.locator('.econ-main').waitFor({state:'visible',timeout:30000});
+  await moduleRail.getByRole('link',{name:'Планировыч AI'}).click();
+  await page.waitForURL('**/?enter=1');
+  await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   assert.deepEqual(modeWrites,['professional','simple']);
-  console.log('[Workspace mode] PASS: default, both switches, remembered homepage');
+  console.log('[Workspace mode] PASS: default, both switches and Economic round trips preserve account choice');
   const period=page.getByRole('group',{name:'Период задач на обзоре'});
   const myRows=page.locator('.tp-overview-task-list .tp-task-open');
   const upcomingRows=page.locator('.tp-upcoming-list .tp-task-open');
@@ -542,6 +558,11 @@ try {
     assert.equal(hovered.shadow,inline.shadow,'Hover does not add a glow');
     assert.equal(hovered.filter,'none');
     assert.deepEqual(await inlineCreate.boundingBox(),before,'Hover must not move or resize the button');
+    await page.mouse.move(1,1);
+    const hoverCard=page.locator('.tp-overview-duo > .tp-rating-card');
+    const cardPaint=await readPaint(hoverCard);
+    await hoverCard.hover();
+    await page.waitForFunction(old=>getComputedStyle(document.querySelector('.tp-overview-duo > .tp-rating-card')).boxShadow!==old,cardPaint.shadow);
     await page.mouse.move(1,1);
   }
   console.log('[Reference canvas] PASS: both themes, action hierarchy and stable hover');
@@ -855,7 +876,11 @@ try {
   assert.equal(groupPaint.background,'rgb(252, 251, 255)','New group must use neutral surface');
   console.log('[Simple note controls] PASS');
   if(tasks[6]){
-    tasks[6].dueDate=new Date().toISOString();
+    // Use a stable middle-of-day Moscow time rather than the CI runner's
+    // current hour (which may put the drag next to the sticky header or
+    // the end of the scrollable grid).
+    const calendarDay=new Intl.DateTimeFormat('sv-SE',{timeZone:user.timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    tasks[6].dueDate=new Date(calendarDay+'T12:15:00+03:00').toISOString();
     // Force several tasks into the same hour to exercise intrinsic track sizing.
     for(const task of tasks.slice(7,11))task.dueDate=tasks[6].dueDate;
     await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
@@ -865,6 +890,11 @@ try {
     assert.equal(await page.getByRole('button',{name:'Месяц',exact:true}).getAttribute('aria-pressed'),'true');
     await page.getByRole('button',{name:'Неделя',exact:true}).click();
     const week=page.locator('.tp-full-calendar .tp-calendar-week');
+    if(tasks[4]){
+      const subtask=week.locator('[data-tp-calendar-task="'+tasks[4].id+'"]');
+      await subtask.waitFor();
+      assert.equal(await subtask.evaluate(node=>node.style.getPropertyValue('--tp-calendar-task-color')),spheres[0].color,'Subtask without a stored sector inherits the parent color');
+    }
     const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
     await card.waitFor();
     const original=tasks[6].dueDate;
@@ -880,8 +910,37 @@ try {
       });
     });
     assert.ok(hourLayout.every(Boolean),'All task cards must fit inside the hour track, including in the taller scroll viewport');
-    await card.scrollIntoViewIfNeeded();
-    await card.dragTo(target);
+    // Center both rows inside the actual scrolling grid before beginning the
+    // native mouse drag. Playwright dragTo may scroll the target after
+    // mousedown, moving the source or putting it below the sticky header.
+    await target.evaluate((node,id)=>{
+      const grid=node.closest('.tp-calendar-grid');
+      const source=grid.querySelector('[data-tp-calendar-task="'+id+'"]');
+      const outer=grid.getBoundingClientRect(),a=source.getBoundingClientRect(),b=node.getBoundingClientRect();
+      grid.scrollTop+=((a.top+b.bottom)/2)-(outer.top+outer.height/2);
+    },tasks[6].id);
+    const from=await card.boundingBox(),to=await target.boundingBox();
+    assert.ok(from&&to,'Both drag endpoints must have geometry');
+    const start={x:from.x+from.width/2,y:from.y+from.height/2};
+    const end={x:to.x+to.width/2,y:to.y+to.height/2};
+    const hits=await page.evaluate(({start,end,id,time})=>({
+      source:document.elementFromPoint(start.x,start.y)?.closest('[data-tp-calendar-task]')?.getAttribute('data-tp-calendar-task')===id,
+      target:document.elementFromPoint(end.x,end.y)?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time
+    }),{start,end,id:tasks[6].id,time:nextTime});
+    assert.deepEqual(hits,{source:true,target:true},'Both drag endpoints must be unobstructed');
+    await page.mouse.move(start.x,start.y);
+    await page.mouse.down();
+    try{
+      await page.mouse.move(start.x+4,start.y+8,{steps:4});
+      await page.mouse.move(end.x,end.y,{steps:12});
+      // Chromium needs a second mousemove over the target to send dragover.
+      await page.mouse.move(end.x+1,end.y);
+      await page.waitForFunction(({day,time})=>document.querySelector('[data-calendar-day="'+day+'"] [data-calendar-drop-time="'+time+'"]')?.classList.contains('is-drop-active'),{day:source.day,time:nextTime});
+      const request=page.waitForRequest(req=>req.method()==='PATCH'&&new URL(req.url()).pathname==='/api/tasks/'+tasks[6].id);
+      await page.mouse.up();
+      const saved=await request;
+      assert.equal(saved.postDataJSON().dueDate,new Date(source.day+'T'+nextTime+':00+03:00').toISOString(),'Drag must submit the exact local hour');
+    }finally{await page.mouse.up();}
     await page.waitForFunction(({id,time})=>document.querySelector('[data-tp-calendar-task="'+id+'"]')?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time,{id:tasks[6].id,time:nextTime});
     assert.notEqual(tasks[6].dueDate,original,'Week drag must persist the actual new deadline');
     console.log('[Simple weekly drag] PASS: precise hour drop persisted');

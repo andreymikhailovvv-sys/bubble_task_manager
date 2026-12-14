@@ -1125,3 +1125,17 @@ test('both planner surfaces expose the strike series and compact replies; task a
  assert.ok(speech.includes('parseTaskReferencesInLine'));
  assert.ok(speech.includes('window.setTimeout(()=>setReply(\'\'),10000)'));
 });
+
+test('simple workspace uses shared module rail, card-level hover and correct capability tiers',()=>{
+ const capabilities=read('../src/TestPageCapabilities.tsx');
+ const rail=read('../src/components/ModuleRail.tsx');
+ const navigation=read('../src/components/PlannerNavigation.tsx');
+ assert.ok(testPage.includes('<ModuleRail active="planner"/>'));
+ assert.ok(rail.includes('href={plannerModuleHref}'));
+ assert.ok(navigation.includes('href={plannerModuleHref}'));
+ assert.ok(!navigation.includes('target="_blank"'));
+ assert.ok(styles.includes('.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar):hover'));
+ assert.ok(styles.includes('var(--tp-depth-neutral-hover))!important'));
+ assert.ok(capabilities.includes("title==='Электронная почта'||title==='Чтение и отправка сообщений')return {name:'Про'"));
+ assert.ok(read('../src/TestPageCalendar.tsx').includes('calendarEntryColor(task,taskById,sphereColors)'));
+});

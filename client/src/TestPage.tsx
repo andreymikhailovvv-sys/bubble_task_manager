@@ -2,6 +2,7 @@ import { TestPageGoals } from './TestPageGoals';
 import { completedGoalTransitions } from './lib/plannerGoalProgress';
 import { SharedTaskIcon, TestPageCollaboration, TestPageInvitation, TestPageSubtaskComments } from './TestPageCollaboration';
 import { ModuleSwitcher } from './components/PlannerNavigation';
+import ModuleRail from './components/ModuleRail';
 import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
 import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
@@ -824,6 +825,7 @@ export default function TestPage() {
   const bulkPostpone=()=> <div className="tp-bulk-postpone"><button type="button" disabled={!!postponing||!overdueItems.some(canPostpone)} onClick={()=>void postpone(overdueItems,'all')}>{postponing==='all'?'Переносим…':'Отложить все'}</button><TestPageLocalDetails label="Как работает перенос" className="tp-bulk-help" buttonClassName="tp-bulk-help-button" trigger={<CircleHelp size={15}/>}><p>{BULK_POSTPONE_HELP}</p></TestPageLocalDetails></div>;
 
   return <div data-theme={theme} className={'tp-root tp-workspace ' + (theme === 'light' ? 'tp-light' : 'tp-dark')}>
+    <ModuleRail active="planner"/>
     <div className="tp-shell">
       <aside className={'tp-sidebar' + (menuOpen ? ' is-open' : '')}>
         <a className="tp-brand" href="/test-page"><span className="tp-brand-icon"><ListTodo size={25}/></span><span><strong>Планировыч AI</strong><small>Личное пространство</small></span></a>
@@ -839,7 +841,7 @@ export default function TestPage() {
       <main ref={mainRef} className={"tp-main"+(section==='calendar'?" tp-main-calendar":"")}>
         <header className="tp-topbar">
           <div className="tp-heading"><button type="button" className="tp-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Разделы"><Menu size={21}/></button>
-            <div><div className="tp-eyebrow"><ModuleSwitcher active="planner"/></div><h1>{section === 'overview' ? 'Обзор продуктивности' : navigation.find(item => item.key === section)?.title}</h1></div></div>
+            <div><div className="tp-eyebrow"><span className="tp-desktop-module-label">ПЛАНИРОВЫЧ AI</span><span className="tp-compact-module-switch"><ModuleSwitcher active="planner"/></span></div><h1>{section === 'overview' ? 'Обзор продуктивности' : navigation.find(item => item.key === section)?.title}</h1></div></div>
           <div className="tp-actions">
             {user&&<div className="tp-global-search">
               <WorkspaceGlobalSearch key={user.id} userId={user.id} value={globalSearch} onChange={setGlobalSearch}

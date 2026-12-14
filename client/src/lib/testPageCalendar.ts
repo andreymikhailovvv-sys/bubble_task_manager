@@ -1,3 +1,4 @@
+import type { Task } from './types';
 export type CalendarMode='day'|'week'|'month';
 const DAY=86400000;
 export function calendarKey(value:Date|string,timeZone:string) {
@@ -45,4 +46,14 @@ export function calendarNowPosition(now:Date,timeZone:string,mode:CalendarMode){
   const hour=local.slice(11,13),minute=Number(local.slice(14,16));
   const step=mode==='day'?15:60;
   return {day:local.slice(0,10),time:local.slice(11),slot:hour+':'+String(Math.floor(minute/step)*step).padStart(2,'0'),percent:(minute%step)/step*100};
+}
+
+/** Subtasks inherit their parent's current sector, even when their own
+ * stored sector is absent or stale. Undated parents remain in the lookup. */
+export function calendarEntryColor(task:Pick<Task,'taskType'|'parentTaskId'|'sphereId'>,taskById:ReadonlyMap<string,Pick<Task,'sphereId'>>,sphereColors:ReadonlyMap<string,string>):string{
+ if(task.taskType==='EVENT')return '#eab308';
+ if(task.taskType==='REMINDER')return '#2586d4';
+ const parent=task.parentTaskId?taskById.get(task.parentTaskId):undefined;
+ const sectorId=parent?parent.sphereId:task.sphereId;
+ return (sectorId?sphereColors.get(sectorId):undefined)||'#64748b';
 }

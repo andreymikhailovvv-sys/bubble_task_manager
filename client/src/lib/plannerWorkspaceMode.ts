@@ -13,3 +13,7 @@ export function isDefaultPlannerLocation(pathname: string, search: string, hash:
     key === 'enter' || key === 'yclid' || key === 'gclid' || key === 'fbclid' ||
     key === '_openstat' || key.startsWith('utm_'));
 }
+
+// Module navigation must use the authenticated default entry, not /professional
+// or a stale copy of the account preference. enter=1 also bypasses the landing.
+export const plannerModuleHref = '/?enter=1';
