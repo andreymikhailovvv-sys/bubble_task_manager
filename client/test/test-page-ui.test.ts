@@ -164,7 +164,10 @@ test('inline Notes uses an external centered editor portal without changing clas
   assert.match(styles, /body:has\(\.tp-root\.tp-light\) \.notes-editor-backdrop/);
 });
 test('task list filter selectors are portalled with explicit theme', () => {
-  assert.match(testPage, /className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu"/);
+  assert.equal((testPage.match(/className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu tp-task-filter-menu"/g)||[]).length,4);
+  for(const theme of ['light','dark']){
+    assert.ok(styles.includes('.tp-task-filter-menu[data-theme="'+theme+'"] :is(.custom-select-option:hover,.custom-select-option:focus-visible,.custom-select-option-active)'));
+  }
   assert.match(styles, /body:has\(\.tp-root\.tp-light\) \.tp-dropdown-menu\[data-theme="light"\]/);
 });
 
