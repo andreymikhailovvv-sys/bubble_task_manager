@@ -30,3 +30,10 @@ test('level completion fires once, including final level, never on initial load'
  assert.equal(completedAchievementLevel(next,final)?.level,10);
  assert.equal(completedAchievementLevel(final,final),null);
 });
+
+ test('completed level carries the rewards of that level rather than the next one',()=>{
+ const items=['a','b','c'].map(key=>({key,title:key,target:1,value:1}));
+ const reward={id:'earned',variant:'planner' as const,kind:'accessory' as const,name:'Награда'};
+ const next:AchievementProgress={...baseline,level:2,previousCompleted:{level:1,items},levels:[{level:1,title:'Первый',status:'completed',items,rewards:[reward]},{level:2,title:'Второй',status:'active',items:[],rewards:[{...reward,id:'later'}]}]};
+ assert.deepEqual(completedAchievementLevel(baseline,next)?.rewards,[reward]);
+ });

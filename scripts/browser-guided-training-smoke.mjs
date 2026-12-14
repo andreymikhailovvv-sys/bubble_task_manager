@@ -834,8 +834,9 @@ try {
     for(const task of tasks.slice(7,11))task.dueDate=tasks[6].dueDate;
     await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
     await page.locator('.tp-overview-task-list').waitFor();
-    await page.getByRole('group',{name:'Вид задач',exact:true}).getByRole('button',{name:'Календарь',exact:true}).click();
-    const week=page.locator('.tp-calendar-compact .tp-calendar-week');
+    assert.equal(await page.locator('.tp-calendar-view-switch').count(),0,'Overview no longer embeds the calendar');
+    await page.locator('.tp-sidebar').getByRole('button',{name:'Календарь',exact:true}).click();
+    const week=page.locator('.tp-full-calendar .tp-calendar-week');
     const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
     await card.waitFor();
     const original=tasks[6].dueDate;

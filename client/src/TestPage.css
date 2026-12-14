@@ -3948,3 +3948,22 @@ body:has(.tp-workspace) .cookie-banner{margin-left:0;margin-right:auto;max-width
 .tp-root .tp-monitor-demo-flow>div{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--tp-border);border-radius:10px;background:var(--tp-panel2);}
 .tp-root .tp-monitor-demo-flow>div>span{display:grid;gap:3px;}
 .tp-root .tp-monitor-demo-flow small{color:var(--tp-muted);}
+
+/* Simple planner: green selection, independent calendar and non-clipped comments. */
+.tp-root.tp-workspace .tp-nav button.selected{background:color-mix(in srgb,var(--tp-positive) 14%,var(--tp-panel));color:var(--tp-positive);border-color:transparent;box-shadow:none;}
+body:has(.tp-workspace.tp-light) .tp-task-filter-menu[data-theme="light"] :is(.custom-select-option:hover,.custom-select-option:focus-visible,.custom-select-option-active){background:#e2f2e9!important;color:#087755!important;}
+body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.custom-select-option:hover,.custom-select-option:focus-visible,.custom-select-option-active){background:#26433b!important;color:#7bd5ae!important;}
+.tp-root.tp-workspace .tp-actions>:is(.tp-top-theme,.tp-about-icon){width:36px;min-width:36px;height:36px;padding:0;justify-content:center;flex:none;}
+.tp-root.tp-workspace .tp-main-calendar{max-width:none;}
+.tp-root.tp-workspace .tp-main-calendar .tp-full-calendar{min-height:0;width:100%;}
+.tp-root.tp-workspace .tp-full-calendar .tp-calendar-grid:is(.tp-calendar-day,.tp-calendar-week){height:calc(100dvh - 180px);min-height:320px;}
+.tp-root.tp-workspace .tp-full-calendar .tp-calendar-month{grid-auto-rows:minmax(153px,1fr);min-height:max(440px,calc(100dvh - 180px));}
+.tp-root .tp-task-row{cursor:pointer;}
+.tp-root .tp-task-row:has(.tp-task-open:focus-visible){outline:2px solid var(--tp-control);outline-offset:2px;}
+.tp-root .tp-task-row .tp-task-open:focus-visible{outline:none!important;}
+/* Grid track compression was cutting off the reply button in long threads. */
+.tp-root .tp-shared-comments{display:flex;flex-direction:column;align-items:stretch;min-height:0;overflow-y:auto;overscroll-behavior:contain;}
+.tp-root .tp-shared-comments>article{flex:0 0 auto;min-height:max-content;overflow:visible;}
+.tp-root .tp-shared-comments>article>p,.tp-root .tp-shared-comments .tp-comment-reply-quote{min-width:0;overflow-wrap:anywhere;}
+.tp-root .tp-shared-comments .tp-comment-reply{align-self:flex-start;}
+.tp-root .tp-chat-list>.tp-chat-turn,.tp-root .tp-chat-list>.tp-ai-progress,.tp-root .tp-chat-list>.tp-chat-system-notice{flex-shrink:0;}

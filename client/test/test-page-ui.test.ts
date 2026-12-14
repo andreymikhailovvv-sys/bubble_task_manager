@@ -445,8 +445,8 @@ test('overview progress uses local disclosures and rating opens an accessible de
   assert.match(rating,/onClose=\{\(\)=>trigger\.current\?\.focus/);
   assert.match(testPage,/className="tp-overview-duo"/);
   assert.match(testPage,/tp-progress-local/);
-  assert.match(testPage,/overviewCalendar==='tasks'/);
-  assert.doesNotMatch(testPage,/overviewCalendar==='subtasks'/);
+  assert.match(testPage,/key: 'calendar', title: 'Календарь'/);
+  assert.doesNotMatch(testPage,/overviewCalendar|tasksCalendar/);
   assert.match(testPage,/<TestPageEventDialog/);
   assert.match(styles,/@keyframes tp-rating-refill/);
 });
@@ -461,7 +461,7 @@ test('window exit keeps the committed React tree until the short transition comp
  assert.match(styles,/@keyframes tp-window-out/);
 });
 
-test('calendar refinement restores minimal scrollbars and uses real classic timeline',()=>{
+test('calendar refinement restores minimal scrollbars and uses a dedicated native calendar',()=>{
  const calendar=read('../src/TestPageCalendar.tsx');
  const main=read('../src/main.tsx');
  assert.match(styles,/::-webkit-scrollbar-button/);
@@ -472,8 +472,8 @@ test('calendar refinement restores minimal scrollbars and uses real classic time
  assert.match(read('../src/TestPageCalendarAdd.tsx'),/createPortal/);
  assert.match(main,/const isClassicTimelineFrame = isTestPageRoute && window\.parent !== window && new URLSearchParams\(window\.location\.search\)\.get\('classicTimeline'\) === '1'/);
  assert.match(main,/isClassicTimelineFrame\s*\? <App timelineOnly \/>\s*: isTestPageRoute\s*\? <TestPage \/>/);
- assert.match(testPage,/classicTimeline=1/);
- assert.match(testPage,/tp-calendar-view-switch/);
+ assert.match(testPage,/tp-full-calendar/);
+ assert.doesNotMatch(testPage,/tp-calendar-view-switch|classicTimeline=1/);
  assert.match(testPage,/tp-overdue-indicator/);
 });
 
@@ -674,7 +674,7 @@ test('simple overview defaults to week and filters both task lists in account ti
  assert.match(testPage,/matchesDeadline\(effectiveDue\(task\),isDone\(task\),overviewPeriod,clock,timeZone\)/);
  assert.match(testPage,/subtasks\.filter\(task=>matchesTaskFilters\(task,overviewFilters,task.dueDate,clock,timeZone\)/);
  assert.match(testPage,/aria-label="Период задач на обзоре"/);
- assert.match(testPage,/overviewCalendar==='tasks'\?calendar\(tasks,true\)/);
+ assert.match(testPage,/section === 'calendar'[\s\S]*?\{calendar\(tasks\)\}/);
 });
 test('simple controls preserve semantic colors, keyboard focus and full-height canvas',()=>{
  const deadline=read('../src/TestPageDeadlineDialog.tsx'),timeline=read('../src/TestPageTimelinePick.tsx'),settings=read('../src/TestPageSettings.tsx'),taskDialog=read('../src/TestPageTaskDialog.tsx'),event=read('../src/TestPageEventDialog.tsx');
@@ -758,7 +758,7 @@ test('simple workspace new focus, chat and filter contracts',()=>{
  assert.match(subtask,/navigate\(onDelete\)/);
  assert.match(chat,/next.length>SIMPLE_CHAT_LIMIT\?next.slice\(-SIMPLE_CHAT_LIMIT\):next/);
  assert.match(chat,/anchoredTurn.current!==streamTurn.key/);
- assert.match(chat,/list.scrollTop=Math.max\(0,anchor.offsetTop-12\)/);
+ assert.match(chat,/anchoredTurn.current=streamTurn.key;\s*list.scrollTop=list.scrollHeight/);
  assert.match(chat,/simpleWorkspace:true/);
  assert.match(proposals,/tp-finance-proposal/);
  assert.match(proposals,/tp-proposal-cancel/);
@@ -779,7 +779,7 @@ test('simple calendar slots, chat downward growth and semantic buttons use the c
  assert.match(chat,/const transcript=useMemo/);
  assert.match(chat,/<\/article>\{!guest&&<div className="ai-message-forward-actions tp-message-actions"/);
  assert.doesNotMatch(chat,/followBottom|onListScroll/);
- assert.match(chat,/tail.style.height=Math.max/);
+ assert.doesNotMatch(chat,/tailRef|tp-chat-tail/);
  assert.match(calendar,/void drop\(day,time\)/);
  assert.match(calendar,/calendarInstant\(day\+\(time\?'T'\+time/);
  assert.match(calendar,/node.animate/);
@@ -888,7 +888,7 @@ test('simple workspace uses semantic depth and opens system notice details',()=>
 test('completion dialogs and anchored subtask attachments use live task data',()=>{
  assert.match(testPage,/tp-progress-dialog-overlay/);
  assert.match(testPage,/todayTasks.filter\(isDone\)/);
- assert.match(testPage,/resetAllFilters\(\);setSection\('tasks'\);setTasksCalendar\(false\)/);
+ assert.match(testPage,/resetAllFilters\(\);setSection\('tasks'\)/);
  assert.match(testPage,/<TestPageAttachmentPopover taskId=\{task.id\}/);
  const preview=read('../src/TestPageAttachmentPopover.tsx');
  assert.match(preview,/api.getTaskAttachments\(taskId\)/);
@@ -938,9 +938,9 @@ test('goal deadline uses calendar months and days',()=>{
  assert.equal(remainingGoalTime('2026-01-14T12:00:00Z',now,'UTC'),'Срок истёк');
 });
 test('rating milestones queue only newly reached thresholds',()=>{
- assert.deepEqual(crossedRatingMilestones(29,81,[]),[30,50,80]);
- assert.deepEqual(crossedRatingMilestones(25,100,[30,50]),[80,100]);
- assert.deepEqual(crossedRatingMilestones(90,20,[]),[]);
+ assert.deepEqual(crossedRatingMilestones(29,81),[30,50,80]);
+ assert.deepEqual(crossedRatingMilestones(25,100),[30,50,80,100]);
+ assert.deepEqual(crossedRatingMilestones(90,20),[]);
 });
 
 test('central rating claims milestones without replaying a mascot animation after dismissal',async()=>{
@@ -987,18 +987,18 @@ test('day calendar, rating rings and full-card actions keep their geometry',()=>
 
 test('simple calendar bypasses saved list filters and uses an aligned time axis',()=>{
  const calendar=read('../src/TestPageCalendar.tsx');
- assert.match(testPage,/tasksCalendar\?calendar\(tasks\)/);
- assert.match(testPage,/disabled=\{tasksCalendar\} value=\{sphereFilter\}/);
- assert.match(testPage,/disabled=\{overviewCalendar==='tasks'\}/);
+ assert.match(testPage,/section === 'calendar'[\s\S]*?\{calendar\(tasks\)\}/);
+ assert.match(testPage,/<CustomSelect value=\{sphereFilter\}/);
+ assert.doesNotMatch(testPage,/tasksCalendar|overviewCalendar/);
  assert.match(testPage,/Активных фильтров нет/);
  assert.match(testPage,/onClick=\{openAllTasks\}/);
  assert.match(calendar,/tp-week-time-header/);
  assert.match(calendar,/gridColumn:dayIndex\+2,gridRow:slotIndex\+2/);
 });
-test('completed chat clears the artificial tail while keeping stream anchoring',()=>{
+test('completed chat retains reading position without an artificial tail',()=>{
  const chat=read('../src/TestPageChat.tsx');
- assert.match(chat,/if\(!busy\|\|!anchor\|\|!streamTurn/);
- assert.match(chat,/tail.style.height='0px'/);
+ assert.match(chat,/else if\(preserveScrollTop.current!==null\)/);
+ assert.doesNotMatch(chat,/tailRef|tp-chat-tail/);
 });
 test('goal notices are triggered by a real transition rather than historical completions',()=>{
  const goal={id:'g',title:'Goal',kind:'quantity',target:10,count:9,tasks:[]} as unknown as PlannerGoal;
@@ -1060,3 +1060,34 @@ test('goal notices are triggered by a real transition rather than historical com
  assert.ok(schema.includes('professionalAiModelSelection Boolean @default(false)'));
  assert.ok(api.includes("'/admin/users/:userId/professional-model-selection'"));
  });
+
+test('rating milestones can be reached again after a decrease without replaying on unchanged values',async()=>{
+ const {observeRating,getRatingNoticeSnapshot,dismissRatingNotice}=await import('../src/lib/ratingMilestones');
+ const id='central-rating-repeat-test';
+ observeRating({id,score:79});
+ observeRating({id,score:80});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[80]);
+ dismissRatingNotice(id,80);
+ observeRating({id,score:80});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[]);
+ observeRating({id,score:79});
+ observeRating({id,score:81});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[80]);
+ dismissRatingNotice(id,80);
+ observeRating({id,score:81});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[]);
+});
+test('simple task cards keep separate controls and comments grow to fit the reply action',()=>{
+ assert.ok(testPage.includes('openTaskRow(task,fromToday,beforeOpen)'));
+ assert.ok(testPage.includes('target.closest(\'button,a,input,select,textarea,[role="button"],.tp-sector-chip,.tp-parent-chip\')'));
+ assert.ok(styles.includes('.tp-shared-comments>article{flex:0 0 auto;min-height:max-content;overflow:visible;}'));
+ assert.ok(styles.includes('.tp-task-filter-menu[data-theme="light"]'));
+ assert.ok(testPage.includes('changeThemeMode(theme===\'light\'?\'dark\':\'light\')'));
+});
+test('central level notices show earned rewards and await manual dismissal',()=>{
+ const central=read('../src/components/RatingCentralNotices.tsx');
+ assert.ok(central.includes("if(!active||active.notice.kind==='level')return;"));
+ assert.ok(central.includes('Полученные награды'));
+ assert.ok(central.includes('notice.rewards.map'));
+ assert.ok(central.includes("notice.kind!=='level'&&e.target===e.currentTarget"));
+});

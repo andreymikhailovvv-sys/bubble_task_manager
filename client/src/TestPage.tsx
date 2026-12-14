@@ -15,7 +15,7 @@ import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
   Coins, FolderKanban, LayoutDashboard, ListTodo, Loader2, LogIn, Menu,
   Clock3, ChevronDown, ChevronUp, Plus, Search, Settings, Settings2, SlidersHorizontal, Sparkles, Trash2,
-  TrendingUp, UserPlus, MessageCircle, Pencil, Target, X
+  TrendingUp, UserPlus, MessageCircle, Pencil, Target, Sun, Moon, X
 } from 'lucide-react';
 import { api, type CreditPack, type CurrentUser, type CreditUsageStatistics, type SubscriptionLinks, type SubscriptionPlan } from './lib/api';
 import { registerVisiblePlannerWorkspace, showBrowserSystemNotification, isWebSystemNotification } from './lib/browser-system-notifications';
@@ -67,6 +67,7 @@ const TASK_CONTEXT_INTRO_MS = 2500;
 const navigation = [
   { key: 'overview', title: 'Обзор', icon: LayoutDashboard },
   { key: 'tasks', title: 'Задачи', icon: ListTodo },
+  { key: 'calendar', title: 'Календарь', icon: CalendarDays },
   { key: 'goals', title: 'Цели', icon: Target },
   { key: 'sectors', title: 'Сектора', icon: FolderKanban },
   { key: 'notes', title: 'Заметки', icon: BookOpenText }
@@ -131,9 +132,7 @@ export default function TestPage() {
   const [requestedNote, setRequestedNote] = useState<{id:string;serial:number}|null>(null);
   const [overviewSearchOpen, setOverviewSearchOpen] = useState(false);
   const [overviewQuery, setOverviewQuery] = useState('');
-  const [overviewCalendar,setOverviewCalendar]=useState<'tasks'|null>(null);
   const [overviewPeriod,setOverviewPeriod]=useState<'today'|'tomorrow'|'week'>('week');
-  const [tasksCalendar,setTasksCalendar]=useState(false);
   const [postponing,setPostponing]=useState<string|null>(null);
   const [postponedIds,setPostponedIds]=useState<string[]>([]);
   const postponeGuard=useRef(false);
@@ -311,7 +310,6 @@ export default function TestPage() {
     if (user) localStorage.setItem('btm:' + user.id + ':theme-mode', next);
   };
 
-  const classicFrameRef=useRef<HTMLIFrameElement>(null);
   const reload = useCallback(async () => {
     const [nextTasks, nextSpheres, nextUser] = await Promise.all([api.getTasks(), api.getSpheres(), api.getMe()]);
     setTasks(nextTasks);
@@ -514,10 +512,6 @@ export default function TestPage() {
     setSystemNotices(old=>old.map(item=>({...item,readAt:item.readAt??new Date().toISOString()})));
     void api.markSystemNotificationsRead().catch(error=>console.warn('[Test Page notifications read]',error));
   },[assistantOpen,floatingChatTaskId,unreadCount]);
-  useEffect(()=>{
-    const update=(event:MessageEvent)=>{if(event.origin===window.location.origin&&event.source===classicFrameRef.current?.contentWindow&&event.data?.type==='btm:test-page-timeline-updated')void reload().catch(()=>undefined);};
-    window.addEventListener('message',update);return()=>window.removeEventListener('message',update);
-  },[reload]);
   // Reconcile shared rows while browsing without replacing an open editor's
   // local draft or competing with its autosave.
   useEffect(()=>{
@@ -722,15 +716,16 @@ export default function TestPage() {
     if(info)return inheritedOverdueLabel(info,clock);
     return isOverdue(task)&&task.dueDate?overdueLabel(task.dueDate,clock):dateLabel(task.dueDate,timeZone);
   };
+  const openTaskRow=(task:Task,fromToday=false,beforeOpen?:()=>void)=>{beforeOpen?.();if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);};
   const taskRow = (task: Task, compact = false, insideParent=false, fromToday=false, beforeOpen?:()=>void) => (
-    <div key={task.id} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
+    <div key={task.id} onClick={event=>{const target=event.target;if(!(target instanceof Element)||!event.currentTarget.contains(target)||target.closest('button,a,input,select,textarea,[role="button"],.tp-sector-chip,.tp-parent-chip'))return;openTaskRow(task,fromToday,beforeOpen);}} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
         aria-label={isDone(task) ? 'Вернуть задачу в работу' : 'Выполнить задачу'}>
         {isDone(task) ? <Check size={16}/> : null}
       </button>
       <div className="tp-task-main">
-        <button type="button" className="tp-task-open" onClick={()=>{beforeOpen?.();if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);}}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
+        <button type="button" className="tp-task-open" onClick={()=>openTaskRow(task,fromToday,beforeOpen)}><strong>{task.title}{task.isRecurring&&<Repeat size={14} aria-label="Повторяющаяся задача"/>}</strong>{!insideParent&&<SharedTaskIcon task={task}/>}</button>
         <span className="tp-task-meta">{task.parentTaskId?(insideParent?null:parentChip(task,fromToday?()=>{setProgressOpen(null);setSubtaskFocusId(null);setFocusId(task.parentTaskId!);}:undefined)):sectorChip(task)}
           {!insideParent&&<span className="tp-dot">·</span>}<button type="button" className="tp-row-deadline" disabled={(isDone(task)||!inheritedOverdue.has(task.id))&&(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))} onClick={()=>{if(fromToday)setProgressOpen(null);if(!task.parentTaskId&&!isDone(task)&&inheritedOverdue.has(task.id)){setOverdueOpen(false);setFocusId(task.id);}else setDeadlineTaskId(task.id);}} title={inheritedOverdue.has(task.id)?'Открыть задачу':'Изменить или очистить срок'}>{taskIsOverdue(task) && <Clock3 size={12} aria-hidden="true"/>}{deadlineLabel(task)}</button></span>
         {!task.parentTaskId&&subtaskProgress.has(task.id)&&(()=>{
@@ -773,9 +768,8 @@ export default function TestPage() {
     if(kind==='TASK')setTestTaskDialog({initialDueDate:day+'T'+time});
     else setEventDialog({day,kind,time});
   };
-  const calendar=(items:Task[],compact=false)=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} compact={compact}
+  const calendar=(items:Task[])=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} initialMode="week"
     onOpen={openCalendarItem} onCreate={createCalendarItem} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
-  const calendarSwitch=(active:boolean,onClick:()=>void,label:string)=><div className="tp-calendar-view-switch" role="group" aria-label={'Вид '+label}><button type="button" aria-pressed={!active} onClick={()=>{if(active)onClick();}}><ListTodo size={15}/>Список</button><button type="button" aria-pressed={active} onClick={()=>{if(!active)onClick();}}><CalendarDays size={15}/>Календарь</button></div>;
   const updateDueDate=async(task:Task,value:string|null)=>{
     if(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))throw new Error('Срок управляется автомониторингом.');
     const saved=await api.updateTask(task.id,{dueDate:value});
@@ -827,12 +821,12 @@ export default function TestPage() {
         <nav className="tp-nav" aria-label="Разделы Планировыча">
           {navigation.map(({key,title,icon:Icon}) => <button key={key} type="button"
             className={section === key ? 'selected' : ''} aria-current={section === key ? 'page' : undefined}
-            onClick={() => { if(section==='calendar')void refresh();setSection(key); setMenuOpen(false); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
+            onClick={() => {setSection(key);setMenuOpen(false);requestAnimationFrame(()=>{mainRef.current?.scrollTo({top:0,behavior:'instant'});window.scrollTo({top:0,behavior:'instant'});}); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
         </nav>
         <div className="tp-sidebar-footer"><span className="tp-avatar">{(user?.name || user?.username || 'П').slice(0, 1).toUpperCase()}</span>
           <div><strong>{user?.name || user?.username || 'Гость'}</strong><small>{user ? 'Личные задачи' : 'Войдите в аккаунт'}</small></div></div>
       </aside>
-      <main ref={mainRef} className="tp-main">
+      <main ref={mainRef} className={"tp-main"+(section==='calendar'?" tp-main-calendar":"")}>
         <header className="tp-topbar">
           <div className="tp-heading"><button type="button" className="tp-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Разделы"><Menu size={21}/></button>
             <div><div className="tp-eyebrow"><ModuleSwitcher active="planner"/></div><h1>{section === 'overview' ? 'Обзор продуктивности' : navigation.find(item => item.key === section)?.title}</h1></div></div>
@@ -847,8 +841,9 @@ export default function TestPage() {
             {user && <button type="button" className="tp-settings-action" aria-label="Настройки" title="Настройки" onClick={() => {setSettingsSection('home');setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>}
             {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionDailyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
             {(!user||user.isGuest) && <><button className="auth-login-button" type="button" title="Войти" onClick={() => setAuthMode('login')}><LogIn size={16}/> <span>Войти</span></button><button className="auth-register-button" type="button" title="Регистрация" onClick={() => setAuthMode('register')}><UserPlus size={16}/> <span>Регистрация</span></button></>}
-            <a href="/about" aria-label="О сервисе" title="О сервисе"><CircleHelp size={16}/> <span>О сервисе</span></a>
+            <button type="button" className="tp-top-theme" aria-label={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} title={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} onClick={()=>changeThemeMode(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button>
             <button type="button" aria-label="Интеграции" title="Интеграции" onClick={() => setIntegrationOpen(true)}><SlidersHorizontal size={16}/><span>Интеграции</span></button>
+            <a className="tp-about-icon" href="/about" aria-label="О сервисе" title="О сервисе"><CircleHelp size={18}/></a>
           </div>
         </header>
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="Скрыть"><X size={16}/></button></div>}
@@ -882,26 +877,26 @@ export default function TestPage() {
 
             <div className="tp-overview-period-bar"><div><CalendarDays size={18}/><strong>Период задач</strong></div><div className="tp-overview-period-switch" role="group" aria-label="Период задач на обзоре">{(['today','tomorrow','week'] as const).map(period=><button type="button" key={period} aria-pressed={overviewPeriod===period} onClick={()=>setOverviewPeriod(period)}>{period==='today'?'Сегодня':period==='tomorrow'?'Завтра':'На неделю'}</button>)}</div></div>
             <div className="tp-board">
-              <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head">{calendarSwitch(overviewCalendar==='tasks',()=>setOverviewCalendar(v=>v==='tasks'?null:'tasks'),'задач')}<div><h2>Мои задачи</h2><p>{overviewPeriodLabel} · Ваши приоритеты</p></div>
+              <section className="tp-card tp-overview-tasks-card"><div className="tp-card-head tp-overview-tasks-head"><div><h2>Мои задачи</h2><p>{overviewPeriodLabel} · Ваши приоритеты</p></div>
                 <div className="tp-overview-task-tools">
-                  {overviewSearchOpen&&overviewCalendar!=='tasks'&&<label className="tp-overview-search-field tp-overview-search-inline">
+                  {overviewSearchOpen&&<label className="tp-overview-search-field tp-overview-search-inline">
                     <input type="text" autoFocus value={overviewQuery} onChange={event=>setOverviewQuery(event.target.value)}
                       onKeyDown={event=>{if(event.key==='Escape'){setOverviewSearchOpen(false);setOverviewQuery('');}}}
                       placeholder="Найти…" aria-label="Фильтр моих задач"/>
                     {overviewQuery&&<button type="button" onClick={()=>setOverviewQuery('')} aria-label="Очистить фильтр"><X size={15}/></button>}
                   </label>}
-                  <button type="button" className="tp-overview-search-toggle" disabled={overviewCalendar==='tasks'} aria-label="Поиск в моих задачах"
+                  <button type="button" className="tp-overview-search-toggle" aria-label="Поиск в моих задачах"
                     title="Поиск в моих задачах" aria-expanded={overviewSearchOpen}
                     onClick={()=>{setOverviewSearchOpen(current=>!current);setOverviewQuery('');}}><Search size={18}/></button>
-                  <button type="button" className="tp-overview-filter-trigger" disabled={overviewCalendar==='tasks'} onClick={()=>setOverviewFiltersOpen(true)} aria-label="Фильтры обзора"><SlidersHorizontal size={16}/> Фильтры{overviewFilterCount>0&&<b className="tp-filter-count">{overviewFilterCount}</b>}</button>
+                  <button type="button" className="tp-overview-filter-trigger" onClick={()=>setOverviewFiltersOpen(true)} aria-label="Фильтры обзора"><SlidersHorizontal size={16}/> Фильтры{overviewFilterCount>0&&<b className="tp-filter-count">{overviewFilterCount}</b>}</button>
                   <button type="button" onClick={openAllTasks}>Все задачи <ChevronRight size={16}/></button>
                   <button type="button" className="tp-overdue-indicator" onClick={()=>setOverdueOpen(true)} aria-label={'Просрочено: '+overdueItems.length}><Clock3 size={15}/> Просрочено <b>{overdueItems.length}</b></button>
                 </div></div>
 
-                {overviewCalendar==='tasks'?calendar(tasks,true):<>
+                
                 <div className="tp-overview-task-list">{overviewTasks.slice(0,6).map(task=>taskRow(task))}</div>
                 {!overviewTasks.length&&<p className="tp-empty">{overviewQuery.trim()?'По вашему запросу задач не найдено.':'Нет активных задач на выбранный период.'}</p>}
-                <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button></>}
+                <button type="button" className="tp-add-inline" onClick={() => setTestTaskDialog({})}><Plus size={16}/> Добавить задачу</button>
               </section>
               <section className="tp-card tp-upcoming-card"><div className="tp-card-head"><div><h2>Ближайшие подзадачи</h2><p>{overviewPeriodLabel} · Конкретные следующие шаги</p></div><button type="button" onClick={()=>{setUpcomingLimit(40);setUpcomingOpen(true);}}>Посмотреть все <ChevronRight size={16}/></button></div>
                 <div className="tp-upcoming-list">{upcomingSubtasks.slice(0,9).map(task => taskRow(task, true))}
@@ -910,30 +905,30 @@ export default function TestPage() {
             </div>
           </>}
           {section === 'tasks' && <section className="tp-work-area">
-            <div className="tp-section-heading"><div><p>Ваши дела по секторам, срокам и статусу.</p></div><div className="tp-calendar-section-actions">{calendarSwitch(tasksCalendar,()=>setTasksCalendar(v=>!v),'всех задач')}<button className="tp-secondary tp-action-create" onClick={() => setTestTaskDialog({})}><Plus size={17}/> Задача</button></div></div>
-            <div className={"tp-filters"+(tasksCalendar?" is-calendar-disabled":"")} aria-disabled={tasksCalendar||undefined}>
-              <label className="tp-search"><Search size={17}/><input disabled={tasksCalendar} value={query} onChange={event => setQuery(event.target.value)} placeholder="Найти задачу…" aria-label="Поиск задач"/></label>
-              <CustomSelect disabled={tasksCalendar} value={sphereFilter} onChange={setSphereFilter} ariaLabel="Фильтр по сектору"
-                className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu"
+            <div className="tp-section-heading"><div><p>Ваши дела по секторам, срокам и статусу.</p></div><div className="tp-calendar-section-actions"><button className="tp-secondary tp-action-create" onClick={() => setTestTaskDialog({})}><Plus size={17}/> Задача</button></div></div>
+            <div className="tp-filters">
+              <label className="tp-search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Найти задачу…" aria-label="Поиск задач"/></label>
+              <CustomSelect value={sphereFilter} onChange={setSphereFilter} ariaLabel="Фильтр по сектору"
+                className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu tp-task-filter-menu"
                 options={[{value:'all',label:'Все сектора'},{value:'none',label:'Без сектора'},...spheres.map(sphere=>({value:sphere.id,label:sphere.name,color:sphere.color}))]}/>
-              <CustomSelect disabled={tasksCalendar} value={statusFilter} onChange={setStatusFilter} ariaLabel="Фильтр по статусу"
-                className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu"
+              <CustomSelect value={statusFilter} onChange={setStatusFilter} ariaLabel="Фильтр по статусу"
+                className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu tp-task-filter-menu"
                 options={[{value:'active',label:'Активные'},{value:'all',label:'Все статусы'},{value:'done',label:'Выполненные'}]}/>
-              <CustomSelect disabled={tasksCalendar} value={deadlineFilter} onChange={value=>setDeadlineFilter(value as DeadlineFilter)} ariaLabel="Фильтр по времени" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={[{value:'all',label:'Все сроки'},{value:'today',label:'Сегодня'},{value:'tomorrow',label:'Завтра'},{value:'week',label:'Ближайшие 7 дней'},{value:'month',label:'Ближайшие 30 дней'},{value:'overdue',label:'Просрочено'},{value:'none',label:'Без срока'}]}/>
-              <CustomSelect disabled={tasksCalendar} value={importanceFilter} onChange={setImportanceFilter} ariaLabel="Сортировка по важности" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" options={importanceOptions}/>
-              <button type="button" className="tp-secondary tp-reset-filters" disabled={tasksCalendar} onClick={event=>{if(!allFilterCount){setFilterWarning({id:Date.now(),anchor:event.currentTarget,text:"Активных фильтров нет."});return;}setFilterWarning(null);resetAllFilters();}}>Сбросить{allFilterCount>0&&<b className="tp-filter-count">{allFilterCount}</b>}</button>
+              <CustomSelect value={deadlineFilter} onChange={value=>setDeadlineFilter(value as DeadlineFilter)} ariaLabel="Фильтр по времени" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu tp-task-filter-menu" options={[{value:'all',label:'Все сроки'},{value:'today',label:'Сегодня'},{value:'tomorrow',label:'Завтра'},{value:'week',label:'Ближайшие 7 дней'},{value:'month',label:'Ближайшие 30 дней'},{value:'overdue',label:'Просрочено'},{value:'none',label:'Без срока'}]}/>
+              <CustomSelect value={importanceFilter} onChange={setImportanceFilter} ariaLabel="Сортировка по важности" className="tp-filter-select" detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu tp-task-filter-menu" options={importanceOptions}/>
+              <button type="button" className="tp-secondary tp-reset-filters" onClick={event=>{if(!allFilterCount){setFilterWarning({id:Date.now(),anchor:event.currentTarget,text:"Активных фильтров нет."});return;}setFilterWarning(null);resetAllFilters();}}>Сбросить{allFilterCount>0&&<b className="tp-filter-count">{allFilterCount}</b>}</button>
             </div>
-            {tasksCalendar?calendar(tasks):<>
+            
             {spheres.filter(sphere => sphereFilter === 'all' || sphereFilter === sphere.id).map(sphere => {
               const bySector = visibleTasks.filter(task => task.sphereId === sphere.id);
               if (!bySector.length) return null;
               return <section className="tp-card tp-sector-list" key={sphere.id}><div className="tp-sector-heading"><span className="tp-sector-marker" style={{ background: sphere.color }}/><h3>{sphere.name}</h3><span>{bySector.length}</span></div>{bySector.map(task => taskRow(task))}</section>;
             })}
             {(sphereFilter === 'all' || sphereFilter === 'none') && visibleTasks.some(task => !task.sphereId) && <section className="tp-card tp-sector-list"><div className="tp-sector-heading"><span className="tp-sector-marker neutral"/><h3>Без сектора</h3></div>{visibleTasks.filter(task => !task.sphereId).map(task => taskRow(task))}</section>}
-            {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}</>}
+            {!visibleTasks.length && <p className="tp-empty tp-card">Задач по выбранным фильтрам нет.</p>}
           </section>}
           {section === 'goals' && user&&<TestPageGoals key={user.id} tasks={tasks} spheres={spheres} timeZone={timeZone} clock={clock} onChanged={refresh} renderTask={(task,beforeOpen)=>taskRow(task,true,false,false,beforeOpen)} onNewTask={goal=>setTestTaskDialog({goalId:goal.id,goalSphereId:goal.sphereId})}/>}
-          {section === 'calendar' && <section className="tp-work-area tp-classic-calendar-area"><div className="tp-section-heading"><div><h2>Календарь</h2><p>Полное расписание задач, событий и привычек</p></div></div><iframe ref={classicFrameRef} title="Таймлайн Планировыча" className="tp-classic-calendar-frame" src={'/test-page?classicTimeline=1&theme='+theme} onLoad={()=>void refresh()}/></section>}
+          {section === 'calendar' && <section className="tp-work-area tp-full-calendar" aria-label="Расписание">{calendar(tasks)}</section>}
           {section === 'sectors' && <section className="tp-work-area"><div className="tp-section-heading"><div><p>Разделите проекты и направления жизни по цветам.</p></div><button className="tp-secondary tp-action-create" onClick={() => setSectorEditor('new')} disabled={spheres.length >= 8}><Plus size={17}/> Добавить сектор</button></div>
             <div className="tp-sector-grid">{spheres.map(sphere => <article className="tp-card tp-sector-card tp-sector-interactive" key={sphere.id} onClick={event=>{if(event.target instanceof Element&&event.target.closest("button,a,input,select,textarea"))return;setSectorEditor(sphere);}}>
               <div className="tp-sector-tile" style={{ background: sphere.color + '22', color: sphere.color }}><FolderKanban size={25}/></div>
@@ -973,7 +968,7 @@ export default function TestPage() {
     </button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}
     <TestPageWindowPresence>{wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="planner" theme={theme}/>}</TestPageWindowPresence>
-    {filterWarning&&section==='tasks'&&!tasksCalendar&&<ExitWarning key={filterWarning.id} warning={filterWarning} theme={theme}/>}
+    {filterWarning&&section==='tasks'&&<ExitWarning key={filterWarning.id} warning={filterWarning} theme={theme}/>}
     {noticeToast&&createPortal(<button type="button" className={'tp-system-notice-toast tp-toast-'+theme} onClick={()=>openNotice(noticeToast)}
       aria-label="Открыть системное уведомление">
       {noticeToast.eventKey?.startsWith('monitoring:')?<><strong>{noticeToast.content.split(/\r?\n/)[0]?.trim()}</strong><span className="tp-notice-detail">{noticeToast.content.split(/\r?\n/)[1]?.trim()}</span></>:<><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{noticeToast.content}</strong></>}
@@ -986,7 +981,7 @@ export default function TestPage() {
           {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=>taskRow(t,true,false,true)):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
           <div className="tp-progress-total"><div className="tp-progress-head"><strong>{totalDone}<span> / {rootTasks.length}</span></strong><b>{percent(totalDone,rootTasks.length)}%</b></div><div className="tp-progress-track" role="progressbar" aria-label="Выполнение основных задач" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(totalDone,rootTasks.length)}><span style={{width:percent(totalDone,rootTasks.length)+'%'}}/></div><p>Осталось основных задач: <b>{remainingCount}</b></p><p>Подзадачи: <b>{subtasks.filter(isDone).length} / {subtasks.length}</b> выполнено</p></div>
           <section className="tp-progress-sector-list"><h3>Осталось по секторам</h3>{sectorStats.length?sectorStats.map(s=><div key={s.id} className="tp-progress-sector"><div><span className="tp-progress-sector-dot" style={{background:s.color}}/><strong>{s.name}</strong><b>{s.remaining} / {s.total}</b></div><div className="tp-progress-sector-track" role="progressbar" aria-label={'Осталось в секторе '+s.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(s.remaining,s.total)}><span style={{width:percent(s.remaining,s.total)+'%',background:s.color}}/></div><small>{percent(s.remaining,s.total)}% задач сектора осталось · {percent(s.remaining,remainingCount)}% всех активных</small></div>):<p className="tp-progress-empty">Пока нет задач</p>}</section>
-          <button type="button" className="tp-primary tp-progress-active-link" onClick={()=>{setProgressOpen(null);resetAllFilters();setSection('tasks');setTasksCalendar(false);}}>Посмотреть невыполненные задачи <ChevronRight size={16}/></button>
+          <button type="button" className="tp-primary tp-progress-active-link" onClick={()=>{setProgressOpen(null);resetAllFilters();setSection('tasks');}}>Посмотреть невыполненные задачи <ChevronRight size={16}/></button>
           </>}
         </div>
       </section>
