@@ -3482,7 +3482,6 @@ body:has(.tp-workspace) .notes-editor-panel{--accent:var(--tp-accent);--accent-s
 .tp-root.tp-dark.tp-workspace .tp-calendar-entry[data-tp-calendar-task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 64%,var(--tp-panel));}
 .tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]{--tp-calendar-color-strength:17%;--tp-calendar-edge-strength:48%;}
 .tp-root.tp-dark.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]{--tp-calendar-color-strength:32%;--tp-calendar-edge-strength:65%;}
-.tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 24%,var(--tp-panel));}
 .tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask] .tp-calendar-entry-mark{width:3px;}
 /* The portal uses shared timeline components, so explicitly scope its
    neutral surfaces and teal title/time labels to the simple preview. */
@@ -3624,8 +3623,8 @@ body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabl
 }
 .tp-root.tp-workspace .tp-calendar-slot-label{width:100%;text-align:left;background:transparent;border:0;padding:2px 3px;cursor:pointer;color:var(--tp-muted);}
 .tp-root.tp-workspace .tp-calendar-slot-label[aria-expanded=true]{color:var(--tp-depth-link);font-weight:700;}
-/* Month/week/day entries: sector task and inherited-sector subtask,
-   outlined blue bell reminder, dashed amber ticket event. */
+/* Month/week/day entries: sector task, neutral subtask with inherited
+   sector rail, outlined blue bell reminder, dashed amber ticket event. */
 .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-tp-calendar-task]{
  min-width:0;border-radius:6px;gap:4px;padding:4px 6px;font-weight:450;
 }
@@ -3641,10 +3640,10 @@ body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabl
 }
 .tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 30%,#fff);}
 .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-calendar-kind=subtask]{border-style:solid;box-shadow:var(--tp-calendar-task-shadow);}
-.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]{background:color-mix(in srgb,var(--tp-calendar-task-color) 20%,#fff);border-color:var(--tp-calendar-task-color);color:#182433;}
-.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 32%,#fff);}
-.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]{background:color-mix(in srgb,var(--tp-calendar-task-color) 40%,var(--tp-panel));border-color:color-mix(in srgb,var(--tp-calendar-task-color) 80%,var(--tp-border));color:var(--tp-text);}
-.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 58%,var(--tp-panel));}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]{background:#f1f5f9;border-color:#a6b6c8;color:#182433;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:#e5edf5;border-color:#8598ad;}
+.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]{background:#303a48;border-color:#657184;color:var(--tp-text);}
+.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:#3c4756;border-color:#8692a3;}
 .tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]>.tp-calendar-entry-mark{width:4px;min-height:14px;border-radius:3px;}
 .tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=reminder]{background:#dff1fc;border:1px solid #0369a1;border-left-width:4px;color:#0c4a6e;box-shadow:none;}
 .tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=reminder]:hover{background:#c9e8fa;}
