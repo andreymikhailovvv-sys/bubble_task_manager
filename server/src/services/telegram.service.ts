@@ -1865,7 +1865,7 @@ ${escapeHtml(habit.icon || '✨')} ${escapeHtml(habit.name)}`);
   if (action === 'done_subtask') {
     const subtask = await prisma.task.findFirst({
       where: { id: resolvedTaskId, userId, parentTaskId: { not: null } },
-      select: { id: true, parentTaskId: true }
+      select: { id: true, parentTaskId: true, dueDate: true }
     });
     if (!subtask?.parentTaskId) {
       await answerCallback(callback.id, 'Подзадача не найдена');
