@@ -1,6 +1,6 @@
 import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowUpRight, Check, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Plus, Send, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api, type AiChatProgressStatus, type TaskAiProgressStatus } from './lib/api';
 import { prepareAiChatImageFile } from './lib/ai-image-upload';
 import { clipboardImageFiles } from './lib/aiClipboard';
@@ -29,7 +29,9 @@ type Props = {
   onRegister?: () => void;
   notifications?: SystemNotice[];
   onOpenNotification?: (notification:SystemNotice)=>void;
-  onActivityChange?: (activity:{busy:boolean;progress:string|null})=>void;
+  onActivityChange?: (activity:{busy:boolean;progress:string|null;reply?:string})=>void;
+  contextTask?: Task;
+  onSelectContext?: (mode:'task'|'general')=>void;
   task?: Task | null;
   /** Keep task-specific API/history while using the ordinary Planik panel. */
   floatingTask?: boolean;
@@ -49,7 +51,7 @@ type Props = {
 const model: AiChatModel = 'gpt-6-luna';
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,onSuccessfulReply}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,onSuccessfulReply,contextTask,onSelectContext}:Props) {
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
@@ -94,9 +96,13 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   const [replyTo,setReplyTo]=useState<AiReplyTarget|null>(null);
   const [copied,setCopied]=useState<number|null>(null);
   const [capabilitiesOpen,setCapabilitiesOpen]=useState(false);
+  const [contextOpen,setContextOpen]=useState(false);
+  useEffect(()=>{if(!visible)setContextOpen(false);},[visible]);
+  const contextMenuRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(!contextOpen)return;const dismiss=(event:PointerEvent)=>{if(event.target instanceof Node&&!contextMenuRef.current?.contains(event.target))setContextOpen(false);};document.addEventListener('pointerdown',dismiss);return()=>document.removeEventListener('pointerdown',dismiss);},[contextOpen]);
   const listRef=useRef<HTMLDivElement|null>(null);
   const inFlight=useRef(false);
-  useEffect(()=>{onActivityChange?.({busy,progress:busy?progress:null});},[busy,progress,onActivityChange]);
+  useEffect(()=>{onActivityChange?.({busy,progress:busy?progress:null,reply:streamTurn?.answer??streamText});},[busy,progress,streamText,streamTurn?.answer,onActivityChange]);
   useEffect(()=>()=>{onActivityChange?.({busy:false,progress:null});},[onActivityChange]);
   const addFiles=(items:File[])=>{
     if(!items.length)return;
@@ -342,7 +348,10 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setDragActive(false);}}
       onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setDragActive(false);if(!busy)addFiles(Array.from(event.dataTransfer.files));}}>
       {dragActive&&<div className="tp-chat-drop-overlay"><Plus size={32}/>Перетащите файлы, чтобы прикрепить</div>}
-      <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong><small title={task?.title}>{task?task.title:'Помощник по задачам'}</small></div>
+      <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong>{contextTask&&onSelectContext?<div ref={contextMenuRef} className="tp-chat-context-picker" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setContextOpen(false);}}}>
+          <button type="button" className="tp-chat-context-trigger" aria-expanded={contextOpen} aria-haspopup="true" title={task?contextTask.title:'Общий чат'} onClick={()=>setContextOpen(open=>!open)}><span>{task?contextTask.title:'Общий чат'}</span><ChevronDown size={14}/></button>
+          {contextOpen&&<div className="tp-chat-context-menu" aria-label="Контекст чата"><button type="button" aria-pressed={!!task} title={contextTask.title} onClick={()=>{setContextOpen(false);onSelectContext('task');}}><span>{contextTask.title}</span>{task&&<Check size={15}/>}</button><button type="button" aria-pressed={!task} onClick={()=>{setContextOpen(false);onSelectContext('general');}}><span>Общий чат</span>{!task&&<Check size={15}/>}</button></div>}
+        </div>:<small title={task?.title}>{task?task.title:'Помощник по задачам'}</small>}</div>
         <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
         <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>

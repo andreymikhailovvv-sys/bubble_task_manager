@@ -25,6 +25,7 @@ import { SectorEditor } from './components/SectorEditor';
 import { FocusedTaskWindowFrame } from './components/FocusedTaskWindowFrame';
 import { StandaloneNotesWorkspace } from './components/StandaloneNotesWorkspace';
 import { PlanikMascot } from './components/PlanikMascot';
+import { PlanikReplySpeech } from './components/PlanikReplySpeech';
 import { useRatingCelebration } from './hooks/useRatingCelebration';
 import { useSimpleFocusSession, SimpleFocusTimer, ExitWarning, type FocusWarning } from './TestPageFocusTimer';
 import { Timer } from 'lucide-react';
@@ -221,22 +222,23 @@ export default function TestPage() {
   });
   const [integrationOpen, setIntegrationOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [generalForContext,setGeneralForContext]=useState(false);
   const [mascotFiles,setMascotFiles]=useState<File[]|null>(null);
   const [manualCheckup,setManualCheckup]=useState<ChatMessage|null>(null);
-  useEffect(()=>{setManualCheckup(null);setAssistantOpen(false);setFocusChatId(null);setTaskContextLoading(false);},[user?.id]);
+  useEffect(()=>{setManualCheckup(null);setAssistantOpen(false);setFocusChatId(null);setTaskContextLoading(false);setGeneralForContext(false);},[user?.id]);
   const openTaskChat=useCallback((id:string)=>{
     setAssistantOpen(false);
-    setFocusChatId(id);
+    setFocusChatId(id);setGeneralForContext(false);
     setTaskContextLoading(!USE_LEGACY_TASK_CHAT);
   },[]);
-  const resetTaskChat=useCallback(()=>{setFocusChatId(null);setTaskContextLoading(false);},[]);
+  const resetTaskChat=useCallback(()=>{setFocusChatId(null);setTaskContextLoading(false);setGeneralForContext(false);},[]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
   const [noticeToast,setNoticeToast]=useState<SystemNotice|null>(null);
   const [selectedNotice,setSelectedNotice]=useState<SystemNotice|null>(null);
   const noticedIds=useRef<Set<string>>(new Set());
-  const [assistantActivity,setAssistantActivity]=useState<{busy:boolean;progress:string|null}>({busy:false,progress:null});
-  const [taskAssistantActivity,setTaskAssistantActivity]=useState<{busy:boolean;progress:string|null}>({busy:false,progress:null});
+  const [assistantActivity,setAssistantActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
+  const [taskAssistantActivity,setTaskAssistantActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
   const [celebrationKey, setCelebrationKey] = useState(0);
   const [completionQueue,setCompletionQueue]=useState<CompletionProgress[]>([]);
   const completionSequence=useRef(0);
@@ -246,7 +248,7 @@ export default function TestPage() {
   });
   useEffect(()=>{setCompletionQueue([]);},[user?.id]);
   const planikCompletion=completionQueue[0];
-  const ratingCelebration=useRatingCelebration(user?.id,user?.efficiencyScore,!!planikCompletion);
+  const ratingCelebration=useRatingCelebration(user?.id,user?.efficiencyScore,!!planikCompletion,user?.efficiencyLastActivityAt);
   useEffect(()=>{
     if(!planikCompletion)return;
     setCelebrationKey(key=>key+1);
@@ -361,6 +363,9 @@ export default function TestPage() {
   const subtaskFocus = subtaskFocusId ? taskLookup.get(subtaskFocusId) : undefined;
   const floatingChatTask=!USE_LEGACY_TASK_CHAT&&focusChatId&&(focusTask?.id===focusChatId||subtaskFocus?.id===focusChatId)?taskLookup.get(focusChatId):undefined;
   const floatingChatTaskId=floatingChatTask?.id;
+  const taskChatSelected=!!floatingChatTaskId&&!generalForContext;
+  const selectChatContext=(mode:'task'|'general')=>{setGeneralForContext(mode==='general');setAssistantOpen(true);};
+  const compactChatActivity=taskAssistantActivity.busy?taskAssistantActivity:assistantActivity.busy?assistantActivity:taskChatSelected?taskAssistantActivity:assistantActivity;
   useEffect(()=>{
     if(!USE_LEGACY_TASK_CHAT&&focusChatId&&!floatingChatTaskId)resetTaskChat();
   },[focusChatId,floatingChatTaskId,resetTaskChat]);
@@ -507,11 +512,11 @@ export default function TestPage() {
     return()=>{active=false;window.clearInterval(timer);if(toastTimeout!==undefined)window.clearTimeout(toastTimeout);noticedIds.current.clear();};
   },[user?.id,user?.browserNotificationsEnabled]);
   useEffect(()=>{
-    if(!assistantOpen||floatingChatTaskId||!unreadCount)return;
+    if(!assistantOpen||taskChatSelected||!unreadCount)return;
     setUnreadCount(0);
     setSystemNotices(old=>old.map(item=>({...item,readAt:item.readAt??new Date().toISOString()})));
     void api.markSystemNotificationsRead().catch(error=>console.warn('[Test Page notifications read]',error));
-  },[assistantOpen,floatingChatTaskId,unreadCount]);
+  },[assistantOpen,taskChatSelected,unreadCount]);
   // Reconcile shared rows while browsing without replacing an open editor's
   // local draft or competing with its autosave.
   useEffect(()=>{
@@ -585,7 +590,7 @@ export default function TestPage() {
       for(const file of files){try{await api.createTaskAttachment(saved.id,await focusAttachmentPayload(file));}catch{failed.push(file.name);}}
       setTestTaskDialog(null);
       await refresh();
-      if(failed.length){setError('Подзадача сохранена, но не удалось прикрепить: '+failed.join(', ')+'. Повторите загрузку в окне подзадачи.');setSubtaskFocusId(saved.id);}
+      if(failed.length){setError('Задача сохранена, но не удалось прикрепить: '+failed.join(', ')+'. Повторите загрузку в окне фокуса.');if(saved.parentTaskId)setSubtaskFocusId(saved.id);else setFocusId(saved.id);}
     }finally{setBusy(false);}
   };
   const deleteTestTask = async (scope?:'me'|'all',target?:Task) => {
@@ -948,7 +953,7 @@ export default function TestPage() {
       </main>
     </div>
     {user&&createPortal(<div data-theme={theme} className={'tp-root tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
-      <TestPageChat historyOwnerId={user.id} key={user.id+':'+Boolean(user.isGuest)} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!floatingChatTaskId} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
+      <TestPageChat historyOwnerId={user.id} key={user.id+':'+Boolean(user.isGuest)} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}} visible={assistantOpen&&!taskChatSelected} contextTask={floatingChatTask} onSelectContext={selectChatContext} activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
       notifications={systemNotices}
       onActivityChange={setAssistantActivity} onOpenNotification={openNotice}
       onOpenCheckups={() => { setAssistantOpen(false);setSettingsSection('checkup'); setSettingsOpen(true); }}
@@ -957,12 +962,13 @@ export default function TestPage() {
       onOpenTask={task => { setAssistantOpen(false); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}
       onDataChanged={() => void refresh()}/>
       {floatingChatTask&&<TestPageChat key={'task:'+user.id+':'+floatingChatTask.id}
-        floatingTask task={floatingChatTask} visible={assistantOpen&&!taskContextLoading} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}}
+        floatingTask task={floatingChatTask} contextTask={floatingChatTask} onSelectContext={selectChatContext} visible={assistantOpen&&taskChatSelected&&!taskContextLoading} guest={Boolean(user.isGuest)} onRegister={()=>{setAssistantOpen(false);setAuthMode('register');}}
         activeSubscription={activeSubscription} theme={theme} tasks={tasks} spheres={spheres}
         onActivityChange={setTaskAssistantActivity} onSuccessfulReply={taskId=>{if(taskId===focusId||taskLookup.get(taskId)?.parentTaskId===focusId)focusSession.awardAction(.1,'ai');}} onClose={()=>setAssistantOpen(false)}
         onOpenTask={task=>{resetTaskChat();setAssistantOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else{setSubtaskFocusId(null);setFocusId(task.id);}}}
         onDataChanged={()=>void refresh()}/>}
       <div className="mascot-wardrobe-anchor tp-mascot-dressing">
+      <PlanikReplySpeech simple active={compactChatActivity.busy} text={compactChatActivity.reply??''} chatVisible={assistantOpen||taskContextLoading}/>
       {floatingChatTaskId&&taskContextLoading&&<div className="tp-task-context-speech" role="status"><Loader2 size={17} className="tp-spin" aria-hidden="true"/><span>Загружаю контекст задачи<span className="tp-context-dots" aria-hidden="true"><i/><i/><i/></span></span></div>}
       <button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
       onClick={()=>setAssistantOpen(previous=>!previous)}>
