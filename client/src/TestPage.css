@@ -3624,8 +3624,8 @@ body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabl
 }
 .tp-root.tp-workspace .tp-calendar-slot-label{width:100%;text-align:left;background:transparent;border:0;padding:2px 3px;cursor:pointer;color:var(--tp-muted);}
 .tp-root.tp-workspace .tp-calendar-slot-label[aria-expanded=true]{color:var(--tp-depth-link);font-weight:700;}
-/* Month/week/day entries: sector task with depth, pale neutral subtask with
-   sector rail, outlined blue bell reminder, dashed amber ticket event. */
+/* Month/week/day entries: sector task and inherited-sector subtask,
+   outlined blue bell reminder, dashed amber ticket event. */
 .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-tp-calendar-task]{
  min-width:0;border-radius:6px;gap:4px;padding:4px 6px;font-weight:450;
 }
@@ -3641,8 +3641,10 @@ body:has(.tp-workspace) .notes-editor-panel button.notes-editor-save:not(:disabl
 }
 .tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=task]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 30%,#fff);}
 .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-calendar-entry[data-calendar-kind=subtask]{border-style:solid;box-shadow:var(--tp-calendar-task-shadow);}
-.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]{background:#f1f5f9;border-color:#a6b6c8;color:#182433;}
-.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:#e5edf5;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]{background:color-mix(in srgb,var(--tp-calendar-task-color) 20%,#fff);border-color:var(--tp-calendar-task-color);color:#182433;}
+.tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 32%,#fff);}
+.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]{background:color-mix(in srgb,var(--tp-calendar-task-color) 40%,var(--tp-panel));border-color:color-mix(in srgb,var(--tp-calendar-task-color) 80%,var(--tp-border));color:var(--tp-text);}
+.tp-root.tp-workspace.tp-dark .tp-calendar-entry[data-calendar-kind=subtask]:hover{background:color-mix(in srgb,var(--tp-calendar-task-color) 58%,var(--tp-panel));}
 .tp-root.tp-workspace .tp-calendar-entry[data-calendar-kind=subtask]>.tp-calendar-entry-mark{width:4px;min-height:14px;border-radius:3px;}
 .tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=reminder]{background:#dff1fc;border:1px solid #0369a1;border-left-width:4px;color:#0c4a6e;box-shadow:none;}
 .tp-root.tp-workspace.tp-light .tp-calendar-entry[data-calendar-kind=reminder]:hover{background:#c9e8fa;}
@@ -4009,3 +4011,23 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-task-description-attachments>.tp-draft-attachments{display:contents}
 .tp-root .tp-draft-attachments>.tp-focus-attach-button{grid-column:2;grid-row:1}
 .tp-root .tp-draft-attachments>.tp-focus-file,.tp-root .tp-draft-attachments>.tp-focus-file-error{grid-column:1/-1;justify-self:end;max-width:100%}
+
+/* Shared left-edge module rail; narrow layouts keep the compact dropdown. */
+.tp-root.tp-workspace .tp-compact-module-switch{display:none}
+@media(min-width:721px) and (max-width:900px){.tp-root.tp-workspace .tp-shell{padding-left:50px!important}}
+@media(max-width:720px){.tp-root.tp-workspace>.module-rail,.tp-root.tp-workspace .tp-desktop-module-label{display:none}.tp-root.tp-workspace .tp-compact-module-switch{display:inline-block}}
+
+/* Hover belongs to the whole card, not to its title or an inner rectangle.
+   No scale or translation: dense layouts and hit targets remain stable. */
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar){transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+@media(hover:hover) and (pointer:fine){
+ .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar):hover{
+  background-color:color-mix(in srgb,var(--tp-panel) 72%,var(--tp-depth-neutral-hover))!important;
+  border-color:color-mix(in srgb,var(--tp-accent-strong) 34%,var(--tp-border))!important;
+  box-shadow:0 4px 14px color-mix(in srgb,var(--tp-accent-strong) 13%,transparent)!important;
+  translate:none;transform:none;
+ }
+ .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main .tp-hero:hover{box-shadow:0 4px 16px color-mix(in srgb,var(--tp-accent-strong) 22%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--tp-accent-strong) 35%,transparent)!important;}
+}
+.tp-root.tp-workspace .tp-main .tp-hero{transition:box-shadow .16s ease}
+@media(prefers-reduced-motion:reduce){.tp-root.tp-workspace .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar,.tp-hero){transition:none!important}}

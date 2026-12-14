@@ -7,7 +7,7 @@ import { generalGroups, taskGroups } from './components/AiChatWelcome';
 // Minimum advertised subscription tier; credit-based access may also exist.
 const tierFor=(title:string)=>{
   if(title==='Telegram-ассистент')return {name:'Макс',Icon:Crown,key:'max'};
-  if(title==='Изображения'||title==='Почтовый ассистент')return {name:'Про',Icon:Star,key:'pro'};
+  if(title==='Изображения'||title==='Почтовый ассистент'||title==='Электронная почта'||title==='Чтение и отправка сообщений')return {name:'Про',Icon:Star,key:'pro'};
   return {name:'Старт',Icon:Zap,key:'start'};
 };
 const TelegramSettings=lazy(()=>import('./components/TelegramAiAssistantSettings')

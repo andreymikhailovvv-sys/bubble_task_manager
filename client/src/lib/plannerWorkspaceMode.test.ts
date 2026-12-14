@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isDefaultPlannerLocation, resolvePlannerWorkspaceMode } from './plannerWorkspaceMode';
+import { isDefaultPlannerLocation, resolvePlannerWorkspaceMode, plannerModuleHref } from './plannerWorkspaceMode';
 
 test('new and legacy accounts open the simplified planner by default', () => {
   for (const value of [undefined, null, '', 'unknown', 'simple']) {
@@ -20,4 +20,11 @@ test('welcome and marketing entry use the remembered mode but deep links keep th
     assert.equal(isDefaultPlannerLocation(pathname, '', ''), false);
   }
   assert.equal(isDefaultPlannerLocation('/', '', '#task'), false);
+});
+
+test('module return always enters the account-selected planner instead of forcing a mode',()=>{
+ const url=new URL(plannerModuleHref,'https://example.com');
+ assert.equal(isDefaultPlannerLocation(url.pathname,url.search,url.hash),true);
+ assert.equal(url.pathname,'/');
+ assert.equal(url.searchParams.get('enter'),'1');
 });

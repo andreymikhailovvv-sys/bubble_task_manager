@@ -1,4 +1,5 @@
 import { ModuleSwitcher } from './components/PlannerNavigation';
+import { plannerModuleHref } from './lib/plannerWorkspaceMode';
 import { announceEconomicOperation, FINANCIAL_MASCOT_EVENT, type FinancialMascotMode } from './components/EconomicMoneyGesture';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type CSSProperties } from 'react';
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, CircleDollarSign, CreditCard, Landmark, LayoutDashboard, Loader2, MessageCircle, Paperclip, Mic, Pencil, Plus, Send, Settings2, Sparkles, Trash2, WalletCards, X } from 'lucide-react';
@@ -727,7 +728,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       <div className="econ-skeleton-row"/><div className="econ-skeleton-row"/>
     </div> : <><Loader2 className="econ-spin" size={26}/> Загружаем Экономыч AI…</>}
   </main>;
-  if (!snapshot || !user) return <main className={'econ-root econ-loading' + (mobile ? ' econ-mobile-workspace' : '') + (effectiveAppearance === 'light' ? ' econ-light' : '')}><h1>Экономыч AI</h1><p>{error || 'Для начала войдите в Планировыч.'}</p><a className="econ-primary-link" href="/">Вернуться в Планировыч</a></main>;
+  if (!snapshot || !user) return <main className={'econ-root econ-loading' + (mobile ? ' econ-mobile-workspace' : '') + (effectiveAppearance === 'light' ? ' econ-light' : '')}><h1>Экономыч AI</h1><p>{error || 'Для начала войдите в Планировыч.'}</p><a className="econ-primary-link" href={plannerModuleHref}>Вернуться в Планировыч</a></main>;
 
   const createOptions: Array<{kind:NonNullable<Dialog>['kind'];label:string;icon:typeof Plus}> = [
     {kind:'operation',label:'Добавить операцию',icon:ArrowRightLeft},

@@ -2,7 +2,7 @@ import { SharedTaskIcon } from './TestPageCollaboration';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { Bell, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ListTree, Repeat } from 'lucide-react';
 import type { Sphere, Task } from './lib/types';
-import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, calendarNowPosition, type CalendarMode } from './lib/testPageCalendar';
+import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calendarMove, calendarNowPosition, calendarEntryColor, type CalendarMode } from './lib/testPageCalendar';
 import { overdueLabel } from './lib/testPageDeadlines';
 import { TestPageCalendarAdd, TestPageCalendarSlotMenu } from './TestPageCalendarAdd';
 export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
@@ -38,6 +38,8 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
   const dragOrigin=useRef<DOMRect|null>(null);
   const draggingId=useRef<string|null>(null);
   const days=calendarDays(anchor,mode);
+  const taskById=useMemo(()=>new Map(items.map(item=>[item.id,item])),[items]);
+  const sphereColors=useMemo(()=>new Map(spheres.map(sphere=>[sphere.id,sphere.color])),[spheres]);
   const clearDrag=()=>{draggingId.current=null;setDragging(null);setDropTarget(null);};
   const canDrop=(event:DragEvent<HTMLElement>)=>!!draggingId.current&&event.dataTransfer.types.includes('text/task-id');
   useLayoutEffect(()=>{
@@ -94,12 +96,12 @@ export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,
   const renderEntry=(task:Task)=>{
           const kind=task.taskType==='EVENT'?'event':task.taskType==='REMINDER'?'reminder':task.parentTaskId?'subtask':'task';
           const late=task.status!=='DONE'&&Date.parse(task.dueDate!)<now.getTime()&&(kind==='task'||kind==='subtask');
-          const color=kind==='event'?'#eab308':kind==='reminder'?'#2586d4':kind==='subtask'?'#64748b':spheres.find(s=>s.id===task.sphereId)?.color||'#64748b';
+          const color=calendarEntryColor(task,taskById,sphereColors);
           const Icon=kind==='event'?CalendarDays:kind==='reminder'?Bell:kind==='subtask'?ListTree:CheckCircle2;
           const movable=!task.aiMonitoringEnabled&&!task.isCollaborative&&task.status!=='DONE'&&!moving;
           return <button type="button" key={task.id} className={'tp-calendar-entry'+(mode==='month'?' tp-calendar-month-entry':'')+(task.status==='DONE'?' is-done':'')+(dragging===task.id?' is-being-dragged':'')+(arrival===task.id?' is-arrived':'')} data-tp-calendar-task={task.id} data-calendar-kind={kind} data-calendar-overdue={late||undefined} style={{'--tp-calendar-task-color':color} as CSSProperties} title={task.title} onClick={()=>onOpen(task)}
             draggable={movable} onDragStart={event=>{dragOrigin.current=event.currentTarget.getBoundingClientRect();setArrival(null);draggingId.current=task.id;event.dataTransfer.setData('text/task-id',task.id);event.dataTransfer.setData('text/plain',task.id);event.dataTransfer.effectAllowed='move';setDragging(task.id);}} onDragEnd={clearDrag}>
-            {kind==='subtask'&&<span className="tp-calendar-entry-mark" style={{background:spheres.find(s=>s.id===task.sphereId)?.color||color}}/>}<Icon className="tp-calendar-kind-icon" size={13}/><span className="tp-calendar-entry-copy"><small>{mode==='day'?'('+calendarLocalValue(task.dueDate!,timeZone).slice(11)+')':late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{mode!=='day'&&task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
+            {kind==='subtask'&&<span className="tp-calendar-entry-mark" style={{background:color}}/>}<Icon className="tp-calendar-kind-icon" size={13}/><span className="tp-calendar-entry-copy"><small>{mode==='day'?'('+calendarLocalValue(task.dueDate!,timeZone).slice(11)+')':late?overdueLabel(task.dueDate!,now):calendarLocalValue(task.dueDate!,timeZone).slice(11)}{mode!=='day'&&task.parentTaskId?' · Подзадача':''}</small><strong>{task.title}</strong></span><SharedTaskIcon task={task}/>{task.isRecurring&&<Repeat className="tp-calendar-repeat" size={12} aria-label="Повторяющаяся задача"/>}
           </button>;
   };
   return <div ref={calendarRef} className={'tp-calendar'+(compact?' tp-calendar-compact':'')+(dragging?' is-dragging':'')} aria-label="Календарь задач и событий">

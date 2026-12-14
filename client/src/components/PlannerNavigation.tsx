@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, CircleDollarSign, LayoutDashboard, ListTodo, Check, CalendarDays, Layers, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
-import type { PlannerWorkspaceMode } from '../lib/plannerWorkspaceMode';
+import { plannerModuleHref, type PlannerWorkspaceMode } from '../lib/plannerWorkspaceMode';
 import './PlannerNavigation.css';
 
 export function PlannerModeSwitch({mode,className=''}:{mode:PlannerWorkspaceMode;className?:string}) {
@@ -62,8 +62,8 @@ export function ModuleSwitcher({active}:{active:'planner'|'economic'}) {
       {active==='planner'?'ПЛАНИРОВЫЧ AI':'ЭКОНОМЫЧ AI'}<ChevronDown size={13} aria-hidden="true"/>
     </button>
     {open&&<div className="planner-module-menu" aria-label="Модули">
-      <a href="/" target="_blank" rel="noopener noreferrer" onClick={()=>setOpen(false)} aria-current={active==='planner'?'page':undefined}><ListTodo size={16}/>Планировыч AI<ArrowUpRight size={13}/></a>
-      <a href="/economic" target="_blank" rel="noopener noreferrer" onClick={()=>setOpen(false)} aria-current={active==='economic'?'page':undefined}><CircleDollarSign size={16}/>Экономыч AI<ArrowUpRight size={13}/></a>
+      <a href={plannerModuleHref} onClick={()=>setOpen(false)} aria-current={active==='planner'?'page':undefined}><ListTodo size={16}/>Планировыч AI<ArrowUpRight size={13}/></a>
+      <a href="/economic" onClick={()=>setOpen(false)} aria-current={active==='economic'?'page':undefined}><CircleDollarSign size={16}/>Экономыч AI<ArrowUpRight size={13}/></a>
     </div>}
   </div>;
 }
