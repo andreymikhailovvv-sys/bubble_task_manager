@@ -25,6 +25,7 @@ export const taskGroups: CapabilityGroup[] = [
   {
     label: 'Задача и планирование',
     items: [
+      { icon: BookOpenText, title: 'Запоминание', description: 'Сохранять по просьбе пользователя информацию и учитывать её в этом чате.' },
       { icon: ListTodo, title: 'Управление подзадачами', description: 'Создать, изменить, выполнить или удалить подзадачу.' },
       { icon: CalendarClock, title: 'Сроки выполнения', description: 'Перенести дедлайн задачи или отдельных подзадач.' },
       { icon: Settings2, title: 'Описание и параметры', description: 'Изменить описание, важность, срочность или сектор задачи.' },
@@ -54,6 +55,7 @@ export const generalGroups: CapabilityGroup[] = [
   {
     label: 'Задачи и расписание',
     items: [
+      { icon: BookOpenText, title: 'Запоминание', description: 'Запоминать факты и правила по просьбе пользователя отдельно для каждого чата.' },
       { icon: CheckCheck, title: 'Задачи и подзадачи', description: 'Создавать, изменять, выполнять и удалять задачи и их подзадачи.' },
       { icon: CalendarDays, title: 'События и напоминания', description: 'Планировать встречи, события, напоминания и привычки с повторениями.' },
       { icon: Search, title: 'Поиск по рабочему пространству', description: 'Находить задачи, подзадачи и заметки по смыслу и условиям.' },
