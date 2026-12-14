@@ -194,7 +194,7 @@ export function clearNoteInlineSelection(editor:HTMLElement,range:Range):boolean
  const expanded=noteEditorBlockRange(editor,range);
  const blocks=Array.from(editor.childNodes).slice(expanded.startOffset,expanded.endOffset);
  if(!blocks.length||blocks.some(node=>!(node instanceof HTMLElement)||!node.matches('div,p')||node.className||node.hasAttribute('style')||node.querySelector('div,p,h1,h2,ul,ol,li,.note-checkbox-item,.note-checklist')))return false;
- const plans=blocks.map(node=>{
+ const plans=(blocks as HTMLElement[]).map(node=>{
   const selected=document.createRange();selected.selectNodeContents(node);
   const before=document.createRange();before.selectNodeContents(node);before.collapse(true);
   const after=document.createRange();after.selectNodeContents(node);after.collapse(false);
