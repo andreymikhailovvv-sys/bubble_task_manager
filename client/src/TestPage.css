@@ -3928,3 +3928,6 @@ body:has(.tp-calendar-floating-menu:not([data-tp-exiting=true])) .tp-root.tp-flo
 body:has(.tp-workspace) .cookie-banner{margin-left:0;margin-right:auto;max-width:calc(100% - 150px);}
 @media(max-width:700px){body:has(.tp-workspace) .cookie-banner{bottom:max(132px,env(safe-area-inset-bottom));max-width:calc(100% - 2rem);}}
 .tp-root .tp-habit-date-picker .date-time-trigger{min-height:43px;border:1px solid var(--tp-border);border-radius:11px;background:var(--tp-input);color:var(--tp-text);padding:9px 12px;}
+
+/* Each reminder is independently editable; the add button always follows the last row. */
+.tp-root .tp-habit-times{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;}.tp-root .habit-reminder-row{display:flex;align-items:center;gap:8px;min-width:0}.tp-root .habit-reminder-row input{flex:1;min-width:0;width:100%;}.tp-root .habit-reminder-add{justify-self:start;display:flex;align-items:center;gap:6px;}

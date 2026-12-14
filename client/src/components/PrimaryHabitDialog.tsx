@@ -48,6 +48,7 @@ export function PrimaryHabitDialog({ habit, embedded = false, onClose, onSave, o
     }
     setSaving(true); setError('');
     try {
+      if(times.some(time=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))){setError('Укажите время каждого уведомления или удалите пустую строку.');return;}
       const reminders = normalizedTimes(times);
       await onSave({
         name: name.trim(), icon, color, targetCount: Math.max(1, Math.min(99, targetCount)),
@@ -139,17 +140,8 @@ export function PrimaryHabitDialog({ habit, embedded = false, onClose, onSave, o
             </div>
           </div>
           <div className="primary-habit-field"><span><Clock3 size={15}/> Время напоминаний</span>
-            <div className="primary-habit-times">{times.map(time => <span key={time} className="primary-habit-time-pill">
-              {time}<button type="button" onClick={() => setTimes(values => values.filter(value => value !== time))} aria-label={'Удалить ' + time}><X size={13}/></button></span>)}
-              <label className="primary-habit-time-add">
-                <Plus size={15}/><span>Добавить</span>
-                <input type="time" aria-label="Выбрать время нового напоминания" title="Выберите время"
-                  onChange={event => {
-                    const chosenTime = event.currentTarget.value;
-                    if (chosenTime) setTimes(previous => normalizedTimes([...previous, chosenTime]));
-                    event.currentTarget.value = '';
-                  }}/>
-              </label>
+            <div className="primary-habit-times">{times.map((time,index)=><div key={index} className="habit-reminder-row"><input type="time" aria-label={'Время уведомления '+(index+1)} value={time} onChange={event=>setTimes(old=>old.map((v,i)=>i===index?event.target.value:v))}/><button type="button" aria-label={'Удалить уведомление '+(index+1)} onClick={()=>setTimes(old=>old.filter((_,i)=>i!==index))}><X size={15}/></button></div>)}
+              <button type="button" className="primary-habit-time-add habit-reminder-add" onClick={()=>setTimes(old=>[...old,''])}><Plus size={15}/> Добавить время уведомления</button>
             </div>
           </div>
           <div className="primary-habit-settings-card">

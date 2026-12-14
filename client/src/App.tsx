@@ -1505,6 +1505,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [profileSaved, setProfileSaved] = useState(false);
   const [emailVerificationMessage, setEmailVerificationMessage] = useState('');
   const [emailVerificationOpen, setEmailVerificationOpen] = useState(false);
+  const emailVerificationRequestRef=useRef(false);
   const [emailVerificationNotice, setEmailVerificationNotice] = useState('');
 
   // One lightweight profile request per confirmation signal / tab return.
@@ -5178,6 +5179,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const sendEmailVerification = async () => {
+    if(emailVerificationRequestRef.current)return;
+    emailVerificationRequestRef.current=true;
     setEmailVerificationMessage('');
     try {
       const result = await api.requestEmailVerification();
@@ -5190,7 +5193,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       }
     } catch (error) {
       setEmailVerificationMessage(error instanceof Error ? error.message : 'Не удалось отправить письмо.');
-    }
+    }finally{emailVerificationRequestRef.current=false;}
   };
 
   // React hooks must be invoked before the authentication early returns.

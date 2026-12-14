@@ -694,6 +694,31 @@ try {
   await taskSettings.getByRole('button',{name:'Закрыть',exact:true}).click();
   await focus.getByRole('button',{name:'Редактировать описание'}).click();
   await page.locator('.notes-editor-panel').waitFor({state:'visible'});
+  // The actual shared editor must never insert a checklist inside a checkbox.
+  const richPanel=page.locator('.notes-editor-panel');
+  const richEditor=richPanel.locator('.notes-editor-content');
+  const previousHtml=await richEditor.evaluate(node=>node.innerHTML);
+  const selectRich=async()=>richEditor.evaluate(node=>{
+    node.focus();const range=document.createRange();range.selectNodeContents(node);
+    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+  });
+  await richEditor.evaluate(node=>{
+    node.innerHTML='<div><strong>Первая строка</strong></div><div>Вторая строка</div>';
+    node.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await selectRich();
+  await richPanel.getByRole('button',{name:'Чекбоксы',exact:true}).click();
+  assert.equal(await richEditor.locator('.note-checkbox-item').count(),2);
+  assert.equal(await richEditor.locator('.note-checkbox-item .note-checkbox-item').count(),0);
+  await richEditor.locator('.note-checkbox-item > span').first().click();
+  await richPanel.getByRole('button',{name:'Чекбоксы',exact:true}).click();
+  assert.equal(await richEditor.locator('.note-checkbox-item').count(),2,'Applying checkboxes twice must not nest a list');
+  await selectRich();
+  await richPanel.getByRole('button',{name:'Обычный текст',exact:true}).click();
+  assert.equal(await richEditor.locator('.note-checklist,strong,b,h1,h2,u,em,s').count(),0);
+  assert.equal(await richEditor.innerText(),'Первая строка\nВторая строка');
+  await richEditor.evaluate((node,html)=>{node.innerHTML=html;node.dispatchEvent(new Event('input',{bubbles:true}));},previousHtml);
+  console.log('[Rich editor] PASS: flat checklist, repeat format and reset');
   const simpleLauncher=page.locator('.tp-floating-layer .tp-mascot');
   await simpleLauncher.hover();
   assert.equal(await page.locator('.tp-floating-layer .tp-assistant:visible').count(),0,'Hover must not open chat');

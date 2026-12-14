@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { prisma } from '../src/db/prisma.js';
-import { AI_CHAT_RATING_BONUS, grantAiChatRequestRating } from '../src/services/ai-request-rating.service.js';
+import { AI_CHAT_RATING_BONUS, grantAiChatRequestRating, grantGoalCompletionRating, grantCompletedStageGoalRating, GOAL_COMPLETION_RATING_BONUS } from '../src/services/ai-request-rating.service.js';
 
 const read = (name: string) => readFile(new URL(name, import.meta.url), 'utf8');
 
@@ -71,4 +71,46 @@ test('only completed chat requests earn rating, and focus timer earns the matchi
   assert.match(web, /id="topbar-overdue-list"/);
   assert.equal((web.match(/timeline-overdue-panel/g) ?? []).length, 1);
   assert.match(style, /\.topbar-overdue-popover/);
+});
+
+test('goal reward adds five actual task points once, capped at 100',async()=>{
+ const recorded=new Set<string>();
+ let score={efficiencyTaskScore:12,efficiencyHabitScore:3,efficiencyAiScore:4,efficiencyFocusScore:1,efficiencyScore:20,efficiencyLastActivityAt:new Date(),timeZone:'UTC'};
+ let stages=['DONE','TODO'];
+ const tx={
+  $queryRaw:async()=>[],
+  user:{findUnique:async()=>score,update:async({data}:any)=>{score={...score,...data};return score;}},
+  aiRequestRatingGrant:{createMany:async({data,skipDuplicates}:any)=>{assert.equal(skipDuplicates,true);const key=data[0].userId+':'+data[0].requestKey;if(recorded.has(key))return {count:0};recorded.add(key);return {count:1};}},
+  plannerGoal:{findFirst:async({where}:any)=>{assert.deepEqual(where.tasks,{some:{},every:{status:'DONE'}});assert.equal(where.kind,'stages');return stages.length&&stages.every(x=>x==='DONE')?{id:where.id}:null;}}
+ } as unknown as Parameters<typeof grantGoalCompletionRating>[0];
+ assert.equal(GOAL_COMPLETION_RATING_BONUS,5);
+ assert.equal(await grantGoalCompletionRating(tx,'u','quantity'),true);
+ assert.equal(score.efficiencyScore,25);
+ assert.equal(score.efficiencyTaskScore,17);
+ assert.equal(await grantGoalCompletionRating(tx,'u','quantity'),false);
+ assert.equal(score.efficiencyScore,25);
+ assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
+ stages=[];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
+ stages=['DONE','DONE'];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),true);
+ assert.equal(score.efficiencyScore,30);
+ stages=['TODO','DONE'];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
+ stages=['DONE','DONE'];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
+ assert.equal(score.efficiencyScore,30);
+ score={...score,efficiencyTaskScore:90,efficiencyScore:98};
+ assert.equal(await grantGoalCompletionRating(tx,'u','cap'),true);
+ assert.equal(score.efficiencyScore,100);
+ assert.equal(score.efficiencyTaskScore,92);
+ assert.equal(score.efficiencyHabitScore,3);
+ assert.equal(score.efficiencyAiScore,4);
+ assert.equal(score.efficiencyFocusScore,1);
+ score={...score,efficiencyTaskScore:80,efficiencyScore:88};
+ assert.equal(await grantGoalCompletionRating(tx,'u','cap'),false);
+ assert.equal(score.efficiencyScore,88);
+});
+test('goal reward is attached to progress mutations and the goals title is not repeated',async()=>{
+ const [goals,tasks,view]=await Promise.all([read('../src/services/planner-goals.service.ts'),read('../src/services/task.service.ts'),read('../../client/src/TestPageGoals.tsx')]);
+ assert.ok(goals.includes('if(goal.count<goal.target&&count>=goal.target)await grantGoalCompletionRating(db,userId,id)'));
+ assert.ok(tasks.includes('await grantCompletedStageGoalRating(tx,finalTask.userId,finalTask.goalId)'));
+ assert.ok(tasks.includes('WHERE "id" = ${currentTask.goalId} AND "userId" = ${currentTask.userId} FOR UPDATE'));
+ assert.ok(!view.includes('<h2>Мои цели</h2>'));
 });

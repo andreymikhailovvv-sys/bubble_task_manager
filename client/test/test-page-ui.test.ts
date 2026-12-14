@@ -1016,3 +1016,24 @@ test('goal notices are triggered by a real transition rather than historical com
  assert.equal(completedGoalTransitions(stagesBefore.next,[stagesAfter]).completed.length,1);
  assert.match(read('../src/components/RatingCentralNotices.tsx'),/btm:central-goal/);
 });
+
+ test('habit reminder rows stay editable and the add action follows them',()=>{
+ const simple=read('../src/TestPageHabitDialog.tsx');const primary=read('../src/components/PrimaryHabitDialog.tsx');
+ for(const dialog of [simple,primary]){
+  assert.ok(dialog.includes('className="habit-reminder-row"'));
+  assert.ok(dialog.includes('type="time"'));
+  assert.ok(dialog.includes('type="date"'));
+  assert.ok(dialog.indexOf('times.map((time,index)')<dialog.indexOf('habit-reminder-add'));
+  assert.ok(dialog.includes("setTimes(old=>[...old,''])"));
+ }
+ });
+ test('rich editor uses flat block formatting, native inline commands and preserves selection on blur',()=>{
+ const editor=read('../src/components/NotesEditor.tsx');const structure=read('../src/lib/noteEditorStructure.ts');
+ assert.ok(editor.includes("replaceBlockFormat(range,'checklist')"));
+ assert.ok(editor.includes("replaceBlockFormat(range,'plain',true)"));
+ assert.ok(editor.includes('isolateSelectedNoteItems(editor,range)'));
+ assert.ok(editor.includes("document.execCommand('removeFormat')"));
+ assert.ok(editor.includes('normalizeLegacyNoteLists(editor)'));
+ assert.ok(structure.includes('editor.replaceChildren(buildNoteEditorRows'));
+ assert.ok(!editor.includes('range.insertNode(wrapper)'));
+ });

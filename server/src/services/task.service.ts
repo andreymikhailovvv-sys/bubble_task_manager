@@ -1,3 +1,4 @@
+import { grantCompletedStageGoalRating } from './ai-request-rating.service.js';
 import { requireSubscriptionFeature } from './subscription-access.service.js';
 import { Prisma, type Prisma as PrismaTypes } from '@prisma/client';
 import { createCollaborationInviteToken } from '../lib/collaboration-security.js';
@@ -582,6 +583,8 @@ export const taskService = {
     );
 
     const finalTask = await prisma.$transaction(async (tx) => {
+      // A shared goal lock serializes simultaneous completion of different stages.
+      if(currentTask.goalId&&input.status!==undefined)await tx.$queryRaw`SELECT "id" FROM "PlannerGoal" WHERE "id" = ${currentTask.goalId} AND "userId" = ${currentTask.userId} FOR UPDATE`;
       if (isCollaborativeRoot && currentTask.collaborationId) {
         await tx.collaborativeTaskMember.update({
           where: { collaborationId_userId: { collaborationId: currentTask.collaborationId, userId } },
@@ -718,6 +721,9 @@ export const taskService = {
         } else if (currentTask.aiMonitoringEnabled || finalTask.aiMonitoringEnabled) {
           await rescheduleMonitoringTree(tx, id);
         }
+      }
+      if(finalTask.goalId&&currentTask.status!=='DONE'&&finalTask.status==='DONE'&&input.status==='DONE'){
+        await grantCompletedStageGoalRating(tx,finalTask.userId,finalTask.goalId);
       }
       return finalTask;
     });

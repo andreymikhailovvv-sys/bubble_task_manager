@@ -66,7 +66,8 @@ test('a single verification email offers both code and URL with shared replay pr
   assert.match(service, /timingSafeEqual/);
   assert.match(service, /MAX_CODE_ATTEMPTS = 6/);
   assert.match(service, /codeAttempts: \{ increment: 1 \}/);
-  assert.match(service, /return confirmVerification\(\{ userId, code: rawCode \}\)/);
+  assert.match(service, /const code = rawCode\.trim\(\);/);
+  assert.match(service, /return confirmVerification\(\{ userId, code \}\)/);
   assert.match(service, /return confirmVerification\(\{ tokenHash: sha\(raw\) \}\)/);
   assert.match(service, /Код и ссылка подтверждения почты/);
   assert.match(schema, /codeHash String\?/);
@@ -231,3 +232,11 @@ test('native Android and Telegram bot flows cannot bypass required email', () =>
   assert.match(telegram, /promptRegistrationInWebApp/);
   assert.doesNotMatch(telegram, /accountRegistrationService\.register/);
 });
+
+ test('verification records only safe refusal reasons and compares normalized pending addresses',()=>{
+ const service=read('../src/services/account-email.service.ts');
+ for(const reason of ['challenge_missing','code_expired','attempt_limit','code_mismatch','address_changed','address_already_in_use'])assert.ok(service.includes(reason));
+ assert.ok(service.includes('normalizeEmail(user.pendingEmail) === token.email'));
+ assert.ok(service.includes("console.warn('[AuthEmail] verification rejected', {reason,mode})"));
+ assert.ok(service.includes('FOR UPDATE'));
+ });

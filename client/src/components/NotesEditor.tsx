@@ -1,8 +1,9 @@
 import { useTestPageWindowExiting } from '../TestPageWindowPresence';
 import { Bold, Check, CheckSquare, Heading1, Heading2, Italic, ListChecks, ListOrdered, List as ListIcon, Strikethrough, Underline, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type ClipboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { linkifyNoteHtml, noteValueToEditorHtml } from '../lib/notes';
+import { noteEditorRows, buildNoteEditorRows, noteEditorBlockRange, normalizeLegacyNoteLists, isolateSelectedNoteItems } from '../lib/noteEditorStructure';
 import { useScrollFade } from '../hooks/useScrollFade';
 
 type NoteFormat = 'plain' | 'h1' | 'h2' | 'bold' | 'underline' | 'italic' | 'strike';
@@ -50,62 +51,9 @@ const NOTE_LIST_BUTTONS: Array<{ format: NoteListFormat; title: string; icon: ty
 ];
 
 const STRUCTURED_NOTE_SELECTOR = '.note-list, .note-checklist';
-const NOTE_LINE_BREAK_TAGS = new Set(['BR', 'DIV', 'P', 'H1', 'H2', 'LI']);
-
 function selectionBelongsToEditor(editor: HTMLDivElement, selection: Selection) {
   if (!selection.rangeCount) return false;
-  const range = selection.getRangeAt(0);
-  return editor.contains(range.commonAncestorContainer);
-}
-
-function getSelectedLines(range: Range) {
-  const lines: string[] = [];
-  let currentLine = '';
-
-  const pushLine = () => {
-    const normalizedLine = currentLine.replace(/\u00a0/g, ' ').trim();
-    if (normalizedLine) {
-      lines.push(normalizedLine);
-    }
-    currentLine = '';
-  };
-
-  const appendText = (value: string) => {
-    value.replace(/\u00a0/g, ' ').split(/\r?\n/).forEach((part, index) => {
-      if (index > 0) pushLine();
-      currentLine += part;
-    });
-  };
-
-  const walkNode = (node: Node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      appendText(node.textContent ?? '');
-      return;
-    }
-
-    if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-    const element = node as Element;
-    if (element.tagName === 'BR') {
-      pushLine();
-      return;
-    }
-
-    if (element.tagName === 'INPUT') return;
-
-    Array.from(element.childNodes).forEach(walkNode);
-    if (NOTE_LINE_BREAK_TAGS.has(element.tagName)) {
-      pushLine();
-    }
-  };
-
-  Array.from(range.cloneContents().childNodes).forEach(walkNode);
-  pushLine();
-
-  if (lines.length > 0) return lines;
-
-  const fallbackText = range.toString().replace(/\u00a0/g, ' ').trim();
-  return fallbackText ? fallbackText.split(/\n+/).map((line) => line.trim()).filter(Boolean) : [''];
+  return editor.contains(selection.getRangeAt(0).commonAncestorContainer);
 }
 
 function getRangeElement(range: Range) {
@@ -114,27 +62,12 @@ function getRangeElement(range: Range) {
     : range.commonAncestorContainer.parentElement;
 }
 
-function createTextBlockFromHtml(html: string) {
-  const block = document.createElement('div');
-  block.innerHTML = html.trim() || '<br>';
-  return block;
-}
-
-function createListItem(line: string) {
-  const item = document.createElement('li');
-  if (line) {
-    item.textContent = line;
-  } else {
-    item.append(document.createElement('br'));
-  }
-  return item;
-}
-
 function createChecklistItem(line: string) {
   const item = document.createElement('div');
   item.className = 'note-checkbox-item';
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
+  checkbox.contentEditable = 'false';
   const text = document.createElement('span');
   if (line) {
     text.textContent = line;
@@ -151,6 +84,7 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
   // Fade scrolling text above/below the viewport without adding a scrollbar gutter.
   useScrollFade(editorRef, !showSaveAction);
   const savedRangeRef = useRef<Range | null>(null);
+  const lastEmittedRef = useRef<string | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   const [selectionMenuPosition, setSelectionMenuPosition] = useState<SelectionMenuPosition | null>(null);
   const [isListMenuOpen, setIsListMenuOpen] = useState(false);
@@ -159,8 +93,11 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
     const editor = editorRef.current;
     if (!editor) return;
     const nextHtml = noteValueToEditorHtml(value);
-    if (document.activeElement !== editor && editor.innerHTML !== nextHtml) {
+    if (editor.contains(document.activeElement) || value===lastEmittedRef.current) return;
+    if (editor.innerHTML !== nextHtml) {
       editor.innerHTML = nextHtml;
+      normalizeLegacyNoteLists(editor);
+      editor.querySelectorAll<HTMLInputElement>('.note-checkbox-item input').forEach(box=>{box.contentEditable='false';});
     }
   }, [value]);
 
@@ -173,12 +110,6 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
       setHasSelection(nextHasSelection);
 
       if (!nextSelectionBelongsToEditor || !selection?.rangeCount) {
-        setSelectionMenuPosition(null);
-        return;
-      }
-
-      savedRangeRef.current = selection.getRangeAt(0).cloneRange();
-      if (!nextHasSelection) {
         setSelectionMenuPosition(null);
         return;
       }
@@ -207,13 +138,17 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
       checkbox.toggleAttribute('checked', checkbox.checked);
       checkbox.closest('.note-checkbox-item')?.classList.toggle('note-checkbox-item-checked', checkbox.checked);
     });
-    return editor.innerHTML;
+    if(!editor.querySelector('.note-checkbox-item .note-checkbox-item,.note-checklist .note-checklist,.note-list .note-list,.note-checkbox-item .note-list,.note-list .note-checklist'))return editor.innerHTML;
+    const copy=editor.cloneNode(true) as HTMLElement;
+    normalizeLegacyNoteLists(copy);
+    return copy.innerHTML;
   };
 
   const syncValue = () => {
     const editor = editorRef.current;
     if (!editor) return;
-    onChange(linkifyNoteHtml(getSerializedEditorHtml()));
+    const html=linkifyNoteHtml(getSerializedEditorHtml());
+    if(html!==lastEmittedRef.current){lastEmittedRef.current=html;onChange(html);}
   };
 
   const createFallbackRange = (editor: HTMLDivElement) => {
@@ -259,88 +194,70 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
     setIsListMenuOpen(false);
   };
 
-  const unwrapStructuredBlock = (range: Range) => {
-    const rangeElement = getRangeElement(range);
-    const structuredBlock = rangeElement?.closest(STRUCTURED_NOTE_SELECTOR);
-    if (!structuredBlock) return false;
-
-    const replacement = document.createDocumentFragment();
-    if (structuredBlock.classList.contains('note-checklist')) {
-      structuredBlock.querySelectorAll<HTMLElement>('.note-checkbox-item').forEach((item) => {
-        const textElement = item.querySelector('span');
-        replacement.append(createTextBlockFromHtml(textElement?.innerHTML ?? item.textContent ?? ''));
-      });
-    } else {
-      structuredBlock.querySelectorAll('li').forEach((item) => {
-        replacement.append(createTextBlockFromHtml(item.innerHTML));
-      });
+  const replaceBlockFormat = (range: Range, format: 'plain'|'h1'|'h2'|NoteListFormat|'checklist', clear=false) => {
+    const editor=editorRef.current;
+    if(!editor)return;
+    const wasCollapsed=range.collapsed;
+    const initial=noteEditorRows(noteEditorBlockRange(editor,range).cloneContents().childNodes);
+    if(wasCollapsed&&initial.length&&initial.every(row=>row.kind===format)&&format!=='plain')return;
+    isolateSelectedNoteItems(editor,range);
+    const expanded=noteEditorBlockRange(editor,range);
+    const rows=noteEditorRows(expanded.cloneContents().childNodes);
+    if(!rows.length)rows.push({kind:'plain',checked:false,content:document.createDocumentFragment()});
+    const replacement=buildNoteEditorRows(rows,format,clear);
+    const first=replacement.firstChild,last=replacement.lastChild;
+    expanded.deleteContents();
+    expanded.insertNode(replacement);
+    if(first&&last){
+      const selection=window.getSelection();
+      if(wasCollapsed){
+        const target=last instanceof HTMLElement?(last.querySelector<HTMLElement>('.note-checkbox-item:last-child > span, li:last-child')??last):null;
+        if(target)setCaretInside(target);
+      }else if(selection){
+        const next=document.createRange();next.setStartBefore(first);next.setEndAfter(last);
+        selection.removeAllRanges();selection.addRange(next);savedRangeRef.current=next.cloneRange();
+      }
     }
-
-    const firstReplacement = replacement.firstChild as HTMLElement | null;
-    structuredBlock.replaceWith(replacement);
-    if (firstReplacement) {
-      setCaretInside(firstReplacement);
-    }
-    return true;
+    finishFormatting(!wasCollapsed);
   };
 
   const applyFormat = (button: FormatButton) => {
     const editor = editorRef.current;
     const range = restoreSelection();
     if (!editor || !range) return;
-
     if (button.format === 'plain') {
-      if (unwrapStructuredBlock(range)) {
-        finishFormatting();
-        return;
+      // Reset block styling too, not just inline browser formatting. For
+      // ordinary text use the browser selection so neighbouring text survives.
+      const expanded=noteEditorBlockRange(editor,range);
+      const rows=noteEditorRows(expanded.cloneContents().childNodes);
+      if(rows.some(row=>row.kind!=='plain')||(!range.collapsed&&range.toString()===expanded.toString())){
+        replaceBlockFormat(range,'plain',true);
+      }else{
+        document.execCommand('removeFormat');
+        finishFormatting(!range.collapsed);
       }
-      document.execCommand('removeFormat');
-      document.execCommand('formatBlock', false, '<div>');
-      finishFormatting();
       return;
     }
-
-    if (!hasSelection || !button.tagName) return;
-    const wrapper = document.createElement(button.tagName);
-    wrapper.append(range.extractContents());
-    range.insertNode(wrapper);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    const nextRange = document.createRange();
-    nextRange.selectNodeContents(wrapper);
-    selection?.addRange(nextRange);
-    savedRangeRef.current = nextRange.cloneRange();
+    if (!hasSelection || range.collapsed) return;
+    if(button.format==='h1'||button.format==='h2'){replaceBlockFormat(range,button.format);return;}
+    // Browser inline commands split semantic runs instead of wrapping a range
+    // of paragraphs in one invalid inline element.
+    const commands={bold:'bold',underline:'underline',italic:'italic',strike:'strikeThrough'} as const;
+    document.execCommand('styleWithCSS',false,'false');
+    document.execCommand(commands[button.format]);
+    const selection=window.getSelection();
+    if(selection?.rangeCount)savedRangeRef.current=selection.getRangeAt(0).cloneRange();
     finishFormatting(true);
   };
 
   const applyListFormat = (format: NoteListFormat) => {
     const range = restoreSelection();
-    if (!range) return;
-
-    const selectedLines = getSelectedLines(range);
-    const wrapper = document.createElement(format === 'ordered' ? 'ol' : 'ul');
-    wrapper.className = format === 'ordered' ? 'note-list note-list-ordered' : 'note-list note-list-unordered';
-    selectedLines.forEach((line) => wrapper.append(createListItem(line)));
-
-    range.deleteContents();
-    range.insertNode(wrapper);
-    setCaretInside(wrapper.querySelector('li') ?? wrapper);
-    finishFormatting();
+    if (range) replaceBlockFormat(range,format);
   };
 
   const applyChecklistFormat = () => {
     const range = restoreSelection();
-    if (!range) return;
-
-    const selectedLines = getSelectedLines(range);
-    const list = document.createElement('div');
-    list.className = 'note-checklist';
-    selectedLines.forEach((line) => list.append(createChecklistItem(line)));
-
-    range.deleteContents();
-    range.insertNode(list);
-    setCaretInside(list.querySelector<HTMLElement>('.note-checkbox-item span') ?? list);
-    finishFormatting();
+    if (range) replaceBlockFormat(range,'checklist');
   };
 
   const handleEditorClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -362,7 +279,7 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
   const handleEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const selection = window.getSelection();
     const editor = editorRef.current;
-    if (!editor || !selection?.rangeCount || !selection.isCollapsed || !selectionBelongsToEditor(editor, selection)) return;
+    if (!editor || event.nativeEvent.isComposing || !selection?.rangeCount || !selection.isCollapsed || !selectionBelongsToEditor(editor, selection)) return;
 
     const range = selection.getRangeAt(0);
     const rangeElement = getRangeElement(range);
@@ -372,9 +289,29 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
       if (!currentChecklistItem) return;
 
       event.preventDefault();
-      const nextChecklistItem = createChecklistItem('');
-      currentChecklistItem.after(nextChecklistItem);
-      setCaretInside(nextChecklistItem.querySelector<HTMLElement>('span') ?? nextChecklistItem);
+      const label=currentChecklistItem.querySelector<HTMLElement>(':scope > span');
+      const list=currentChecklistItem.parentElement;
+      if(!label||!list)return;
+      if(!label.textContent?.trim()){
+        // Enter on an empty item exits the checklist, preserving later items.
+        const after=list.cloneNode(false) as HTMLElement;
+        while(currentChecklistItem.nextSibling)after.append(currentChecklistItem.nextSibling);
+        const paragraph=document.createElement('div');paragraph.append(document.createElement('br'));
+        list.after(paragraph);if(after.hasChildNodes())paragraph.after(after);
+        currentChecklistItem.remove();if(!list.hasChildNodes())list.remove();
+        setCaretInside(paragraph);
+      }else{
+        const tail=document.createRange();tail.selectNodeContents(label);
+        if(label.contains(range.startContainer))tail.setStart(range.startContainer,range.startOffset);else tail.collapse(false);
+        const remaining=tail.extractContents();
+        const nextChecklistItem = createChecklistItem('');
+        const nextLabel=nextChecklistItem.querySelector<HTMLElement>('span')!;
+        if(remaining.textContent||remaining.querySelector('br'))nextLabel.replaceChildren(remaining);
+        if(!label.hasChildNodes())label.append(document.createElement('br'));
+        currentChecklistItem.after(nextChecklistItem);
+        const caret=document.createRange();caret.selectNodeContents(nextLabel);caret.collapse(true);
+        selection.removeAllRanges();selection.addRange(caret);savedRangeRef.current=caret.cloneRange();
+      }
       finishFormatting();
       return;
     }
@@ -385,21 +322,19 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
     if (!structuredBlock || structuredBlock.textContent?.trim()) return;
 
     event.preventDefault();
-    if (unwrapStructuredBlock(range)) {
-      finishFormatting();
-    }
+    replaceBlockFormat(range,'plain',true);
   };
 
   const handleEditorBlur = () => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const nextHtml = linkifyNoteHtml(getSerializedEditorHtml());
-    if (editor.innerHTML !== nextHtml) {
-      editor.innerHTML = nextHtml;
-    }
-    onChange(nextHtml);
+    // Do not replace innerHTML on blur: a toolbar action or a checkbox click
+    // may still be using the saved native selection. Only emit sanitized HTML.
+    syncValue();
   };
-
+  const handlePaste=(event:ClipboardEvent<HTMLDivElement>)=>{
+    event.preventDefault();
+    document.execCommand('insertText',false,event.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n'));
+    syncValue();
+  };
   const exiting=useTestPageWindowExiting();
   return createPortal((
     <div className={`notes-editor-backdrop fixed inset-0 z-[2147483646] flex items-center justify-center p-4 ${inlineTarget ? 'notes-editor-inline' : ''} ${miniAppSheet ? 'miniapp-notes-editor-backdrop' : ''} ${telegramSafeTop !== undefined ? 'miniapp-telegram-safe-editor-backdrop' : ''}`}
@@ -497,6 +432,7 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
           onClick={handleEditorClick}
           onBlur={handleEditorBlur}
           onInput={syncValue}
+          onPaste={handlePaste}
           onKeyDown={handleEditorKeyDown}
         />
       </section>

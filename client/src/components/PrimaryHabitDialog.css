@@ -1034,3 +1034,6 @@ body[data-theme='dark'] .primary-habit-detail-dialog .primary-habit-detail-conte
   border:0;box-shadow:none;
 }
 .primary-habit-detail-dialog .primary-habit-detail-content .miniapp-habit-tracker .miniapp-habit-tracker-day-today {outline:none;font-weight:800}
+
+/* Each reminder is independently editable; the add button always follows the last row. */
+.primary-habit-dialog .primary-habit-times{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;}.primary-habit-dialog .habit-reminder-row{display:flex;align-items:center;gap:8px;min-width:0}.primary-habit-dialog .habit-reminder-row input{flex:1;min-width:0;width:100%;}.primary-habit-dialog .habit-reminder-row button{padding:8px;display:grid;place-items:center;}.primary-habit-dialog .habit-reminder-add{justify-self:start;display:flex;align-items:center;gap:6px;}
