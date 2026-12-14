@@ -419,6 +419,13 @@ try {
   await primary.waitFor({state:'visible',timeout:30000});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await primary.waitFor({state:'visible',timeout:30000});
+  const moduleRail=page.getByRole('navigation',{name:'Переключение модулей'});
+  await moduleRail.getByRole('link',{name:'Экономыч AI'}).click();
+  await page.waitForURL('**/economic');
+  await page.locator('.econ-main').waitFor({state:'visible',timeout:30000});
+  await moduleRail.getByRole('link',{name:'Планировыч AI'}).click();
+  await page.waitForURL('**/?enter=1');
+  await primary.waitFor({state:'visible',timeout:30000});
   await page.locator('.fullscreen-workspace-toolbar--one-row').getByRole('button',{name:'Настройки',exact:true}).click();
   const professionalSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
   await professionalSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
@@ -430,12 +437,18 @@ try {
   tasks[0].dueDate=new Date(dayNow).toISOString();
   if(tasks[2])tasks[2].dueDate=new Date(dayNow+dayMs).toISOString();
   if(tasks[3])tasks[3].dueDate=new Date(dayNow+3*dayMs).toISOString();
-  if(tasks[4])Object.assign(tasks[4],{parentTaskId:tasks[0].id,dueDate:new Date(dayNow).toISOString()});
+  if(tasks[4])Object.assign(tasks[4],{parentTaskId:tasks[0].id,sphereId:null,dueDate:new Date(dayNow).toISOString()});
   if(tasks[5])Object.assign(tasks[5],{parentTaskId:tasks[0].id,dueDate:new Date(dayNow+dayMs).toISOString()});
   await page.goto(baseUrl+'/?enter=1',{waitUntil:'domcontentloaded'});
   await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
+  await moduleRail.getByRole('link',{name:'Экономыч AI'}).click();
+  await page.waitForURL('**/economic');
+  await page.locator('.econ-main').waitFor({state:'visible',timeout:30000});
+  await moduleRail.getByRole('link',{name:'Планировыч AI'}).click();
+  await page.waitForURL('**/?enter=1');
+  await page.locator('.tp-main .tp-board').waitFor({state:'visible',timeout:30000});
   assert.deepEqual(modeWrites,['professional','simple']);
-  console.log('[Workspace mode] PASS: default, both switches, remembered homepage');
+  console.log('[Workspace mode] PASS: default, both switches and Economic round trips preserve account choice');
   const period=page.getByRole('group',{name:'Период задач на обзоре'});
   const myRows=page.locator('.tp-overview-task-list .tp-task-open');
   const upcomingRows=page.locator('.tp-upcoming-list .tp-task-open');
@@ -542,6 +555,11 @@ try {
     assert.equal(hovered.shadow,inline.shadow,'Hover does not add a glow');
     assert.equal(hovered.filter,'none');
     assert.deepEqual(await inlineCreate.boundingBox(),before,'Hover must not move or resize the button');
+    await page.mouse.move(1,1);
+    const hoverCard=page.locator('.tp-overview-duo > .tp-rating-card');
+    const cardPaint=await readPaint(hoverCard);
+    await hoverCard.hover();
+    await page.waitForFunction(old=>getComputedStyle(document.querySelector('.tp-overview-duo > .tp-rating-card')).boxShadow!==old,cardPaint.shadow);
     await page.mouse.move(1,1);
   }
   console.log('[Reference canvas] PASS: both themes, action hierarchy and stable hover');
@@ -865,6 +883,11 @@ try {
     assert.equal(await page.getByRole('button',{name:'Месяц',exact:true}).getAttribute('aria-pressed'),'true');
     await page.getByRole('button',{name:'Неделя',exact:true}).click();
     const week=page.locator('.tp-full-calendar .tp-calendar-week');
+    if(tasks[4]){
+      const subtask=week.locator('[data-tp-calendar-task="'+tasks[4].id+'"]');
+      await subtask.waitFor();
+      assert.equal(await subtask.evaluate(node=>node.style.getPropertyValue('--tp-calendar-task-color')),spheres[0].color,'Subtask without a stored sector inherits the parent color');
+    }
     const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
     await card.waitFor();
     const original=tasks[6].dueDate;

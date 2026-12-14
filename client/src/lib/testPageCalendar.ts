@@ -1,4 +1,4 @@
-import type { Task, Sphere } from './types';
+import type { Task } from './types';
 export type CalendarMode='day'|'week'|'month';
 const DAY=86400000;
 export function calendarKey(value:Date|string,timeZone:string) {
