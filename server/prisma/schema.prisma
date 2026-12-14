@@ -2325,3 +2325,24 @@ model StorageBackupItem {
   @@id([runId, sourceKey])
   @@index([runId, verifiedAt])
 }
+
+
+// Durable, explicitly authorized legacy content cleanup. File rows stay intact.
+model PersonalStorageCleanup {
+  id              String   @id
+  status          String
+  backupRunId     String
+  inventoryHash   String
+  totalCount      Int
+  auditedCount    Int      @default(0)
+  clearedCount    Int      @default(0)
+  clearedBytes    BigInt   @default(0)
+  lastKey         String?
+  lastError       String?
+  leaseToken      String?
+  leaseUntil      DateTime?
+  auditStartedAt  DateTime @default(now())
+  auditedAt       DateTime?
+  cleanupStartedAt DateTime?
+  updatedAt       DateTime @updatedAt
+}
