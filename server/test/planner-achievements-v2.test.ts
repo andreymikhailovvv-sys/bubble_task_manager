@@ -13,9 +13,9 @@ test('v2 catalog has ten named levels and exactly the requested challenges',()=>
   [['notes',10],['rating',40],['habitStreak',7]],
   [['rating',60],['tasks',10],['notes',15]],
   [['habitStreak',10],['goalProgress',1],['rating',80]],
-  [['rating',100],['focusMinutes',30],['subtasks',30]],
-  [['goalProgress',2],['tasks',15],['ratingStreak',3]],
-  [['tasks',30],['habitStreak',14],['subtasks',40]]
+  [['strikeStreak',3],['focusMinutes',30],['subtasks',30]],
+  [['goalProgress',2],['tasks',15],['strikeStreak',5]],
+  [['tasks',30],['habitStreak',14],['strikeStreak',7]]
  ]);
  for(const level of ACHIEVEMENT_LEVELS_V2){
   assert.equal(new Set(level.items.map(i=>i.key)).size,3);

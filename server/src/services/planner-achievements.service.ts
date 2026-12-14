@@ -6,6 +6,7 @@ import {ACHIEVEMENT_LEVELS_V2,type AchievementMetricV2} from '../config/planner-
 import {projectEfficiencyScores} from './efficiency-rating.service.js';
 import {MASCOT_ACCESSORIES} from '../config/mascot-accessories.js';
 import {MASCOT_SKINS} from '../config/mascot-skins.js';
+import {syncPlannerStrike} from './planner-strike.service.js';
 import {ratingStreakDays,readEventNumber} from './planner-achievement-metrics.js';
 
 type Metric='workspaceEntry'|'firstTask'|'firstHabit'|'tasks'|'subtasks'|'combined'|'habitStreak'|'habitDays'|'notes'|'recurrences'|'aiProposals'|'rating';
@@ -87,7 +88,8 @@ export function scheduledStreak(days:readonly Day[],start:string,today:string){
  return Math.min(best,50);
 }
 const savedValues=(value:Prisma.JsonValue):Record<string,number>=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter((entry):entry is [string,number]=>typeof entry[1]==='number')):{};
-const rewardKey=(level:number,key:string)=>'achievement:'+(level===1?'intro':level-1)+':'+(key==='habitStreak'?'habit-streak':key);
+// Replaced challenges occupy the same reward slot; never pay twice for it.
+const rewardKey=(level:number,key:string)=>'achievement:'+(level===1?'intro':level-1)+':'+(key==='habitStreak'?'habit-streak':key==='strikeStreak'?(level===8?'rating':level===9?'ratingStreak':'subtasks'):key);
 function itemsFor(level:number,values:Record<string,number>){
  return ACHIEVEMENT_LEVELS[level-1].map(({key,title,target,help})=>({key,title,target,...(help?{help}:{}),value:Math.min(target,Math.max(0,values[key]??0))}));
 }
@@ -97,7 +99,10 @@ export async function getPlannerAchievements(userId:string){
    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id"=${userId} FOR UPDATE`;
    const [activation,v2Activation,user]=await Promise.all([tx.plannerAchievementLevel.findUniqueOrThrow({where:{level:1}}),tx.plannerAchievementLevel.findUniqueOrThrow({where:{level:2}}),tx.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true,efficiencyScore:true,efficiencyTaskScore:true,efficiencyHabitScore:true,efficiencyAiScore:true,efficiencyFocusScore:true,efficiencyLastActivityAt:true}})]);
    let tz=user.timeZone||'UTC';try{localKey(activation.activatedAt,tz);}catch{tz='UTC';}
-   const now=new Date(),today=localKey(now,tz),launch=localKey(activation.activatedAt,tz);
+   const now=new Date(),today=localKey(now,tz);
+   const strike=await syncPlannerStrike(tx,userId,user,now);
+   const activeHabits=await tx.habit.findMany({where:{userId,isArchived:false,isAutoCompleted:false,finishedAt:null},select:{id:true}});
+   const activeHabitIds=new Set(activeHabits.map(h=>h.id));
    let progress=await tx.plannerAchievementProgress.findFirst({where:{userId,level:{lte:ACHIEVEMENT_LEVELS.length}},orderBy:{level:'desc'}});
    if(!progress)progress=await tx.plannerAchievementProgress.create({data:{userId,level:1,startedAt:now}});
    // A higher unlocked level is durable proof that the introduction is behind the user.
@@ -107,7 +112,7 @@ export async function getPlannerAchievements(userId:string){
      if(!intro?.completedAt){const data={values:{workspaceEntry:1,firstTask:1,firstHabit:1},completedAt:progress.startedAt,catalogVersion:0};
        await tx.plannerAchievementProgress.upsert({where:{userId_level:{userId,level:1}},create:{userId,level:1,startedAt:progress.startedAt,...data},update:data});}
    }
-   const rows=await tx.habitCompletion.findMany({where:{userId,source:'MANUAL',createdAt:{gte:activation.activatedAt},completedAt:{gte:activation.activatedAt,lte:now},dateKey:{gte:launch,lte:today}},select:{habitId:true,dateKey:true,amount:true,targetAtCompletion:true,createdAt:true,completedAt:true,habit:{select:{recurrenceType:true,weekdays:true,intervalDays:true,createdAt:true}}}});
+   const rows=await tx.habitCompletion.findMany({where:{userId,source:'MANUAL',habitId:{in:[...activeHabitIds]},completedAt:{lte:now},dateKey:{lte:today}},select:{habitId:true,dateKey:true,amount:true,targetAtCompletion:true,createdAt:true,completedAt:true,habit:{select:{recurrenceType:true,weekdays:true,intervalDays:true,createdAt:true}}}});
    const historical=new Map<string,{day:Day;amount:number;target:number}>();
    for(const row of rows){
      if(localKey(row.createdAt,tz)!==row.dateKey||localKey(row.completedAt,tz)!==row.dateKey)continue;
@@ -119,7 +124,7 @@ export async function getPlannerAchievements(userId:string){
    }
    const dayEvents=await tx.plannerAchievementEvent.findMany({where:{userId,kind:'habitDays'},select:{data:true}});
    const days:Day[]=[...historical.values()].filter(r=>r.amount>=r.target).map(r=>r.day);
-   for(const event of dayEvents){const data:unknown=event.data;if(isDay(data))days.push(data);}
+   for(const event of dayEvents){const data:unknown=event.data;if(isDay(data)&&activeHabitIds.has(data.habitId))days.push(data);}
    while(!progress.completedAt){
      const level:number=progress.level;
      const start:Date=progress.startedAt;
@@ -131,7 +136,7 @@ export async function getPlannerAchievements(userId:string){
      const counts=Object.fromEntries(events.map(row=>[row.kind,row._count._all]));
      const intro=level===1?await tx.plannerAchievementEvent.findMany({where:{userId,kind:{in:['workspaceEntry','firstTask','firstHabit']}},select:{kind:true}}):[];
      const introKinds=new Set(intro.map(e=>e.kind));
-     const series=scheduledStreak(days,localKey(start,tz),today);
+     const series=scheduledStreak(days,'0000-01-01',today);
      const metrics=ACHIEVEMENT_LEVELS[level-1];
      const has=(key:AchievementMetricV2)=>metrics.some(d=>d.key===key);
      const [goalEvents,focusEvents,ratingEvents]=await Promise.all([
@@ -146,12 +151,13 @@ export async function getPlannerAchievements(userId:string){
      const liveValues:Record<AchievementMetricV2,number>={
        workspaceEntry:Number(introKinds.has('workspaceEntry')),firstTask:Number(introKinds.has('firstTask')),firstHabit:Number(introKinds.has('firstHabit')),
        tasks,subtasks,notes:counts.notes??0,goalCreated:counts.goalCreated??0,aiTaskCreated:counts.aiTaskCreated??0,
-       habitStreak:Math.max(series,progress.bestHabitStreak,level===2?longestNewHabitStreak(rows.filter(row=>row.createdAt>=start)):0),
+       habitStreak:series,
        rating:Math.max(rating,Math.floor(progress.peakRating)),goalProgress,focusMinutes,
+       strikeStreak:strike.best,
        ratingStreak:has('ratingStreak')?ratingStreakDays(ratingEvents,{score:user.efficiencyScore,activity:user.efficiencyLastActivityAt,zone:tz},new Date(Math.max(start.getTime(),v2Activation.activatedAt.getTime())),now):0
      };
      const values=savedValues(progress.values);
-     for(const def of ACHIEVEMENT_LEVELS[level-1])values[def.key]=Math.min(def.target,Math.max(values[def.key]??0,liveValues[def.key]));
+     for(const def of ACHIEVEMENT_LEVELS[level-1])values[def.key]=Math.min(def.target,def.key==='habitStreak'&&(values[def.key]??0)<def.target?liveValues[def.key]:Math.max(values[def.key]??0,liveValues[def.key]));
      const complete=ACHIEVEMENT_LEVELS[level-1].every(d=>values[d.key]>=d.target);
      progress=await tx.plannerAchievementProgress.update({where:{userId_level:{userId,level}},data:{values,bestHabitStreak:values.habitStreak??progress.bestHabitStreak,...(complete?{completedAt:now}:{})}});
      if(!complete||level===ACHIEVEMENT_LEVELS.length)break;

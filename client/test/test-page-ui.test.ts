@@ -941,8 +941,8 @@ test('goal deadline uses calendar months and days',()=>{
  assert.equal(remainingGoalTime('2026-01-14T12:00:00Z',now,'UTC'),'Срок истёк');
 });
 test('rating milestones queue only newly reached thresholds',()=>{
- assert.deepEqual(crossedRatingMilestones(29,81),[30,50,80]);
- assert.deepEqual(crossedRatingMilestones(25,100),[30,50,80,100]);
+ assert.deepEqual(crossedRatingMilestones(29,81),[30,50]);
+ assert.deepEqual(crossedRatingMilestones(25,100),[30,50,100]);
  assert.deepEqual(crossedRatingMilestones(90,20),[]);
 });
 
@@ -958,9 +958,9 @@ test('central rating claims milestones without replaying a mascot animation afte
  assert.equal(ratingNoticeClaimsChange(29,31,observeRating({id,score:31})),true);
  assert.equal(ratingNoticeClaimsChange(31,32,observeRating({id,score:32})),false);
  observeRating({id,score:100});
- assert.deepEqual(getRatingNoticeSnapshot().queue,[50,80,100]);
- dismissRatingNotice(id,80);
- assert.deepEqual(getRatingNoticeSnapshot().queue,[50,80,100]);
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[50,100]);
+ dismissRatingNotice(id,100);
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[50,100]);
 });
 test('goals reuse planner task rows and exclude completed attachment candidates',()=>{
  const goals=read('../src/TestPageGoals.tsx');
@@ -1035,7 +1035,7 @@ test('goal notices are triggered by a real transition rather than historical com
  assert.ok(editor.includes("replaceBlockFormat(range,'checklist')"));
  assert.ok(editor.includes("replaceBlockFormat(range,'plain',true)"));
  assert.ok(editor.includes('isolateSelectedNoteItems(editor,range)'));
- assert.ok(editor.includes("document.execCommand('removeFormat')"));
+ assert.ok(editor.includes("replaceBlockFormat(range,'plain',true)"));
  assert.ok(editor.includes('normalizeLegacyNoteLists(editor)'));
  assert.ok(structure.includes('editor.replaceChildren(buildNoteEditorRows'));
  assert.ok(!editor.includes('range.insertNode(wrapper)'));
@@ -1067,17 +1067,17 @@ test('goal notices are triggered by a real transition rather than historical com
 test('rating milestones can be reached again after a decrease without replaying on unchanged values',async()=>{
  const {observeRating,getRatingNoticeSnapshot,dismissRatingNotice}=await import('../src/lib/ratingMilestones');
  const id='central-rating-repeat-test';
- observeRating({id,score:79});
- observeRating({id,score:80});
- assert.deepEqual(getRatingNoticeSnapshot().queue,[80]);
- dismissRatingNotice(id,80);
- observeRating({id,score:80});
+ observeRating({id,score:49});
+ observeRating({id,score:50});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[50]);
+ dismissRatingNotice(id,50);
+ observeRating({id,score:50});
  assert.deepEqual(getRatingNoticeSnapshot().queue,[]);
- observeRating({id,score:79});
- observeRating({id,score:81});
- assert.deepEqual(getRatingNoticeSnapshot().queue,[80]);
- dismissRatingNotice(id,80);
- observeRating({id,score:81});
+ observeRating({id,score:49});
+ observeRating({id,score:51});
+ assert.deepEqual(getRatingNoticeSnapshot().queue,[50]);
+ dismissRatingNotice(id,50);
+ observeRating({id,score:51});
  assert.deepEqual(getRatingNoticeSnapshot().queue,[]);
 });
 test('simple task cards keep separate controls and comments grow to fit the reply action',()=>{
@@ -1089,8 +1089,10 @@ test('simple task cards keep separate controls and comments grow to fit the repl
 });
 test('central level notices show earned rewards and await manual dismissal',()=>{
  const central=read('../src/components/RatingCentralNotices.tsx');
- assert.ok(central.includes("if(!active||active.notice.kind==='level')return;"));
+ assert.ok(central.includes("if(!active||active.notice.kind==='level'||active.notice.kind==='strike')return;"));
  assert.ok(central.includes('Полученные награды'));
  assert.ok(central.includes('notice.rewards.map'));
- assert.ok(central.includes("notice.kind!=='level'&&e.target===e.currentTarget"));
+ assert.ok(central.includes("!manual&&e.target===e.currentTarget"));
 });
+
+test('strike notices are manual and calendar opens month; drafts reuse focus attachment overlay',()=>{const central=read('../src/components/RatingCentralNotices.tsx');assert.ok(central.includes("notice.kind==='level'||notice.kind==='strike'"));assert.ok(central.includes('Вы сегодня эффективны, так держать'));assert.ok(testPage.includes('initialMode="month"'));assert.ok(read('../src/TestPageFocusAttachments.tsx').includes('TestPageDraftAttachments'));assert.ok(read('../src/TestPageTaskDialog.tsx').includes('await onSave(payload,draftFiles)'));});

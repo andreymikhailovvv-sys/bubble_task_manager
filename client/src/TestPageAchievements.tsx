@@ -61,7 +61,7 @@ export function AchievementCelebration({progress,theme,onClose}:{progress:Comple
 }
 export function TestPageAchievements({progress,error,onReward}:{progress:Progress|null;error:boolean;onReward?:(reward:AchievementReward)=>void}){
  const [open,setOpen]=useState(false);
- const entries=achievementItems(progress).map(item=>({...item,value:progress?item.value:undefined,Icon:item.key==='habitStreak'||item.key==='habitDays'?Flame:item.key==='subtasks'||item.key==='combined'?ListChecks:item.key==='aiProposals'||item.key==='rating'?Sparkles:CheckCircle2}));
+ const entries=achievementItems(progress).map(item=>({...item,value:progress?item.value:undefined,Icon:item.key==='habitStreak'||item.key==='habitDays'||item.key==='strikeStreak'?Flame:item.key==='subtasks'||item.key==='combined'?ListChecks:item.key==='aiProposals'||item.key==='rating'?Sparkles:CheckCircle2}));
  const level=progress?.level??1;
  const levelTitle=progress?.finished?'Все достижения выполнены':'Уровень '+level+(progress?.levelTitle?' · '+progress.levelTitle:'');
  const progressBars=<>
@@ -72,6 +72,6 @@ export function TestPageAchievements({progress,error,onReward}:{progress:Progres
  <button type="button" className="tp-card tp-achievements-card tp-achievements-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}><div className="tp-achievements-header"><span className="tp-card-eyebrow"><Sparkles size={17}/> Достижения</span><span className="tp-achievements-level">{levelTitle} <ChevronRight size={14}/></span></div>{progressBars}</button>
  <TestPageWindowPresence>{open&&<div className="tp-overlay tp-achievements-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
  <section className="tp-dialog tp-achievements-dialog" role="dialog" aria-modal="true" aria-label="Достижения"><header><div><span className="tp-eyebrow">{levelTitle.toUpperCase()}</span><h2>Достижения</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setOpen(false)}><X size={19}/></button></header>
- <div className="tp-dialog-content"><AchievementRoadmap progress={progress} onReward={onReward?reward=>{setOpen(false);onReward(reward);}:undefined}/><div className="tp-achievements-instructions"><p>{progress?.finished?'Вы прошли все десять уровней.':'На первом уровне учитываются первые действия. На следующих — новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.'}</p><p>За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.</p></div></div></section></div>}</TestPageWindowPresence>
+ <div className="tp-dialog-content"><AchievementRoadmap progress={progress} onReward={onReward?reward=>{setOpen(false);onReward(reward);}:undefined}/><div className="tp-achievements-instructions"><p>{progress?.finished?'Вы прошли все десять уровней.':'На первом уровне учитываются первые действия. На следующих — новые выполнения после открытия уровня. Для серии привычки учитывается максимальная серия действующей привычки за всё время; ударный режим также учитывает накопленную серию.'}</p><p>За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.</p></div></div></section></div>}</TestPageWindowPresence>
  </>;
 }

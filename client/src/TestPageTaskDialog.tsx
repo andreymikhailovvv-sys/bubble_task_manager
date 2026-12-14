@@ -6,6 +6,7 @@ import type { Task, Sphere } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
 import { ExitWarning, type FocusWarning } from './TestPageFocusTimer';
+import { TestPageDraftAttachments } from './TestPageFocusAttachments';
 import { NotesEditor } from './components/NotesEditor';
 import { buildManualRecurrence, defaultRecurrenceSlots, loadManualRecurrence, recurrenceWeekdays, type RecurrencePeriod, type RecurrenceSlot } from './lib/recurrenceSchedule';
 
@@ -20,7 +21,7 @@ type Props = {
   monitoringAllowed?:boolean;
   theme?:'light'|'dark';
   onClose: () => void;
-  onSave: (payload: Partial<Task> & { collaborationScope?: 'me' | 'all' }) => Promise<void>;
+  onSave: (payload: Partial<Task> & { collaborationScope?: 'me' | 'all' },files?:File[]) => Promise<void>;
   onDelete?: () => Promise<void>;
   onOpenCollaboration?:()=>void;
 };
@@ -54,6 +55,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
   const [notesOpen,setNotesOpen]=useState(false);
+  const [draftFiles,setDraftFiles]=useState<File[]>([]);
   const [dueDate,setDueDate]=useState(task?.dueDate?calendarLocalValue(task.dueDate,timeZone):initialDueDate||'');
   const [importance,setImportance]=useState(task?.importance??3);
   const [sphereId,setSphereId]=useState(lockedSphereId!==undefined?lockedSphereId??'':task?.sphereId??parentTask?.sphereId??'');
@@ -115,7 +117,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         }
         if(task?.isCollaborative&&task.collaborationOwner)payload.collaborationScope=scope;
       }
-      await onSave(payload);
+      await onSave(payload,draftFiles);
     }catch(cause){
       setError(cause instanceof Error?cause.message:'Не удалось сохранить задачу.');
     }finally{setBusy(false);}
@@ -138,7 +140,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         <div className="tp-task-settings-row tp-task-description-row"><label><span className="tp-task-field-icon" style={{background:'#596578'}} aria-hidden="true"><FileText size={15}/></span>Описание</label>
           <TaskDescriptionInput className="tp-task-settings-description" value={description}
             onChange={setDescription} richInlineEditing enterCreatesLineBreak placeholder="Краткое описание или заметки к задаче…"/>
-          <button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>Редактировать описание</button>
+          <div className="tp-task-description-attachments">{isSubtask&&!task&&<TestPageDraftAttachments files={draftFiles} onChange={setDraftFiles} disabled={busy}/>}<button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>Редактировать описание</button></div>
         </div>
         {!isSubtask&&<div className="tp-task-settings-row"><label htmlFor="tp-task-sphere"><span className="tp-task-field-icon" style={{background:'var(--tp-create)'}} aria-hidden="true"><FolderKanban size={15}/></span>Сектор</label>
           <select id="tp-task-sphere" className="tp-task-native-select" value={sphereId||''} disabled={lockedSphereId!==undefined}

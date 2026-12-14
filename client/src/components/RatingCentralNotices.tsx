@@ -1,19 +1,21 @@
 import {useEffect,useId,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
-import {Check,CheckCircle2,Gift,Sparkles,X} from 'lucide-react';
+import {Check,CheckCircle2,Flame,Gift,Sparkles,X} from 'lucide-react';
 import {api} from '../lib/api';
 import {observeRating,getRatingNoticeSnapshot,subscribeRatingNotices,getRatingObservationRevision,dismissRatingNotice,type Milestone} from '../lib/ratingMilestones';
 import {setCentralNoticeBusy} from '../lib/centralNoticeState';
 import type {AchievementChange,CompletedAchievementLevel} from '../lib/achievementChanges';
+import {strikeDayWord,strikeWeekday,type StrikeStatus} from '../lib/strikeMode';
 import './RatingCentralNotices.css';
-type Notice={kind:'goal';id:string;title:string}|{kind:'rating';value:Milestone}|({kind:'level'}&CompletedAchievementLevel)|({kind:'achievement'}&AchievementChange);
-function Fireworks(){return <div className="central-fireworks" aria-hidden="true">{Array.from({length:36},(_,i)=>{
- const a=i*Math.PI*2/36;
+type Notice={kind:'strike';status:StrikeStatus}|{kind:'goal';id:string;title:string}|{kind:'rating';value:Milestone}|({kind:'level'}&CompletedAchievementLevel)|({kind:'achievement'}&AchievementChange);
+function Fireworks({count=36}:{count?:number}={}){return <div className="central-fireworks" aria-hidden="true">{Array.from({length:count},(_,i)=>{
+ const a=i*Math.PI*2/count;
  return <i key={i} style={{'--fx':Math.cos(a)*(130+i%3*35)+'px','--fy':Math.sin(a)*(120+i%4*22)+'px','--fc':['#a18bd5','#f7c66e','#56d5a1','#7cc9f2','#f59ab6'][i%5],'--fd':i%4*35+'ms'} as CSSProperties}/>;
 })}</div>}
 function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),[stage,setStage]=useState(0);
  const gradientId='central-rating-'+useId().replace(/:/g,'');
+ const manual=notice.kind==='level'||notice.kind==='strike';
  useEffect(()=>{
   dialog.current?.showModal();
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,9 +24,9 @@ function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
   if(reduced)setStage(notice.kind==='level'?4:2);
   return()=>{timers.forEach(t=>window.clearTimeout(t));dialog.current?.close();};
  },[notice]);
- return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} data-dismiss-mode={notice.kind==='level'?'manual':'auto'} onCancel={e=>{e.preventDefault();if(notice.kind!=='level')onClose();}} onClick={e=>{if(notice.kind!=='level'&&e.target===e.currentTarget)onClose();}}>
+ return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='strike'?'Ударный режим':notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} data-dismiss-mode={manual?'manual':'auto'} onCancel={e=>{e.preventDefault();if(!manual)onClose();}} onClick={e=>{if(!manual&&e.target===e.currentTarget)onClose();}}>
   <section className="central-notice-card"><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={onClose}><X size={19}/></button><Sparkles size={28}/>
-  {notice.kind==='level'?<><span className="central-notice-eyebrow">УРОВЕНЬ {notice.level} ПРОЙДЕН</span><h2>{notice.title}</h2><div className="central-level-items">
+  {notice.kind==='strike'?<><span className="central-notice-eyebrow">УДАРНЫЙ РЕЖИМ</span><h2>Вы сегодня эффективны, так держать</h2><Flame className="central-strike-flame" size={48} aria-hidden="true"/><strong>{notice.status.streak} {strikeDayWord(notice.status.streak)} подряд</strong><div className="central-strike-days" aria-label="Серия ударного режима">{notice.status.days.map(day=><div key={day.key} className="central-strike-day" data-current={day.offset===0} data-qualified={day.qualified} data-checkpoint={!!day.checkpoint}><span className="central-strike-circle" aria-label={day.key+(day.qualified?' — ударный день':'')}>{day.qualified&&(day.offset!==0||stage>0)?<Check size={19} className={day.offset===0?'central-strike-check':undefined}/>:day.checkpoint?<Gift size={16}/>:null}</span><small>{strikeWeekday(day.key)}</small><b>{day.checkpoint?day.checkpoint+' '+strikeDayWord(day.checkpoint):'\u00a0'}</b></div>)}</div>{notice.status.checkpoint&&<div className="central-strike-congrats"><Gift size={20}/><b>Поздравляем! {notice.status.checkpoint} {strikeDayWord(notice.status.checkpoint)} в ударном режиме!</b></div>}{notice.status.nextCheckpoint&&!notice.status.days.some(d=>d.checkpoint)&&<p>Через {notice.status.daysUntil} {strikeDayWord(notice.status.daysUntil!)} будет чекпоинт ({notice.status.nextCheckpoint} {strikeDayWord(notice.status.nextCheckpoint)})</p>}{stage===2&&notice.status.checkpoint&&<Fireworks count={Math.min(140,32+Math.round(Math.sqrt(notice.status.checkpoint)*7))}/>}</>:notice.kind==='level'?<><span className="central-notice-eyebrow">УРОВЕНЬ {notice.level} ПРОЙДЕН</span><h2>{notice.title}</h2><div className="central-level-items">
    {notice.items.map((item,i)=><div className="central-level-item" key={item.key}><div><span>{item.title}</span>{stage>i+1?<CheckCircle2 className="central-level-check" size={19}/>:<b>{stage>i?item.target:0}/{item.target}</b>}</div><div className="central-level-track" role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={item.target} aria-valuenow={stage>i?item.target:0}><i style={{width:stage>i?'100%':'0%'}}/></div></div>)}
   </div>{stage===4?<><b>Все три достижения выполнены!</b>{notice.rewards?.length>0&&<div className="central-level-rewards"><div><Gift size={18}/><strong>Полученные награды</strong></div>{notice.rewards.map(reward=><div key={reward.variant+':'+reward.kind+':'+reward.id} className="central-level-reward"><span>{reward.name}</span><small>{reward.kind==='skin'?'Скин':'Аксессуар'} · {reward.variant==='planner'?'Планик':'Экономыч'}</small></div>)}</div>}<Fireworks/></>:<p>Завершаем испытания…</p>}</>:
   notice.kind==='goal'?<><span className="central-notice-eyebrow">ЦЕЛЬ ДОСТИГНУТА</span><h2>{notice.title}</h2><strong>{stage?100:0}%</strong><div className="central-level-track central-single-track" role="progressbar" aria-label="Прогресс цели" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage?100:0}><i style={{width:stage?'100%':'0%'}}/></div>{stage===2&&<><CheckCircle2 size={44} className="central-level-check"/><b>Цель достигнута!</b><Fireworks/></>}</>:
@@ -51,7 +53,8 @@ export function RatingCentralNotices(){
  const activeRef=useRef<Active|null>(null);activeRef.current=active;
  const owner=useRef<string|null>(null);
  useEffect(()=>{
-  let alive=true,busy=false;
+  let alive=true,busy=false,strikeBusy=false;
+  const strikeSeen=new Set<string>();
   const account=(next:string)=>{
    if(owner.current===next)return;
    owner.current=next;
@@ -72,11 +75,17 @@ export function RatingCentralNotices(){
    try{const {user}=await api.getMe();if(alive&&user&&revision===getRatingObservationRevision())observeRating({id:user.id,score:user.efficiencyScore??0});}
    catch{/* transient */}finally{busy=false;}
   };
-  const ratingChanged=()=>{const snapshot=getRatingNoticeSnapshot();if(snapshot.id)account(snapshot.id);};
+  const pollStrike=async()=>{if(strikeBusy||document.visibilityState==='hidden'||window.parent!==window)return;const userId=getRatingNoticeSnapshot().id;if(!userId)return;strikeBusy=true;
+   try{const status=await api.getPlannerStrike();if(!alive||status.userId!==userId||getRatingNoticeSnapshot().id!==userId||!status.qualified||!Array.isArray(status.days))return;
+    const key='btm:'+userId+':strike-celebrated:'+status.today;let seen=strikeSeen.has(key);try{seen=seen||localStorage.getItem(key)==='1';}catch{/* optional */}if(seen)return;
+    strikeSeen.add(key);try{localStorage.setItem(key,'1');}catch{/* in-memory */}append(userId,{kind:'strike',status});
+   }catch{/* transient */}finally{strikeBusy=false;}
+  };
+  const ratingChanged=()=>{const snapshot=getRatingNoticeSnapshot();if(snapshot.id){account(snapshot.id);void pollStrike();}};
   const unsubscribe=subscribeRatingNotices(ratingChanged);
   window.addEventListener('btm:central-goal',goal);window.addEventListener('btm:central-level',level);window.addEventListener('btm:central-achievement',achievement);window.addEventListener('focus',poll);
-  ratingChanged();void poll();const interval=window.setInterval(poll,15000);
-  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);window.removeEventListener('focus',poll);window.clearInterval(interval);setCentralNoticeBusy(false);};
+  ratingChanged();void poll();const interval=window.setInterval(poll,15000);const strikeInterval=window.setInterval(pollStrike,30000);window.addEventListener('focus',pollStrike);
+  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);window.removeEventListener('focus',poll);window.clearInterval(interval);window.clearInterval(strikeInterval);window.removeEventListener('focus',pollStrike);setCentralNoticeBusy(false);};
  },[]);
  useEffect(()=>{
   if(active)return;
@@ -89,6 +98,6 @@ export function RatingCentralNotices(){
   if(current.notice.kind==='rating')dismissRatingNotice(current.owner,current.notice.value);
   activeRef.current=null;setActive(null);
  };
- useEffect(()=>{if(!active||active.notice.kind==='level')return;const timeout=window.setTimeout(dismiss,4600);return()=>window.clearTimeout(timeout);},[active]);
- return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:active.notice.kind==='goal'?'goal-'+active.notice.id:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
+ useEffect(()=>{if(!active||active.notice.kind==='level'||active.notice.kind==='strike')return;const timeout=window.setTimeout(dismiss,4600);return()=>window.clearTimeout(timeout);},[active]);
+ return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:active.notice.kind==='strike'?'strike-'+active.notice.status.today:active.notice.kind==='goal'?'goal-'+active.notice.id:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
 }

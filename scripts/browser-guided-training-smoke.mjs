@@ -836,6 +836,8 @@ try {
     await page.locator('.tp-overview-task-list').waitFor();
     assert.equal(await page.locator('.tp-calendar-view-switch').count(),0,'Overview no longer embeds the calendar');
     await page.locator('.tp-sidebar').getByRole('button',{name:'Календарь',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Месяц',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'Неделя',exact:true}).click();
     const week=page.locator('.tp-full-calendar .tp-calendar-week');
     const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
     await card.waitFor();
