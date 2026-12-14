@@ -1,11 +1,11 @@
 export const MILESTONES=[30,50,80,100] as const;
 export type Milestone=typeof MILESTONES[number];
-export function crossedRatingMilestones(before:number,after:number,seen:readonly number[]){
- return MILESTONES.filter(n=>before<n&&after>=n&&!seen.includes(n));
+export function crossedRatingMilestones(before:number,after:number){
+ return MILESTONES.filter(n=>before<n&&after>=n);
 }
 
 type Observation={id:string;score:number};
-type RatingState=Observation&{seen:number[];claimed:Milestone[]};
+type RatingState=Observation&{claimed:Milestone[]};
 type NoticeSnapshot={id:string|null;queue:readonly Milestone[]};
 let state:RatingState|null=null;
 let snapshot:NoticeSnapshot={id:null,queue:[]};
@@ -28,16 +28,15 @@ export function observeRating(value:Observation):readonly Milestone[]{
  const key='btm:'+value.id+':rating-milestones-v1';
  const previous=state?.id===value.id?state:null;
  if(previous&&previous.score===value.score)return previous.claimed;
- let saved:{score:number;seen:number[]}|null=null;
+ let saved:{score:number}|null=null;
  if(!previous){
-  try{const parsed=JSON.parse(localStorage.getItem(key)||'null');if(parsed&&Number.isFinite(parsed.score)&&Array.isArray(parsed.seen))saved=parsed;}catch{/* Storage optional */}
+  try{const parsed=JSON.parse(localStorage.getItem(key)||'null');if(parsed&&Number.isFinite(parsed.score))saved=parsed;}catch{/* Storage optional */}
  }
  const baseline=previous??saved;
- const seen=baseline?.seen??MILESTONES.filter(n=>n<=value.score);
- const reached=baseline?crossedRatingMilestones(baseline.score,value.score,seen):[];
+ const reached=baseline?crossedRatingMilestones(baseline.score,value.score):[];
  const claimed=[...new Set([...(previous?.claimed.filter(n=>n<=value.score)??[]),...reached])];
- state={...value,seen:[...new Set([...seen,...reached])],claimed};
- try{localStorage.setItem(key,JSON.stringify({id:value.id,score:value.score,seen:state.seen}));}catch{/* Storage optional */}
+ state={...value,claimed};
+ try{localStorage.setItem(key,JSON.stringify({id:value.id,score:value.score}));}catch{/* Storage optional */}
  if(!previous||reached.length)publish(value.id,[...(previous?snapshot.queue:[]),...reached]);
  return claimed;
 }

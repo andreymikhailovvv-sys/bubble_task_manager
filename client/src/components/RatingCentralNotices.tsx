@@ -1,6 +1,6 @@
 import {useEffect,useId,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
-import {Check,CheckCircle2,Sparkles,X} from 'lucide-react';
+import {Check,CheckCircle2,Gift,Sparkles,X} from 'lucide-react';
 import {api} from '../lib/api';
 import {observeRating,getRatingNoticeSnapshot,subscribeRatingNotices,getRatingObservationRevision,dismissRatingNotice,type Milestone} from '../lib/ratingMilestones';
 import {setCentralNoticeBusy} from '../lib/centralNoticeState';
@@ -22,11 +22,11 @@ function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
   if(reduced)setStage(notice.kind==='level'?4:2);
   return()=>{timers.forEach(t=>window.clearTimeout(t));dialog.current?.close();};
  },[notice]);
- return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+ return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} data-dismiss-mode={notice.kind==='level'?'manual':'auto'} onCancel={e=>{e.preventDefault();if(notice.kind!=='level')onClose();}} onClick={e=>{if(notice.kind!=='level'&&e.target===e.currentTarget)onClose();}}>
   <section className="central-notice-card"><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={onClose}><X size={19}/></button><Sparkles size={28}/>
   {notice.kind==='level'?<><span className="central-notice-eyebrow">УРОВЕНЬ {notice.level} ПРОЙДЕН</span><h2>{notice.title}</h2><div className="central-level-items">
    {notice.items.map((item,i)=><div className="central-level-item" key={item.key}><div><span>{item.title}</span>{stage>i+1?<CheckCircle2 className="central-level-check" size={19}/>:<b>{stage>i?item.target:0}/{item.target}</b>}</div><div className="central-level-track" role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={item.target} aria-valuenow={stage>i?item.target:0}><i style={{width:stage>i?'100%':'0%'}}/></div></div>)}
-  </div>{stage===4?<><b>Все три достижения выполнены!</b><Fireworks/></>:<p>Завершаем испытания…</p>}</>:
+  </div>{stage===4?<><b>Все три достижения выполнены!</b>{notice.rewards?.length>0&&<div className="central-level-rewards"><div><Gift size={18}/><strong>Полученные награды</strong></div>{notice.rewards.map(reward=><div key={reward.variant+':'+reward.kind+':'+reward.id} className="central-level-reward"><span>{reward.name}</span><small>{reward.kind==='skin'?'Скин':'Аксессуар'} · {reward.variant==='planner'?'Планик':'Экономыч'}</small></div>)}</div>}<Fireworks/></>:<p>Завершаем испытания…</p>}</>:
   notice.kind==='goal'?<><span className="central-notice-eyebrow">ЦЕЛЬ ДОСТИГНУТА</span><h2>{notice.title}</h2><strong>{stage?100:0}%</strong><div className="central-level-track central-single-track" role="progressbar" aria-label="Прогресс цели" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage?100:0}><i style={{width:stage?'100%':'0%'}}/></div>{stage===2&&<><CheckCircle2 size={44} className="central-level-check"/><b>Цель достигнута!</b><Fireworks/></>}</>:
   notice.kind==='rating'?<><span className="central-notice-eyebrow">НОВЫЙ РУБЕЖ</span><h2>Рейтинг эффективности</h2><div className="central-notice-rating" data-complete={notice.value===100} role="img" aria-label={'Рейтинг '+notice.value+' из 100'} style={{'--rating-offset':100-notice.value} as CSSProperties}>
     <svg viewBox="0 0 128 128" aria-hidden="true">
@@ -89,6 +89,6 @@ export function RatingCentralNotices(){
   if(current.notice.kind==='rating')dismissRatingNotice(current.owner,current.notice.value);
   activeRef.current=null;setActive(null);
  };
- useEffect(()=>{if(!active)return;const timeout=window.setTimeout(dismiss,active.notice.kind==='level'?5400:4600);return()=>window.clearTimeout(timeout);},[active]);
+ useEffect(()=>{if(!active||active.notice.kind==='level')return;const timeout=window.setTimeout(dismiss,4600);return()=>window.clearTimeout(timeout);},[active]);
  return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:active.notice.kind==='goal'?'goal-'+active.notice.id:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
 }

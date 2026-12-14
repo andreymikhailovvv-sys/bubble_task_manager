@@ -63,9 +63,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     });
   },[]);
   const anchoredTurn=useRef<string|null>(null);
-  const tailRef=useRef<HTMLDivElement|null>(null);
   const openScrollPending=useRef(true);
-  const skipAnchorTurn=useRef<string|null>(null);
   const preserveScrollTop=useRef<number|null>(null);
   // Notices are display-only: do not send them as assistant/user conversation turns.
   const noticeTimeline=useMemo(()=>{
@@ -171,37 +169,33 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
   },[task?.id,visible,guest]);
 
-  // Open saved history at its end once. During a response never follow the
-  // changing bottom; pin the new question near the top and grow text downward.
+  // Scroll once on opening or submitting a new question. Stream updates,
+  // history reconciliation and completion must not follow the bottom or
+  // collapse an artificial spacer underneath the reader.
   useLayoutEffect(()=>{
-    const list=listRef.current,tail=tailRef.current;
-    if(!visible){openScrollPending.current=true;return;}
-    if(!list||!tail||loading)return;
+    const list=listRef.current;
+    if(!visible){openScrollPending.current=true;preserveScrollTop.current=null;return;}
+    if(!list||loading)return;
     if(openScrollPending.current){
       openScrollPending.current=false;
-      tail.style.height='0px';
-      skipAnchorTurn.current=streamTurn?.key??null;
-      if(streamTurn)anchoredTurn.current=streamTurn.key;
+      anchoredTurn.current=streamTurn?.key??null;
       list.scrollTop=list.scrollHeight;
       preserveScrollTop.current=null;
       return;
     }
-    const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
-    if(!busy||!anchor||!streamTurn||skipAnchorTurn.current===streamTurn.key){tail.style.height='0px';preserveScrollTop.current=null;return;}
-    // Only a newly submitted turn is anchored. Preserve the reader's actual
-    // position on streaming-to-final handoff, even if Markdown is shorter.
-    const previousTop=preserveScrollTop.current??list.scrollTop;
+    if(streamTurn&&anchoredTurn.current!==streamTurn.key){
+      const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
+      if(anchor){
+        anchoredTurn.current=streamTurn.key;
+        list.scrollTop=list.scrollHeight;
+      }
+    }else if(preserveScrollTop.current!==null){
+      // A server snapshot can replace the preview with shorter final markup.
+      // Keep the actual reading position, clamped only by the real content.
+      const target=preserveScrollTop.current;
+      if(Math.abs(list.scrollTop-target)>1)list.scrollTop=target;
+    }
     preserveScrollTop.current=null;
-    const newTurn=anchoredTurn.current!==streamTurn.key;
-    const target=newTurn?Math.max(0,anchor.offsetTop-12):previousTop;
-    const desiredTail=Math.max(0,list.clientHeight-(tail.offsetTop-anchor.offsetTop)+12);
-    const currentTail=tail.getBoundingClientRect().height;
-    const minimumTail=Math.max(0,target+list.clientHeight-(list.scrollHeight-currentTail));
-    tail.style.height=Math.max(desiredTail,minimumTail)+'px';
-    if(newTurn){
-      anchoredTurn.current=streamTurn.key;
-      list.scrollTop=Math.max(0,anchor.offsetTop-12);
-    }else if(Math.abs(list.scrollTop-target)>1)list.scrollTop=target;
   },[visible,loading,task?.id,messages,streamTurn,streamText,busy,progress,noticeTimeline.lastId]);
   const taskRefs=useMemo(()=>new Map(tasks.map(task=>[task.id,task])),[tasks]);
   const submit=async (message=draft)=>{
@@ -365,7 +359,6 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       </article></div></Fragment>}
       {busy&&<div className="tp-ai-progress"><AiProgress status={progress}/></div>}
       {error&&<p className="tp-alert" role="alert">{error}</p>}
-      <div className="tp-chat-tail" ref={tailRef} aria-hidden="true"/>
     </div>
     {replyTo&&<div className="tp-reply-zone"><AiReplyPreview target={replyTo} onDismiss={()=>setReplyTo(null)} compact/></div>}
     {!!pendingFiles.length&&<div className="tp-chat-attachments">

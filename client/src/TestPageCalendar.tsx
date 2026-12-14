@@ -6,14 +6,14 @@ import { calendarDays, calendarInstant, calendarKey, calendarLocalValue, calenda
 import { overdueLabel } from './lib/testPageDeadlines';
 import { TestPageCalendarAdd, TestPageCalendarSlotMenu } from './TestPageCalendarAdd';
 export type CalendarCreateKind='TASK'|'EVENT'|'REMINDER';
-export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,compact=false}:{
+export function TestPageCalendar({items,spheres,timeZone,onOpen,onCreate,onMove,compact=false,initialMode}:{
   items:Task[];spheres:Sphere[];timeZone:string;onOpen:(task:Task)=>void;onCreate:(day:string,kind:CalendarCreateKind,time?:string)=>void;
-  onMove:(task:Task,dueDate:string)=>Promise<void>;compact?:boolean;
+  onMove:(task:Task,dueDate:string)=>Promise<void>;compact?:boolean;initialMode?:CalendarMode;
 }){
   const [now,setNow]=useState(()=>new Date());
   const today=calendarKey(now,timeZone);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(new Date()),15000);return ()=>window.clearInterval(timer);},[]);
-  const [anchor,setAnchor]=useState(today),[mode,setMode]=useState<CalendarMode>(compact?'week':'month');
+  const [anchor,setAnchor]=useState(today),[mode,setMode]=useState<CalendarMode>(initialMode??(compact?'week':'month'));
   const [dragging,setDragging]=useState<string|null>(null),[error,setError]=useState(''),[moving,setMoving]=useState(false);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [arrival,setArrival]=useState<string|null>(null);
