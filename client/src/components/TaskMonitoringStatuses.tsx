@@ -13,7 +13,7 @@ const MAX_WIDTH = 390;
 const MAX_HEIGHT = 555;
 
 /** A task-owned monitoring panel anchored to the AI-chat title, shared across clients. */
-export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, model = DEFAULT_TASK_AI_CHAT_MODEL, generation = 0, allowed = true, subscriptionAllowed = true, onTaskUpdated }: {
+export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, model = DEFAULT_TASK_AI_CHAT_MODEL, generation = 0, allowed = true, subscriptionAllowed = true, showModelSelection = true, onTaskUpdated }: {
   taskId: string;
   enabled: boolean;
   tourStage?: 'button' | 'model' | null;
@@ -21,6 +21,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
   generation?: number;
   allowed?: boolean;
   subscriptionAllowed?: boolean;
+  showModelSelection?:boolean;
   onTaskUpdated?: (task: Task) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -140,7 +141,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
     if (next && !subscriptionAllowed) { setError('Автомониторинг недоступен на вашем тарифе. Требуется подписка «Максимум».'); return; }
     setSaving(true); setError('');
     try {
-      const task = await api.updateTask(taskId, { aiMonitoringEnabled: next, aiMonitoringModel: monitorModel });
+      const task = await api.updateTask(taskId, { aiMonitoringEnabled: next, ...(showModelSelection?{aiMonitoringModel:monitorModel}:next?{aiMonitoringModel:DEFAULT_TASK_AI_CHAT_MODEL}:{}) });
       setMonitorEnabled(task.aiMonitoringEnabled === true);
       setMonitorModel(task.aiMonitoringModel ?? monitorModel);
       onTaskUpdated?.(task);
@@ -153,7 +154,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
   };
 
   const updateMonitoringModel = async (next: AiChatModel) => {
-    if (!allowed || saving || next === monitorModel) return;
+    if (!showModelSelection || !allowed || saving || next === monitorModel) return;
     setSaving(true); setError('');
     try {
       const task = await api.updateTask(taskId, { aiMonitoringModel: next });
@@ -201,7 +202,7 @@ export function TaskMonitoringStatuses({ taskId, enabled, tourStage = null, mode
             className="rounded-lg p-1.5 text-muted"><X size={16} /></button>
         </div>
         <div className="task-monitor-panel-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-          <TaskMonitoringControls enabled={monitorEnabled} tourExpanded={tourStage === 'model'} model={monitorModel} onModelChange={value => void updateMonitoringModel(value)} onChange={value => void toggle(value)} taskId={taskId}
+          <TaskMonitoringControls showModelSelection={showModelSelection} enabled={monitorEnabled} tourExpanded={tourStage === 'model'} model={monitorModel} onModelChange={value => void updateMonitoringModel(value)} onChange={value => void toggle(value)} taskId={taskId}
             allowed={allowed && !saving} />
           {saving ? <p role="status" className="mt-2 text-xs text-muted">Сохраняем режим…</p> : null}
           <div className="mt-4 border-t border-[color:var(--panel-border)] pt-3">

@@ -1,3 +1,4 @@
+import { pasteIntoNoteChecklist } from '../lib/noteEditorStructure';
 import { useEffect, useLayoutEffect, useRef, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import { linkifyNoteHtml, noteValueToEditorHtml } from '../lib/notes';
 
@@ -110,6 +111,7 @@ export function InlineRichDescriptionEditor({
     if (!editor.contains(range.commonAncestorContainer)) return;
     // Paste as text only. Rich formatting remains available in NotesEditor.
     const text = event.clipboardData.getData('text/plain');
+    if(pasteIntoNoteChecklist(editor,text)){emitChange();return;}
     const fragment = document.createDocumentFragment();
     text.replace(/\r\n?/g, '\n').split('\n').forEach((line, index) => {
       if (index) fragment.appendChild(document.createElement('br'));

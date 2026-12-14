@@ -956,6 +956,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [subscriptionPlansError, setSubscriptionPlansError] = useState(false);
   const activeSubscription = Boolean(currentUser?.subscriptionExpiresAt &&
     new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now());
+  const professionalModelSelection=currentUser?.professionalAiModelSelection===true&&currentUser?.plannerWorkspaceMode==='professional';
   const shortLimitExhausted = activeSubscription && (currentUser?.subscriptionLimit?.daily?.remainingMilli === 0 || currentUser?.subscriptionLimit?.weekly?.remainingMilli === 0);
   const subscriptionUserId = currentUser?.id;
   useEffect(() => {
@@ -2355,7 +2356,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   );
   const focusActiveTask = focusTasks[focusActiveIndex] ?? focusTasks[0] ?? null;
   const focusTaskAiDialog = focusActiveTask ? (aiDialogByTask[focusActiveTask.id] ?? []) : [];
-  const focusTaskAiModel: AiChatModel = shortLimitExhausted ? DEFAULT_TASK_AI_CHAT_MODEL : focusActiveTask
+  const focusTaskAiModel: AiChatModel = !professionalModelSelection || shortLimitExhausted ? DEFAULT_TASK_AI_CHAT_MODEL : focusActiveTask
     ? (focusActiveTask.aiMonitoringEnabled ? (focusActiveTask.aiMonitoringModel ?? DEFAULT_TASK_AI_CHAT_MODEL) : (aiModelByTask[focusActiveTask.id] ?? DEFAULT_TASK_AI_CHAT_MODEL)) : DEFAULT_TASK_AI_CHAT_MODEL;
 
   // Fetch the SAME persistent conversation as regular task help. Switching
@@ -2464,7 +2465,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     () => (focusedTask ? aiDialogByTask[focusedTask.id] ?? [] : []),
     [aiDialogByTask, focusedTask]
   );
-  const focusedAiModel: AiChatModel = shortLimitExhausted ? DEFAULT_TASK_AI_CHAT_MODEL : focusedTask ? (focusedTask.aiMonitoringEnabled ? (focusedTask.aiMonitoringModel ?? DEFAULT_TASK_AI_CHAT_MODEL) : (aiModelByTask[focusedTask.id] ?? DEFAULT_TASK_AI_CHAT_MODEL)) : DEFAULT_TASK_AI_CHAT_MODEL;
+  const focusedAiModel: AiChatModel = !professionalModelSelection || shortLimitExhausted ? DEFAULT_TASK_AI_CHAT_MODEL : focusedTask ? (focusedTask.aiMonitoringEnabled ? (focusedTask.aiMonitoringModel ?? DEFAULT_TASK_AI_CHAT_MODEL) : (aiModelByTask[focusedTask.id] ?? DEFAULT_TASK_AI_CHAT_MODEL)) : DEFAULT_TASK_AI_CHAT_MODEL;
   const filteredFocusedAiDialog = useMemo(() => {
     if (!isFocusedAiSearchOpen) return focusedAiDialog;
     const query = focusedAiSearchQuery.trim().toLowerCase();
@@ -3424,7 +3425,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   const activeAiChatProject = aiChatProjects.find((project) => project.id === activeAiChatProjectId) ?? aiChatProjects[0];
   const activeAiChat = activeAiChatProject?.chats.find((chat) => chat.id === activeAiChatId) ?? activeAiChatProject?.chats[0];
-  const activeProjectChatModel = shortLimitExhausted ? DEFAULT_WEB_PROJECT_CHAT_MODEL : (readSavedAiChatModel(activeAiChat?.model) ?? DEFAULT_WEB_PROJECT_CHAT_MODEL);
+  const activeProjectChatModel = !professionalModelSelection || shortLimitExhausted ? DEFAULT_WEB_PROJECT_CHAT_MODEL : (readSavedAiChatModel(activeAiChat?.model) ?? DEFAULT_WEB_PROJECT_CHAT_MODEL);
   const changeProjectChatModel = (model: AiChatModel) => {
     if (!activeAiChatProject?.id || !activeAiChat?.id || activeAiChat.id === QUICK_AI_CHAT_ID) return;
     const projectId = activeAiChatProject.id, chatId = activeAiChat.id;
@@ -3839,7 +3840,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         clientRequestId: userMessage.id,
         question: serializeAiReply(question || 'Пользователь отправил сообщение с вложением. Проанализируй содержимое файлов.', replyTarget),
         history,
-        model: shortLimitExhausted ? DEFAULT_QUICK_AI_CHAT_MODEL : quick ? DEFAULT_QUICK_AI_CHAT_MODEL : activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatModel : activeProjectChatModel,
+        model: !professionalModelSelection || shortLimitExhausted ? DEFAULT_QUICK_AI_CHAT_MODEL : quick ? quickAiChatModel : activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatModel : activeProjectChatModel,
         projectTitle: quick ? QUICK_AI_CHAT_PROJECT_TITLE : activeAiChatProject?.title,
         chatTitle: quick ? QUICK_AI_CHAT_TITLE : activeAiChat?.title,
         projectId: activeAiChatProject?.id,
@@ -4043,7 +4044,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         question: 'Продолжи предыдущий запрос после разрешения пользователя прочитать выбранную Telegram-переписку.',
         history: chat.messages,
         telegramRead: approval,
-        model: shortLimitExhausted ? DEFAULT_WEB_PROJECT_CHAT_MODEL : quick ? quickAiChatModel : (readSavedAiChatModel(chat.model) ?? DEFAULT_WEB_PROJECT_CHAT_MODEL),
+        model: !professionalModelSelection || shortLimitExhausted ? DEFAULT_WEB_PROJECT_CHAT_MODEL : quick ? quickAiChatModel : (readSavedAiChatModel(chat.model) ?? DEFAULT_WEB_PROJECT_CHAT_MODEL),
         projectTitle: project.title, chatTitle: chat.title, projectId, chatId,
         clientSurface: 'web'
       }, { onStatus: setAiChatProgress, ...textStreamForGeneral() });
@@ -5013,7 +5014,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const askTaskAssistant = async (taskId: string, payload: { clientRequestId?: string; question: string; userMessage?: string; model: AiChatModel; attachments?: ChatAttachmentPayload[]; skipEfficiencyBonus?: boolean }, onStatus?: (status: TaskAiProgressStatus) => void, onUploadProgress?: (percent: number | null) => void) => {
-    const result = await api.askTaskAssistantStreaming(taskId, { ...payload, ...(shortLimitExhausted ? { model: DEFAULT_TASK_AI_CHAT_MODEL } : {}), clientSurface: 'web' }, { onStatus, onUploadProgress, ...textStreamForTask(taskId) });
+    const result = await api.askTaskAssistantStreaming(taskId, { ...payload, ...(!professionalModelSelection || shortLimitExhausted ? { model: DEFAULT_TASK_AI_CHAT_MODEL } : {}), clientSurface: 'web' }, { onStatus, onUploadProgress, ...textStreamForTask(taskId) });
     try {
       const me = await api.getMe();
       setCurrentUser(me.user);
@@ -7642,7 +7643,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               <div className="focus-task-ai-header flex shrink-0 items-center justify-between gap-3">
                 <div className="min-w-0 flex shrink-0 items-center gap-2"><Bot size={18} className="focus-task-ai-bot-icon shrink-0" /><h3 className="truncate font-semibold ai-panel-title">Помощь ИИ</h3></div>
                 <div className="focus-task-ai-header-actions flex min-w-0 items-center justify-end gap-2">
-                  {!guidedFocusMode && <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusActiveTask.id}
+                  {!guidedFocusMode && <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusActiveTask.id} showModelSelection={false}
                     model={focusActiveTask.aiMonitoringModel}
                     generation={focusActiveTask.aiMonitoringGeneration}
                     enabled={focusActiveTask.aiMonitoringEnabled === true}
@@ -7653,7 +7654,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 </div>
               </div>
               <div className="focused-task-ai-thread-region relative mt-2 min-h-0 flex-1">
-                {!focusActiveTask.aiMonitoringEnabled ? <AiModelChip disabled={shortLimitExhausted} value={focusTaskAiModel} onChange={model => setAiModelByTask(prev => ({ ...prev, [focusActiveTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-px z-20 -translate-x-1/2" /> : <AiModelChip disabled value={focusTaskAiModel} onChange={() => undefined} ariaLabel="Модель ИИ для задачи" className="absolute left-1/2 top-px z-20 -translate-x-1/2" />}
+                {professionalModelSelection&&!focusActiveTask.aiMonitoringEnabled&&<AiModelChip disabled={shortLimitExhausted} value={focusTaskAiModel} onChange={model => setAiModelByTask(prev => ({ ...prev, [focusActiveTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-px z-20 -translate-x-1/2" />}
                 <div ref={focusAiDialogContainerRef} className="chat-thread focused-task-ai-thread-through h-full min-h-0 space-y-3 overflow-y-auto rounded-xl p-3 pt-12">
                   {focusTaskAiDialog.map((message) => <div key={message.id} className={`ai-message-forward-group w-fit max-w-[92%] ${message.role === 'assistant' ? 'mr-auto' : 'ml-auto'}`}><div className={`chat-message w-full rounded-2xl p-3 text-sm ${message.role === 'assistant' ? 'chat-message-assistant' : 'chat-message-user'}`}><div className="mb-1 flex items-center justify-between gap-2"><p className="text-[10px] uppercase">{message.role === 'assistant' ? 'ИИ' : 'Вы'}</p>{message.role === 'assistant' ? <button type="button" onClick={() => copyAiMessage(`focus-${message.id}`, message.content)} className="chat-message-copy transition" title="Копировать">{copiedAiMessageKey === `focus-${message.id}` ? <Check size={12} /> : <Copy size={12} />}</button> : null}</div>{message.messageKind === 'MONITOR_ACTION' ? <TaskMonitoringActionBadge content={message.content} /> : message.role === 'assistant' ? <AiMessageContentWithTaskRefs content={message.content} tasks={aiTaskReferenceTasks} onOpenTaskReference={openTaskReferenceFromAi} showTaskReferenceButtons /> : <CollapsibleUserMessage>{renderAiMessageContent(message.content, message.attachmentPreviews, message.id)}</CollapsibleUserMessage>}{message.role === 'assistant' && message.webSearchUsed ? <WebCitations sources={message.webSources} searched={message.webSearchUsed} /> : null}{message.role === 'assistant' && message.generatedDocument ? <AiGeneratedDocumentButton document={message.generatedDocument} /> : null}
                     {!activeSubscription && message.role === 'assistant' && message.creditsSpentMilli != null && message.creditsSpentMilli > 0 ? <div className="mt-2 text-[10px] text-muted opacity-75">{formatCreditsSpent(message.creditsSpentMilli)}</div> : null}{!activeSubscription && message.role === 'assistant' ? <AiSpeechCostLine messageKey={String(message.id)} /> : null}{message.role === 'assistant' && message.taskProposal ? <AiTaskProposalCard proposal={message.taskProposal} onApplied={() => void load()} /> : null}{message.role === 'assistant' && message.telegramSendDraft ? <TelegramInlineSendCard draft={message.telegramSendDraft} /> : null}{message.role === 'assistant' && message.mailSendDraft ? <MailInlineSendCard draft={message.mailSendDraft} hideCreditCost={activeSubscription} /> : null}{message.role === 'assistant' && message.telegramReadDraft ? <TelegramReadConsentCard draft={message.telegramReadDraft} onContinue={(approval) => continueTelegramReadTask(approval, focusActiveTask!.id, true)} /> : null}
@@ -7693,7 +7694,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               </div>
               <div className="task-ai-fullscreen-actions flex shrink-0 flex-wrap items-center justify-end gap-3">
                 <div className="task-ai-fullscreen-monitor shrink-0">
-                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusActiveTask.id}
+                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusActiveTask.id} showModelSelection={false}
                     model={focusActiveTask.aiMonitoringModel}
                     generation={focusActiveTask.aiMonitoringGeneration}
                     enabled={focusActiveTask.aiMonitoringEnabled === true}
@@ -7713,7 +7714,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 </div>
               </div>
             </div>
-            {!focusActiveTask.aiMonitoringEnabled ? <AiModelChip disabled={shortLimitExhausted} value={focusTaskAiModel} onChange={model => setAiModelByTask(prev => ({ ...prev, [focusActiveTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2" /> : <AiModelChip disabled value={focusTaskAiModel} onChange={() => undefined} ariaLabel="Модель ИИ для задачи" className="absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2" />}
+            {professionalModelSelection&&!focusActiveTask.aiMonitoringEnabled&&<AiModelChip disabled={shortLimitExhausted} value={focusTaskAiModel} onChange={model => setAiModelByTask(prev => ({ ...prev, [focusActiveTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2" />}
             <div ref={focusAiExpandedDialogContainerRef} className="chat-thread focused-task-ai-thread-through min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl p-4 pt-12">
               {isFocusAiSearchOpen ? (
                 <label className="surface-input sticky top-0 z-10 flex items-center gap-1 rounded-lg border px-2 py-1 text-xs text-muted">
@@ -8849,7 +8850,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 <div>
                   <p className="flex items-center gap-2 text-sm font-semibold ai-panel-title"><Bot size={16} /><span className="focused-task-ai-toolbar-title">Помощь ИИ</span></p>
                 </div>
-                <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} tourStage={activeTourStep === 'ai-monitor-model' ? 'model' : activeTourStep === 'ai-monitor-button' ? 'button' : null} taskId={focusedTask.id}
+                <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} tourStage={activeTourStep === 'ai-monitor-model' ? 'model' : activeTourStep === 'ai-monitor-button' ? 'button' : null} taskId={focusedTask.id} showModelSelection={false}
                   model={focusedTask.aiMonitoringModel}
                   generation={focusedTask.aiMonitoringGeneration}
                   enabled={focusedTask.aiMonitoringEnabled === true}
@@ -8860,7 +8861,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   }} />
               </div>
               <div className="focused-task-ai-thread-region relative mb-2 min-h-0 flex-1">
-                {!focusedTask.aiMonitoringEnabled ? <AiModelChip disabled={shortLimitExhausted} value={focusedAiModel} onChange={(model) => focusedTask && setAiModelByTask((prev) => ({ ...prev, [focusedTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-0 z-20 -translate-x-1/2" /> : <AiModelChip disabled value={focusedAiModel} onChange={() => undefined} ariaLabel="Модель ИИ для задачи" className="absolute left-1/2 top-0 z-20 -translate-x-1/2" />}
+                {professionalModelSelection&&!focusedTask.aiMonitoringEnabled&&<AiModelChip disabled={shortLimitExhausted} value={focusedAiModel} onChange={(model) => focusedTask && setAiModelByTask((prev) => ({ ...prev, [focusedTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-0 z-20 -translate-x-1/2" />}
                 <div ref={focusedAiDialogContainerRef} className="chat-thread focused-task-ai-thread-through h-full min-h-0 space-y-2 overflow-y-auto rounded-xl p-3 pt-12">
                 {isFocusedAiSearchOpen ? (
                   <label className="surface-input sticky top-0 z-10 flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] text-muted">
@@ -9670,7 +9671,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               </div>
               <div className="task-ai-fullscreen-actions flex shrink-0 flex-wrap items-center justify-end gap-3">
                 <div className="task-ai-fullscreen-monitor shrink-0">
-                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusedTask.id}
+                  <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && activeSubscription)} taskId={focusedTask.id} showModelSelection={false}
                     model={focusedTask.aiMonitoringModel}
                   generation={focusedTask.aiMonitoringGeneration}
                     enabled={focusedTask.aiMonitoringEnabled === true}
@@ -9700,7 +9701,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 </div>
               </div>
             </div>
-            {!focusedTask.aiMonitoringEnabled ? <AiModelChip disabled={shortLimitExhausted} value={focusedAiModel} onChange={(model) => focusedTask && setAiModelByTask((prev) => ({ ...prev, [focusedTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2" /> : <AiModelChip disabled value={focusedAiModel} onChange={() => undefined} ariaLabel="Модель ИИ для задачи" className="absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2" />}
+            {professionalModelSelection&&!focusedTask.aiMonitoringEnabled&&<AiModelChip disabled={shortLimitExhausted} value={focusedAiModel} onChange={(model) => focusedTask && setAiModelByTask((prev) => ({ ...prev, [focusedTask.id]: model }))} ariaLabel="Выбрать модель ИИ для задачи" className="absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2" />}
             <div ref={expandedAiDialogContainerRef} className="chat-thread focused-task-ai-thread-through min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl p-4 pt-12">
               {isFocusedAiSearchOpen ? (
                 <label className="surface-input sticky top-0 z-10 flex items-center gap-1 rounded-lg border px-2 py-1 text-[12px] text-muted">
@@ -10186,8 +10187,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           activeProject={activeAiChatProject}
           activeChat={activeAiChat}
           quickChatId={QUICK_AI_CHAT_ID}
-          model={shortLimitExhausted ? DEFAULT_QUICK_AI_CHAT_MODEL : activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatModel : activeProjectChatModel}
-          modelOptions={shortLimitExhausted ? AI_CHAT_MODEL_SELECT_OPTIONS.filter(option=>option.value===DEFAULT_QUICK_AI_CHAT_MODEL) : AI_CHAT_MODEL_SELECT_OPTIONS}
+          model={!professionalModelSelection || shortLimitExhausted ? DEFAULT_QUICK_AI_CHAT_MODEL : activeAiChat?.id === QUICK_AI_CHAT_ID ? quickAiChatModel : activeProjectChatModel}
+          modelOptions={!professionalModelSelection || shortLimitExhausted ? AI_CHAT_MODEL_SELECT_OPTIONS.filter(option=>option.value===DEFAULT_QUICK_AI_CHAT_MODEL) : AI_CHAT_MODEL_SELECT_OPTIONS}
           pendingFiles={aiChatPendingFiles}
           loading={aiChatLoading}
           imageGenerating={aiChatLoading && (aiChatProgress === 'generating_image' || aiChatProgress === 'editing_image')}

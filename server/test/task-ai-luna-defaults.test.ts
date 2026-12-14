@@ -39,5 +39,6 @@ test('new standard task chats use Luna without overriding manual model choices',
   assert.match(mobile, /taskChatModelByIdRef\.current\[openedTaskId\] \?\? DEFAULT_TASK_AI_CHAT_MODEL/);
   assert.match(mobile, /taskChatModelByIdRef\.current\[openedTask\.id\] = model/);
   assert.match(settings, /initialTaskMonitoringModel\(enabled, generation, model\)/);
-  assert.match(settings, /aiMonitoringModel: monitorModel/);
+  assert.match(settings, /showModelSelection\?\{aiMonitoringModel:\s*monitorModel\}:next\?\{aiMonitoringModel:\s*DEFAULT_TASK_AI_CHAT_MODEL\}:\{\}/);
+  assert.match(desktop, /professionalModelSelection&&!focusedTask\.aiMonitoringEnabled/);
 });

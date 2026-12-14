@@ -74,8 +74,8 @@ test('V3 budgets и output limit зафиксированы безопасным
   assert.equal(TASK_CHAT_MEMORY_TARGET_MAX_MESSAGES, 36);
   assert.equal(TASK_CHAT_MEMORY_TRIGGER_TOKEN_BUDGET, 14_500);
   assert.equal(TASK_CHAT_MEMORY_TRIGGER_MAX_MESSAGES, 54);
-  assert.equal(TASK_CHAT_ATTACHMENT_HISTORY_TOKEN_BUDGET_V2, 5_400);
-  assert.equal(TASK_CHAT_ATTACHMENT_HISTORY_MAX_MESSAGES_V2, 12);
+  assert.equal(TASK_CHAT_ATTACHMENT_HISTORY_TOKEN_BUDGET_V2, 10_500);
+  assert.equal(TASK_CHAT_ATTACHMENT_HISTORY_MAX_MESSAGES_V2, 36);
   assert.ok(TASK_CHAT_MEMORY_MAX_OUTPUT_TOKENS >= 2_700 && TASK_CHAT_MEMORY_MAX_OUTPUT_TOKENS <= 3_000);
 });
 
@@ -107,7 +107,7 @@ test('attachment ограничивает только provider window, а сл�
   const normalProvider = selectRecentTaskChatHistory(history, resolveTaskChatActiveHistoryLimits(false));
 
   assert.equal(evaluateTaskChatMemoryTrigger(history).triggered, false);
-  assert.equal(attachmentProvider.messages.length, TASK_CHAT_ATTACHMENT_HISTORY_MAX_MESSAGES_V2);
+  assert.equal(attachmentProvider.messages.length, 25);
   assert.ok(attachmentProvider.estimatedTokens <= TASK_CHAT_ATTACHMENT_HISTORY_TOKEN_BUDGET_V2);
   assert.equal(normalProvider.messages.length, 25);
   assert.deepEqual(normalProvider.messages.map((message) => message.content), history.map((message) => message.content));

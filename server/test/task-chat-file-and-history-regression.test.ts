@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { selectExplicitTaskReferenceFile, type AiFileCatalog } from '../src/services/ai-file-catalog.service.js';
-import { searchTaskChatHistory, TASK_CHAT_HISTORY_LOOKUP_TOOL } from '../src/services/task-chat-history-lookup.service.js';
+import { searchTaskChatHistory, TASK_CHAT_HISTORY_LOOKUP_TOOL, prepareTaskReplyContext, recallEarlierTaskHistory } from '../src/services/task-chat-history-lookup.service.js';
 
 const taskFile = (fileName: string, fileId: string, source: 'task_attachment' | 'chat_upload' | 'current_upload' = 'task_attachment') => ({
   fileId, source, fileName, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -58,4 +58,26 @@ test('task chat injects named document evidence and exposes task-scoped history 
   assert.match(source, /searchTaskChatHistory\(input.history, args\)/);
   assert.match(source, /reading_file:\$\{explicitReference.fileName\}/);
   assert.match(readFileSync(new URL('../../client/src/components/AiProgress.tsx', import.meta.url), 'utf8'), /Ищу в документе/);
+});
+
+
+test('direct replies resolve the original task message even outside the recent tail',()=>{
+ const history=[{id:'old',role:'assistant' as const,content:'Исходный полный ответ из базы'}, {id:'recent',role:'user' as const,content:'Другой вопрос'}];
+ const q='[[PLANNER_AI_REPLY_BEGIN]]\n'+JSON.stringify({messageId:'old',role:'assistant',quotedText:'Сокращённая цитата'})+'\n[[PLANNER_AI_REPLY_END]]\nИсправь второй пункт';
+ const result=prepareTaskReplyContext(q,history);
+ assert.equal(result?.resolved,true);
+ assert.equal(result?.question,'Исправь второй пункт');
+ assert.ok(result?.prompt.includes('Исходный полный ответ из базы'));
+ assert.ok(!result?.prompt.includes('Сокращённая цитата'));
+ assert.equal(prepareTaskReplyContext(q,[])?.resolved,false);
+ assert.equal(prepareTaskReplyContext('Обычный вопрос',history),null);
+});
+
+test('older referenced facts are recovered with their adjacent answer, not from other tasks',()=>{
+ const history=[{role:'user' as const,content:'Программа экскурсии по космосу уже утверждена'},{role:'assistant' as const,content:'Не менять утверждённые пункты'},{role:'user' as const,content:'Новый вопрос'}];
+ const recalled=recallEarlierTaskHistory('Мы уже обсуждали программу экскурсии',history,1);
+ assert.equal(recalled.length,2);
+ assert.equal(recalled[0].text,history[0].content);
+ assert.equal(recalled[1].text,history[1].content);
+ assert.deepEqual(recallEarlierTaskHistory('Новый вопрос',history,1),[]);
 });

@@ -3,7 +3,7 @@ import { Bold, Check, CheckSquare, Heading1, Heading2, Italic, ListChecks, ListO
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type ClipboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { linkifyNoteHtml, noteValueToEditorHtml } from '../lib/notes';
-import { noteEditorRows, buildNoteEditorRows, noteEditorBlockRange, normalizeLegacyNoteLists, isolateSelectedNoteItems } from '../lib/noteEditorStructure';
+import { noteEditorRows, buildNoteEditorRows, noteEditorBlockRange, normalizeLegacyNoteLists, isolateSelectedNoteItems, pasteIntoNoteChecklist } from '../lib/noteEditorStructure';
 import { useScrollFade } from '../hooks/useScrollFade';
 
 type NoteFormat = 'plain' | 'h1' | 'h2' | 'bold' | 'underline' | 'italic' | 'strike';
@@ -332,7 +332,9 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
   };
   const handlePaste=(event:ClipboardEvent<HTMLDivElement>)=>{
     event.preventDefault();
-    document.execCommand('insertText',false,event.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n'));
+    const text=event.clipboardData.getData('text/plain');
+    const editor=editorRef.current;
+    if(!editor||!pasteIntoNoteChecklist(editor,text))document.execCommand('insertText',false,text.replace(/\r\n?/g,'\n'));
     syncValue();
   };
   const exiting=useTestPageWindowExiting();

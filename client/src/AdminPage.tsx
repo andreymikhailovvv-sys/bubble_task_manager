@@ -60,6 +60,9 @@ export default function AdminPage() {
   const [workView,setWorkView]=useState<'users'|'organizations'|'storage'>('users');
   const [error, setError] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [modelAccessSaving,setModelAccessSaving]=useState(false);
+  const [modelAccessError,setModelAccessError]=useState('');
+  const changeModelAccess=async(user:AdminUser)=>{setModelAccessSaving(true);setModelAccessError('');try{const result=await api.adminSetProfessionalModelSelection(password,user.id,!user.professionalAiModelSelection);setUsers(previous=>previous.map(item=>item.id===result.user.id?{...item,...result.user}:item));}catch(error){setModelAccessError(error instanceof Error?error.message:'Не удалось сохранить доступ');}finally{setModelAccessSaving(false);}};
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [creditsToAdd, setCreditsToAdd] = useState('10');
   const [loading, setLoading] = useState(false);
@@ -565,7 +568,11 @@ export default function AdminPage() {
                   <div>Telegram: {selectedUser.telegramLinked ? 'подключён' : 'не подключён'}</div>
                 </div>
                 <div className="mt-4 rounded-xl border border-cyan-400/25 bg-slate-950/50 p-4">
-                  <h3 className="font-semibold text-cyan-200">Управление подпиской</h3>
+                  <h3 className="font-semibold text-cyan-200">Доступ к выбору модели ИИ</h3>
+                  <p className="mt-1 text-xs text-slate-400">Только профессиональный веб-интерфейс; не меняет лимиты тарифа и не открывает выбор модели автомониторинга.</p>
+                  <button type="button" role="switch" aria-checked={selectedUser.professionalAiModelSelection===true} disabled={modelAccessSaving} className="my-2 rounded-md border border-cyan-400/40 px-3 py-2 text-sm" onClick={()=>void changeModelAccess(selectedUser)}>{selectedUser.professionalAiModelSelection?'Разрешён':'Запрещён'}</button>
+                  {modelAccessError&&<p role="alert" className="text-sm text-red-400">{modelAccessError}</p>}
+                  <h3 className="mt-3 font-semibold text-cyan-200">Управление подпиской</h3>
                   <p className="mt-1 text-xs text-slate-400">Бесплатная выдача на один календарный месяц. Без оплаты и автопродления. Тариф также используется для сегментации рассылок.</p>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                     <div>Тариф: <strong>{PLAN_LABELS[selectedUser.subscriptionPlan] ?? selectedUser.subscriptionPlan}</strong></div>

@@ -9,9 +9,10 @@ const MONITOR_MODELS: Array<{ value: AiChatModel; label: string; description: st
   { value: 'gpt-6.1-sol', label: '6.1 Sol', description: 'Самая мощная на сегодня модель', intellect: 3, cost: 3 }
 ];
 
-export function TaskMonitoringControls({ tourExpanded = false, enabled, onChange, taskId, allowed = true, model = DEFAULT_TASK_AI_CHAT_MODEL, onModelChange }: {
+export function TaskMonitoringControls({ tourExpanded = false, showModelSelection = true, enabled, onChange, taskId, allowed = true, model = DEFAULT_TASK_AI_CHAT_MODEL, onModelChange }: {
   enabled: boolean;
   tourExpanded?: boolean;
+  showModelSelection?:boolean;
   onChange: (enabled: boolean) => void;
   taskId?: string;
   allowed?: boolean;
@@ -40,8 +41,8 @@ export function TaskMonitoringControls({ tourExpanded = false, enabled, onChange
         {!enabled ? <span className="ml-2">Выкл</span> : null}
       </button>
     </div>
-    {helpOpen ? <p className="mt-2 text-xs leading-relaxed text-muted">ИИ автономно помогает выполнять задачу: анализирует контекст, планирует следующие действия, пишет в чат задачи и ведёт статусы. В режиме автомониторинга нет обычных дедлайнов задачи и подзадач: время работы и уведомлений задаётся только триггерами. Если после ответа ИИ нет активных триггеров, сервер добавляет проверку через 3 часа. При включении списываются кредиты за обращения к модели. Модель выбирается только здесь.</p> : null}
-    <button type="button" onClick={() => setDetailsOpen(v => !v)}
+    {helpOpen ? <p className="mt-2 text-xs leading-relaxed text-muted">ИИ автономно помогает выполнять задачу: анализирует контекст, планирует следующие действия, пишет в чат задачи и ведёт статусы. В режиме автомониторинга нет обычных дедлайнов задачи и подзадач: время работы и уведомлений задаётся только триггерами. Если после ответа ИИ нет активных триггеров, сервер добавляет проверку через 3 часа. При включении списываются кредиты за обращения к модели.</p> : null}
+    {showModelSelection&&<><button type="button" onClick={() => setDetailsOpen(v => !v)}
       className="mt-3 flex w-full items-center justify-between rounded-lg border border-[color:var(--panel-border)] px-2.5 py-2 text-left text-xs font-semibold" aria-expanded={detailsOpen}>
       <span>Настройки автомониторинга · модель ИИ</span>
       <ChevronDown size={15} className={`transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
@@ -63,7 +64,7 @@ export function TaskMonitoringControls({ tourExpanded = false, enabled, onChange
           </span>
         </div>
       </button>)}
-    </div> : null}
+    </div> : null}</>}
     {!allowed ? <p className="mt-2 text-xs text-muted">Пока доступно только для личных основных задач.</p> : null}
   </section>;
 }

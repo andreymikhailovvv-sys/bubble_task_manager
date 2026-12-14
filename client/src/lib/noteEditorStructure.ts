@@ -140,3 +140,48 @@ export function isolateSelectedNoteItems(editor:HTMLElement,range:Range){
  if(startContainer!==editor&&editor.contains(startContainer)&&startContainer!==startGroup)range.setStart(startContainer,startOffset);
  if(endContainer!==editor&&editor.contains(endContainer)&&endContainer!==endGroup)range.setEnd(endContainer,endOffset);
 }
+
+
+/** Plain-text paste inside an existing checklist uses sibling items. Never
+ * let the browser clone a row (including its checkbox) inside a label. */
+export function pasteIntoNoteChecklist(editor:HTMLElement,text:string):boolean{
+ const selection=window.getSelection();
+ if(!selection?.rangeCount)return false;
+ const range=selection.getRangeAt(0);
+ if(!editor.contains(range.commonAncestorContainer))return false;
+ const element=(node:Node)=>node instanceof Element?node:node.parentElement;
+ const first=element(range.startContainer)?.closest<HTMLElement>('.note-checkbox-item');
+ const last=element(range.endContainer)?.closest<HTMLElement>('.note-checkbox-item');
+ if(!first||!last||first.parentElement!==last.parentElement)return false;
+ const group=first.parentElement;
+ if(!group?.classList.contains('note-checklist'))return false;
+ const firstLabel=first.querySelector<HTMLElement>(':scope > span');
+ const lastLabel=last.querySelector<HTMLElement>(':scope > span');
+ if(!firstLabel||!lastLabel||!firstLabel.contains(range.startContainer)||!lastLabel.contains(range.endContainer))return false;
+ const pieces=text.replace(/\r\n?/g,'\n').split('\n');
+ const prefix=document.createRange();prefix.selectNodeContents(firstLabel);prefix.setEnd(range.startContainer,range.startOffset);
+ const suffix=document.createRange();suffix.selectNodeContents(lastLabel);suffix.setStart(range.endContainer,range.endOffset);
+ const before=prefix.cloneContents(),after=suffix.cloneContents();
+ const meaningful=(fragment:DocumentFragment)=>{if(!fragment.textContent)fragment.replaceChildren();return fragment;};
+ if(first!==last){
+  let row=first.nextElementSibling;
+  while(row){const next=row.nextElementSibling;row.remove();if(row===last)break;row=next;}
+ }
+ firstLabel.replaceChildren(meaningful(before));
+ let label=firstLabel, item=first;
+ let caretNode:Text|null=null;
+ for(let index=0;index<pieces.length;index++){
+  if(index){
+   const next=document.createElement('div');next.className='note-checkbox-item';
+   const box=document.createElement('input');box.type='checkbox';box.contentEditable='false';
+   label=document.createElement('span');next.append(box,label);item.after(next);item=next;
+  }
+  caretNode=document.createTextNode(pieces[index]);label.append(caretNode);
+ }
+ label.append(meaningful(after));
+ for(const row of Array.from(group.children)){
+  const span=row.querySelector(':scope > span');if(span&&!span.textContent&&!span.querySelector('br'))span.append(document.createElement('br'));
+ }
+ if(caretNode){const caret=document.createRange();caret.setStart(caretNode,caretNode.length);caret.collapse(true);selection.removeAllRanges();selection.addRange(caret);}
+ return true;
+}

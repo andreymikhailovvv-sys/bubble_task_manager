@@ -1,10 +1,11 @@
 import { TestPageTimelinePick } from './TestPageTimelinePick';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
-import { useState, type FormEvent } from 'react';
-import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X, Pencil, FileText, FolderKanban, CalendarDays, Flag, Users, Sparkles, Repeat } from 'lucide-react';
-import type { Task, Sphere, AiChatModel } from './lib/types';
+import { useEffect, useState, type FormEvent } from 'react';
+import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X, Pencil, FileText, FolderKanban, CalendarDays, Flag, Users, Sparkles, Repeat, CircleHelp } from 'lucide-react';
+import type { Task, Sphere } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
+import { ExitWarning, type FocusWarning } from './TestPageFocusTimer';
 import { NotesEditor } from './components/NotesEditor';
 import { buildManualRecurrence, defaultRecurrenceSlots, loadManualRecurrence, recurrenceWeekdays, type RecurrencePeriod, type RecurrenceSlot } from './lib/recurrenceSchedule';
 
@@ -16,17 +17,14 @@ type Props = {
   spheres: Sphere[];
   tasks?: Task[];
   timeZone: string;
+  monitoringAllowed?:boolean;
+  theme?:'light'|'dark';
   onClose: () => void;
   onSave: (payload: Partial<Task> & { collaborationScope?: 'me' | 'all' }) => Promise<void>;
   onDelete?: () => Promise<void>;
   onOpenCollaboration?:()=>void;
 };
 const levels = [1, 2, 3, 4, 5];
-const models: Array<{value: AiChatModel; label: string}> = [
-  {value:'gpt-6-luna',label:'GPT-6 Luna'},
-  {value:'gpt-6.1-terra',label:'GPT-6.1 Terra'},
-  {value:'gpt-6.1-sol',label:'GPT-6.1 Sol'}
-];
 const reminders = [
   {value:'',label:'Без напоминания'}, {value:'0',label:'В момент срока'},
   {value:'5',label:'За 5 минут'}, {value:'15',label:'За 15 минут'},
@@ -51,7 +49,7 @@ function toIso(value:string) {
   if(!Number.isFinite(date.getTime()))throw new Error('Проверьте дату и время.');
   return date.toISOString();
 }
-export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete,onOpenCollaboration,lockedSphereId}:Props) {
+export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks,timeZone,onSave,onClose,onDelete,onOpenCollaboration,lockedSphereId,monitoringAllowed=false,theme='light'}:Props) {
   const isSubtask=Boolean(parentTask||task?.parentTaskId);
   const [title,setTitle]=useState(task?.title||'');
   const [description,setDescription]=useState(task?.description||'');
@@ -61,7 +59,9 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
   const [sphereId,setSphereId]=useState(lockedSphereId!==undefined?lockedSphereId??'':task?.sphereId??parentTask?.sphereId??'');
   const [reminder,setReminder]=useState(!task?'0':task.notifyBeforeMinutes==null?'':String(task.notifyBeforeMinutes));
   const [monitoring,setMonitoring]=useState(Boolean(task?.aiMonitoringEnabled));
-  const [monitoringModel,setMonitoringModel]=useState<AiChatModel>(task?.aiMonitoringModel||'gpt-6-luna');
+  const [monitorWarning,setMonitorWarning]=useState<FocusWarning|null>(null);
+  const [monitorHelp,setMonitorHelp]=useState(false);
+  useEffect(()=>{if(!monitorWarning)return;const timeout=window.setTimeout(()=>setMonitorWarning(null),3800);return()=>window.clearTimeout(timeout);},[monitorWarning]);
   const [recurring,setRecurring]=useState(Boolean(task?.isRecurring));
   const [recurrenceUntil,setRecurrenceUntil]=useState(localDate(task?.recurrenceUntil));
   const parsed=loadManualRecurrence(task?.recurrenceJson);
@@ -94,7 +94,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
       }else{
         payload.sphereId=sphereId||null;
         payload.aiMonitoringEnabled=monitoring;
-        if(monitoring)payload.aiMonitoringModel=monitoringModel;
+        if(monitoring&&!task?.aiMonitoringEnabled)payload.aiMonitoringModel='gpt-6-luna';
         if(recurring){
           payload.isRecurring=true;
           if(ruleChanged||!task?.recurrenceJson){
@@ -161,14 +161,12 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         {!isSubtask&&<>
           {task&&onOpenCollaboration&&<div className="tp-task-settings-row"><label htmlFor="tp-task-shared"><span className="tp-task-field-icon" style={{background:'var(--tp-shared)'}} aria-hidden="true"><Users size={15}/></span>Совместная задача</label><div className="tp-shared-setting-actions"><button id="tp-task-shared" type="button" role="switch" aria-checked={!!task.isCollaborative} className={'tp-setting-toggle'+(task.isCollaborative?' on':'')} disabled={busy} onClick={onOpenCollaboration}>{task.isCollaborative?'Включена':'Выключена'}</button>{task.isCollaborative&&<button type="button" className="tp-secondary tp-action-shared" onClick={onOpenCollaboration}>Участники и ссылка</button>}</div></div>}
           <div className="tp-task-settings-row"><label htmlFor="tp-task-monitoring"><span className="tp-task-field-icon" style={{background:'var(--tp-create)'}} aria-hidden="true"><Sparkles size={15}/></span>Автомониторинг ИИ</label>
-            <button id="tp-task-monitoring" type="button" className={'tp-setting-toggle'+(monitoring?' on':'')}
-              role="switch" aria-checked={monitoring} onClick={()=>setMonitoring(x=>!x)}>
-              {monitoring?'Включён':'Выключен'}</button></div>
-          {monitoring&&<div className="tp-task-settings-row"><label htmlFor="tp-task-monitor-model"><span className="tp-task-field-icon" style={{background:'#596578'}} aria-hidden="true"><Sparkles size={15}/></span>Модель автомониторинга</label>
-            <select id="tp-task-monitor-model" className="tp-task-native-select" value={monitoringModel}
-              onChange={e=>setMonitoringModel(e.target.value as AiChatModel)}>
-              {models.map(m=><option value={m.value} key={m.value}>{m.label}</option>)}
-            </select></div>}
+            <div className="tp-monitor-switch-row"><button id="tp-task-monitoring" type="button" className={'tp-setting-toggle'+(monitoring?' on':'')}
+              role="switch" aria-checked={monitoring} onClick={event=>{
+                if(!monitoring&&!monitoringAllowed){setMonitorWarning(old=>({id:(old?.id??0)+1,text:'Автомониторинг доступен только с активной подпиской Max.',anchor:event.currentTarget}));return;}
+                setMonitoring(x=>!x);
+              }}>{monitoring?'Включён':'Выключен'}</button>
+              <button type="button" className="tp-goal-help-button" aria-label="Что такое автомониторинг?" onClick={()=>setMonitorHelp(true)}><CircleHelp size={17}/></button></div></div>
           <div className="tp-task-settings-row"><label htmlFor="tp-task-repeat"><span className="tp-task-field-icon" style={{background:'var(--tp-complete)'}} aria-hidden="true"><Repeat size={15}/></span>Повторение</label>
             <button id="tp-task-repeat" type="button" disabled={lockedSphereId!==undefined} className={'tp-setting-toggle'+(recurring?' on':'')}
               role="switch" aria-checked={recurring} onClick={()=>setRecurring(x=>!x)}>
@@ -224,5 +222,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
       <TestPageWindowPresence>{notesOpen&&<NotesEditor heading={isSubtask?'Описание подзадачи':'Описание задачи'}
         value={description} onChange={setDescription} showSaveAction onClose={()=>setNotesOpen(false)}/>}</TestPageWindowPresence>
     </section>
-  </div>;
+  {monitorWarning&&<ExitWarning key={monitorWarning.id} warning={monitorWarning} theme={theme}/>}
+    <TestPageWindowPresence>{monitorHelp&&<div className="tp-overlay tp-goal-help-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setMonitorHelp(false);}}><section className="tp-dialog tp-goal-help" role="dialog" aria-modal="true" aria-label="Что такое автомониторинг?"><header><h2>Автомониторинг ИИ</h2><button type="button" aria-label="Закрыть" onClick={()=>setMonitorHelp(false)}><X size={19}/></button></header><div className="tp-dialog-content"><p>ИИ самостоятельно помогает продвигать задачу: изучает её контекст, выполняет доступную работу и планирует следующий контакт.</p><div className="tp-goal-card tp-goal-demo" aria-label="Пример автомониторинга"><div className="tp-goal-title"><span className="tp-goal-icon"><Sparkles size={23}/></span><strong>Подготовить презентацию</strong></div><div className="tp-monitor-demo-flow"><div><FileText size={20}/><span><b>Анализ задачи</b><small>Уточнение требований и материалов</small></span></div><div><Check size={20}/><span><b>Полезная работа</b><small>Подготовка структуры презентации</small></span></div><div><BellRing size={20}/><span><b>Следующее действие</b><small>Напомнить проверить черновик</small></span></div></div></div><p>Доступно с активной подпиской Max. Обращения к ИИ расходуют кредиты. Вместо обычных дедлайнов используются запланированные действия и уведомления.</p></div></section></div>}</TestPageWindowPresence>
+    </div>;
 }

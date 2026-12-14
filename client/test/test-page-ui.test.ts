@@ -1037,3 +1037,26 @@ test('goal notices are triggered by a real transition rather than historical com
  assert.ok(structure.includes('editor.replaceChildren(buildNoteEditorRows'));
  assert.ok(!editor.includes('range.insertNode(wrapper)'));
  });
+
+ test('calendar hover stays out of time gutter and week slots have full border',()=>{
+ const css=read('../src/TestPage.css');
+ assert.ok(css.includes('height:calc(100dvh - 130px)'));
+ assert.ok(css.includes('inset:0 0 0 calc(var(--tp-day-gutter) + 1px)'));
+ assert.ok(css.includes('.tp-calendar-week .tp-calendar-time-slots>.tp-calendar-drop-slot:not(.is-drop-active):hover'));
+ });
+ test('monitoring subscription warning uses shared local notification and goal help layout',()=>{
+ const dialog=read('../src/TestPageTaskDialog.tsx');
+ assert.ok(dialog.includes('if(!monitoring&&!monitoringAllowed)'));
+ assert.ok(dialog.includes('<ExitWarning'));
+ assert.ok(dialog.includes('tp-goal-help-overlay'));
+ assert.ok(!dialog.includes('tp-task-monitor-model'));
+ assert.ok(read('../src/TestPage.tsx').includes("monitoringAllowed={Boolean(user?.subscriptionPlan==='max'&&activeSubscription)}"));
+ });
+ test('professional model choices default to off and are configurable in admin',()=>{
+ const app=read('../src/App.tsx'),admin=read('../src/AdminPage.tsx'),schema=read('../../server/prisma/schema.prisma'),api=read('../../server/src/routes/api.ts');
+ assert.ok(app.includes("currentUser?.professionalAiModelSelection===true&&currentUser?.plannerWorkspaceMode==='professional'"));
+ assert.equal((app.match(/showModelSelection=\{false\}/g)||[]).length,4);
+ assert.ok(admin.includes('adminSetProfessionalModelSelection'));
+ assert.ok(schema.includes('professionalAiModelSelection Boolean @default(false)'));
+ assert.ok(api.includes("'/admin/users/:userId/professional-model-selection'"));
+ });

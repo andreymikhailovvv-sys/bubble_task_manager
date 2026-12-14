@@ -717,6 +717,16 @@ try {
   await richPanel.getByRole('button',{name:'Обычный текст',exact:true}).click();
   assert.equal(await richEditor.locator('.note-checklist,strong,b,h1,h2,u,em,s').count(),0);
   assert.equal(await richEditor.innerText(),'Первая строка\nВторая строка');
+  await richEditor.evaluate(node=>{
+    node.innerHTML='<div class="note-checklist"><div class="note-checkbox-item"><input type="checkbox" contenteditable="false"><span>Начало конец</span></div><div class="note-checkbox-item"><input type="checkbox" contenteditable="false"><span>Соседняя строка</span></div></div>';
+    node.focus();const range=document.createRange();range.setStart(node.querySelector('.note-checkbox-item > span').firstChild,7);range.collapse(true);
+    getSelection().removeAllRanges();getSelection().addRange(range);
+    const clipboardData=new DataTransfer();clipboardData.setData('text/plain','Первая\nВторая\nТретья');
+    node.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  });
+  assert.equal(await richEditor.locator('.note-checkbox-item').count(),4,'Multiline paste should create sibling items');
+  assert.equal(await richEditor.locator('.note-checkbox-item .note-checkbox-item').count(),0);
+  assert.deepEqual(await richEditor.locator('.note-checkbox-item > span').allTextContents(),['Начало Первая','Вторая','Третьяконец','Соседняя строка']);
   await richEditor.evaluate((node,html)=>{node.innerHTML=html;node.dispatchEvent(new Event('input',{bubbles:true}));},previousHtml);
   console.log('[Rich editor] PASS: flat checklist, repeat format and reset');
   const simpleLauncher=page.locator('.tp-floating-layer .tp-mascot');
@@ -820,6 +830,8 @@ try {
   console.log('[Simple note controls] PASS');
   if(tasks[6]){
     tasks[6].dueDate=new Date().toISOString();
+    // Force several tasks into the same hour to exercise intrinsic track sizing.
+    for(const task of tasks.slice(7,11))task.dueDate=tasks[6].dueDate;
     await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
     await page.locator('.tp-overview-task-list').waitFor();
     await page.getByRole('group',{name:'Вид задач',exact:true}).getByRole('button',{name:'Календарь',exact:true}).click();
@@ -831,6 +843,14 @@ try {
     const hour=Number(source.time.slice(0,2));
     const nextTime=String(hour===23?22:hour+1).padStart(2,'0')+':00';
     const target=week.locator('[data-calendar-day="'+source.day+'"] [data-calendar-drop-time="'+nextTime+'"]');
+    const hourLayout=await card.evaluate(node=>{
+      const slot=node.closest('[data-calendar-drop-time]');
+      const bounds=slot.getBoundingClientRect();
+      return Array.from(slot.querySelectorAll('[data-tp-calendar-task]')).map(entry=>{
+        const rect=entry.getBoundingClientRect();return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1;
+      });
+    });
+    assert.ok(hourLayout.every(Boolean),'All task cards must fit inside the hour track, including in the taller scroll viewport');
     await card.scrollIntoViewIfNeeded();
     await card.dragTo(target);
     await page.waitForFunction(({id,time})=>document.querySelector('[data-tp-calendar-task="'+id+'"]')?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time,{id:tasks[6].id,time:nextTime});
