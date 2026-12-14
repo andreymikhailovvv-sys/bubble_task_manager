@@ -2345,4 +2345,21 @@ model PersonalStorageCleanup {
   auditedAt       DateTime?
   cleanupStartedAt DateTime?
   updatedAt       DateTime @updatedAt
+  items           PersonalStorageCleanupItem[]
+}
+
+model PersonalStorageCleanupItem {
+  runId String
+  run PersonalStorageCleanup @relation(fields: [runId], references: [id], onDelete: Cascade)
+  kind String
+  fileId String
+  sourceKey String
+  size Int
+  sha256 String
+  auditedAt DateTime?
+  clearedAt DateTime?
+
+  @@id([runId, sourceKey])
+  @@index([runId, auditedAt])
+  @@index([runId, clearedAt])
 }
