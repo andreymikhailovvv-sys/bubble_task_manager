@@ -7,7 +7,7 @@ import { plannerGoalsService } from '../services/planner-goals.service.js';
 import { getAssistantSettingsProposal, applyAssistantSettingsProposal } from '../services/assistant-settings-proposal.service.js';
 import { getMascotWardrobe, equipMascotSkin } from '../services/mascot-wardrobe.service.js';
 import { requireSubscriptionFeature, SubscriptionAccessError, type PremiumFeature } from '../services/subscription-access.service.js';
-import { setAdminSubscription, setAdminSubscriptionAllowance, AdminSubscriptionError } from '../services/admin-subscription.service.js';
+import { setAdminSubscription, setAdminSubscriptionAllowance, resetAdminDailySubscriptionLimit, AdminSubscriptionError } from '../services/admin-subscription.service.js';
 import { getSubscriptionPlanByKey as getLimitPlan } from '../config/subscription-plans.js';
 import { createLiveVoiceTicket } from '../services/ai-live-voice.service.js';
 import { mergeChatProjectSnapshots, canonicalizeTelegramAssistantProjects, canonicalizeMailAssistantProjects } from '../lib/ai-chat-project-sync.js';
@@ -1404,6 +1404,11 @@ apiRouter.post('/admin/users/:userId/subscription-allowance', asyncHandler(async
   }catch(error){if(error instanceof AdminSubscriptionError){res.status(error.status).json({error:error.message});return;}throw error;}
 }));
 
+apiRouter.post('/admin/users/:userId/subscription-daily-reset',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;
+ try{const result=await resetAdminDailySubscriptionLimit({userId:req.params.userId,expectedPeriod:req.body?.expectedPeriod,requestId:String(req.body?.requestId??''),reason:req.body?.reason??''});res.set('Cache-Control','no-store');res.json(result);}
+ catch(error){if(error instanceof AdminSubscriptionError){res.status(error.status).json({error:error.message});return;}throw error;}
+}));
 apiRouter.post('/admin/users/:userId/subscription-history', asyncHandler(async (req, res) => {
   if (!requireAdminPassword(req, res)) return;
   const history = await prisma.adminSubscriptionChange.findMany({

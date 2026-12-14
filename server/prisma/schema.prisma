@@ -443,6 +443,7 @@ model User {
   subscriptionPlan String @default("free")
   subscriptionExpiresAt DateTime?
   subscriptionAllowanceMilli Int @default(0)
+  subscriptionDailyResetAt DateTime?
   plannerMascotSkin String @default("classic")
   economicMascotSkin String @default("classic")
   plannerMascotAccessories String[] @default([])

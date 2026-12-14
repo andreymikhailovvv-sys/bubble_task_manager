@@ -4028,3 +4028,5 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
  }
 }
 @media(prefers-reduced-motion:reduce){.tp-root.tp-workspace .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-sector-interactive){transition:none!important}}
+
+.tp-event-form .tp-event-repeat-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px}.tp-event-form .tp-event-repeat-toggle input{width:18px;height:18px;accent-color:var(--tp-accent)}

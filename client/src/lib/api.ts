@@ -1213,6 +1213,7 @@ export const api = {
     return { blob: await response.blob(), fileName: fileNameMatch?.[1] ?? `credit-usage-${payload.month}.xls` };
   },
   adminSetProfessionalModelSelection:(password:string,userId:string,enabled:boolean)=>request<{user:{id:string;professionalAiModelSelection:boolean}}>(`/api/admin/users/${encodeURIComponent(userId)}/professional-model-selection`,{method:'POST',body:JSON.stringify({password,enabled})}),
+  adminResetDailySubscriptionLimit:(payload:{password:string;userId:string;expectedPeriod:string;requestId:string;reason:string})=>request<{user:Partial<AdminUser>&{id:string};changed:boolean;replay:boolean}>(`/api/admin/users/${encodeURIComponent(payload.userId)}/subscription-daily-reset`,{method:'POST',body:JSON.stringify(payload)}),
   adminSetSubscriptionAllowance: (payload:{password:string;userId:string;credits:number;expectedPeriod:string;expectedAllowanceMilli:number;requestId:string;reason:string}) => request<{user:Partial<AdminUser>&{id:string};changed:boolean;replay:boolean}>(`/api/admin/users/${encodeURIComponent(payload.userId)}/subscription-allowance`,{method:'POST',body:JSON.stringify(payload)}),
   adminSetSubscriptionPlan: (payload: {
     password: string; userId: string; subscriptionPlan: AdminSubscriptionPlan; requestId: string;

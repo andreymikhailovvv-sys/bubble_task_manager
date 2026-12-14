@@ -8,6 +8,7 @@ type SubscriptionWallet = {
   aiCreditsPeriod?: string;
   aiIncludedCreditsMilli?: number;
   subscriptionAllowanceMilli?: number;
+  subscriptionDailyResetAt?: Date | null;
 };
 
 export function subscriptionWindowBounds(now: Date) {
@@ -33,6 +34,7 @@ export async function getSubscriptionWindowLimits(
     where: { userId: wallet.id, period: wallet.aiCreditsPeriod, createdAt: { gte: weekStart }, status: { in: ['RESERVED', 'SETTLED'] } },
     select: { createdAt: true, status: true, includedMilli: true, chargedMilli: true }
   });
+  const dailyUsageStart=wallet.subscriptionDailyResetAt&&wallet.subscriptionDailyResetAt>dayStart&&wallet.subscriptionDailyResetAt<=now?wallet.subscriptionDailyResetAt:dayStart;
   let dailyUsed = 0, weeklyUsed = 0, dailyReserved = 0, weeklyReserved = 0;
   for (const record of records) {
     if (record.status === 'RESERVED') {
@@ -41,7 +43,7 @@ export async function getSubscriptionWindowLimits(
     } else {
       const used = Math.min(record.includedMilli, record.chargedMilli);
       weeklyUsed += used;
-      if (record.createdAt >= dayStart) dailyUsed += used;
+      if (record.createdAt >= dailyUsageStart) dailyUsed += used;
     }
   }
   const allowance = wallet.subscriptionAllowanceMilli || plan.creditsAmount * 1000;
