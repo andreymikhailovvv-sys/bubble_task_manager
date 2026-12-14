@@ -830,6 +830,8 @@ try {
   console.log('[Simple note controls] PASS');
   if(tasks[6]){
     tasks[6].dueDate=new Date().toISOString();
+    // Force several tasks into the same hour to exercise intrinsic track sizing.
+    for(const task of tasks.slice(7,11))task.dueDate=tasks[6].dueDate;
     await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
     await page.locator('.tp-overview-task-list').waitFor();
     await page.getByRole('group',{name:'Вид задач',exact:true}).getByRole('button',{name:'Календарь',exact:true}).click();
@@ -841,6 +843,14 @@ try {
     const hour=Number(source.time.slice(0,2));
     const nextTime=String(hour===23?22:hour+1).padStart(2,'0')+':00';
     const target=week.locator('[data-calendar-day="'+source.day+'"] [data-calendar-drop-time="'+nextTime+'"]');
+    const hourLayout=await card.evaluate(node=>{
+      const slot=node.closest('[data-calendar-drop-time]');
+      const bounds=slot.getBoundingClientRect();
+      return Array.from(slot.querySelectorAll('[data-tp-calendar-task]')).map(entry=>{
+        const rect=entry.getBoundingClientRect();return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1;
+      });
+    });
+    assert.ok(hourLayout.every(Boolean),'All task cards must fit inside the hour track, including in the taller scroll viewport');
     await card.scrollIntoViewIfNeeded();
     await card.dragTo(target);
     await page.waitForFunction(({id,time})=>document.querySelector('[data-tp-calendar-task="'+id+'"]')?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time,{id:tasks[6].id,time:nextTime});

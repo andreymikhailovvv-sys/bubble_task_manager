@@ -45,7 +45,8 @@ test('same AI-chat monitoring panel exists on desktop, Telegram and mobile web',
   assert.match(panel, /Автомониторинг/);
   assert.match(panel, /beta/);
   assert.match(panel, /Что такое автомониторинг\?/);
-  assert.match(statuses, /<TaskMonitoringControls enabled=\{monitorEnabled\}/);
+  assert.match(statuses, /<TaskMonitoringControls[^>]*\benabled=\{monitorEnabled\}/);
+  assert.match(statuses, /<TaskMonitoringControls[^>]*\bshowModelSelection=\{showModelSelection\}/);
   assert.match(statuses, /История статусов/);
   assert.match(statuses, /getTaskMonitoringUnread/);
   assert.match(statuses, /markTaskMonitoringSeen/);
