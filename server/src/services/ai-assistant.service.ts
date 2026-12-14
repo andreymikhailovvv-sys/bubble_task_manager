@@ -1769,7 +1769,8 @@ export const aiAssistantService = {
     if (!task) return { ok: false as const, code: 'NOT_OWNER' as const };
     await prisma.$transaction([
       prisma.taskAiMessage.deleteMany({ where: { taskId: input.taskId } }),
-      prisma.taskAiConversationMemory.deleteMany({ where: { taskId: input.taskId } })
+      prisma.taskAiConversationMemory.deleteMany({ where: { taskId: input.taskId } }),
+      prisma.aiPinnedChatMemory.deleteMany({where:{taskId:input.taskId}})
     ]);
     return { ok: true as const };
   },

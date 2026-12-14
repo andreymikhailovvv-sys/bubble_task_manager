@@ -2661,6 +2661,7 @@ apiRouter.put('/ai-chat/projects', requireAuth, asyncHandler(async (req, res) =>
       ...(existingPairs.length ? { NOT: { OR: existingPairs } } : {})
     }
   });
+  await prisma.aiPinnedChatMemory.deleteMany({where:{userId:req.user!.id,scope:{startsWith:'general:[',notIn:existingPairs.map(pair=>'general:'+JSON.stringify([pair.projectId,pair.chatId]))}}});
   res.json({ projects: mergedProjects });
 }));
 
