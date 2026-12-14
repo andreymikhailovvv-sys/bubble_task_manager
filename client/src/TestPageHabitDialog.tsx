@@ -1,4 +1,3 @@
-import { DateTimePickerWithApply } from './components/DateTimePickerWithApply';
 import { SIMPLE_HABIT_COLORS } from './lib/simplePlannerPalette';
 import { useState, type FormEvent } from 'react';
 import { Check, Loader2, Minus, Palette, Plus, Trash2, X } from 'lucide-react';
@@ -26,7 +25,6 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
   const [targetCount,setTargetCount]=useState(habit?.targetCount||1);
   const [times,setTimes]=useState<string[]>(habit?.reminderTimes?.length?habit.reminderTimes:
     habit?.reminderTime?[habit.reminderTime]:[]);
-  const [newTime,setNewTime]=useState('');
   const [durationMode,setDurationMode]=useState<HabitDurationMode>(habit?.durationMode||'FOREVER');
   const [endDate,setEndDate]=useState(habit?.endDate?.slice(0,10)||'');
   const [totalRepeats,setTotalRepeats]=useState(habit?.totalRepeatTarget||7);
@@ -40,6 +38,7 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
     if(!name.trim()){setError('Введите название привычки.');return;}
     if(recurrenceType==='WEEKDAYS'&&!weekdays.length){setError('Выберите хотя бы один день недели.');return;}
     if(durationMode==='UNTIL_DATE'&&!endDate){setError('Укажите дату окончания.');return;}
+    if(times.some(time=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))){setError('Укажите время каждого уведомления или удалите пустую строку.');return;}
     setBusy(true);setError('');
     try{
       const reminders=uniqueTimes(times);
@@ -92,12 +91,8 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
             <button type="button" disabled={targetCount>=99} onClick={()=>setTargetCount(x=>Math.min(99,x+1))} aria-label="Увеличить"><Plus size={16}/></button>
           </div></div>
         <div className="tp-task-settings-row"><label>Уведомления</label><div className="tp-habit-times">
-          {times.map(time=><span key={time} className="tp-habit-time-chip">{time}<button type="button" title="Удалить"
-            aria-label={'Убрать уведомление '+time} onClick={()=>setTimes(values=>values.filter(x=>x!==time))}><X size={12}/></button></span>)}
-          <label className="tp-habit-time-add"><Plus size={14}/> Добавить
-            <input type="time" aria-label="Время нового уведомления" value={newTime} onChange={e=>{
-              const value=e.target.value;setNewTime('');if(value)setTimes(old=>uniqueTimes([...old,value]));
-            }}/></label>
+          {times.map((time,index)=><div key={index} className="habit-reminder-row"><input type="time" aria-label={'Время уведомления '+(index+1)} value={time} onChange={e=>setTimes(old=>old.map((v,i)=>i===index?e.target.value:v))}/><button type="button" className="tp-secondary" aria-label={'Убрать уведомление '+(index+1)} onClick={()=>setTimes(old=>old.filter((_,i)=>i!==index))}><X size={15}/></button></div>)}
+          <button type="button" className="tp-secondary habit-reminder-add" onClick={()=>setTimes(old=>[...old,''])}><Plus size={15}/> Добавить время уведомления</button>
         </div></div>
         <div className="tp-task-settings-row"><label htmlFor="tp-habit-duration">Продолжительность</label>
           <select className="tp-task-native-select" id="tp-habit-duration" value={durationMode}
@@ -106,7 +101,7 @@ export function TestPageHabitDialog({habit,onClose,onSave,onDelete,onFinish}:Pro
             <option value="REPEAT_COUNT">По количеству повторов</option>
           </select></div>
         {durationMode==='UNTIL_DATE'&&<div className="tp-task-settings-row"><label>Дата завершения</label>
-          <DateTimePickerWithApply dateOnly detachedPopup popupZIndex={2147483647} title="Дата завершения" className="tp-habit-date-picker" buttonLabel={endDate?new Date(endDate+"T12:00:00").toLocaleDateString("ru-RU"):"Выбрать дату"} value={endDate?new Date(endDate+"T12:00:00").toISOString():null} onChange={value=>{if(!value){setEndDate("");return;}const date=new Date(value);setEndDate(date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0"));}}/></div>}
+          <input type="date" aria-label="Дата завершения" value={endDate} onChange={e=>setEndDate(e.target.value)}/></div>}
         {durationMode==='REPEAT_COUNT'&&<div className="tp-task-settings-row"><label htmlFor="tp-habit-total">Всего повторов</label>
           <input id="tp-habit-total" type="number" min={1} max={9999} value={totalRepeats}
             onChange={e=>setTotalRepeats(Math.max(1,Math.min(9999,Number(e.target.value)||1)))}/></div>}

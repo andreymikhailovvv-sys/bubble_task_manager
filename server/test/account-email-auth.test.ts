@@ -231,3 +231,11 @@ test('native Android and Telegram bot flows cannot bypass required email', () =>
   assert.match(telegram, /promptRegistrationInWebApp/);
   assert.doesNotMatch(telegram, /accountRegistrationService\.register/);
 });
+
+ test('verification records only safe refusal reasons and compares normalized pending addresses',()=>{
+ const service=read('../src/services/account-email.service.ts');
+ for(const reason of ['challenge_missing','code_expired','attempt_limit','code_mismatch','address_changed','address_already_in_use'])assert.ok(service.includes(reason));
+ assert.ok(service.includes('normalizeEmail(user.pendingEmail) === token.email'));
+ assert.ok(service.includes("console.warn('[AuthEmail] verification rejected', {reason,mode})"));
+ assert.ok(service.includes('FOR UPDATE'));
+ });

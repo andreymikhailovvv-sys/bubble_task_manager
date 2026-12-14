@@ -17478,3 +17478,12 @@ body[data-theme] .tp-root button.tp-description-notes-button:hover{background:co
 :is(.primary-widget-task-title,.primary-widget-sector-name,.achievement-summary-title):is(:hover,:active,:focus){outline:none!important;box-shadow:none!important;background:transparent!important}
 :is(.primary-widget-task,.primary-widget-sector):has(> :is(.primary-widget-task-title,.primary-widget-sector-name):hover){background:color-mix(in srgb,var(--accent) 5%,var(--card-bg));border-color:var(--accent)}
 :is(.primary-widget-task,.primary-widget-sector):has(> :is(.primary-widget-task-title,.primary-widget-sector-name):focus-visible){outline:2px solid var(--accent,#8b5cf6);outline-offset:2px}
+
+/* Rich text: Enter creates a line, not a paragraph with an extra bottom gap.
+ * Lists and checkbox rows use the same baseline rhythm in both themes. */
+:is(.notes-editor-content,.task-description-inline-rich) :is(p,div){margin-block:0;}
+:is(.notes-editor-content,.task-description-inline-rich) :is(.note-list,.note-checklist){margin-block:0;}
+:is(.notes-editor-content,.task-description-inline-rich) .note-list li{margin-block:0;}
+:is(.notes-editor-content,.task-description-inline-rich) .note-checkbox-item{margin-block:0;min-height:1.5em;align-items:flex-start;}
+:is(.notes-editor-content,.task-description-inline-rich) .note-checkbox-item>input{flex:none;}
+:is(.notes-editor-content,.task-description-inline-rich) .note-checkbox-item>span{min-width:0;flex:1;overflow-wrap:anywhere;}

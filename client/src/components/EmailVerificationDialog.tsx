@@ -47,6 +47,7 @@ export default function EmailVerificationDialog({ open, email, initialNotice, on
     setMessage('');
     try {
       const result = await api.requestEmailVerification();
+      if(result.status==='SENT')setCode('');
       setMessage(result.status === 'SENT'
         ? 'Отправлено новое письмо с кодом и ссылкой. Старые код и ссылка больше не действуют.'
         : result.status === 'ALREADY_VERIFIED'
@@ -88,10 +89,10 @@ export default function EmailVerificationDialog({ open, email, initialNotice, on
         </div>
         <p className="mt-4 text-sm leading-6 text-slate-300">
           Отправляем одно письмо с двумя вариантами: <strong>6-значный код</strong> или <strong>ссылка активации</strong>.
-          Выберите удобный способ. Код действует 15 минут, ссылка 24 часа.
+          Выберите удобный способ. Код действует 15 минут, ссылка 24 часа. При повторной отправке используйте только последнее письмо.
         </p>
         <form className="mt-4 space-y-3" onSubmit={event => { void submit(event); }}>
-          <label className="block text-sm font-medium">Код из письма
+          <label className="block text-sm font-medium">Код из последнего письма
             <input
               type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"
               placeholder="000000" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}

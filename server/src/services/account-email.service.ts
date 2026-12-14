@@ -53,21 +53,36 @@ const verificationCodeHash = (id: string, userId: string, email: string, code: s
   return crypto.createHmac('sha256', key).update([id, userId, email, code].join(':')).digest('hex');
 };
 
+// A refusal must be diagnosable without exposing a code, hash, recipient or token.
+const verificationRejected=(reason:string,mode:'code'|'link')=>{
+  console.warn('[AuthEmail] verification rejected', {reason,mode});
+  return false;
+};
+
 /** Both link and code consume the SAME database challenge exactly once. */
 const confirmVerification = async (input: { tokenHash?: string; userId?: string; code?: string }): Promise<boolean> => {
-  const now = new Date();
+  const mode=input.code!==undefined?'code':'link';
+  const reject=(reason:string)=>verificationRejected(reason,mode);
   try {
     return await prisma.$transaction(async tx => {
+      // Prevent a resend or profile change from racing code consumption.
+      if(input.userId)await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId} FOR UPDATE`;
+      const now = new Date();
       const token = input.tokenHash
         ? await tx.emailAuthToken.findUnique({ where: { tokenHash: input.tokenHash } })
         : await tx.emailAuthToken.findFirst({
             where: { userId: input.userId, purpose: 'VERIFY', usedAt: null, expiresAt: { gt: now } },
             orderBy: { createdAt: 'desc' }
           });
-      if (!token || token.purpose !== 'VERIFY' || token.usedAt || token.expiresAt <= now) return false;
+      if (!token || token.purpose !== 'VERIFY') return reject('challenge_missing');
+      if(!input.userId)await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${token.userId} FOR UPDATE`;
+      if(token.usedAt)return reject('challenge_used');
+      if(token.expiresAt<=now)return reject('challenge_expired');
       if (input.code !== undefined) {
-        if (!input.userId || token.userId !== input.userId || !token.codeHash ||
-            !token.codeExpiresAt || token.codeExpiresAt <= now || token.codeAttempts >= MAX_CODE_ATTEMPTS) return false;
+        if (!input.userId || token.userId !== input.userId) return reject('challenge_owner_mismatch');
+        if(!token.codeHash||!token.codeExpiresAt)return reject('code_missing');
+        if(token.codeExpiresAt<=now)return reject('code_expired');
+        if(token.codeAttempts>=MAX_CODE_ATTEMPTS)return reject('attempt_limit');
         const candidate = verificationCodeHash(token.id, token.userId, token.email, input.code);
         const matches = crypto.timingSafeEqual(Buffer.from(candidate, 'hex'), Buffer.from(token.codeHash, 'hex'));
         if (!matches) {
@@ -75,19 +90,19 @@ const confirmVerification = async (input: { tokenHash?: string; userId?: string;
           await tx.emailAuthToken.updateMany({ where: {
             id: token.id, usedAt: null, codeAttempts: { lt: MAX_CODE_ATTEMPTS }
           }, data: { codeAttempts: { increment: 1 } } });
-          return false;
+          return reject('code_mismatch');
         }
       }
       const user = await tx.user.findUnique({ where: { id: token.userId }, select: {
         id: true, email: true, pendingEmail: true, emailVerifiedAt: true,
         trialCreditsPendingEmailVerification: true
       } });
-      if (!user || !(user.pendingEmail === token.email ||
-          (!user.emailVerifiedAt && user.email === token.email))) return false;
+      if (!user || !(normalizeEmail(user.pendingEmail) === token.email ||
+          (!user.pendingEmail && !user.emailVerifiedAt && normalizeEmail(user.email) === token.email))) return reject('address_changed');
       const claimed = await tx.emailAuthToken.updateMany({ where: {
         id: token.id, usedAt: null, expiresAt: { gt: now }
       }, data: { usedAt: now } });
-      if (claimed.count !== 1) return false;
+      if (claimed.count !== 1) return reject('challenge_already_consumed');
       await tx.user.update({ where: { id: user.id }, data: {
         email: token.email, emailVerifiedAt: now, pendingEmail: null,
         ...(user.trialCreditsPendingEmailVerification ? {
@@ -103,10 +118,11 @@ const confirmVerification = async (input: { tokenHash?: string; userId?: string;
       await tx.emailAuthToken.deleteMany({ where: {
         userId: user.id, purpose: 'VERIFY', id: { not: token.id }
       } });
+      console.info('[AuthEmail] verification accepted', {mode});
       return true;
     });
   } catch (error) {
-    if ((error as { code?: string })?.code === 'P2002') return false;
+    if ((error as { code?: string })?.code === 'P2002') return reject('address_already_in_use');
     throw error;
   }
 };
@@ -144,6 +160,7 @@ export const accountEmailService = {
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     const id = crypto.randomUUID();
     await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       await tx.emailAuthToken.deleteMany({ where: { userId, purpose: 'VERIFY' } });
       await tx.emailAuthToken.create({ data: {
         id, userId, purpose: 'VERIFY', email: destination, tokenHash: sha(token),
@@ -154,16 +171,18 @@ export const accountEmailService = {
     });
     await sendAccountMail(destination, 'Код и ссылка подтверждения почты Планировыча',
       `Здравствуйте!\n\nКод подтверждения почты Планировыча: ${code}\n\nВведите код в приложении в течение 15 минут.\n\nИли подтвердите адрес по ссылке:\n${linkFor('VERIFY', token)}\n\nСсылка действует 24 часа. Оба способа одноразовые: после подтверждения второй перестанет работать. Если вы не запрашивали подтверждение, проигнорируйте письмо.\n\nПланировыч AI\nhttps://planirovych.ru`);
+    console.info('[AuthEmail] verification message sent');
     return 'SENT';
   },
 
   async verify(raw: unknown): Promise<boolean> {
-    if (!validToken(raw)) return false;
+    if (!validToken(raw)) return verificationRejected('invalid_link_format','link');
     return confirmVerification({ tokenHash: sha(raw) });
   },
 
   async verifyCode(userId: string, rawCode: unknown): Promise<boolean> {
-    if (typeof rawCode !== 'string' || !/^\d{6}$/.test(rawCode)) return false;
+    if (typeof rawCode !== 'string' || !/^\d{6}$/.test(rawCode.trim())) return verificationRejected('invalid_code_format','code');
+    rawCode=rawCode.trim();
     return confirmVerification({ userId, code: rawCode });
   },
 
