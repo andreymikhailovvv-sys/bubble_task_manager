@@ -3,7 +3,7 @@ import { EconomicMoneyGesture, FINANCIAL_MASCOT_EVENT, FINANCIAL_CHAT_MASCOT_EVE
 import { PLANIK_SEND_EVENT, PlanikSendGesture, type PlanikSendMode } from './PlanikSendGesture';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import './PlanikMascot.css';
-import { CalendarDays, CheckCircle2, ListChecks } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, ListChecks } from 'lucide-react';
 import type { RatingCelebration } from '../hooks/useRatingCelebration';
 import type { CompletionProgress } from '../lib/completionStatistics';
 import { useMascotIdentity } from './MascotPresence';
@@ -636,6 +636,6 @@ function RatingSign({progress}:{progress:RatingCelebration}){
  <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" opacity=".14" strokeWidth="5"/>
  <circle className="planik-rating-base" cx="32" cy="32" r="26" fill="none" stroke="#20b99a" strokeWidth="5" strokeDasharray={base+' '+(circumference-base)} transform="rotate(-90 32 32)"/>
  <circle className="planik-rating-gain" cx="32" cy="32" r="26" fill="none" stroke={'url(#'+gradientId+')'} strokeWidth="5" strokeDasharray={gain+' '+(circumference-gain)} strokeDashoffset={-circumference*before/100} transform="rotate(-90 32 32)"/>
- </svg><strong>{value.toFixed(1)}</strong></span>
- <small className="planik-rating-gain-label">+{(after-before).toFixed(1)} рейтинга</small></span></span>;
+ </svg><strong>{after===100&&value>=100?<Check className="planik-rating-complete-check" size={32} strokeWidth={3} aria-label="100 из 100"/>:value.toFixed(1)}</strong></span>
+ </span></span>;
 }
