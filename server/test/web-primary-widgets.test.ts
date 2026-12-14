@@ -181,10 +181,12 @@ test('settings title is first, close button turquoise, footer buttons share a ro
   const titleIndex = jsx.indexOf('primary-habit-embedded-name');
   const iconIndex = jsx.indexOf('<div className="primary-habit-field"><span>Иконка');
   assert.ok(titleIndex > 0 && titleIndex < iconIndex);
-  assert.ok(jsx.includes('type="time" aria-label="Выбрать время нового напоминания"'));
-  assert.ok(jsx.includes('setTimes(previous => normalizedTimes([...previous, chosenTime]))'));
+  assert.ok(jsx.includes('type="time" aria-label={\'Время уведомления \''));
+  assert.ok(jsx.includes("setTimes(old=>[...old,''])"));
+  assert.ok(jsx.includes('old.map((v,i)=>i===index?event.target.value:v)'));
   assert.ok(!jsx.includes('event.target.value ='));
-  assert.ok(css.includes('.primary-habit-dialog .primary-habit-time-add input[type='));
+  assert.ok(css.includes('.primary-habit-dialog .habit-reminder-row input'));
+  assert.ok(css.includes('.primary-habit-dialog .primary-habit-times{display:grid'));
   assert.ok(css.includes('opacity: 1;'));
   assert.ok(css.includes('.primary-habit-dialog--embedded .primary-habit-icon-button'));
   assert.ok(css.includes('color: #089abd'));

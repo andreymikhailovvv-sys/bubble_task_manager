@@ -148,19 +148,18 @@ export const accountEmailService = {
   accountMailConfigured,
 
   async requestVerification(userId: string): Promise<'SENT' | 'ALREADY_VERIFIED' | 'NO_EMAIL'> {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: {
-      email: true, emailVerifiedAt: true, pendingEmail: true
-    } });
-    if (!user) return 'NO_EMAIL';
-    const destination = normalizeEmail(user.pendingEmail || (!user.emailVerifiedAt ? user.email : null));
-    if (!destination) return user.emailVerifiedAt ? 'ALREADY_VERIFIED' : 'NO_EMAIL';
-    if (!accountMailConfigured()) throw new Error('AUTH_MAIL_NOT_CONFIGURED');
-
     const token = newToken();
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     const id = crypto.randomUUID();
-    await prisma.$transaction(async tx => {
+    const challenge = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: userId }, select: {
+        email: true, emailVerifiedAt: true, pendingEmail: true
+      } });
+      if (!user) return {status:'NO_EMAIL' as const};
+      const destination = normalizeEmail(user.pendingEmail || (!user.emailVerifiedAt ? user.email : null));
+      if (!destination) return {status:user.emailVerifiedAt ? 'ALREADY_VERIFIED' as const : 'NO_EMAIL' as const};
+      if (!accountMailConfigured()) throw new Error('AUTH_MAIL_NOT_CONFIGURED');
       await tx.emailAuthToken.deleteMany({ where: { userId, purpose: 'VERIFY' } });
       await tx.emailAuthToken.create({ data: {
         id, userId, purpose: 'VERIFY', email: destination, tokenHash: sha(token),
@@ -168,7 +167,13 @@ export const accountEmailService = {
         codeExpiresAt: new Date(Date.now() + CODE_TTL_MS),
         expiresAt: new Date(Date.now() + VERIFY_TTL_MS)
       } });
+      return {status:'SENT' as const,destination};
     });
+    if(challenge.status!=='SENT'){
+      console.info('[AuthEmail] verification request skipped',{status:challenge.status});
+      return challenge.status;
+    }
+    const destination=challenge.destination;
     await sendAccountMail(destination, 'Код и ссылка подтверждения почты Планировыча',
       `Здравствуйте!\n\nКод подтверждения почты Планировыча: ${code}\n\nВведите код в приложении в течение 15 минут.\n\nИли подтвердите адрес по ссылке:\n${linkFor('VERIFY', token)}\n\nСсылка действует 24 часа. Оба способа одноразовые: после подтверждения второй перестанет работать. Если вы не запрашивали подтверждение, проигнорируйте письмо.\n\nПланировыч AI\nhttps://planirovych.ru`);
     console.info('[AuthEmail] verification message sent');

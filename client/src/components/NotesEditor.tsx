@@ -138,6 +138,7 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
       checkbox.toggleAttribute('checked', checkbox.checked);
       checkbox.closest('.note-checkbox-item')?.classList.toggle('note-checkbox-item-checked', checkbox.checked);
     });
+    if(!editor.querySelector('.note-checkbox-item .note-checkbox-item,.note-checklist .note-checklist,.note-list .note-list,.note-checkbox-item .note-list,.note-list .note-checklist'))return editor.innerHTML;
     const copy=editor.cloneNode(true) as HTMLElement;
     normalizeLegacyNoteLists(copy);
     return copy.innerHTML;
