@@ -1606,7 +1606,7 @@ export const aiAssistantService = {
         model,
         ...(supportsReasoningEffort(model) ? { reasoning: { effort: 'low' } } : {}),
         input: [
-          { role: 'system', content: 'Создай календарное правило повторения в формате RRULE. Ответ только по заданной JSON-схеме. Частота: FREQ=DAILY, WEEKLY или MONTHLY. Для дней недели используй BYDAY=MO,TU,WE,TH,FR,SA,SU; для месяца BYMONTHDAY=1..31. Укажи BYHOUR и BYMINUTE для времени в часовом поясе пользователя, а не UTC. Если срок не указан, until=null. summary на русском, коротко. Не добавляй пояснений вне JSON.' },
+          { role: 'system', content: 'Создай календарное правило повторения в формате RRULE. Ответ только по заданной JSON-схеме. Частота: FREQ=DAILY, WEEKLY, MONTHLY или YEARLY. Для ежегодного повторения обязательно BYMONTH=1..12 и BYMONTHDAY=1..31. Для дней недели используй BYDAY=MO,TU,WE,TH,FR,SA,SU; для месяца BYMONTHDAY=1..31. Укажи BYHOUR и BYMINUTE для времени в часовом поясе пользователя, а не UTC. Если срок не указан, until=null. summary на русском, коротко. Не добавляй пояснений вне JSON.' },
           { role: 'user', content: 'Локальное время: ' + localNowFormatted + '. Временная зона: ' + userTimeZone + '. Правило: ' + input.text.slice(0, 2000) }
         ],
         text: { format: { type: 'json_schema', name: 'recurrence_schedule', strict: true, schema } }
@@ -1622,7 +1622,7 @@ export const aiAssistantService = {
         if (!raw) throw new TypeError('Модель не вернула расписание.');
         const parsed = JSON.parse(raw) as { summary?: unknown; schedule?: { rrule?: unknown; timezone?: unknown; until?: unknown } };
         const rrule = parsed.schedule?.rrule;
-        if (typeof rrule !== 'string' || !/^FREQ=(DAILY|WEEKLY|MONTHLY)(?:;|$)/i.test(rrule) || rrule.length > 350) throw new TypeError('Модель вернула неподдерживаемое правило повторения.');
+        if (typeof rrule !== 'string' || !/^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;|$)/i.test(rrule) || rrule.length > 350) throw new TypeError('Модель вернула неподдерживаемое правило повторения.');
         const rule: StoredRecurrenceSchedule = {
           rrule, timezone: userTimeZone,
           until: typeof parsed.schedule?.until === 'string' ? parsed.schedule.until : null
@@ -1632,19 +1632,20 @@ export const aiAssistantService = {
         const parts = Object.fromEntries(rrule.split(';').map((entry) => entry.split('=').map((value) => value.trim().toUpperCase()))) as Record<string, string>;
         const hours = (parts.BYHOUR ?? '').split(',').map(Number);
         const minutes = (parts.BYMINUTE ?? '0').split(',').map(Number);
-        const freq = /^FREQ=(DAILY|WEEKLY|MONTHLY)/i.exec(rrule)?.[1] as 'DAILY' | 'WEEKLY' | 'MONTHLY';
+        const freq = /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)/i.exec(rrule)?.[1] as 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
         const days: number[] = freq === 'WEEKLY'
           ? (parts.BYDAY ?? '').split(',').map((name) => ({ MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 7 })[name as 'MO'] ?? 0)
-          : freq === 'MONTHLY' ? (parts.BYMONTHDAY ?? '').split(',').map(Number) : [0];
+          : (freq === 'MONTHLY'||freq==='YEARLY') ? (parts.BYMONTHDAY ?? '').split(',').map(Number) : [0];
         const interval = Number(parts.INTERVAL ?? 1);
-        if (interval === 1 && days.length && days.every((day) => freq === 'DAILY' || (day >= 1 && day <= (freq === 'WEEKLY' ? 7 : 31))) &&
+        const months=freq==='YEARLY'?(parts.BYMONTH??'').split(',').map(Number):[0];
+        if (interval === 1 && months.every(month=>freq!=='YEARLY'||Number.isInteger(month)&&month>=1&&month<=12) && days.length && days.every((day) => freq === 'DAILY' || (day >= 1 && day <= (freq === 'WEEKLY' ? 7 : 31))) &&
           hours.length && minutes.length && hours.every((hour) => Number.isInteger(hour) && hour >= 0 && hour <= 23) &&
           minutes.every((minute) => Number.isInteger(minute) && minute >= 0 && minute <= 59) &&
-          days.length * hours.length * minutes.length <= 31) {
-          const slots = days.flatMap((day) => hours.flatMap((hour) => minutes.map((minute) => ({
+          months.length * days.length * hours.length * minutes.length <= 31) {
+          const slots = months.flatMap(month=>days.flatMap((day) => hours.flatMap((hour) => minutes.map((minute) => ({
             time: String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'),
-            ...(freq === 'WEEKLY' ? { weekday: day } : freq === 'MONTHLY' ? { monthDay: day } : {})
-          }))));
+            ...(freq === 'WEEKLY' ? { weekday: day } : (freq === 'MONTHLY'||freq==='YEARLY') ? { monthDay: day } : {}), ...(freq==='YEARLY'?{month}:{})
+          })))));
           rule.slots = makeManualRecurrenceSchedule(freq, slots, userTimeZone).slots;
         }
         if (!computeNextRecurringDueDate(rule, new Date())) throw new TypeError('Расписание не содержит ближайшего будущего повторения.');

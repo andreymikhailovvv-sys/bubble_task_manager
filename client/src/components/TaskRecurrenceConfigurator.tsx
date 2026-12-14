@@ -60,10 +60,11 @@ export function TaskRecurrenceConfigurator({ value, onChange, onParseWithAi, par
     const time = slots[0]?.time ?? '09:00';
     const next = nextPeriod === 'DAILY' ? [{ time }]
       : nextPeriod === 'WEEKLY' ? [{ time, weekday: 1 }]
-      : [{ time, monthDay: 1 }];
+      : nextPeriod==='YEARLY'?[{time,month:1,monthDay:1}]:[{ time, monthDay: 1 }];
     commit(nextPeriod, next);
   };
   const changeDay = (day: number) => {
+    if(period==='YEARLY'){commit(period,[{time:slots[0]?.time??'09:00',month:slots[0]?.month??1,monthDay:day}]);return;}
     const key = period === 'WEEKLY' ? 'weekday' : 'monthDay';
     const selected = slots.some(slot => slot[key] === day);
     if (selected && slots.length === 1) return;
@@ -84,8 +85,8 @@ export function TaskRecurrenceConfigurator({ value, onChange, onParseWithAi, par
           }}>{label}</button>)}
     </div>}
     {method === 'manual' ? <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Период повторения">
-        {([['DAILY', 'В день'], ['WEEKLY', 'В неделю'], ['MONTHLY', 'В месяц']] as const).map(([kind, label]) =>
+      <div className="grid grid-cols-4 gap-2" role="group" aria-label="Период повторения">
+        {([['DAILY', 'В день'], ['WEEKLY', 'В неделю'], ['MONTHLY', 'В месяц'], ['YEARLY', 'В год']] as const).map(([kind, label]) =>
           <button key={kind} type="button" className="recurrence-choice-button rounded-xl border px-2 py-2 font-semibold"
             aria-pressed={kind === period} onClick={() => changePeriod(kind)}>{label}</button>)}
       </div>
@@ -113,8 +114,9 @@ export function TaskRecurrenceConfigurator({ value, onChange, onParseWithAi, par
           Время <input className="recurrence-time-input w-[105px] rounded-lg border px-2 py-1" type="time" value={slots[0]?.time ?? '09:00'}
             onChange={e => commit(period, slots.map(slot => ({ ...slot, time: e.target.value })))} />
         </label>
+        {period==='YEARLY'&&<label>Месяц <select aria-label="Месяц года" value={slots[0]?.month??1} onChange={e=>commit(period,[{...slots[0],month:Number(e.target.value),monthDay:Math.min(slots[0]?.monthDay??1,new Date(Date.UTC(2024,Number(e.target.value),0)).getUTCDate())}])}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</select></label>}
         <div className={period === 'WEEKLY' ? 'grid grid-cols-7 gap-1' : 'grid grid-cols-7 gap-1.5'} role="group" aria-label={period === 'WEEKLY' ? 'Дни недели' : 'Дни месяца'}>
-          {(period === 'WEEKLY' ? recurrenceWeekdays.map(d => d.value) : Array.from({ length: 31 }, (_, i) => i + 1)).map(day =>
+          {(period === 'WEEKLY' ? recurrenceWeekdays.map(d => d.value) : Array.from({ length: period==='YEARLY'?new Date(Date.UTC(2024,slots[0]?.month??1,0)).getUTCDate():31 }, (_, i) => i + 1)).map(day =>
             <button type="button" key={day} className="recurrence-day-button aspect-square rounded-lg border text-[11px] font-semibold"
               aria-pressed={slots.some(slot => period === 'WEEKLY' ? slot.weekday === day : slot.monthDay === day)}
               onClick={() => changeDay(day)}>{period === 'WEEKLY' ? recurrenceWeekdays[day - 1].label : day}</button>)}

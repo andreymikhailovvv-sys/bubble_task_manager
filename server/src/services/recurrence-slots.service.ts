@@ -1,4 +1,4 @@
-export type ManualRecurrenceSlot = { time: string; weekday?: number; monthDay?: number };
+export type ManualRecurrenceSlot = { time: string; weekday?: number; monthDay?: number; month?: number };
 export type RecurrenceSchedule = {
   rrule?: string;
   timezone?: string;
@@ -36,9 +36,9 @@ function toZonedInstant(year: number, month: number, day: number, hour: number, 
     [year, month, day, hour, minute].join('/')) return null;
   return new Date(instant);
 }
-export function validateManualRecurrenceSchedule(schedule: RecurrenceSchedule): { freq: 'DAILY' | 'WEEKLY' | 'MONTHLY'; zone: string; slots: ManualRecurrenceSlot[] } {
-  const freq = /^FREQ=(DAILY|WEEKLY|MONTHLY)(?:;|$)/i.exec(schedule.rrule ?? '')?.[1]?.toUpperCase();
-  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY') throw new TypeError('Укажите период повторения: день, неделя или месяц.');
+export function validateManualRecurrenceSchedule(schedule: RecurrenceSchedule): { freq: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY'; zone: string; slots: ManualRecurrenceSlot[] } {
+  const freq = /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;|$)/i.exec(schedule.rrule ?? '')?.[1]?.toUpperCase();
+  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY' && freq !== 'YEARLY') throw new TypeError('Укажите период повторения: день, неделя, месяц или год.');
   const zone = schedule.timezone ?? '';
   if (typeof zone !== 'string' || zone.length > 80 || !validZone(zone)) throw new TypeError('Некорректная временная зона расписания.');
   if (!Array.isArray(schedule.slots) || schedule.slots.length === 0 || schedule.slots.length > MAX_SLOTS) throw new TypeError('Укажите от 1 до 31 повторения.');
@@ -47,8 +47,9 @@ export function validateManualRecurrenceSchedule(schedule: RecurrenceSchedule): 
   for (const value of schedule.slots) {
     if (!value || typeof value.time !== 'string' || !TIME.test(value.time)) throw new TypeError('Укажите время повторения в формате ЧЧ:ММ.');
     if (freq === 'WEEKLY' && (!Number.isInteger(value.weekday) || value.weekday! < 1 || value.weekday! > 7)) throw new TypeError('Выберите день недели.');
-    if (freq === 'MONTHLY' && (!Number.isInteger(value.monthDay) || value.monthDay! < 1 || value.monthDay! > 31)) throw new TypeError('Выберите день месяца.');
-    const slot: ManualRecurrenceSlot = { time: value.time, ...(freq === 'WEEKLY' ? { weekday: value.weekday } : {}), ...(freq === 'MONTHLY' ? { monthDay: value.monthDay } : {}) };
+    if ((freq === 'MONTHLY' || freq === 'YEARLY') && (!Number.isInteger(value.monthDay) || value.monthDay! < 1 || value.monthDay! > 31)) throw new TypeError('Выберите день месяца.');
+    if(freq==='YEARLY'&&(!Number.isInteger(value.month)||value.month!<1||value.month!>12||value.monthDay!>new Date(Date.UTC(2024,value.month!,0)).getUTCDate()))throw new TypeError('Выберите существующие месяц и число.');
+    const slot: ManualRecurrenceSlot = { time: value.time, ...(freq === 'WEEKLY' ? { weekday: value.weekday } : {}), ...((freq === 'MONTHLY'||freq==='YEARLY') ? { monthDay: value.monthDay } : {}), ...(freq==='YEARLY'?{month:value.month}:{}) };
     const key = JSON.stringify(slot);
     if (seen.has(key)) throw new TypeError('Одинаковые повторы по дню и времени нужно объединить.');
     seen.add(key); slots.push(slot);
@@ -61,7 +62,7 @@ export function computeNextSlotRecurrenceDueDate(schedule: RecurrenceSchedule, b
   const local = dateFields(baseline, zone);
   const start = Date.UTC(local.year, local.month - 1, local.day);
   const until = schedule.until ? new Date(schedule.until) : null;
-  for (let offset = 0; offset < 400; offset += 1) {
+  for (let offset = 0; offset < (freq==='YEARLY'? 366*8+1:400); offset += 1) {
     const day = new Date(start + offset * 86400_000);
     const year = day.getUTCFullYear(), month = day.getUTCMonth() + 1, date = day.getUTCDate();
     const weekday = day.getUTCDay() || 7;
@@ -69,6 +70,7 @@ export function computeNextSlotRecurrenceDueDate(schedule: RecurrenceSchedule, b
     for (const slot of slots) {
       if (freq === 'WEEKLY' && weekday !== slot.weekday) continue;
       if (freq === 'MONTHLY' && date !== Math.min(slot.monthDay!, daysInMonth)) continue;
+      if (freq==='YEARLY' && (month!==slot.month || date!==slot.monthDay)) continue;
       const [hour, minute] = slot.time.split(':').map(Number);
       const candidate = toZonedInstant(year, month, date, hour, minute, zone);
       if (candidate && candidate > baseline && (!until || candidate <= until)) {
@@ -76,6 +78,7 @@ export function computeNextSlotRecurrenceDueDate(schedule: RecurrenceSchedule, b
         const sameDay = slots.flatMap((other) => {
           if (freq === 'WEEKLY' && weekday !== other.weekday) return [];
           if (freq === 'MONTHLY' && date !== Math.min(other.monthDay!, daysInMonth)) return [];
+          if(freq==='YEARLY'&&(month!==other.month||date!==other.monthDay))return [];
           const [hh, mm] = other.time.split(':').map(Number);
           const proposed = toZonedInstant(year, month, date, hh, mm, zone);
           return proposed && proposed > baseline && (!until || proposed <= until) ? [proposed] : [];
@@ -86,7 +89,7 @@ export function computeNextSlotRecurrenceDueDate(schedule: RecurrenceSchedule, b
   }
   return null;
 }
-export function makeManualRecurrenceSchedule(freq: 'DAILY' | 'WEEKLY' | 'MONTHLY', slots: ManualRecurrenceSlot[], timezone: string): RecurrenceSchedule {
+export function makeManualRecurrenceSchedule(freq: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY', slots: ManualRecurrenceSlot[], timezone: string): RecurrenceSchedule {
   const schedule: RecurrenceSchedule = { rrule: 'FREQ=' + freq, timezone, until: null, slots };
   validateManualRecurrenceSchedule(schedule);
   return schedule;

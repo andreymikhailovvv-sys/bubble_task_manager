@@ -297,7 +297,7 @@ export const taskService = {
     if (input.aiMonitoringEnabled === true) await requireSubscriptionFeature(userId, 'monitoring');
     const isEvent = input.taskType === 'EVENT';
     const isReminder = input.taskType === 'REMINDER';
-    if (isReminder && (!input.dueDate || !Number.isFinite(new Date(input.dueDate).getTime()))) throw new TypeError('Для напоминания нужны дата и время.');
+    if (isReminder && !input.isRecurring && (!input.dueDate || !Number.isFinite(new Date(input.dueDate).getTime()))) throw new TypeError('Для напоминания нужны дата и время.');
     if (isReminder && input.parentTaskId) throw new TypeError('Напоминание не может быть подзадачей.');
     const isSubtask = Boolean(input.parentTaskId);
     const goal=input.goalId?await prisma.plannerGoal.findFirst({where:{id:input.goalId,userId,kind:'stages'},select:{id:true,sphereId:true}}):null;

@@ -4018,15 +4018,13 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 
 /* Hover belongs to the whole card, not to its title or an inner rectangle.
    No scale or translation: dense layouts and hit targets remain stable. */
-.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar){transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-sector-interactive){transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
 @media(hover:hover) and (pointer:fine){
- .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar):hover{
+ .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-sector-interactive):hover{
   background-color:color-mix(in srgb,var(--tp-panel) 72%,var(--tp-depth-neutral-hover))!important;
   border-color:color-mix(in srgb,var(--tp-accent-strong) 34%,var(--tp-border))!important;
   box-shadow:0 4px 14px color-mix(in srgb,var(--tp-accent-strong) 13%,transparent)!important;
   translate:none;transform:none;
  }
- .tp-root.tp-workspace:is(.tp-light,.tp-dark) .tp-main .tp-hero:hover{box-shadow:0 4px 16px color-mix(in srgb,var(--tp-accent-strong) 22%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--tp-accent-strong) 35%,transparent)!important;}
 }
-.tp-root.tp-workspace .tp-main .tp-hero{transition:box-shadow .16s ease}
-@media(prefers-reduced-motion:reduce){.tp-root.tp-workspace .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-overview-tasks-card,.tp-upcoming-card,.tp-sector-interactive,.tp-overview-period-bar,.tp-hero){transition:none!important}}
+@media(prefers-reduced-motion:reduce){.tp-root.tp-workspace .tp-main :is(.tp-progress-card,.tp-achievements-card,.tp-habits-card,.tp-rating-card,.tp-sector-interactive){transition:none!important}}

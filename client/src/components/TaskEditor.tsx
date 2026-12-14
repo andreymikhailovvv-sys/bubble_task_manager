@@ -1,6 +1,7 @@
 import {
   Bold,
   CheckCircle2,
+  Check,
   Coins,
   Edit3,
   Heading1,
@@ -729,6 +730,7 @@ export function TaskEditor({
   const selectRecurrencePeriod = (period: RecurrencePeriod) => {
     if (period === recurrencePeriod) return;
     const sharedTime = recurrenceSlots[0]?.time ?? "09:00";
+    if(period==='YEARLY'){commitManualRecurrence(period,[{time:sharedTime,month:1,monthDay:1}]);return;}
     const slots = period === "DAILY"
       ? recurrencePeriod === "DAILY" ? recurrenceSlots : [{ time: sharedTime }]
       : period === "WEEKLY"
@@ -740,6 +742,7 @@ export function TaskEditor({
   };
   const toggleManualDay = (day: number) => {
     if (recurrencePeriod === "DAILY") return;
+    if(recurrencePeriod==='YEARLY'){commitManualRecurrence('YEARLY',[{time:recurrenceSlots[0]?.time??'09:00',month:recurrenceSlots[0]?.month??1,monthDay:day}]);return;}
     const key = recurrencePeriod === "WEEKLY" ? "weekday" : "monthDay";
     const selected = recurrenceSlots.some((slot) => slot[key] === day);
     if (selected && recurrenceSlots.length === 1) return;
@@ -826,6 +829,7 @@ export function TaskEditor({
   };
 
   const submitManualSave = async () => {
+    if (autosaveTimeoutRef.current) { clearTimeout(autosaveTimeoutRef.current); autosaveTimeoutRef.current=null; }
     if (!(form.title ?? "").trim()) {
       setTitleError(
         isEventEditor
@@ -892,6 +896,7 @@ export function TaskEditor({
           <X size={18} />
         </button>
         {isEditing && task?.id ? <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-14 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" onClick={() => setIsCalendarExportOpen(true)} title="Добавить в календарь" aria-label="Добавить задачу в календарь"><CalendarPlus size={17} /></button> : null}
+        {isEditing&&!externalReadOnly&&<button type="button" className="success-button absolute right-24 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" aria-label="Сохранить и закрыть" title="Сохранить и закрыть" onClick={()=>void submitManualSave()}><Check size={18}/></button>}
         <main className="focus-main-card task-edit-card flex h-full min-h-0 flex-col overflow-hidden rounded-[2rem] bg-white p-3">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-500">
             {isEventEditor
@@ -1248,8 +1253,8 @@ export function TaskEditor({
                   </div>
                   {recurrenceMethod === "manual" ? (
                     <div className="space-y-3">
-                      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Период повторения">
-                        {([["DAILY", "В день"], ["WEEKLY", "В неделю"], ["MONTHLY", "В месяц"]] as const).map(([period, label]) => (
+                      <div className="grid grid-cols-4 gap-2" role="group" aria-label="Период повторения">
+                        {([["DAILY", "В день"], ["WEEKLY", "В неделю"], ["MONTHLY", "В месяц"], ["YEARLY","В год"]] as const).map(([period, label]) => (
                           <button key={period} type="button" aria-pressed={recurrencePeriod === period}
                             className="recurrence-choice-button rounded-xl border px-2 py-2 text-xs font-semibold transition"
                             onClick={() => selectRecurrencePeriod(period)}>{label}</button>
@@ -1302,10 +1307,11 @@ export function TaskEditor({
                             </>
                           ) : (
                             <>
+                              {recurrencePeriod==="YEARLY"&&<label>Месяц <select className="form-field" aria-label="Месяц года" value={recurrenceSlots[0]?.month??1} onChange={e=>commitManualRecurrence("YEARLY",[{...recurrenceSlots[0],month:Number(e.target.value),monthDay:Math.min(recurrenceSlots[0]?.monthDay??1,new Date(Date.UTC(2024,Number(e.target.value),0)).getUTCDate())}])}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat("ru-RU",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</select></label>}
                               <p className="font-medium text-primary">Выберите числа месяца</p>
                               <div className="recurrence-month-calendar grid grid-cols-7 gap-1.5 rounded-xl border p-2"
                                 role="group" aria-label="Календарь дней месяца">
-                                {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+                                {Array.from({ length: recurrencePeriod==="YEARLY"?new Date(Date.UTC(2024,recurrenceSlots[0]?.month??1,0)).getUTCDate():31 }, (_, i) => i + 1).map((day) => (
                                   <button key={day} type="button" aria-pressed={recurrenceSlots.some((slot) => slot.monthDay === day)}
                                     className="recurrence-day-button aspect-square rounded-lg border text-xs font-semibold"
                                     onClick={() => toggleManualDay(day)} aria-label={"Число месяца " + day}>
@@ -1313,7 +1319,7 @@ export function TaskEditor({
                                   </button>
                                 ))}
                               </div>
-                              <p className="text-[11px] text-muted">Если выбранного числа нет в месяце, повторение будет в последний день: 31 → 30, 28 или 29 февраля.</p>
+                              {recurrencePeriod==="MONTHLY"&&<p className="text-[11px] text-muted">Если выбранного числа нет в месяце, повторение будет в последний день: 31 → 30, 28 или 29 февраля.</p>}
                             </>
                           )}
                         </div>
