@@ -1,3 +1,4 @@
+import { startPersonalCleanupWorker } from './services/personal-storage-cleanup.service.js';
 import { startStorageBackupWorker } from './services/storage-backup.service.js';
 import { startPersonalMigrationWorker } from './services/personal-storage-migration.service.js';
 import { startPersonalTaskCleanupWorker, TaskStorageUnavailableError } from './services/personal-task-object.service.js';
@@ -216,6 +217,7 @@ startSubscriptionWelcomeWorker();
 startPersonalTaskCleanupWorker();
 startPersonalMigrationWorker();
 startStorageBackupWorker();
+startPersonalCleanupWorker();
 
 const CHECKUP_POLL_INTERVAL_MS = Number(process.env.AI_CHECKUP_POLL_INTERVAL_MS ?? 60_000);
 const formatLocalCheckupSlot = (date: Date, timeZone: string) => {
