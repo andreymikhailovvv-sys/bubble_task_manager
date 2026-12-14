@@ -1,3 +1,4 @@
+import { REMEMBER_CHAT_TOOL, explicitMemoryRequest, rememberChatInformation } from './ai-pinned-chat-memory.service.js';
 import { GOAL_TOOLS, plannerGoalsService, prepareGoalAction, sameGoalAction, type GoalAction } from './planner-goals.service.js';
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
@@ -75,6 +76,7 @@ export const PLANNER_FINANCE_CONTEXT_TOOL = {
   parameters:{type:'object',properties:{},required:[],additionalProperties:false}
 } as const;
 export const AI_CHAT_OPENAI_TOOLS = [
+  REMEMBER_CHAT_TOOL,
   ...GOAL_TOOLS,
   PLANNER_FINANCE_CONTEXT_TOOL,
   FINANCE_LOOKUP_TOOL,
@@ -418,7 +420,7 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { memoryContext?:{scope:string;question:string}; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
@@ -430,9 +432,13 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
     hasReferencedFiles:!!input.fileTools?.catalog.items.length&&/файл|вложени|документ|картин|изображени|скриншот|(?:этот|эту|его|её|ее)\s+(?:измени|исправь)|\[\[file/i.test(input.pilotQuestion??'')
   }):null;
   if (input.numberedImageEdit) pilotSelected?.add('generate_image');
+  const remembered:string[]=[];
+  const memoryEnabled=!input.lab&&!!input.memoryContext&&explicitMemoryRequest(input.memoryContext.question);
+  if(memoryEnabled)pilotSelected?.add('remember_chat_information');
+  const availableTools=AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled);
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
-  const pilotTools=[...AI_CHAT_OPENAI_TOOLS,...assistantReplyTools,PILOT_SUMMARY_TOOL,PRODUCTION_RUN_CODE_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
+  const pilotTools=[...availableTools,...assistantReplyTools,PILOT_SUMMARY_TOOL,PRODUCTION_RUN_CODE_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
   let pilotExpanded=false;
   let pilotDiscoveryCalls=0;
   let codeCalls=0,codeSucceeded=0,codeFailed=0,codeRpcCalls=0,codeDurationMs=0;
@@ -540,7 +546,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
           && !(pilotSelected?.has('run_code')&&input.requiredLookupTool==='create_note')
           ? input.requiredLookupTool : null;
         const includeWebSearch = !input.numberedImageEdit && !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
-        const originalTools = [...AI_CHAT_OPENAI_TOOLS, ...assistantReplyTools];
+        const originalTools = [...availableTools, ...assistantReplyTools];
         const eligiblePilotTools=codeFallback?pilotTools.filter(t=>t.name!=='run_code'):pilotTools;
         const functionTools = pilotSelected ? (pilotExpanded ? eligiblePilotTools : pilotToolSelection(eligiblePilotTools,pilotSelected)) : originalTools;
         const tools = includeWebSearch ? [...functionTools, AI_CHAT_WEB_SEARCH_TOOL] : functionTools;
@@ -605,6 +611,12 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
         return payload;
       },
       executeTool: async function executeTool(name:string, value:unknown, round:number, nested=false):Promise<unknown> {
+        if(name==='remember_chat_information'){
+          if(!memoryEnabled||nested||!input.memoryContext)return {ok:false,code:'EXPLICIT_MEMORY_REQUEST_REQUIRED'};
+          const result=await rememberChatInformation({userId:input.userId,...input.memoryContext,value});
+          if(result.ok)remembered.push(result.content);
+          return result;
+        }
         if (input.lab) {
           if (!nested && input.lab.allowTool && !input.lab.allowTool(name)) return {ok:false,code:'LAB_TOOL_NOT_ADVERTISED'};
           if (name === 'discover_tools' && !nested) return input.lab.discover(value);
@@ -1299,7 +1311,7 @@ export async function askAiChatWithTools(input: { lab?: CodeModeLabHooks; number
         : taskProposal.status === 'PENDING'
           ? 'Подготовил изменения. Просмотрите карточку и нажмите «Принять».'
           : 'Изменения не применены: ' + (taskProposal.error || 'Не удалось выполнить операцию.') + ' Задача не создана, повторно подтверждать нечего.')
-      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls,codeCalls,codeSucceeded,codeFailed,codeRpcCalls,codeDurationMs,codeFallback, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
+      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), remembered, economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls,codeCalls,codeSucceeded,codeFailed,codeRpcCalls,codeDurationMs,codeFallback, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
   } catch (error) {
     if(input.lab)input.lab.onPreview([...preparedTaskActions]);
     await Promise.all(dynamicCalls.map((call) => refundDynamicResponsesCall(call)));

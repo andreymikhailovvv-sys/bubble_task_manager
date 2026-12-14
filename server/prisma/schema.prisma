@@ -498,6 +498,7 @@ model User {
   aiChatRequests AiChatRequest[]
   aiRequestRatingGrants AiRequestRatingGrant[]
   aiChatConversationMemories AiChatConversationMemory[]
+  pinnedChatMemories AiPinnedChatMemory[]
   creditPurchases CreditPurchase[]
   collaborativeTaskMembers CollaborativeTaskMember[]
   organizationMemberships OrganizationMember[]
@@ -745,6 +746,7 @@ model Task {
   attachments         TaskAttachment[]
   aiMessages          TaskAiMessage[]
   aiConversationMemory TaskAiConversationMemory?
+  pinnedChatMemories AiPinnedChatMemory[]
   collaborationId     String?
   collaboration       CollaborativeTask? @relation(fields: [collaborationId], references: [id], onDelete: SetNull)
   comments            TaskComment[]
@@ -2325,4 +2327,19 @@ model StorageBackupItem {
 
   @@id([runId, sourceKey])
   @@index([runId, verifiedAt])
+}
+
+model AiPinnedChatMemory {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  scope String
+  taskId String?
+  task Task? @relation(fields:[taskId],references:[id],onDelete:Cascade)
+  content String
+  fingerprint String
+  createdAt DateTime @default(now())
+  @@unique([userId,scope,fingerprint])
+  @@index([userId,scope,createdAt])
+  @@index([taskId])
 }
