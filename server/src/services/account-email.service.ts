@@ -187,8 +187,8 @@ export const accountEmailService = {
 
   async verifyCode(userId: string, rawCode: unknown): Promise<boolean> {
     if (typeof rawCode !== 'string' || !/^\d{6}$/.test(rawCode.trim())) return verificationRejected('invalid_code_format','code');
-    rawCode=rawCode.trim();
-    return confirmVerification({ userId, code: rawCode });
+    const code = rawCode.trim();
+    return confirmVerification({ userId, code });
   },
 
   /** Only a reminder: no confirmation credential is sent until the user requests it. */

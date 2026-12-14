@@ -66,7 +66,8 @@ test('a single verification email offers both code and URL with shared replay pr
   assert.match(service, /timingSafeEqual/);
   assert.match(service, /MAX_CODE_ATTEMPTS = 6/);
   assert.match(service, /codeAttempts: \{ increment: 1 \}/);
-  assert.match(service, /return confirmVerification\(\{ userId, code: rawCode \}\)/);
+  assert.match(service, /const code = rawCode\.trim\(\);/);
+  assert.match(service, /return confirmVerification\(\{ userId, code \}\)/);
   assert.match(service, /return confirmVerification\(\{ tokenHash: sha\(raw\) \}\)/);
   assert.match(service, /Код и ссылка подтверждения почты/);
   assert.match(schema, /codeHash String\?/);
