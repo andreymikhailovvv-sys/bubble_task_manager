@@ -102,7 +102,7 @@ export function TestPageDraftAttachments({files,onChange,disabled=false}:{files:
   window.addEventListener('dragend',reset);window.addEventListener('blur',reset);
   return()=>{host.removeEventListener('dragenter',over);host.removeEventListener('dragover',over);host.removeEventListener('dragleave',leave);host.removeEventListener('drop',drop);window.removeEventListener('dragend',reset);window.removeEventListener('blur',reset);};
  },[host,disabled]);
- return <div className="tp-focus-attachments">
+ return <div className="tp-focus-attachments tp-draft-attachments">
   {drag&&host&&!disabled&&createPortal(<div className="tp-focus-file-drop-overlay" role="status"><div><UploadCloud size={38}/><strong>Перетащите файлы сюда</strong><span>Отпустите, чтобы прикрепить файлы</span></div></div>,host)}
   <input ref={input} type="file" accept=".pdf,.docx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp,.gif" multiple hidden onChange={event=>{add(Array.from(event.currentTarget.files??[]));event.currentTarget.value='';}}/>
   <button type="button" className={'tp-focus-attach-button'+(drag?' is-dragging':'')} disabled={disabled} aria-label="Прикрепить файлы" title="Прикрепить файлы" onClick={()=>input.current?.click()}><Paperclip size={19}/></button>

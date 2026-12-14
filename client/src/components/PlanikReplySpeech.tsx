@@ -19,13 +19,17 @@ export function PlanikReplySpeech({active,text,chatVisible,simple=false}:{active
  const wasActive=useRef(false);
  const scroll=useRef<HTMLDivElement>(null);
  useEffect(()=>{
-  if(chatVisible){setReply('');wasActive.current=active;return;}
+  if(chatVisible){setReply('');wasActive.current=false;return;}
   if(active){wasActive.current=true;setReply(compactPlanikReply(text));return;}
   if(!wasActive.current)return;
   wasActive.current=false;
+  if(text)setReply(compactPlanikReply(text));
+ },[active,text,chatVisible]);
+ useEffect(()=>{
+  if(active||chatVisible||!reply)return;
   const timeout=window.setTimeout(()=>setReply(''),10000);
   return()=>window.clearTimeout(timeout);
- },[active,text,chatVisible]);
+ },[active,chatVisible,reply]);
  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[reply]);
  if(chatVisible||!reply)return null;
  return <div className={simple?'tp-task-context-speech planik-reply-speech':'planik-reply-speech planik-reply-speech-pro'} aria-label="Ответ Планика"><div ref={scroll} className="planik-reply-speech-text">{reply.slice(-4000)}</div></div>;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {goalProgress,remainingGoalTime,completedGoalTransitions} from '../src/lib/plannerGoalProgress';
-import {crossedRatingMilestones} from '../src/lib/ratingMilestones';
+import {crossedRatingMilestones,ratingCelebrationRange} from '../src/lib/ratingMilestones';
 import type {PlannerGoal} from '../src/lib/types';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -130,10 +130,12 @@ test('overview quick filter matches task titles and descriptions and habits use 
   assert.match(habits, /api\.uncompleteHabit/);
   assert.match(habits, /<MiniAppHabitTracker/);
 });
-test('task and subtask settings use native selects and expose only relevant fields', () => {
+test('task and subtask settings use a priority scale and expose only relevant fields', () => {
   const dialog = read('../src/TestPageTaskDialog.tsx');
   assert.match(dialog, /<select id="tp-task-sphere"/);
-  assert.match(dialog, /<select id="tp-task-importance"/);
+  assert.match(dialog, /<div id="tp-task-importance" className="tp-importance-buttons"/);
+  assert.match(dialog, /aria-pressed=\{importance===i\}/);
+  assert.doesNotMatch(dialog, /<select id="tp-task-importance"/);
   assert.match(dialog, /<select id="tp-task-reminder"/);
   assert.match(dialog, /<select id="tp-task-collaboration-scope"/);
   assert.doesNotMatch(dialog, /<CustomSelect/);
@@ -427,7 +429,7 @@ test('test-page chat sends the server-required userMessage and actual billing, u
   assert.match(chat,/<TelegramMessageQuickShare/);
   assert.match(chat,/useLayoutEffect/);
   assert.match(chat,/if\(openScrollPending.current\)\{[\s\S]*?list.scrollTop=list.scrollHeight/);
-  assert.match(testPage,/visible=\{assistantOpen&&!floatingChatTaskId\}/);
+  assert.match(testPage,/visible=\{assistantOpen&&!taskChatSelected\}/);
 });
 test('neutral backgrounds and classic completion progress replace the violet wash', () => {
   assert.match(styles,/--tp-bg:#0b0c0e;--tp-panel:#181a1d/);
@@ -659,7 +661,7 @@ test('task conversations use Planik floating panel, preserve task API and reset 
  const chat=read('../src/TestPageChat.tsx');
  assert.match(testPage,/const USE_LEGACY_TASK_CHAT: boolean = false/);
  assert.match(testPage,/const TASK_CONTEXT_INTRO_MS = 2500/);
- assert.match(testPage,/floatingTask task=\{floatingChatTask\} visible=\{assistantOpen&&!taskContextLoading\}/);
+ assert.match(testPage,/floatingTask task=\{floatingChatTask\} contextTask=\{floatingChatTask\}[\s\S]*?visible=\{assistantOpen&&taskChatSelected&&!taskContextLoading\}/);
  assert.match(testPage,/focusTask\?\.id===focusChatId\|\|subtaskFocus\?\.id===focusChatId/);
  assert.match(testPage,/focusChatId&&!floatingChatTaskId\)resetTaskChat/);
  assert.match(testPage,/return\(\)=>window\.clearTimeout\(timer\)/);
@@ -1096,3 +1098,29 @@ test('central level notices show earned rewards and await manual dismissal',()=>
 });
 
 test('strike notices are manual and calendar opens month; drafts reuse focus attachment overlay',()=>{const central=read('../src/components/RatingCentralNotices.tsx');assert.ok(central.includes("notice.kind==='level'||notice.kind==='strike'"));assert.ok(central.includes('Вы сегодня эффективны, так держать'));assert.ok(testPage.includes('initialMode="month"'));assert.ok(read('../src/TestPageFocusAttachments.tsx').includes('TestPageDraftAttachments'));assert.ok(read('../src/TestPageTaskDialog.tsx').includes('await onSave(payload,draftFiles)'));});
+
+test('rating rewards at the cap replay only on new activity, not refreshes or decreases',()=>{
+ assert.deepEqual(ratingCelebrationRange(100,100,1000,2000),{before:0,after:100,capped:true});
+ assert.equal(ratingCelebrationRange(100,100,1000,1000),null);
+ assert.equal(ratingCelebrationRange(100,99,1000,2000),null);
+ assert.deepEqual(ratingCelebrationRange(95,99,1000,2000),{before:95,after:99,capped:false});
+ const mascot=read('../src/components/PlanikMascot.tsx');
+ assert.ok(mascot.includes('after===100&&value>=100'));
+ assert.ok(!mascot.includes('planik-rating-gain-label'));
+});
+
+test('both planner surfaces expose the strike series and compact replies; task and general context stay separate',()=>{
+ const summary=read('../src/components/RatingStrikeSummary.tsx'),chat=read('../src/TestPageChat.tsx'),dialog=read('../src/TestPageTaskDialog.tsx'),speech=read('../src/components/PlanikReplySpeech.tsx');
+ assert.ok(summary.includes('api.getPlannerStrike()'));
+ assert.ok(summary.includes('current.days.map'));
+ assert.ok(planner.includes('<RatingStrikeSummary'));
+ assert.ok(read('../src/TestPageRating.tsx').includes('<RatingStrikeSummary'));
+ assert.ok(planner.includes('<PlanikReplySpeech'));
+ assert.ok(testPage.includes('<PlanikReplySpeech simple'));
+ assert.ok(chat.includes("onSelectContext('task')"));
+ assert.ok(chat.includes("onSelectContext('general')"));
+ assert.ok(dialog.indexOf('Редактировать описание</button>')<dialog.indexOf('<TestPageDraftAttachments'));
+ assert.ok(dialog.includes('!task&&<TestPageDraftAttachments'));
+ assert.ok(speech.includes('parseTaskReferencesInLine'));
+ assert.ok(speech.includes('window.setTimeout(()=>setReply(\'\'),10000)'));
+});

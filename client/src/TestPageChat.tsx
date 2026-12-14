@@ -102,7 +102,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   useEffect(()=>{if(!contextOpen)return;const dismiss=(event:PointerEvent)=>{if(event.target instanceof Node&&!contextMenuRef.current?.contains(event.target))setContextOpen(false);};document.addEventListener('pointerdown',dismiss);return()=>document.removeEventListener('pointerdown',dismiss);},[contextOpen]);
   const listRef=useRef<HTMLDivElement|null>(null);
   const inFlight=useRef(false);
-  useEffect(()=>{onActivityChange?.({busy,progress:busy?progress:null,reply:streamTurn?.answer??streamText});},[busy,progress,streamText,streamTurn?.answer,onActivityChange]);
+  const compactReply=visible?'':streamTurn?.answer??streamText;
+  useEffect(()=>{onActivityChange?.({busy,progress:busy?progress:null,reply:compactReply});},[busy,progress,compactReply,onActivityChange]);
   useEffect(()=>()=>{onActivityChange?.({busy:false,progress:null});},[onActivityChange]);
   const addFiles=(items:File[])=>{
     if(!items.length)return;

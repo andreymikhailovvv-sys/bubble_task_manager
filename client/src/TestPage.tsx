@@ -239,6 +239,8 @@ export default function TestPage() {
   const noticedIds=useRef<Set<string>>(new Set());
   const [assistantActivity,setAssistantActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
   const [taskAssistantActivity,setTaskAssistantActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
+  const lastCompactChannel=useRef<'task'|'general'>('general');
+  useEffect(()=>{if(taskAssistantActivity.busy)lastCompactChannel.current='task';else if(assistantActivity.busy)lastCompactChannel.current='general';},[taskAssistantActivity.busy,assistantActivity.busy]);
   const [celebrationKey, setCelebrationKey] = useState(0);
   const [completionQueue,setCompletionQueue]=useState<CompletionProgress[]>([]);
   const completionSequence=useRef(0);
@@ -365,7 +367,7 @@ export default function TestPage() {
   const floatingChatTaskId=floatingChatTask?.id;
   const taskChatSelected=!!floatingChatTaskId&&!generalForContext;
   const selectChatContext=(mode:'task'|'general')=>{setGeneralForContext(mode==='general');setAssistantOpen(true);};
-  const compactChatActivity=taskAssistantActivity.busy?taskAssistantActivity:assistantActivity.busy?assistantActivity:taskChatSelected?taskAssistantActivity:assistantActivity;
+  const compactChatActivity=taskAssistantActivity.busy?taskAssistantActivity:assistantActivity.busy?assistantActivity:lastCompactChannel.current==='task'?taskAssistantActivity:assistantActivity;
   useEffect(()=>{
     if(!USE_LEGACY_TASK_CHAT&&focusChatId&&!floatingChatTaskId)resetTaskChat();
   },[focusChatId,floatingChatTaskId,resetTaskChat]);
@@ -560,7 +562,7 @@ export default function TestPage() {
       for (const draft of drafts) await api.createTask({ ...draft, parentTaskId: saved.id, sphereId: saved.sphereId });
       for (const attachment of eventAttachments) await api.createTaskAttachment(saved.id, attachment);
       setEditor(null);
-      if (!editor?.task) void api.recordEfficiencyEvent({ delta: 1, bucket: 'task' }).catch(() => undefined);
+      if (!editor?.task) void api.recordEfficiencyEvent({ delta: 1, bucket: 'task' }).then(score=>setUser(current=>current?{...current,...score}:current)).catch(() => undefined);
       await refresh();
     } finally { setBusy(false); }
   };
@@ -571,7 +573,7 @@ export default function TestPage() {
       await api.createTask({ ...subtask, parentTaskId: created.id, sphereId: created.sphereId });
     }
     setEditor(null);
-    void api.recordEfficiencyEvent({ delta: 1, bucket: 'task' }).catch(() => undefined);
+    void api.recordEfficiencyEvent({ delta: 1, bucket: 'task' }).then(score=>setUser(current=>current?{...current,...score}:current)).catch(() => undefined);
     await refresh();
   };
   const saveTestTask = async (payload: Partial<Task> & {collaborationScope?: 'me'|'all'},files:File[]=[]) => {
@@ -585,7 +587,7 @@ export default function TestPage() {
         setTasks(current=>current.map(task=>task.id===saved.id?saved:task));
         if(focusId===saved.id){focusSavedDescriptions.current.set(saved.id,saved.description||'');editFocusDescription(saved.description||'');}
       }
-      if(!item)void api.recordEfficiencyEvent({delta:1,bucket:'task'}).catch(()=>undefined);
+      if(!item)void api.recordEfficiencyEvent({delta:1,bucket:'task'}).then(score=>setUser(current=>current?{...current,...score}:current)).catch(()=>undefined);
       const failed:string[]=[];
       for(const file of files){try{await api.createTaskAttachment(saved.id,await focusAttachmentPayload(file));}catch{failed.push(file.name);}}
       setTestTaskDialog(null);

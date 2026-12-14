@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
-import {getRatingNoticeSnapshot,subscribeRatingNotices,observeRating,ratingNoticeClaimsChange} from '../lib/ratingMilestones';
+import {getRatingNoticeSnapshot,subscribeRatingNotices,observeRating,ratingNoticeClaimsChange,ratingCelebrationRange} from '../lib/ratingMilestones';
 import {isCentralNoticeBusy,useCentralNoticeBusy} from '../lib/centralNoticeState';
-export type RatingCelebration={before:number;after:number;sequence:number};
+export type RatingCelebration={before:number;after:number;sequence:number;capped?:boolean};
 /** Central notices own milestone crossings; Planik handles ordinary increases only. */
 export function useRatingCelebration(userId:string|undefined,score:number|undefined,blocked:boolean,lastActivity?:string|Date|null){
  const last=useRef<{id:string;score:number;activity:number}|null>(null),sequence=useRef(0);
@@ -17,21 +17,20 @@ export function useRatingCelebration(userId:string|undefined,score:number|undefi
   const previous=last.current;last.current={id:userId,score,activity};
   if(!previous||previous.id!==userId){setPending(null);setActive(null);return;}
   const current=getRatingNoticeSnapshot();
-  if(centralEnabled&&(isCentralNoticeBusy()||(current.id===userId&&current.queue.length>0)||ratingNoticeClaimsChange(previous.score,score,claimed))){
-   setPending(null);setActive(null);return;
-  }
-  const cappedGain=score===100&&previous.score===100&&previous.activity>0&&activity>previous.activity;
-  if(score>previous.score+0.00001||cappedGain){const next={before:cappedGain?0:previous.score,after:score,sequence:++sequence.current};setPending(old=>old?{...next,before:old.before}:next);}
+  const range=ratingCelebrationRange(previous.score,score,previous.activity,activity);
+  const centralClaims=centralEnabled&&(isCentralNoticeBusy()||(current.id===userId&&current.queue.length>0)||ratingNoticeClaimsChange(previous.score,score,claimed));
+  if(centralClaims&&!range?.capped){setPending(old=>old?.capped?old:null);setActive(null);return;}
+  if(range){const next={...range,sequence:++sequence.current};setPending(old=>old&&!next.capped?{...next,before:old.before,capped:old.capped}:next);}
  },[userId,score,centralEnabled,lastActivity]);
  useEffect(()=>{
-  if(centralPriority){setPending(null);setActive(null);}
- },[centralPriority]);
+  if(centralPriority){setPending(old=>old?.capped?old:active?.capped?active:null);setActive(null);}
+ },[centralPriority,active]);
  useEffect(()=>{
   if(blocked||centralPriority||active||!pending)return;
   const timer=window.setTimeout(()=>{
    const current=getRatingNoticeSnapshot();
-   if(!centralEnabled||(!isCentralNoticeBusy()&&(current.id!==userId||!current.queue.length)))setActive(pending);
-   setPending(null);
+   if(!centralEnabled||(!isCentralNoticeBusy()&&(current.id!==userId||!current.queue.length))){setActive(pending);setPending(null);}
+   else if(!pending.capped)setPending(null);
   },0);
   return()=>window.clearTimeout(timer);
  },[blocked,centralPriority,active,pending,centralEnabled,userId]);

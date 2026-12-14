@@ -4000,3 +4000,12 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-assistant header .tp-chat-heading{min-width:0;overflow:visible}
 .tp-root .tp-assistant header .tp-chat-capabilities-button{flex-shrink:0}
 .tp-root .tp-task-context-speech.planik-reply-speech{display:block;font-weight:400;max-width:min(300px,calc(100vw - 106px));width:300px;pointer-events:none}
+
+/* Keep the paperclip immediately to the right of the description button,
+   even when draft file names wrap onto their own row. */
+.tp-root .tp-task-description-attachments{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-items:end}
+.tp-root .tp-task-description-attachments>.tp-description-notes-button{grid-column:1;grid-row:1}
+.tp-root .tp-task-description-attachments:not(:has(.tp-draft-attachments))>.tp-description-notes-button{grid-column:1/-1}
+.tp-root .tp-task-description-attachments>.tp-draft-attachments{display:contents}
+.tp-root .tp-draft-attachments>.tp-focus-attach-button{grid-column:2;grid-row:1}
+.tp-root .tp-draft-attachments>.tp-focus-file,.tp-root .tp-draft-attachments>.tp-focus-file-error{grid-column:1/-1;justify-self:end;max-width:100%}

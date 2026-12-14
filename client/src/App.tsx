@@ -1339,7 +1339,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [aiLoadingTaskId, setAiLoadingTaskId] = useState<string | null>(null);
   const [aiProgressByTask, setAiProgressByTask] = useState<Record<string, TaskAiProgressStatus>>({});
   const [taskAiStreamingText, setTaskAiStreamingText] = useState<Record<string,string>>({});
+  const lastCompactTaskIdRef=useRef<string|null>(null);
   const textStreamForTask = (taskId: string) => {
+    lastCompactTaskIdRef.current=taskId;
     // A new request must never render the previous request's fast introduction.
     setTaskAiStreamingText(prev => ({ ...prev, [taskId]: '' }));
     let started = false;
@@ -1403,6 +1405,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [aiChatProgress, setAiChatProgress] = useState<AiChatProgressStatus>('analyzing_request');
   const [aiChatStreamingText, setAiChatStreamingText] = useState('');
   const textStreamForGeneral = () => {
+    lastCompactTaskIdRef.current=null;
     let started = false;
     return {
       onTextDelta: (delta: string) => {
@@ -4100,6 +4103,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         if (focus) setFocusAiProgress(status);
         else setAiProgressByTask(prev => ({ ...prev, [taskId]: status }));
       }, ...textStreamForTask(taskId) });
+      setTaskAiStreamingText(prev=>({...prev,[taskId]:result.answer}));
       const response: TaskAiMessage = {
         id: crypto.randomUUID(), role: 'assistant', content: result.answer,
         creditsSpentMilli: result.billing?.creditsSpentMilli,
@@ -5019,6 +5023,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   const askTaskAssistant = async (taskId: string, payload: { clientRequestId?: string; question: string; userMessage?: string; model: AiChatModel; attachments?: ChatAttachmentPayload[]; skipEfficiencyBonus?: boolean }, onStatus?: (status: TaskAiProgressStatus) => void, onUploadProgress?: (percent: number | null) => void) => {
     const result = await api.askTaskAssistantStreaming(taskId, { ...payload, ...(!professionalModelSelection || shortLimitExhausted ? { model: DEFAULT_TASK_AI_CHAT_MODEL } : {}), clientSurface: 'web' }, { onStatus, onUploadProgress, ...textStreamForTask(taskId) });
+    setTaskAiStreamingText(prev=>({...prev,[taskId]:result.answer}));
     try {
       const me = await api.getMe();
       setCurrentUser(me.user);
@@ -7033,8 +7038,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const useExpandedChatMascot = isAiChatOpen && !hasGeneralAiPane && (!mascotSurface.modal || mascotSurface.expandedChat);
   const compactTaskAiId=aiLoadingTaskId??(focusAiLoading?focusActiveTask?.id:undefined);
   const compactAiActive=!!compactTaskAiId||aiChatLoading||quickAiChatLoading;
-  const compactAiText=compactTaskAiId?taskAiStreamingText[compactTaskAiId]??'':aiChatStreamingText;
-  const compactAiVisible=compactTaskAiId?focusedTask?.id===compactTaskAiId||(isFocusModeOpen&&focusActiveTask?.id===compactTaskAiId)||fullscreenPanels.some(panel=>panel.kind==='task-ai'&&panel.taskId===compactTaskAiId):isAiChatOpen||hasGeneralAiPane||quickAiPreviewHovered;
+  const compactTextTaskId=compactTaskAiId??(!aiChatLoading&&!quickAiChatLoading?lastCompactTaskIdRef.current:null);
+  const compactAiText=compactTextTaskId?taskAiStreamingText[compactTextTaskId]??'':aiChatStreamingText;
+  const compactAiVisible=compactTextTaskId?focusedTask?.id===compactTextTaskId||(isFocusModeOpen&&focusActiveTask?.id===compactTextTaskId)||fullscreenPanels.some(panel=>panel.kind==='task-ai'&&panel.taskId===compactTextTaskId):isAiChatOpen||hasGeneralAiPane||quickAiPreviewHovered;
   const renderPlanikLauncher = (inChat: boolean) => (
     <div className="mascot-wardrobe-anchor" data-guided-launcher={!inChat && (guidedStep === "ai-open-chat" || guidedStep === "feature-skins-intro") ? "true" : undefined}>
         <PlanikReplySpeech active={compactAiActive} text={compactAiText} chatVisible={inChat||compactAiVisible}/>
