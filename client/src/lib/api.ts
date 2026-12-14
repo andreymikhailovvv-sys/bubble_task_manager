@@ -330,6 +330,7 @@ export type CurrentUser = {
   offerTaskCompletionReport?: boolean;
   browserNotificationsEnabled?: boolean;
   plannerWorkspaceMode?: 'simple' | 'professional';
+  professionalAiModelSelection?:boolean;
   morningAiCheckupTime?: string;
   aiCheckupSchedules?: AiCheckupSchedule[];
   efficiencyResetAt?: string;
@@ -365,6 +366,7 @@ export type CreditUsageStatistics = {
 
 export type AdminSubscriptionPlan = 'free' | 'start' | 'pro' | 'max';
 export type AdminUser = {
+  professionalAiModelSelection?:boolean;
   id: string;
   name?: string | null;
   email?: string | null;
@@ -1209,6 +1211,7 @@ export const api = {
     const fileNameMatch = disposition.match(/filename="?([^";]+)"?/i);
     return { blob: await response.blob(), fileName: fileNameMatch?.[1] ?? `credit-usage-${payload.month}.xls` };
   },
+  adminSetProfessionalModelSelection:(password:string,userId:string,enabled:boolean)=>request<{user:{id:string;professionalAiModelSelection:boolean}}>(`/api/admin/users/${encodeURIComponent(userId)}/professional-model-selection`,{method:'POST',body:JSON.stringify({password,enabled})}),
   adminSetSubscriptionAllowance: (payload:{password:string;userId:string;credits:number;expectedPeriod:string;expectedAllowanceMilli:number;requestId:string;reason:string}) => request<{user:Partial<AdminUser>&{id:string};changed:boolean;replay:boolean}>(`/api/admin/users/${encodeURIComponent(payload.userId)}/subscription-allowance`,{method:'POST',body:JSON.stringify(payload)}),
   adminSetSubscriptionPlan: (payload: {
     password: string; userId: string; subscriptionPlan: AdminSubscriptionPlan; requestId: string;

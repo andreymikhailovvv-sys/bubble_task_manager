@@ -351,6 +351,7 @@ const toAuthUser = async (user: {
   morningAiCheckupEnabled?: boolean;
   browserNotificationsEnabled?: boolean;
   plannerWorkspaceMode?: string;
+  professionalAiModelSelection?:boolean;
   offerTaskCompletionReport?: boolean;
   morningAiCheckupTime?: string;
   aiCheckupSchedules?: unknown;
@@ -403,6 +404,7 @@ const toAuthUser = async (user: {
   morningAiCheckupEnabled: user.morningAiCheckupEnabled ?? false,
   browserNotificationsEnabled: user.browserNotificationsEnabled ?? true,
   plannerWorkspaceMode: user.plannerWorkspaceMode === 'professional' ? 'professional' : 'simple',
+  professionalAiModelSelection: user.professionalAiModelSelection === true,
   offerTaskCompletionReport: user.offerTaskCompletionReport ?? true,
   morningAiCheckupTime: CHECKUP_TIME_PATTERN.test(user.morningAiCheckupTime ?? '') ? user.morningAiCheckupTime : '10:00',
   aiCheckupSchedules: resolveAiCheckupSchedules(user.aiCheckupSchedules, user.morningAiCheckupTime),
@@ -1280,6 +1282,7 @@ apiRouter.post('/admin/users', async (req, res) => {
       telegramChatId: true,
       deviceId: true, passwordHash: true, googleSub: true,
       subscriptionPlan: true,
+      professionalAiModelSelection:true,
       subscriptionExpiresAt: true,
       subscriptionAllowanceMilli: true,
       aiCredits: true,
@@ -1299,6 +1302,15 @@ apiRouter.post('/admin/users', async (req, res) => {
   })) });
 });
 
+
+apiRouter.post('/admin/users/:userId/professional-model-selection',asyncHandler(async(req,res)=>{
+  if(!requireAdminPassword(req,res))return;
+  if(typeof req.body?.enabled!=='boolean'){res.status(400).json({error:'enabled must be boolean'});return;}
+  const user=await prisma.user.updateMany({where:{id:req.params.userId},data:{professionalAiModelSelection:req.body.enabled}});
+  if(!user.count){res.status(404).json({error:'Пользователь не найден'});return;}
+  res.set('Cache-Control','no-store');
+  res.json({user:{id:req.params.userId,professionalAiModelSelection:req.body.enabled}});
+}));
 
 const telegramAuthError = (res: Response, error: unknown) => {
   if (error instanceof SubscriptionAccessError) res.status(403).json({error:error.message,code:error.code,requiredPlan:error.requiredPlan});

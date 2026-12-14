@@ -9,6 +9,17 @@ import { grantAiChatRequestRating } from '../services/ai-request-rating.service.
 import { cancelPendingMonitoringTriggers } from '../services/task-monitoring.service.js';
 import { telegramService } from '../services/telegram.service.js';
 import { prisma } from '../db/prisma.js';
+
+// Native clients keep their existing contract. Professional web selection is
+// opt-in by administrator, never inferred from a client-supplied flag alone.
+async function permittedChatModel(req:Request){
+  const requested=normalizeSelectableAiChatModel(req.body?.model);
+  if(req.body?.clientSurface!=='web')return requested;
+  if(req.body?.simpleWorkspace===true)return 'gpt-6-luna' as const;
+  const user=await prisma.user.findUnique({where:{id:req.user!.id},select:{professionalAiModelSelection:true,plannerWorkspaceMode:true}});
+  return user?.professionalAiModelSelection&&user.plannerWorkspaceMode==='professional'?requested:'gpt-6-luna' as const;
+}
+
 import { computeNextRecurringDueDate } from '../services/task.service.js';
 import { createAiBillingSystemNotification } from '../services/ai-billing-notification.service.js';
 import { randomUUID } from 'node:crypto';
@@ -135,7 +146,7 @@ export const aiController = {
               ? { generatedDocument: { id: m.generatedDocument.id } } : {})
           }))
         : [];
-      const requestedModel = normalizeSelectableAiChatModel(req.body?.model);
+      const requestedModel = await permittedChatModel(req);
       const userTimeZone = await resolveUserTimeZone(req);
       const projectTitle = typeof req.body?.projectTitle === 'string' ? req.body.projectTitle : undefined;
       const chatTitle = typeof req.body?.chatTitle === 'string' ? req.body.chatTitle : undefined;
@@ -398,7 +409,7 @@ export const aiController = {
       }
 
       const mode = req.body?.mode === 'smart' ? 'smart' : 'fast';
-      const model = normalizeSelectableAiChatModel(req.body?.model);
+      const model = await permittedChatModel(req);
       console.info('[AI] /tasks/:id/ai-chat request received', {
         userId: req.user!.id,
         taskId: req.params.id,

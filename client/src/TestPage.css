@@ -3931,3 +3931,17 @@ body:has(.tp-workspace) .cookie-banner{margin-left:0;margin-right:auto;max-width
 
 /* Each reminder is independently editable; the add button always follows the last row. */
 .tp-root .tp-habit-times{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;}.tp-root .habit-reminder-row{display:flex;align-items:center;gap:8px;min-width:0}.tp-root .habit-reminder-row input{flex:1;min-width:0;width:100%;}.tp-root .habit-reminder-add{justify-self:start;display:flex;align-items:center;gap:6px;}
+
+/* Calendar time views: highlight the schedule, not its time ruler. */
+.tp-root.tp-workspace .tp-calendar-grid:is(.tp-calendar-day,.tp-calendar-week){height:calc(100dvh - 130px);min-height:320px;max-height:none;}
+.tp-root.tp-workspace .tp-calendar-day .tp-calendar-time-slots>.tp-calendar-drop-slot[data-calendar-quarter]:not(.is-drop-active):hover{
+ background:linear-gradient(to right,var(--tp-panel2) 0,var(--tp-panel2) var(--tp-day-gutter),var(--tp-border) var(--tp-day-gutter),var(--tp-border) calc(var(--tp-day-gutter) + 1px),color-mix(in srgb,var(--tp-accent) 9%,var(--tp-panel)) calc(var(--tp-day-gutter) + 1px));
+ border-color:var(--tp-day-rule);box-shadow:none;
+}
+.tp-root.tp-workspace .tp-calendar:not(.is-dragging) .tp-calendar-day .tp-calendar-time-slots>.tp-calendar-drop-slot[data-calendar-quarter]:not(.is-drop-active):hover:after{content:'';position:absolute;inset:0 0 0 calc(var(--tp-day-gutter) + 1px);box-shadow:inset 0 0 0 1px var(--tp-control);pointer-events:none;z-index:1;}
+.tp-root.tp-workspace .tp-calendar:not(.is-dragging) .tp-calendar-week .tp-calendar-time-slots>.tp-calendar-drop-slot:not(.is-drop-active):hover{background:color-mix(in srgb,var(--tp-accent) 9%,var(--tp-panel));border-color:var(--tp-border);box-shadow:inset 0 0 0 1px var(--tp-control);}
+.tp-root .tp-monitor-switch-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.tp-root .tp-monitor-demo-flow{display:grid;gap:8px;}
+.tp-root .tp-monitor-demo-flow>div{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--tp-border);border-radius:10px;background:var(--tp-panel2);}
+.tp-root .tp-monitor-demo-flow>div>span{display:grid;gap:3px;}
+.tp-root .tp-monitor-demo-flow small{color:var(--tp-muted);}

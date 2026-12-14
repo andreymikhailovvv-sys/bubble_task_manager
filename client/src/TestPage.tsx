@@ -1092,7 +1092,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{testTaskDialog && <TestPageTaskDialog
       key={testTaskDialog.task?.id || (testTaskDialog.parentTask?.id?'new-subtask-'+testTaskDialog.parentTask.id:'new-task')}
       task={testTaskDialog.task?taskLookup.get(testTaskDialog.task.id)||testTaskDialog.task:undefined} onOpenCollaboration={user&&!user.isGuest&&testTaskDialog.task&&!testTaskDialog.task.parentTaskId&&!testTaskDialog.task.goalId?()=>setCollaborationId(testTaskDialog.task!.id):undefined} parentTask={testTaskDialog.parentTask || (testTaskDialog.task?.parentTaskId ? taskLookup.get(testTaskDialog.task.parentTaskId) : undefined)}
-      spheres={spheres} tasks={tasks} timeZone={timeZone} initialDueDate={testTaskDialog.initialDueDate} lockedSphereId={testTaskDialog.goalId?testTaskDialog.goalSphereId??null:testTaskDialog.task?.goalId?testTaskDialog.task.sphereId??null:undefined}
+      spheres={spheres} tasks={tasks} timeZone={timeZone} theme={theme} monitoringAllowed={Boolean(user?.subscriptionPlan==='max'&&activeSubscription)} initialDueDate={testTaskDialog.initialDueDate} lockedSphereId={testTaskDialog.goalId?testTaskDialog.goalSphereId??null:testTaskDialog.task?.goalId?testTaskDialog.task.sphereId??null:undefined}
       onClose={() => setTestTaskDialog(null)} onSave={saveTestTask}
       onDelete={testTaskDialog.task ? ()=>deleteTestTask() : undefined}/>}</TestPageWindowPresence> 
     <TestPageWindowPresence>{editor && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} editorType={editor.task?.taskType==='EVENT'?'event':'task'} spheres={spheres} initialSphereId={editor.sphereId} subtasks={editor.task ? tasks.filter(task => task.parentTaskId === editor.task?.id) : []}
