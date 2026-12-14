@@ -876,7 +876,11 @@ try {
   assert.equal(groupPaint.background,'rgb(252, 251, 255)','New group must use neutral surface');
   console.log('[Simple note controls] PASS');
   if(tasks[6]){
-    tasks[6].dueDate=new Date().toISOString();
+    // Use a stable middle-of-day Moscow time rather than the CI runner's
+    // current hour (which may put the drag next to the sticky header or
+    // the end of the scrollable grid).
+    const calendarDay=new Intl.DateTimeFormat('sv-SE',{timeZone:user.timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    tasks[6].dueDate=new Date(calendarDay+'T12:15:00+03:00').toISOString();
     // Force several tasks into the same hour to exercise intrinsic track sizing.
     for(const task of tasks.slice(7,11))task.dueDate=tasks[6].dueDate;
     await page.goto(baseUrl+'/test-page',{waitUntil:'domcontentloaded'});
@@ -906,8 +910,37 @@ try {
       });
     });
     assert.ok(hourLayout.every(Boolean),'All task cards must fit inside the hour track, including in the taller scroll viewport');
-    await card.scrollIntoViewIfNeeded();
-    await card.dragTo(target);
+    // Center both rows inside the actual scrolling grid before beginning the
+    // native mouse drag. Playwright dragTo may scroll the target after
+    // mousedown, moving the source or putting it below the sticky header.
+    await target.evaluate((node,id)=>{
+      const grid=node.closest('.tp-calendar-grid');
+      const source=grid.querySelector('[data-tp-calendar-task="'+id+'"]');
+      const outer=grid.getBoundingClientRect(),a=source.getBoundingClientRect(),b=node.getBoundingClientRect();
+      grid.scrollTop+=((a.top+b.bottom)/2)-(outer.top+outer.height/2);
+    },tasks[6].id);
+    const from=await card.boundingBox(),to=await target.boundingBox();
+    assert.ok(from&&to,'Both drag endpoints must have geometry');
+    const start={x:from.x+from.width/2,y:from.y+from.height/2};
+    const end={x:to.x+to.width/2,y:to.y+to.height/2};
+    const hits=await page.evaluate(({start,end,id,time})=>({
+      source:document.elementFromPoint(start.x,start.y)?.closest('[data-tp-calendar-task]')?.getAttribute('data-tp-calendar-task')===id,
+      target:document.elementFromPoint(end.x,end.y)?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time
+    }),{start,end,id:tasks[6].id,time:nextTime});
+    assert.deepEqual(hits,{source:true,target:true},'Both drag endpoints must be unobstructed');
+    await page.mouse.move(start.x,start.y);
+    await page.mouse.down();
+    try{
+      await page.mouse.move(start.x+4,start.y+8,{steps:4});
+      await page.mouse.move(end.x,end.y,{steps:12});
+      // Chromium needs a second mousemove over the target to send dragover.
+      await page.mouse.move(end.x+1,end.y);
+      await page.waitForFunction(({day,time})=>document.querySelector('[data-calendar-day="'+day+'"] [data-calendar-drop-time="'+time+'"]')?.classList.contains('is-drop-active'),{day:source.day,time:nextTime});
+      const request=page.waitForRequest(req=>req.method()==='PATCH'&&new URL(req.url()).pathname==='/api/tasks/'+tasks[6].id);
+      await page.mouse.up();
+      const saved=await request;
+      assert.equal(saved.postDataJSON().dueDate,new Date(source.day+'T'+nextTime+':00+03:00').toISOString(),'Drag must submit the exact local hour');
+    }finally{await page.mouse.up();}
     await page.waitForFunction(({id,time})=>document.querySelector('[data-tp-calendar-task="'+id+'"]')?.closest('[data-calendar-drop-time]')?.getAttribute('data-calendar-drop-time')===time,{id:tasks[6].id,time:nextTime});
     assert.notEqual(tasks[6].dueDate,original,'Week drag must persist the actual new deadline');
     console.log('[Simple weekly drag] PASS: precise hour drop persisted');
