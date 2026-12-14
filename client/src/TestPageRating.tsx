@@ -1,6 +1,7 @@
 import { BrainCircuit, CheckCircle2, Flame, Sparkles, Star, X, ChevronRight } from 'lucide-react';
 import type { CurrentUser } from './lib/api';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
+import { RatingStrikeSummary } from './components/RatingStrikeSummary';
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
 const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
@@ -8,6 +9,7 @@ const format = (value: number) => new Intl.NumberFormat('ru-RU', { maximumFracti
 
 /** The rating is the *server-supplied* efficiency score, not task completion %. */
 export function TestPageRating({ user }: { user: CurrentUser }) {
+  const [detailsOpen,setDetailsOpen]=useState(false);
   const score = clamp(user.efficiencyScore ?? 0);
   const dialog=useRef<HTMLDialogElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -42,14 +44,15 @@ export function TestPageRating({ user }: { user: CurrentUser }) {
       </div>
     </div>
     <button ref={trigger} type="button" className="tp-rating-open" aria-label="Подробнее о рейтинге эффективности" aria-haspopup="dialog"
-      onClick={()=>dialog.current?.showModal()}/>
+      onClick={()=>{dialog.current?.showModal();setDetailsOpen(true);}}/>
     <dialog ref={dialog} className="tp-rating-modal" aria-label="Подробности рейтинга эффективности"
-      onClose={()=>trigger.current?.focus({preventScroll:true})}
+      onClose={()=>{setDetailsOpen(false);trigger.current?.focus({preventScroll:true});}}
       onClick={event=>{if(event.target===event.currentTarget)dialog.current?.close();}}>
       <div className="tp-rating-modal-inner">
         <header><div><h2>Рейтинг эффективности</h2><p>{format(score)} из 100 · {grade} рейтинг</p></div>
           <button type="button" aria-label="Закрыть" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
         <div className="tp-rating-modal-details">
+          {detailsOpen&&<RatingStrikeSummary userId={user.id} score={score}/>} 
           {details.map(({key,name,score:points,Icon,actions})=><section key={key} className={'tp-rating-breakdown tp-rating-'+key}>
             <div className="tp-rating-breakdown-head"><Icon size={20}/><h3>{name}</h3><strong>+{format(points)}</strong></div>
             <ul className="tp-local-action-list">{actions.map(([action,bonus])=><li key={action}><span>{action}</span><b>{bonus}</b></li>)}</ul>

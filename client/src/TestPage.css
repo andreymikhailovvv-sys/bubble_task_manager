@@ -3973,3 +3973,39 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-task-description-attachments{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
 .tp-root .tp-task-description-attachments>.tp-description-notes-button{margin-left:auto;}
 .tp-root .tp-task-settings-dialog{position:relative;}
+
+/* Task settings: one priority scale, five accessible choices. */
+.tp-root .tp-importance-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;min-width:0;width:100%}
+.tp-root .tp-importance-buttons button{--priority:#b5a56a;min-width:0;min-height:38px;border-radius:10px;border:1px solid color-mix(in srgb,var(--priority) 65%,var(--tp-border));background:color-mix(in srgb,var(--priority) 20%,var(--tp-panel));color:var(--tp-text);font-weight:750;transition:background .15s,box-shadow .15s}
+.tp-root .tp-importance-buttons button[data-level="2"]{--priority:#d1a13d}
+.tp-root .tp-importance-buttons button[data-level="3"]{--priority:#e58432}
+.tp-root .tp-importance-buttons button[data-level="4"]{--priority:#e75942}
+.tp-root .tp-importance-buttons button[data-level="5"]{--priority:#ed343d}
+.tp-root .tp-importance-buttons button[aria-pressed=true]{background:color-mix(in srgb,var(--priority) 82%,#fff);color:#25212a;box-shadow:inset 0 0 0 2px var(--priority);border-color:var(--priority)}
+.tp-root.tp-dark .tp-importance-buttons button[aria-pressed=true]{background:color-mix(in srgb,var(--priority) 38%,var(--tp-panel));color:var(--tp-text);box-shadow:inset 0 0 0 2px var(--priority)}
+.tp-root .tp-importance-buttons button:focus-visible{outline:2px solid var(--tp-accent-strong);outline-offset:2px}
+.tp-root .tp-importance-buttons button:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--priority)}
+.tp-root .tp-task-description-attachments>.tp-focus-attachments{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.tp-root .tp-task-description-attachments>.tp-description-notes-button{margin-left:0}
+.tp-root .tp-task-description-attachments{justify-content:flex-end}
+.tp-root .tp-rating-modal-details>.rating-strike-summary{grid-column:1/-1}
+
+.tp-root .tp-chat-context-picker{position:relative;min-width:0;max-width:100%;margin-top:3px}
+.tp-root .tp-chat-context-trigger{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0;padding:3px 6px;border:1px solid var(--tp-border);border-radius:8px;background:var(--tp-panel);color:var(--tp-text);font-size:11px;line-height:1.35}
+.tp-root .tp-chat-context-trigger span,.tp-root .tp-chat-context-menu button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left}
+.tp-root .tp-chat-context-trigger svg,.tp-root .tp-chat-context-menu button svg{flex:none}
+.tp-root .tp-chat-context-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:min(240px,calc(100vw - 90px));padding:5px;border:1px solid var(--tp-border);border-radius:12px;background:var(--tp-panel);box-shadow:0 10px 24px #0003}
+.tp-root .tp-chat-context-menu button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 8px;border-radius:8px;color:var(--tp-text);font-size:12px}
+.tp-root .tp-chat-context-menu button[aria-pressed=true],.tp-root .tp-chat-context-menu button:hover{background:color-mix(in srgb,var(--tp-accent-strong) 13%,var(--tp-panel))}
+.tp-root .tp-assistant header .tp-chat-heading{min-width:0;overflow:visible}
+.tp-root .tp-assistant header .tp-chat-capabilities-button{flex-shrink:0}
+.tp-root .tp-task-context-speech.planik-reply-speech{display:block;font-weight:400;max-width:min(300px,calc(100vw - 106px));width:300px;pointer-events:none}
+
+/* Keep the paperclip immediately to the right of the description button,
+   even when draft file names wrap onto their own row. */
+.tp-root .tp-task-description-attachments{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-items:end}
+.tp-root .tp-task-description-attachments>.tp-description-notes-button{grid-column:1;grid-row:1}
+.tp-root .tp-task-description-attachments:not(:has(.tp-draft-attachments))>.tp-description-notes-button{grid-column:1/-1}
+.tp-root .tp-task-description-attachments>.tp-draft-attachments{display:contents}
+.tp-root .tp-draft-attachments>.tp-focus-attach-button{grid-column:2;grid-row:1}
+.tp-root .tp-draft-attachments>.tp-focus-file,.tp-root .tp-draft-attachments>.tp-focus-file-error{grid-column:1/-1;justify-self:end;max-width:100%}

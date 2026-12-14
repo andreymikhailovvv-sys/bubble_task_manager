@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronUp, FileText, GripVertical, ListChecks, LoaderCircle, Search, StickyNote, X } from 'lucide-react';
+import { CalendarDays, ChevronUp, FileText, GripVertical, ListChecks, LoaderCircle, Search, StickyNote, X } from 'lucide-react';
 import { api, type StandaloneNote } from '../lib/api';
 import type { Task } from '../lib/types';
 import { searchWorkspace, noteSearchText, type WorkspaceSearchHit, type WorkspaceSearchKind } from '../lib/workspaceSearch';
@@ -21,6 +21,7 @@ type Props = {
 };
 const sections: Array<{kind:WorkspaceSearchKind; label:string}> = [
   {kind:'task',label:'Задачи'},
+  {kind:'event',label:'События и напоминания'},
   {kind:'subtask',label:'Подзадачи'},
   {kind:'note',label:'Заметки'}
 ];
@@ -205,7 +206,7 @@ export function WorkspaceGlobalSearch({
             {sections.map(({kind, label}) => {
               const group = results[kind];
               if (group.length === 0) return null;
-              const Icon = kind === 'task' ? ListChecks : kind === 'subtask' ? FileText : StickyNote;
+              const Icon = kind === 'task' ? ListChecks : kind === 'event' ? CalendarDays : kind === 'subtask' ? FileText : StickyNote;
               return (
                 <div key={kind} className="workspace-global-search-section mb-2">
                   <p className={'workspace-global-search-section-title workspace-global-search-section-title--' + kind + ' flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]'}>
@@ -230,7 +231,7 @@ export function WorkspaceGlobalSearch({
             {results.closed.length > 0 ? (
               <div className="workspace-global-search-section workspace-global-search-section-closed mt-3 border-t border-[color:var(--panel-border)] pt-2">
                 <p className="workspace-global-search-section-title flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  <ListChecks size={14} aria-hidden="true"/>Завершённые задачи, подзадачи и события
+                  <ListChecks size={14} aria-hidden="true"/>Завершённые задачи и подзадачи
                 </p>
                 {results.closed.map((item, offset) => {
                   const index = entries.length - results.closed.length + offset;

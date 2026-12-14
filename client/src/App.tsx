@@ -75,6 +75,8 @@ import { useSubscriptionPurchase } from './lib/useSubscriptionPurchase';
 import { ExpandedAiChat } from './components/ExpandedAiChat';
 import { QuickAiLauncherFrame } from './components/QuickAiLauncherFrame';
 import { PlanikMascot } from './components/PlanikMascot';
+import { PlanikReplySpeech } from './components/PlanikReplySpeech';
+import { RatingStrikeSummary } from './components/RatingStrikeSummary';
 import { completionProgress, type CompletionProgress } from './lib/completionStatistics';
 import { BasicPlanikTraining } from './components/BasicPlanikTraining';
 import { TelegramAiAssistantSettings } from './components/TelegramAiAssistantSettings';
@@ -1337,7 +1339,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [aiLoadingTaskId, setAiLoadingTaskId] = useState<string | null>(null);
   const [aiProgressByTask, setAiProgressByTask] = useState<Record<string, TaskAiProgressStatus>>({});
   const [taskAiStreamingText, setTaskAiStreamingText] = useState<Record<string,string>>({});
+  const lastCompactTaskIdRef=useRef<string|null>(null);
   const textStreamForTask = (taskId: string) => {
+    lastCompactTaskIdRef.current=taskId;
     // A new request must never render the previous request's fast introduction.
     setTaskAiStreamingText(prev => ({ ...prev, [taskId]: '' }));
     let started = false;
@@ -1385,7 +1389,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [planikCelebrationKey, setPlanikCelebrationKey] = useState(0);
   const [planikCompletionQueue, setPlanikCompletionQueue] = useState<CompletionProgress[]>([]);
   const planikCompletion = planikCompletionQueue[0];
-  const ratingCelebration=useRatingCelebration(currentUser?.id,currentUser?.efficiencyScore,!!planikCompletion||timelineOnly);
+  const ratingCelebration=useRatingCelebration(currentUser?.id,currentUser?.efficiencyScore,!!planikCompletion||timelineOnly,currentUser?.efficiencyLastActivityAt);
   const completionSequence = useRef(0);
   useEffect(() => {
     if (!planikCompletion) return;
@@ -1401,6 +1405,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [aiChatProgress, setAiChatProgress] = useState<AiChatProgressStatus>('analyzing_request');
   const [aiChatStreamingText, setAiChatStreamingText] = useState('');
   const textStreamForGeneral = () => {
+    lastCompactTaskIdRef.current=null;
     let started = false;
     return {
       onTextDelta: (delta: string) => {
@@ -3825,6 +3830,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       updateActiveAiChatMessages((messages) => [...messages, userMessage]);
     }
     setAiChatUploadProgress(null);
+    setAiChatStreamingText('');
     setAiChatLoading(true);
     if (quick) setQuickAiChatLoading(true);
     setAiChatError(null);
@@ -3849,6 +3855,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         attachments
       }, { onStatus: setAiChatProgress, onUploadProgress: setAiChatUploadProgress,
         ...textStreamForGeneral() });
+      setAiChatStreamingText(result.answer);
       // A completed response should always be visible after the user's request.
       if (quick) quickAiFollowBottomRef.current = true;
       const actionReports = result.actionReports ?? [];
@@ -4096,6 +4103,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         if (focus) setFocusAiProgress(status);
         else setAiProgressByTask(prev => ({ ...prev, [taskId]: status }));
       }, ...textStreamForTask(taskId) });
+      setTaskAiStreamingText(prev=>({...prev,[taskId]:result.answer}));
       const response: TaskAiMessage = {
         id: crypto.randomUUID(), role: 'assistant', content: result.answer,
         creditsSpentMilli: result.billing?.creditsSpentMilli,
@@ -5015,6 +5023,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   const askTaskAssistant = async (taskId: string, payload: { clientRequestId?: string; question: string; userMessage?: string; model: AiChatModel; attachments?: ChatAttachmentPayload[]; skipEfficiencyBonus?: boolean }, onStatus?: (status: TaskAiProgressStatus) => void, onUploadProgress?: (percent: number | null) => void) => {
     const result = await api.askTaskAssistantStreaming(taskId, { ...payload, ...(!professionalModelSelection || shortLimitExhausted ? { model: DEFAULT_TASK_AI_CHAT_MODEL } : {}), clientSurface: 'web' }, { onStatus, onUploadProgress, ...textStreamForTask(taskId) });
+    setTaskAiStreamingText(prev=>({...prev,[taskId]:result.answer}));
     try {
       const me = await api.getMe();
       setCurrentUser(me.user);
@@ -7027,8 +7036,14 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   // render the workspace avatar at the same time. Higher dialogs still use
   // the original screen-corner launcher.
   const useExpandedChatMascot = isAiChatOpen && !hasGeneralAiPane && (!mascotSurface.modal || mascotSurface.expandedChat);
+  const compactTaskAiId=aiLoadingTaskId??(focusAiLoading?focusActiveTask?.id:undefined);
+  const compactAiActive=!!compactTaskAiId||aiChatLoading||quickAiChatLoading;
+  const compactTextTaskId=compactTaskAiId??(!aiChatLoading&&!quickAiChatLoading?lastCompactTaskIdRef.current:null);
+  const compactAiText=compactTextTaskId?taskAiStreamingText[compactTextTaskId]??'':aiChatStreamingText;
+  const compactAiVisible=compactTextTaskId?focusedTask?.id===compactTextTaskId||(isFocusModeOpen&&focusActiveTask?.id===compactTextTaskId)||fullscreenPanels.some(panel=>panel.kind==='task-ai'&&panel.taskId===compactTextTaskId):isAiChatOpen||hasGeneralAiPane||quickAiPreviewHovered;
   const renderPlanikLauncher = (inChat: boolean) => (
     <div className="mascot-wardrobe-anchor" data-guided-launcher={!inChat && (guidedStep === "ai-open-chat" || guidedStep === "feature-skins-intro") ? "true" : undefined}>
+        <PlanikReplySpeech active={compactAiActive} text={compactAiText} chatVisible={inChat||compactAiVisible}/>
         <button
           type="button"
           className="planik-launcher-button touch-none select-none"
@@ -7310,7 +7325,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             {renderCreditsControl()}
             <div className="relative shrink-0" ref={efficiencyDetailsRef}>
               <button type="button" className="efficiency-icon-button inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:scale-110 focus-visible:ring-2 focus-visible:ring-violet-400" title={`Рейтинг: ${formattedEfficiencyScore}/100`} aria-label="Рейтинг эффективности" onClick={() => { if (guidedStep === "feature-rating-open") advanceAdvancedTraining(); else setIsEfficiencyDetailsOpen(prev => !prev); }}><svg width="34" height="34" viewBox="0 0 72 72" role="img" aria-label="Рейтинг эффективности" className="efficiency-orb-icon"><defs><linearGradient id="effModernOrbFill" x1="10" y1="10" x2="62" y2="62"><stop offset="0%" stopColor="#38bdf8" /><stop offset="45%" stopColor="#8b5cf6" /><stop offset="100%" stopColor="#f472b6" /></linearGradient><linearGradient id="effModernOrbRing" x1="12" y1="58" x2="60" y2="14"><stop offset="0%" stopColor="#22d3ee" /><stop offset="55%" stopColor="#a78bfa" /><stop offset="100%" stopColor="#fb7185" /></linearGradient></defs><circle cx="36" cy="36" r="25" fill="url(#effModernOrbFill)" opacity="0.18" /><circle cx="36" cy="36" r="26" fill="none" stroke="rgba(148,163,184,0.28)" strokeWidth="5" /><circle cx="36" cy="36" r="26" fill="none" stroke="url(#effModernOrbRing)" strokeWidth="5" strokeLinecap="round" pathLength={100} strokeDasharray={`${efficiencyScore} 100`} transform="rotate(-90 36 36)" /><path d="M36 17l5.4 12.1 13.1 1.4-9.8 8.8 2.8 12.9L36 45.5l-11.5 6.7 2.8-12.9-9.8-8.8 13.1-1.4L36 17z" fill="url(#effModernOrbFill)" /></svg></button>
-              {isEfficiencyDetailsOpen ? <div data-tour="feature-rating" className="efficiency-details-popover efficiency-details-popover-modern absolute right-0 top-[calc(100%+8px)] z-40 w-80 rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur"><div className="text-center"><div className="efficiency-score-hero tabular-nums">{formattedEfficiencyScore}/100</div><p className="mt-1 text-sm font-semibold text-primary">{efficiencyGradeMessage}</p></div><div className="mt-4 space-y-2"><div className="efficiency-detail-row"><span>Задачи</span><b>+{formatRatingDelta(efficiencyTaskRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Привычки</span><b>+{formatRatingDelta(efficiencyHabitRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Работа с ИИ <span className="block text-[10px] font-normal text-muted">+0,1 за запрос · +0,3 за ИИ-инструмент</span></span><b>+{formatRatingDelta(efficiencyAiRating)} рейтинга</b></div><div className="efficiency-detail-row efficiency-detail-row-focus"><span>Режим концентрации (х2)</span><b>+{formatRatingDelta(efficiencyFocusRating)} рейтинга</b></div></div></div> : null}
+              {isEfficiencyDetailsOpen ? <div data-tour="feature-rating" className="efficiency-details-popover efficiency-details-popover-modern absolute right-0 top-[calc(100%+8px)] z-40 w-80 rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur"><div className="text-center"><div className="efficiency-score-hero tabular-nums">{formattedEfficiencyScore}/100</div><p className="mt-1 text-sm font-semibold text-primary">{efficiencyGradeMessage}</p></div><div className="mt-4 space-y-2">{currentUser&&<RatingStrikeSummary userId={currentUser.id} score={efficiencyScore}/>}<div className="efficiency-detail-row"><span>Задачи</span><b>+{formatRatingDelta(efficiencyTaskRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Привычки</span><b>+{formatRatingDelta(efficiencyHabitRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Работа с ИИ <span className="block text-[10px] font-normal text-muted">+0,1 за запрос · +0,3 за ИИ-инструмент</span></span><b>+{formatRatingDelta(efficiencyAiRating)} рейтинга</b></div><div className="efficiency-detail-row efficiency-detail-row-focus"><span>Режим концентрации (х2)</span><b>+{formatRatingDelta(efficiencyFocusRating)} рейтинга</b></div></div></div> : null}
             </div>
             <button type="button" data-tour="feature-focus-button" className="focus-mode-button topbar-action-button inline-flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-white shadow-lg transition hover:-translate-y-0.5 hover:scale-105 focus-visible:ring-2 focus-visible:ring-violet-300" onClick={advancedTraining?.step === 'feature-focus-button' ? advanceAdvancedTraining : openFocusSetup} aria-label="Режим концентрации" title="Режим концентрации"><Bot size={17}/></button>
         <div data-tour="feature-telegram-button"><TelegramIntegrationsMenu onFirstOpen={() => startLocalTraining('window-integrations')} tourIntegration={integrationTourKind} onTourOpenAssistant={openGuidedIntegration ? advanceAdvancedTraining : undefined} onConnectBot={() => void openTelegramLinkModal()} /></div>
@@ -7436,7 +7451,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             <svg width="54" height="54" viewBox="0 0 72 72" role="img" aria-label="Рейтинг эффективности" className="efficiency-orb-icon"><defs><linearGradient id="effOrbFill" x1="10" y1="10" x2="62" y2="62"><stop offset="0%" stopColor="#38bdf8" /><stop offset="45%" stopColor="#8b5cf6" /><stop offset="100%" stopColor="#f472b6" /></linearGradient><linearGradient id="effOrbRing" x1="12" y1="58" x2="60" y2="14"><stop offset="0%" stopColor="#22d3ee" /><stop offset="55%" stopColor="#a78bfa" /><stop offset="100%" stopColor="#fb7185" /></linearGradient></defs><circle cx="36" cy="36" r="25" fill="url(#effOrbFill)" opacity="0.18" /><circle cx="36" cy="36" r="26" fill="none" stroke="rgba(148,163,184,0.28)" strokeWidth="5" /><circle cx="36" cy="36" r="26" fill="none" stroke="url(#effOrbRing)" strokeWidth="5" strokeLinecap="round" pathLength={100} strokeDasharray={`${efficiencyScore} 100`} transform="rotate(-90 36 36)" /><path d="M36 17l5.4 12.1 13.1 1.4-9.8 8.8 2.8 12.9L36 45.5l-11.5 6.7 2.8-12.9-9.8-8.8 13.1-1.4L36 17z" fill="url(#effOrbFill)" /></svg>
           </button>
           {isEfficiencyDetailsOpen ? (
-            <div data-tour="feature-rating" className="efficiency-details-popover efficiency-details-popover-modern absolute left-1/2 top-[calc(100%+8px)] z-40 w-80 -translate-x-1/2 rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur"><div className="text-center"><div className="efficiency-score-hero tabular-nums">{formattedEfficiencyScore}/100</div><p className="mt-1 text-sm font-semibold text-primary">{efficiencyGradeMessage}</p></div><div className="mt-4 space-y-2"><div className="efficiency-detail-row"><span>Задачи</span><b>+{formatRatingDelta(efficiencyTaskRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Привычки</span><b>+{formatRatingDelta(efficiencyHabitRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Работа с ИИ <span className="block text-[10px] font-normal text-muted">+0,1 за запрос · +0,3 за ИИ-инструмент</span></span><b>+{formatRatingDelta(efficiencyAiRating)} рейтинга</b></div><div className="efficiency-detail-row efficiency-detail-row-focus"><span>Режим концентрации (х2)</span><b>+{formatRatingDelta(efficiencyFocusRating)} рейтинга</b></div></div></div>
+            <div data-tour="feature-rating" className="efficiency-details-popover efficiency-details-popover-modern absolute left-1/2 top-[calc(100%+8px)] z-40 w-80 -translate-x-1/2 rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur"><div className="text-center"><div className="efficiency-score-hero tabular-nums">{formattedEfficiencyScore}/100</div><p className="mt-1 text-sm font-semibold text-primary">{efficiencyGradeMessage}</p></div><div className="mt-4 space-y-2">{currentUser&&<RatingStrikeSummary userId={currentUser.id} score={efficiencyScore}/>}<div className="efficiency-detail-row"><span>Задачи</span><b>+{formatRatingDelta(efficiencyTaskRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Привычки</span><b>+{formatRatingDelta(efficiencyHabitRating)} рейтинга</b></div><div className="efficiency-detail-row"><span>Работа с ИИ <span className="block text-[10px] font-normal text-muted">+0,1 за запрос · +0,3 за ИИ-инструмент</span></span><b>+{formatRatingDelta(efficiencyAiRating)} рейтинга</b></div><div className="efficiency-detail-row efficiency-detail-row-focus"><span>Режим концентрации (х2)</span><b>+{formatRatingDelta(efficiencyFocusRating)} рейтинга</b></div></div></div>
           ) : null}
         </div>
 

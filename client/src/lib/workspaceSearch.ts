@@ -1,7 +1,7 @@
 import type { Task } from './types';
 import type { StandaloneNote } from './api';
 
-export type WorkspaceSearchKind = 'task' | 'subtask' | 'note';
+export type WorkspaceSearchKind = 'task' | 'event' | 'subtask' | 'note';
 export type WorkspaceSearchHit = {
   id: string;
   kind: WorkspaceSearchKind;
@@ -119,7 +119,7 @@ export function searchWorkspace(
   query: string,
   limitPerKind = 5
 ): WorkspaceSearchResults {
-  const empty: WorkspaceSearchResults = { task: [], subtask: [], note: [], closed: [] };
+  const empty: WorkspaceSearchResults = { task: [], event: [], subtask: [], note: [], closed: [] };
   if (!simplify(query)) return empty;
   const parentNames = new Map(tasks.map(task => [task.id, task.title]));
   const search = (rows: SearchRow[]) => rows
@@ -134,12 +134,16 @@ export function searchWorkspace(
     id: task.id, kind: 'subtask', title: task.title, description: task.description ?? '',
     context: task.parentTaskId ? parentNames.get(task.parentTaskId) ?? '' : ''
   });
-  const activeTasks = tasks.filter(task => !task.parentTaskId && task.status !== 'DONE');
-  const closedTasks = tasks.filter(task => !task.parentTaskId && task.status === 'DONE');
+  const roots = tasks.filter(task => !task.parentTaskId);
+  const isEvent = (task: Task) => task.taskType === 'EVENT' || task.taskType === 'REMINDER';
+  const events = roots.filter(isEvent);
+  const activeTasks = roots.filter(task => !isEvent(task) && task.status !== 'DONE');
+  const closedTasks = roots.filter(task => !isEvent(task) && task.status === 'DONE');
   const activeSubtasks = subtasks.filter(task => task.status !== 'DONE');
   const closedSubtasks = subtasks.filter(task => task.status === 'DONE');
   return {
     task: search(activeTasks.map(taskRow)),
+    event: search(events.map(task => ({...taskRow(task), kind:'event'}))),
     subtask: search(activeSubtasks.map(subtaskRow)),
     note: search(notes.map(note => ({
       id: note.id, kind: 'note' as const, title: note.title || 'Без названия',

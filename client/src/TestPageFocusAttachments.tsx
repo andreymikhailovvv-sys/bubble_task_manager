@@ -80,7 +80,7 @@ export function TestPageFocusAttachments({taskId}:{taskId:string}){
  </div>;
 }
 
-/** Files stay local until the new subtask has a server ID. */
+/** Files stay local until the new task or subtask has a server ID. */
 export function TestPageDraftAttachments({files,onChange,disabled=false}:{files:File[];onChange:(files:File[])=>void;disabled?:boolean}){
  const input=useRef<HTMLInputElement>(null),[host,setHost]=useState<HTMLElement|null>(null),[drag,setDrag]=useState(false),[error,setError]=useState('');
  const current=useRef(files);current.current=files;
@@ -102,8 +102,8 @@ export function TestPageDraftAttachments({files,onChange,disabled=false}:{files:
   window.addEventListener('dragend',reset);window.addEventListener('blur',reset);
   return()=>{host.removeEventListener('dragenter',over);host.removeEventListener('dragover',over);host.removeEventListener('dragleave',leave);host.removeEventListener('drop',drop);window.removeEventListener('dragend',reset);window.removeEventListener('blur',reset);};
  },[host,disabled]);
- return <div className="tp-focus-attachments">
-  {drag&&host&&!disabled&&createPortal(<div className="tp-focus-file-drop-overlay" role="status"><div><UploadCloud size={38}/><strong>Перетащите файлы сюда</strong><span>Отпустите, чтобы прикрепить к подзадаче</span></div></div>,host)}
+ return <div className="tp-focus-attachments tp-draft-attachments">
+  {drag&&host&&!disabled&&createPortal(<div className="tp-focus-file-drop-overlay" role="status"><div><UploadCloud size={38}/><strong>Перетащите файлы сюда</strong><span>Отпустите, чтобы прикрепить файлы</span></div></div>,host)}
   <input ref={input} type="file" accept=".pdf,.docx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp,.gif" multiple hidden onChange={event=>{add(Array.from(event.currentTarget.files??[]));event.currentTarget.value='';}}/>
   <button type="button" className={'tp-focus-attach-button'+(drag?' is-dragging':'')} disabled={disabled} aria-label="Прикрепить файлы" title="Прикрепить файлы" onClick={()=>input.current?.click()}><Paperclip size={19}/></button>
   {files.map((file,index)=><span className="tp-focus-file" key={file.name+':'+file.lastModified+':'+index}><FileText size={14}/><span title={file.name}>{file.name}</span><button type="button" disabled={disabled} aria-label={'Удалить '+file.name} onClick={()=>onChange(files.filter((_,i)=>i!==index))}><X size={12}/></button></span>)}

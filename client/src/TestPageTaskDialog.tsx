@@ -140,7 +140,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         <div className="tp-task-settings-row tp-task-description-row"><label><span className="tp-task-field-icon" style={{background:'#596578'}} aria-hidden="true"><FileText size={15}/></span>Описание</label>
           <TaskDescriptionInput className="tp-task-settings-description" value={description}
             onChange={setDescription} richInlineEditing enterCreatesLineBreak placeholder="Краткое описание или заметки к задаче…"/>
-          <div className="tp-task-description-attachments">{isSubtask&&!task&&<TestPageDraftAttachments files={draftFiles} onChange={setDraftFiles} disabled={busy}/>}<button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>Редактировать описание</button></div>
+          <div className="tp-task-description-attachments"><button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>Редактировать описание</button>{!task&&<TestPageDraftAttachments files={draftFiles} onChange={setDraftFiles} disabled={busy}/>} </div>
         </div>
         {!isSubtask&&<div className="tp-task-settings-row"><label htmlFor="tp-task-sphere"><span className="tp-task-field-icon" style={{background:'var(--tp-create)'}} aria-hidden="true"><FolderKanban size={15}/></span>Сектор</label>
           <select id="tp-task-sphere" className="tp-task-native-select" value={sphereId||''} disabled={lockedSphereId!==undefined}
@@ -150,11 +150,10 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         <div className="tp-task-settings-row"><label htmlFor="tp-task-due"><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}} aria-hidden="true"><CalendarDays size={15}/></span>Дата и время</label>
           <input id="tp-task-due" type="datetime-local" disabled={!isSubtask&&monitoring} value={dueDate}
             onChange={e=>setDueDate(e.target.value)}/><TestPageTimelinePick value={dueDate} timeZone={timeZone} tasks={tasks} spheres={spheres} excludeId={task?.id} disabled={busy||(!isSubtask&&monitoring)} onPick={setDueDate}/>{recurring&&!monitoring&&<small className="tp-recurrence-date-hint">Перенос ближайшего повторения; расписание сохраняется.</small>}</div>
-        <div className="tp-task-settings-row"><label htmlFor="tp-task-importance"><span className="tp-task-field-icon" style={{background:'var(--tp-delete)'}} aria-hidden="true"><Flag size={15}/></span>Важность</label>
-          <select id="tp-task-importance" className="tp-task-native-select" value={importance}
-            onChange={e=>setImportance(Number(e.target.value))}>
-            {levels.map(i=><option key={i} value={i}>{i}</option>)}
-          </select></div>
+        <div className="tp-task-settings-row"><label id="tp-task-importance-label"><span className="tp-task-field-icon" style={{background:'var(--tp-delete)'}} aria-hidden="true"><Flag size={15}/></span>Важность</label>
+          <div id="tp-task-importance" className="tp-importance-buttons" role="group" aria-labelledby="tp-task-importance-label">
+            {levels.map(i=><button key={i} type="button" data-level={i} aria-pressed={importance===i} aria-label={'Важность '+i+' из 5'} disabled={busy} onClick={()=>setImportance(i)}>{i}</button>)}
+          </div></div>
         <div className="tp-task-settings-row"><label htmlFor="tp-task-reminder"><span className="tp-task-field-icon" style={{background:'var(--tp-feature)'}} aria-hidden="true"><BellRing size={15}/></span>Уведомление</label>
           <select id="tp-task-reminder" className="tp-task-native-select" value={reminder}
             onChange={e=>setReminder(e.target.value)}>

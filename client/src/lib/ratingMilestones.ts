@@ -43,3 +43,10 @@ export function observeRating(value:Observation):readonly Milestone[]{
 export function dismissRatingNotice(id:string|null,milestone:Milestone){
  if(snapshot.id===id&&snapshot.queue[0]===milestone)publish(id,snapshot.queue.slice(1));
 }
+
+/** A capped reward changes the activity timestamp even when the score cannot rise. */
+export function ratingCelebrationRange(before:number,after:number,previousActivity:number,activity:number){
+ if(after>before+0.00001)return {before,after,capped:false};
+ if(before===100&&after===100&&previousActivity>0&&activity>previousActivity)return {before:0,after:100,capped:true};
+ return null;
+}

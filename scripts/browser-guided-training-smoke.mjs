@@ -756,11 +756,28 @@ try {
   await simpleChat.getByText('История именно этой задачи',{exact:true}).waitFor({timeout:8000});
   assert.equal(await page.locator('.tp-task-chat:visible').count(),0);
   assert.equal(await page.locator('.tp-chat-modal-backdrop:visible').count(),0);
-  assert.equal(await simpleChat.locator('.tp-chat-heading small').innerText(),tasks[0].title);
+  const selectedChat=page.locator('.tp-floating-layer .tp-assistant:not([hidden]):not([data-tp-exiting="true"])');
+  const contextTrigger=selectedChat.locator('.tp-chat-context-trigger');
+  await contextTrigger.waitFor({state:'visible'});
+  assert.equal(await contextTrigger.innerText(),tasks[0].title);
+  assert.ok(await contextTrigger.evaluate(node=>{const title=node.querySelector('span'),heading=node.closest('.tp-chat-heading'),cap=heading?.parentElement?.querySelector('.tp-chat-capabilities-button');return !!title&&!!cap&&getComputedStyle(title).whiteSpace==='nowrap'&&node.getBoundingClientRect().right<=cap.getBoundingClientRect().left+1;}),'Context title must remain on one line without overlapping chat capabilities');
   await simpleChat.locator('textarea').fill('Контекстный вопрос');
   await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
   await simpleChat.getByText('Ответ только по этой задаче',{exact:true}).waitFor();
   assert.equal(taskContextWrites,1);
+  // Both panels stay mounted; wait for the selected panel, not the outgoing
+  // panel during the short exit animation.
+  await contextTrigger.click();
+  await selectedChat.locator('.tp-chat-context-menu').getByRole('button',{name:'Общий чат',exact:true}).click();
+  await selectedChat.locator('.tp-chat-context-trigger[title="Общий чат"]').waitFor({state:'visible'});
+  assert.equal(await selectedChat.getByText('История именно этой задачи',{exact:true}).count(),0);
+  assert.equal(await selectedChat.getByText('Ответ только по этой задаче',{exact:true}).count(),0);
+  await contextTrigger.click();
+  await selectedChat.locator('.tp-chat-context-menu').getByRole('button',{name:tasks[0].title,exact:true}).click();
+  await selectedChat.getByText('Ответ только по этой задаче',{exact:true}).waitFor();
+  assert.equal(await contextTrigger.innerText(),tasks[0].title);
+  assert.equal(taskContextWrites,1,'Context changes must not repeat the task request');
+  await page.waitForFunction(()=>document.querySelectorAll('.tp-floating-layer .tp-assistant:not([hidden])').length===1);
   // Close the chat first because the ordinary floating panel can cover the
   // right edge of the centered focus window at this viewport.
   await simpleChat.getByRole('button',{name:'Закрыть чат'}).click();

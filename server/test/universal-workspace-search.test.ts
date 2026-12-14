@@ -57,7 +57,7 @@ test('bounded and empty results avoid massive dropdowns', () => {
   const tasks=Array.from({length:30},(_,i)=>row('task'+i,'Задача '+i,'Каталог'));
   const r=searchWorkspace(tasks,[],[],'задача',4);
   assert.equal(r.task.length,4);
-  assert.deepEqual(searchWorkspace(tasks,[],[],'  '),{task:[],subtask:[],note:[],closed:[]});
+  assert.deepEqual(searchWorkspace(tasks,[],[],'  '),{task:[],event:[],subtask:[],note:[],closed:[]});
 });
 
 test('top search filters workspace as before and opens corresponding editors', async () => {
@@ -171,6 +171,21 @@ test('completed matches stay searchable but render last in a separate group, ric
   assert.doesNotMatch(results.task[0].preview, /<\/?(?:h2|li)>/);
   assert.match(results.task[0].preview, /Важный маршрут/);
   const component = await readFile(new URL('../../client/src/components/WorkspaceGlobalSearch.tsx', import.meta.url), 'utf8');
-  assert.match(component, /Завершённые задачи, подзадачи и события/);
+  assert.match(component, /Завершённые задачи и подзадачи/);
+  assert.match(component, /События и напоминания/);
+  assert.doesNotMatch(component, /Завершённые задачи, подзадачи и события/);
   assert.match(component, /\.\.\.results\.closed/);
+});
+
+ test('events and reminders have their own results, including completed events', () => {
+  const rows = [
+    {id:'t', title:'Встреча', status:'TODO', taskType:'TASK'},
+    {id:'e', title:'Встреча', status:'TODO', taskType:'EVENT'},
+    {id:'r', title:'Встреча', status:'TODO', taskType:'REMINDER'},
+    {id:'d', title:'Встреча', status:'DONE', taskType:'EVENT'}
+  ] as Task[];
+  const result = searchWorkspace(rows, [], [], 'Встреча');
+  assert.deepEqual(result.task.map(item=>item.id), ['t']);
+  assert.deepEqual(result.event.map(item=>item.id).sort(), ['d','e','r']);
+  assert.equal(result.closed.length, 0);
 });
