@@ -19,6 +19,7 @@ import { getTaskProposal, applyTaskProposal, rejectTaskProposal, undoTaskProposa
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import {getPlannerStrike} from '../services/planner-strike.service.js';
 import {getPlannerAchievements} from '../services/planner-achievements.service.js';
 import {recordAchievementFocus} from '../services/planner-achievement-focus.service.js';
 import { sphereController } from '../controllers/sphere.controller.js';
@@ -924,6 +925,7 @@ apiRouter.get('/credit-packs', async (_req, res) => {
   res.json(await creditPacksResponse());
 });
 
+apiRouter.get('/planner/strike',requireAuth,asyncHandler(async(req,res)=>{res.set('Cache-Control','no-store');res.json(await getPlannerStrike(req.user!.id));}));
 apiRouter.get('/planner/achievements',requireAuth,asyncHandler(async(req,res)=>{res.json(await getPlannerAchievements(req.user!.id));}));
 apiRouter.post('/planner/achievements/focus',requireAuth,asyncHandler(async(req,res)=>{
  const {sessionId,action}=req.body??{};

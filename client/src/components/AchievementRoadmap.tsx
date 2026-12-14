@@ -1,18 +1,23 @@
-import {useState} from 'react';
-import {CheckCircle2,ChevronDown,HelpCircle,LockKeyhole,Sparkles} from 'lucide-react';
+import {useEffect,useRef,useState} from 'react';
+import {Check,CheckCircle2,ChevronDown,Flame,HelpCircle,LockKeyhole,Sparkles,X} from 'lucide-react';
 import {achievementItems,type AchievementItem,type AchievementProgress,type AchievementLevel,type AchievementReward} from '../lib/achievementChanges';
 import {PlanikMascot} from './PlanikMascot';
 import {accessorySkin} from './MascotAccessories';
 import './AchievementRoadmap.css';
+import './RatingCentralNotices.css';
+function StrikeHelp({onClose}:{onClose:()=>void}){const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const dialog=ref.current;dialog?.showModal();return()=>dialog?.close();},[]);return <dialog ref={ref} className="central-notice-backdrop central-notice-dialog strike-help-dialog" aria-label="Что такое ударный режим?" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}><section className="central-notice-card"><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={onClose}><X size={19}/></button><Flame className="central-strike-flame" size={38}/><h2>Ударный режим</h2><p>Достигните рейтинга эффективности 85% хотя бы один раз в течение календарного дня. Если день начался с рейтингом 85% или выше, он уже засчитан. Позднее снижение рейтинга не отменяет день.</p><div className="central-strike-days" aria-hidden="true">{[true,true,true,false,false,false,false].map((done,i)=><div key={i} className="central-strike-day" data-qualified={done} data-current={i===2}><span className="central-strike-circle">{done&&<Check size={18}/>}</span><small>{['пн','вт','ср','чт','пт','сб','вс'][i]}</small></div>)}</div><p>Серия растёт каждый день подряд. День, в который рейтинг ни разу не достиг 85%, прерывает серию. Чекпоинты: 3, 7, 30, 60, 90, 180 и 365 дней.</p></section></dialog>;}
+
 function AchievementRow({item,help}:{item:AchievementItem;help:boolean}){
  const [show,setShow]=useState(false);
  const done=Math.max(0,Math.min(item.target,item.value)),complete=done>=item.target;
  return <div className={'achievement-roadmap-item'+(complete?' is-done':'')}>
   <div className="achievement-roadmap-label"><span>{item.title}</span>
+   {help&&item.key==='strikeStreak'&&<button type="button" className="achievement-help" aria-label="Что такое ударный режим?" onClick={()=>setShow(true)}><HelpCircle size={16}/></button>}
    {help&&item.key==='focusMinutes'&&<button type="button" className="achievement-help" aria-label="Как включить режим фокуса" aria-expanded={show} onClick={()=>setShow(v=>!v)}><HelpCircle size={16}/></button>}
    <b>{done}/{item.target}</b>{complete&&<CheckCircle2 size={15}/>}
   </div>
-  {show&&<div className="achievement-help-copy" role="status"><strong>Как включить режим фокуса</strong><p>Упрощённый режим: откройте задачу и нажмите значок таймера в нижней панели. Профессиональный режим: нажмите «Фокус» в верхнем меню и выберите задачи. Затем задайте длительность и запустите таймер. Паузы не учитываются.</p></div>}
+  {show&&item.key==='strikeStreak'&&<StrikeHelp onClose={()=>setShow(false)}/>}
+  {show&&item.key==='focusMinutes'&&<div className="achievement-help-copy" role="status"><strong>Как включить режим фокуса</strong><p>Упрощённый режим: откройте задачу и нажмите значок таймера в нижней панели. Профессиональный режим: нажмите «Фокус» в верхнем меню и выберите задачи. Затем задайте длительность и запустите таймер. Паузы не учитываются.</p></div>}
   <div className="achievement-roadmap-track" role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={item.target} aria-valuenow={done}><i style={{width:100*done/Math.max(1,item.target)+'%'}}/></div>
  </div>;
 }

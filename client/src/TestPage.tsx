@@ -6,7 +6,7 @@ import { TestPageCalendarAdd } from './TestPageCalendarAdd';
 import { useTestPageModalScroll } from './hooks/useTestPageModalScroll';
 import { nextDeadlineAtSameTime, postponeDeadline, overdueLabel, matchesDeadline, BULK_POSTPONE_HELP, type DeadlineFilter, type PostponeOption } from './lib/testPageDeadlines';
 import { createPortal } from 'react-dom';
-import { TestPageFocusAttachments } from './TestPageFocusAttachments';
+import { TestPageFocusAttachments, focusAttachmentPayload } from './TestPageFocusAttachments';
 import { TestPageAttachmentPopover } from './TestPageAttachmentPopover';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
@@ -569,7 +569,7 @@ export default function TestPage() {
     void api.recordEfficiencyEvent({ delta: 1, bucket: 'task' }).catch(() => undefined);
     await refresh();
   };
-  const saveTestTask = async (payload: Partial<Task> & {collaborationScope?: 'me'|'all'}) => {
+  const saveTestTask = async (payload: Partial<Task> & {collaborationScope?: 'me'|'all'},files:File[]=[]) => {
     if(!testTaskDialog)return;
     setBusy(true);
     try {
@@ -581,8 +581,11 @@ export default function TestPage() {
         if(focusId===saved.id){focusSavedDescriptions.current.set(saved.id,saved.description||'');editFocusDescription(saved.description||'');}
       }
       if(!item)void api.recordEfficiencyEvent({delta:1,bucket:'task'}).catch(()=>undefined);
+      const failed:string[]=[];
+      for(const file of files){try{await api.createTaskAttachment(saved.id,await focusAttachmentPayload(file));}catch{failed.push(file.name);}}
       setTestTaskDialog(null);
       await refresh();
+      if(failed.length){setError('Подзадача сохранена, но не удалось прикрепить: '+failed.join(', ')+'. Повторите загрузку в окне подзадачи.');setSubtaskFocusId(saved.id);}
     }finally{setBusy(false);}
   };
   const deleteTestTask = async (scope?:'me'|'all',target?:Task) => {
@@ -768,7 +771,7 @@ export default function TestPage() {
     if(kind==='TASK')setTestTaskDialog({initialDueDate:day+'T'+time});
     else setEventDialog({day,kind,time});
   };
-  const calendar=(items:Task[])=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} initialMode="week"
+  const calendar=(items:Task[])=><TestPageCalendar items={items} spheres={spheres} timeZone={timeZone} initialMode="month"
     onOpen={openCalendarItem} onCreate={createCalendarItem} onMove={async(task,dueDate)=>{await api.updateTask(task.id,{dueDate});await refresh();}}/>;
   const updateDueDate=async(task:Task,value:string|null)=>{
     if(task.aiMonitoringEnabled||!!(task.parentTaskId&&taskLookup.get(task.parentTaskId)?.aiMonitoringEnabled))throw new Error('Срок управляется автомониторингом.');

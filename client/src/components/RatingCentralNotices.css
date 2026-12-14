@@ -34,3 +34,17 @@ body[data-theme=dark] .central-notice-rating,html[data-theme=dark] .central-noti
 .central-level-rewards>div:first-child svg{color:#2cb67d;}
 .central-level-reward{display:grid;gap:2px;padding:8px;border:1px solid var(--cn-edge);background:var(--cn-bg);border-radius:9px;font-size:13px;}
 .central-level-reward small{font-size:11px;color:var(--cn-muted);}
+
+.central-strike-flame{color:#f18a35;fill:#ffd079;animation:central-notice-check-in .45s ease both;}
+.central-strike-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%;margin:8px 0;}
+.central-strike-day{display:grid;justify-items:center;gap:5px;min-width:0;}
+.central-strike-circle{width:clamp(25px,7vw,36px);aspect-ratio:1;display:grid;place-items:center;border:1px solid var(--cn-edge);border-radius:50%;background:var(--cn-close);color:var(--cn-muted);}
+.central-strike-day[data-qualified=true] .central-strike-circle{background:#dff4e7;border-color:#45b780;color:#12774f;}
+.central-strike-day[data-current=true] .central-strike-circle{outline:2px solid #45b780;outline-offset:3px;}
+.central-strike-day[data-checkpoint=true] .central-strike-circle{border:2px dashed #e6a544;color:#d99025;}
+.central-strike-day small{font-size:11px;color:var(--cn-muted);}.central-strike-day b{font-size:10px;line-height:1.2;color:#d99025;}
+.central-strike-check{animation:central-notice-check-in .48s cubic-bezier(.2,.8,.2,1) both;}
+.central-strike-congrats{display:flex;align-items:center;gap:8px;padding:12px;border:1px solid #e6a544;border-radius:12px;color:var(--cn-ink);background:var(--cn-close);}
+@media(prefers-reduced-motion:reduce){.central-strike-flame,.central-strike-check{animation:none;}}
+
+.central-notice-card>.central-strike-flame{color:#f18a35;}

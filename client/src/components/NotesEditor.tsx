@@ -3,7 +3,7 @@ import { Bold, Check, CheckSquare, Heading1, Heading2, Italic, ListChecks, ListO
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type ClipboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { linkifyNoteHtml, noteValueToEditorHtml } from '../lib/notes';
-import { noteEditorRows, buildNoteEditorRows, noteEditorBlockRange, normalizeLegacyNoteLists, isolateSelectedNoteItems, pasteIntoNoteChecklist } from '../lib/noteEditorStructure';
+import { noteEditorRows, buildNoteEditorRows, noteEditorBlockRange, normalizeLegacyNoteLists, isolateSelectedNoteItems, pasteIntoNoteChecklist, clearNoteInlineSelection } from '../lib/noteEditorStructure';
 import { useScrollFade } from '../hooks/useScrollFade';
 
 type NoteFormat = 'plain' | 'h1' | 'h2' | 'bold' | 'underline' | 'italic' | 'strike';
@@ -163,7 +163,7 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
   const restoreSelection = () => {
     const editor = editorRef.current;
     const selection = window.getSelection();
-    const range = savedRangeRef.current;
+    const range = selection?.rangeCount&&editorRef.current&&selectionBelongsToEditor(editorRef.current,selection)&&!selection.isCollapsed?selection.getRangeAt(0).cloneRange():savedRangeRef.current;
     if (!editor || !selection) return null;
 
     const nextRange = range && editor.contains(range.commonAncestorContainer) ? range : createFallbackRange(editor);
@@ -226,16 +226,10 @@ export function NotesEditor({ value, onChange, onClose, miniAppSheet = false, te
     const range = restoreSelection();
     if (!editor || !range) return;
     if (button.format === 'plain') {
-      // Reset block styling too, not just inline browser formatting. For
-      // ordinary text use the browser selection so neighbouring text survives.
-      const expanded=noteEditorBlockRange(editor,range);
-      const rows=noteEditorRows(expanded.cloneContents().childNodes);
-      if(rows.some(row=>row.kind!=='plain')||(!range.collapsed&&range.toString()===expanded.toString())){
-        replaceBlockFormat(range,'plain',true);
-      }else{
-        document.execCommand('removeFormat');
-        finishFormatting(!range.collapsed);
-      }
+      // Explicitly rebuild touched lines, including styled spans, headings,
+      // lists and checkboxes. removeFormat is browser-dependent for nested markup.
+      if(clearNoteInlineSelection(editor,range)){const selection=window.getSelection();if(selection?.rangeCount)savedRangeRef.current=selection.getRangeAt(0).cloneRange();finishFormatting(true);}
+      else replaceBlockFormat(range,'plain',true);
       return;
     }
     if (!hasSelection || range.collapsed) return;

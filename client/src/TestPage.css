@@ -3967,3 +3967,9 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-shared-comments>article>p,.tp-root .tp-shared-comments .tp-comment-reply-quote{min-width:0;overflow-wrap:anywhere;}
 .tp-root .tp-shared-comments .tp-comment-reply{align-self:flex-start;}
 .tp-root .tp-chat-list>.tp-chat-turn,.tp-root .tp-chat-list>.tp-ai-progress,.tp-root .tp-chat-list>.tp-chat-system-notice{flex-shrink:0;}
+
+/* Full-card hover for normal tasks in every simple list, not the title alone. */
+.tp-root.tp-workspace .tp-task-row:not(.is-overdue):hover{background:var(--tp-list-card-hover,var(--tp-panel2))!important;border-color:color-mix(in srgb,var(--tp-accent-strong) 28%,var(--tp-list-card-border,var(--tp-border)))!important;box-shadow:0 2px 8px color-mix(in srgb,var(--tp-accent-strong) 10%,transparent);}
+.tp-root .tp-task-description-attachments{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+.tp-root .tp-task-description-attachments>.tp-description-notes-button{margin-left:auto;}
+.tp-root .tp-task-settings-dialog{position:relative;}

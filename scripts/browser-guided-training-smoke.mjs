@@ -727,6 +727,15 @@ try {
   assert.equal(await richEditor.locator('.note-checkbox-item').count(),4,'Multiline paste should create sibling items');
   assert.equal(await richEditor.locator('.note-checkbox-item .note-checkbox-item').count(),0);
   assert.deepEqual(await richEditor.locator('.note-checkbox-item > span').allTextContents(),['Начало Первая','Вторая','Третьяконец','Соседняя строка']);
+  await richEditor.evaluate(node=>{
+    node.innerHTML='<div><strong>До <em>выделение</em> после</strong></div>';
+    node.focus();const range=document.createRange();range.selectNodeContents(node.querySelector('em'));
+    getSelection().removeAllRanges();getSelection().addRange(range);
+  });
+  await richPanel.getByRole('button',{name:'Обычный текст',exact:true}).click();
+  assert.equal(await richEditor.innerText(),'До выделение после');
+  assert.deepEqual(await richEditor.locator('strong').allTextContents(),['До ',' после']);
+  assert.equal(await richEditor.locator('em').count(),0);
   await richEditor.evaluate((node,html)=>{node.innerHTML=html;node.dispatchEvent(new Event('input',{bubbles:true}));},previousHtml);
   console.log('[Rich editor] PASS: flat checklist, repeat format and reset');
   const simpleLauncher=page.locator('.tp-floating-layer .tp-mascot');
@@ -836,6 +845,8 @@ try {
     await page.locator('.tp-overview-task-list').waitFor();
     assert.equal(await page.locator('.tp-calendar-view-switch').count(),0,'Overview no longer embeds the calendar');
     await page.locator('.tp-sidebar').getByRole('button',{name:'Календарь',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Месяц',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'Неделя',exact:true}).click();
     const week=page.locator('.tp-full-calendar .tp-calendar-week');
     const card=week.locator('[data-tp-calendar-task="'+tasks[6].id+'"]');
     await card.waitFor();
