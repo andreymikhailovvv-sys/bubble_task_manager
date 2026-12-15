@@ -136,11 +136,11 @@ export function validatePlannerActionResolution(action: PlannerActionInput, reso
   if (!['create_task', 'create_event', 'create_reminder', 'create_subtask'].includes(action.operation) && (!action.itemId || !resolvedItemIds.has(action.itemId))) return errorResult('ITEM_NOT_RESOLVED', 'Сначала найдите объект через search_planner_items.');
   if (action.operation === 'change_sphere' && action.sphereId !== null && !resolvedSphereIds.has(action.sphereId)) return errorResult('SPHERE_NOT_RESOLVED', 'Сначала получите сектор через list_planner_spheres.');
   if (action.dueDate !== null && !validIsoDate(action.dueDate)) return errorResult('INVALID_DUE_DATE', 'dueDate должен быть корректной датой ISO-8601.');
-  if ((action.operation === 'reschedule' || action.operation === 'create_reminder') && action.dueDate === null) return errorResult('DUE_DATE_REQUIRED', 'Для переноса необходимо указать dueDate.');
+  if ((action.operation === 'reschedule' || (action.operation === 'create_reminder'&&!action.recurrenceText)) && action.dueDate === null) return errorResult('DUE_DATE_REQUIRED', 'Для переноса необходимо указать dueDate.');
   if (['create_task', 'create_event', 'create_reminder', 'create_subtask', 'rename'].includes(action.operation) && !action.title?.trim()) return errorResult('TITLE_REQUIRED', 'Название не может быть пустым.');
   if (action.operation === 'set_recurrence' || action.recurrenceText != null) {
-    if (!['create_task','set_recurrence'].includes(action.operation) || typeof action.recurrenceText !== 'string' || !action.recurrenceText.trim() || action.recurrenceText.length > 1000)
-      return errorResult('INVALID_RECURRENCE', 'Укажите расписание повторения обычной задачи (до 1000 символов).');
+    if (!['create_task','create_event','create_reminder','set_recurrence'].includes(action.operation) || typeof action.recurrenceText !== 'string' || !action.recurrenceText.trim() || action.recurrenceText.length > 1000)
+      return errorResult('INVALID_RECURRENCE', 'Укажите расписание повторения задачи, события или напоминания (до 1000 символов).');
   }
   if (action.notifyBeforeMinutes !== null && (!Number.isFinite(action.notifyBeforeMinutes) || action.notifyBeforeMinutes < 0)) return errorResult('INVALID_NOTIFICATION', 'notifyBeforeMinutes должен быть неотрицательным.');
   return null;
@@ -266,7 +266,7 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
       if (!item) return errorResult('ITEM_NOT_FOUND', 'Объект не найден или недоступен этому пользователю.');
       if (item.parentTaskId && ['set_priority', 'set_notification', 'change_sphere'].includes(value.operation)) return errorResult('SUBTASK_OPERATION_NOT_ALLOWED', 'Эта операция недоступна для подзадачи.');
     }
-    if(value.operation==='set_recurrence'&&(item.parentTaskId||item.taskType!=='TASK'||item.collaborationId))return errorResult('RECURRENCE_NOT_ALLOWED','Повторение доступно для личной основной задачи.');
+    if(value.operation==='set_recurrence'&&(item.parentTaskId||item.collaborationId))return errorResult('RECURRENCE_NOT_ALLOWED','Повторение доступно для личной основной задачи.');
     let recurrence: Pick<Parameters<typeof taskService.update>[2],'isRecurring'|'recurrenceText'|'recurrenceJson'|'recurrenceSummary'|'recurrenceUntil'|'dueDate'>|undefined;
     if(value.recurrenceText?.trim()){
       const {aiAssistantService}=await import('./ai-assistant.service.js');
@@ -283,8 +283,8 @@ export function createPlannerToolsService(db: any = prisma, mutations: Pick<type
       if (value.sphereId && !resolvedSphereIds.has(value.sphereId)) return errorResult('SPHERE_NOT_RESOLVED', 'Сначала получите сектор через list_planner_spheres.');
       const importance = Math.max(1, Math.min(5, Math.round(value.importance ?? 3))); const urgency = Math.max(1, Math.min(5, Math.round(value.urgency ?? 3)));
       if(recurrence){
-        item=await mutations.create(userId,{title:(value.title??'').trim().slice(0,180),description:value.description??'',sphereId:value.sphereId,importance,urgency,status:'TODO',taskType:'TASK',notifyBeforeMinutes:Math.round(value.notifyBeforeMinutes??0),...recurrence});
-        return {ok:true,operation:value.operation,itemId:item.id,report:'Создана повторяющаяся задача «'+item.title+'»: '+recurrence.recurrenceSummary};
+        item=await mutations.create(userId,{title:(value.title??'').trim().slice(0,180),description:value.description??'',sphereId:value.sphereId,importance,urgency,status:'TODO',taskType:value.operation==='create_event'?'EVENT':value.operation==='create_reminder'?'REMINDER':'TASK',location:value.location?.slice(0,500)??null,notifyBeforeMinutes:value.operation==='create_reminder'?0:Math.round(value.notifyBeforeMinutes??0),...recurrence});
+        return {ok:true,operation:value.operation,itemId:item.id,report:'Создано повторение «'+item.title+'»: '+recurrence.recurrenceSummary};
       }
       item = await db.task.create({ data: { userId, title: (value.title ?? '').trim().slice(0, 180), description: (value.description ?? ''), dueDate: value.dueDate ? new Date(value.dueDate) : null, taskType: value.operation === 'create_reminder' ? 'REMINDER' : value.operation === 'create_event' ? 'EVENT' : 'TASK', location: value.location?.slice(0, 500) ?? null, importance, urgency, priorityScore: Number((importance * .6 + urgency * .4).toFixed(2)), status: 'TODO', sphereId: value.sphereId, notifyBeforeMinutes: value.operation === 'create_reminder' ? 0 : Math.round(value.notifyBeforeMinutes ?? 0), aiNotificationsEnabled: value.operation === 'create_reminder' ? false : true } });
       return { ok: true, operation: value.operation, itemId: item.id, report: `Создано ${value.operation === 'create_reminder' ? 'напоминание' : value.operation === 'create_event' ? 'событие' : 'задача'} «${item.title}».` };

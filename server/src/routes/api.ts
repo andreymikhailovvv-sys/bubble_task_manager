@@ -8,7 +8,7 @@ import { plannerGoalsService } from '../services/planner-goals.service.js';
 import { getAssistantSettingsProposal, applyAssistantSettingsProposal } from '../services/assistant-settings-proposal.service.js';
 import { getMascotWardrobe, equipMascotSkin } from '../services/mascot-wardrobe.service.js';
 import { requireSubscriptionFeature, SubscriptionAccessError, type PremiumFeature } from '../services/subscription-access.service.js';
-import { setAdminSubscription, setAdminSubscriptionAllowance, AdminSubscriptionError } from '../services/admin-subscription.service.js';
+import { setAdminSubscription, setAdminSubscriptionAllowance, resetAdminDailySubscriptionLimit, AdminSubscriptionError } from '../services/admin-subscription.service.js';
 import { getSubscriptionPlanByKey as getLimitPlan } from '../config/subscription-plans.js';
 import { createLiveVoiceTicket } from '../services/ai-live-voice.service.js';
 import { mergeChatProjectSnapshots, canonicalizeTelegramAssistantProjects, canonicalizeMailAssistantProjects } from '../lib/ai-chat-project-sync.js';
@@ -926,6 +926,11 @@ apiRouter.get('/credit-packs', async (_req, res) => {
   res.json(await creditPacksResponse());
 });
 
+apiRouter.get('/planner/task-completion-rewards',requireAuth,asyncHandler(async(req,res)=>{
+ const userId=req.user!.id;res.set('Cache-Control','no-store');
+ const grants=await prisma.aiRequestRatingGrant.findMany({where:{userId,requestKey:{startsWith:'tasks-completed:'},createdAt:{gte:new Date(Date.now()-86400000)}},select:{id:true,requestKey:true},orderBy:{createdAt:'asc'}});
+ res.json({userId,rewards:grants.map(grant=>({id:grant.id,scope:grant.requestKey.startsWith('tasks-completed:daily:')?'daily':'all',bonus:grant.requestKey.startsWith('tasks-completed:daily:')?5:10}))});
+}));
 apiRouter.get('/planner/strike',requireAuth,asyncHandler(async(req,res)=>{res.set('Cache-Control','no-store');res.json(await getPlannerStrike(req.user!.id));}));
 apiRouter.get('/planner/achievements',requireAuth,asyncHandler(async(req,res)=>{res.json(await getPlannerAchievements(req.user!.id));}));
 apiRouter.post('/planner/achievements/focus',requireAuth,asyncHandler(async(req,res)=>{
@@ -1418,6 +1423,11 @@ apiRouter.post('/admin/users/:userId/subscription-allowance', asyncHandler(async
   }catch(error){if(error instanceof AdminSubscriptionError){res.status(error.status).json({error:error.message});return;}throw error;}
 }));
 
+apiRouter.post('/admin/users/:userId/subscription-daily-reset',asyncHandler(async(req,res)=>{
+ if(!requireAdminPassword(req,res))return;
+ try{const result=await resetAdminDailySubscriptionLimit({userId:req.params.userId,expectedPeriod:req.body?.expectedPeriod,requestId:String(req.body?.requestId??''),reason:req.body?.reason??''});res.set('Cache-Control','no-store');res.json(result);}
+ catch(error){if(error instanceof AdminSubscriptionError){res.status(error.status).json({error:error.message});return;}throw error;}
+}));
 apiRouter.post('/admin/users/:userId/subscription-history', asyncHandler(async (req, res) => {
   if (!requireAdminPassword(req, res)) return;
   const history = await prisma.adminSubscriptionChange.findMany({
@@ -2665,6 +2675,7 @@ apiRouter.put('/ai-chat/projects', requireAuth, asyncHandler(async (req, res) =>
       ...(existingPairs.length ? { NOT: { OR: existingPairs } } : {})
     }
   });
+  await prisma.aiPinnedChatMemory.deleteMany({where:{userId:req.user!.id,scope:{startsWith:'general:[',notIn:existingPairs.map(pair=>'general:'+JSON.stringify([pair.projectId,pair.chatId]))}}});
   res.json({ projects: mergedProjects });
 }));
 

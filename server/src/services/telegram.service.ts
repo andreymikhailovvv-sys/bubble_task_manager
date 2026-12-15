@@ -1,3 +1,5 @@
+import { computeNextRecurringDueDate } from './task.service.js';
+import { grantTaskCompletionRewards } from './ai-request-rating.service.js';
 import { taskAttachmentService } from './task-attachment.service.js';
 import { habitScheduledOnLocalDay } from '../lib/habit-notification-schedule.js';
 import { authService } from '../auth/auth.service.js';
@@ -1666,7 +1668,7 @@ const handleCallback = async (update: TelegramUpdate) => {
   if (action === 'snooze_subtask') {
     const subtask = await prisma.task.findFirst({
       where: { id: resolvedTaskId, userId, parentTaskId: { not: null } },
-      select: { id: true, parentTaskId: true }
+      select: { id: true, parentTaskId: true,dueDate:true }
     });
     if (!subtask?.parentTaskId) {
       await answerCallback(callback.id, 'Подзадача не найдена');
@@ -1805,9 +1807,10 @@ ${escapeHtml(habit.icon || '✨')} ${escapeHtml(habit.name)}`);
     const completed = await prisma.$transaction(async (tx) => {
       const parentTask = await tx.task.findFirst({
         where: { id: resolvedTaskId, userId },
-        select: { id: true, parentTaskId: true }
+        select: { id: true, parentTaskId: true, taskType:true,status:true,dueDate:true }
       });
       if (!parentTask) return null;
+      const completedDueDates:(Date|null)[]=[parentTask.dueDate];
 
       await tx.task.update({
         where: { id: parentTask.id },
@@ -1816,12 +1819,15 @@ ${escapeHtml(habit.icon || '✨')} ${escapeHtml(habit.name)}`);
 
       let childCount = 0;
       if (!parentTask.parentTaskId) {
+        const children=await tx.task.findMany({where:{parentTaskId:parentTask.id,userId,status:{not:'DONE'}},select:{dueDate:true}});
+        completedDueDates.push(...children.map(child=>child.dueDate));
         const result = await tx.task.updateMany({
           where: { parentTaskId: parentTask.id, userId, status: { not: 'DONE' } },
           data: { status: 'DONE', telegramNotifiedAt: null }
         });
         childCount = result.count;
       }
+      if(parentTask.taskType==='TASK'&&parentTask.status!=='DONE')await grantTaskCompletionRewards(tx,userId,completedDueDates);
       return { taskId: parentTask.id, childCount };
     });
     if (completed) {
@@ -1859,7 +1865,7 @@ ${escapeHtml(habit.icon || '✨')} ${escapeHtml(habit.name)}`);
   if (action === 'done_subtask') {
     const subtask = await prisma.task.findFirst({
       where: { id: resolvedTaskId, userId, parentTaskId: { not: null } },
-      select: { id: true, parentTaskId: true }
+      select: { id: true, parentTaskId: true, dueDate: true }
     });
     if (!subtask?.parentTaskId) {
       await answerCallback(callback.id, 'Подзадача не найдена');
@@ -1873,6 +1879,7 @@ ${escapeHtml(habit.icon || '✨')} ${escapeHtml(habit.name)}`);
         data: { status: 'DONE', telegramNotifiedAt: null }
       });
       if (result.count) {
+        await grantTaskCompletionRewards(tx,userId,[subtask.dueDate]);
         const root = await tx.task.findFirst({
           where: { id: parentTaskId, userId, aiMonitoringEnabled: true,
             parentTaskId: null, collaborationId: null, status: { not: 'DONE' }, taskType: 'TASK' },
@@ -2149,7 +2156,7 @@ export const telegramService = {
       },
       select: {
         id: true, title: true, userId: true, dueDate: true,
-        telegramNotifiedAt: true,
+        telegramNotifiedAt: true,isRecurring:true,recurrenceJson:true,recurrenceUntil:true,
         user: { select: { telegramChatId: true } }
       }
     });
@@ -2162,7 +2169,16 @@ export const telegramService = {
       const eventKey = `reminder:${reminder.id}:${reminder.dueDate.toISOString()}`;
       await createSystemNotificationUnlessExists(prisma, existingReminderNotifications,
         { userId: reminder.userId, taskId: reminder.id, eventKey, content });
-      if (!BOT_TOKEN || !reminder.user.telegramChatId || reminder.telegramNotifiedAt) continue;
+      const advance=async()=>{
+        if(!reminder.isRecurring||!reminder.dueDate)return;
+        const rule=reminder.recurrenceJson as Parameters<typeof computeNextRecurringDueDate>[0]|null;
+        if(!rule)return;
+        try{const next=computeNextRecurringDueDate({...rule,until:reminder.recurrenceUntil?.toISOString()??rule.until},now);
+          await prisma.task.updateMany({where:{id:reminder.id,dueDate:reminder.dueDate,isRecurring:true,status:{not:'DONE'}},data:next?{dueDate:next,telegramNotifiedAt:null}:{status:'DONE',telegramNotifiedAt:null}});
+        }catch(error){console.warn('[Reminder] invalid recurrence',reminder.id,error);}
+      };
+      if (!BOT_TOKEN || !reminder.user.telegramChatId) {await advance();continue;}
+      if(reminder.telegramNotifiedAt){if(now.getTime()-reminder.telegramNotifiedAt.getTime()>120000)await advance();continue;}
       // Atomic claim prevents two active scheduler replicas from sending twice.
       const claimed = await prisma.task.updateMany({
         where: { id: reminder.id, userId: reminder.userId, taskType: 'REMINDER',
@@ -2173,6 +2189,7 @@ export const telegramService = {
       try {
         const sent = await sendMessage(reminder.user.telegramChatId, escapeHtml(content));
         if (!sent) throw new Error('Telegram API did not accept reminder');
+        await advance();
       } catch (error) {
         console.error('[Telegram] reminder delivery failed', { reminderId: reminder.id, error });
         await prisma.task.updateMany({
@@ -2332,6 +2349,17 @@ export const telegramService = {
           }
         }
       }
+    }
+
+    // Advance elapsed calendar events after their notification path. A recurring
+    // event does not require the user to manually mark an appointment completed.
+    const elapsedEvents=await prisma.task.findMany({where:{taskType:'EVENT',isRecurring:true,status:{not:'DONE'},collaborationId:null,parentTaskId:null,dueDate:{lte:now}},select:{id:true,dueDate:true,recurrenceJson:true,recurrenceUntil:true}});
+    for(const event of elapsedEvents){
+      const rule=event.recurrenceJson as Parameters<typeof computeNextRecurringDueDate>[0]|null;
+      if(!rule||!event.dueDate)continue;
+      try{const next=computeNextRecurringDueDate({...rule,until:event.recurrenceUntil?.toISOString()??rule.until},now);
+        await prisma.task.updateMany({where:{id:event.id,dueDate:event.dueDate,isRecurring:true,status:{not:'DONE'}},data:next?{dueDate:next,telegramNotifiedAt:null}:{status:'DONE',telegramNotifiedAt:null}});
+      }catch(error){console.warn('[Event] invalid recurrence',event.id,error);}
     }
 
     // The persisted notification feed powers Android and browser delivery.

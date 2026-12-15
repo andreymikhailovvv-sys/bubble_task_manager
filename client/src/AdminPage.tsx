@@ -220,6 +220,14 @@ export default function AdminPage() {
     return () => { alive = false; };
   }, [selectedUserId, password, subscriptionHistoryRevision]);
 
+  async function resetDailyLimit(){
+    if(!selectedUser||subscriptionUpdating||!activePlan(selectedUser))return;
+    const target=selectedUser;
+    if(!window.confirm('Сбросить дневной лимит этого пользователя? Недельный и месячный расход, открытые резервы, баланс и срок подписки не изменятся.'))return;
+    setSubscriptionUpdating(true);setError('');setSubscriptionNotice('');
+    try{const result=await api.adminResetDailySubscriptionLimit({password,userId:target.id,expectedPeriod:target.aiCreditsPeriod,requestId:crypto.randomUUID(),reason:subscriptionReason});setUsers(prev=>prev.map(user=>user.id===result.user.id?{...user,...result.user}:user));setSubscriptionHistoryRevision(v=>v+1);setSubscriptionNotice('Дневной лимит сброшен. Недельный и месячный лимиты сохранены.');}
+    catch(error){setError(error instanceof Error?error.message:'Не удалось сбросить дневной лимит');}finally{setSubscriptionUpdating(false);}
+  }
   async function updateAllowance(){
     if(!selectedUser||subscriptionUpdating||!activePlan(selectedUser))return;
     const target=selectedUser;
@@ -581,6 +589,7 @@ export default function AdminPage() {
                     <div>Источник: {selectedUser.aiCreditsPeriod.startsWith('admin-subscription:') ? 'Администратор' : selectedUser.aiCreditsPeriod.startsWith('subscription:') ? 'Оплата' : '—'}</div>
                     <div>Остаток лимита: {(selectedUser.aiIncludedCreditsMilli / 1000).toLocaleString('ru-RU')}</div>
                     {activePlan(selectedUser)&&<div>Общий лимит: {((selectedUser.subscriptionAllowanceMilli||PLAN_CREDITS[selectedUser.subscriptionPlan]*1000)/1000).toLocaleString('ru-RU')} <button type="button" disabled={subscriptionUpdating} onClick={()=>void updateAllowance()} className="ml-2 rounded-md border border-cyan-400/40 px-2 py-1 text-cyan-200">Изменить лимит</button></div>}
+                    {activePlan(selectedUser)&&<div className="col-span-2"><button type="button" disabled={subscriptionUpdating} onClick={()=>void resetDailyLimit()} className="rounded-md border border-cyan-400/40 px-3 py-2 text-cyan-200">Сбросить дневной лимит</button></div>}
                     <div>Бонусные: {(selectedUser.aiBonusCreditsMilli / 1000).toLocaleString('ru-RU')}</div>
                     <div>Купленные: {(selectedUser.aiPurchasedCreditsMilli / 1000).toLocaleString('ru-RU')}</div>
                   </div>

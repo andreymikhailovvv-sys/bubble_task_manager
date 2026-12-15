@@ -109,3 +109,10 @@ test('financial repeats default to the operation date each month and preserve da
   assert.deepEqual(rule.slots, [{ time: '09:00', monthDay: 27 }]);
   assert.deepEqual(defaultEconomicRecurrence('2026-10-31', 'Europe/Riga').slots, [{ time: '09:00', monthDay: 31 }]);
 });
+
+test('yearly rules preserve the selected calendar date and local time',()=>{
+ const annual=buildManualRecurrence('YEARLY',[{time:'09:15',month:12,monthDay:15}],'Europe/Moscow');
+ assert.equal(annual.schedule.rrule,'FREQ=YEARLY');
+ assert.deepEqual(annual.schedule.slots,[{time:'09:15',monthDay:15,month:12}]);
+ assert.throws(()=>buildManualRecurrence('YEARLY',[{time:'09:00',month:4,monthDay:31}],'Europe/Moscow'));
+});

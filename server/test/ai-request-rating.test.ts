@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { prisma } from '../src/db/prisma.js';
-import { AI_CHAT_RATING_BONUS, grantAiChatRequestRating, grantGoalCompletionRating, grantCompletedStageGoalRating, GOAL_COMPLETION_RATING_BONUS } from '../src/services/ai-request-rating.service.js';
+import { AI_CHAT_RATING_BONUS, grantAiChatRequestRating, grantGoalCompletionRating, grantTaskCompletionRewards, grantCompletedStageGoalRating, GOAL_COMPLETION_RATING_BONUS } from '../src/services/ai-request-rating.service.js';
 
 const read = (name: string) => readFile(new URL(name, import.meta.url), 'utf8');
 
@@ -113,4 +113,17 @@ test('goal reward is attached to progress mutations and the goals title is not r
  assert.ok(tasks.includes('await grantCompletedStageGoalRating(tx,finalTask.userId,finalTask.goalId)'));
  assert.ok(tasks.includes('WHERE "id" = ${currentTask.goalId} AND "userId" = ${currentTask.userId} FOR UPDATE'));
  assert.ok(!view.includes('<h2>Мои цели</h2>'));
+});
+
+test('daily and all-task completion award exactly 5 and 10 only once per day',async()=>{
+ const now=new Date('2026-12-15T12:00:00Z');
+ let score={efficiencyTaskScore:12,efficiencyHabitScore:3,efficiencyAiScore:4,efficiencyFocusScore:1,efficiencyScore:20,efficiencyLastActivityAt:now,timeZone:'UTC'};
+ const recorded=new Set<string>();
+ const items=[{status:'DONE',dueDate:now,parentTaskId:null,collaboration:null},{status:'TODO',dueDate:new Date('2026-12-16T12:00:00Z'),parentTaskId:null,collaboration:null}];
+ const tx={$queryRaw:async()=>[],user:{findUnique:async()=>score,update:async({data}:any)=>{score={...score,...data};}},task:{findMany:async()=>items},aiRequestRatingGrant:{createMany:async({data}:any)=>{const key=data[0].requestKey;if(recorded.has(key))return {count:0};recorded.add(key);return {count:1};}}} as any;
+ await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,25);
+ await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,25);
+ items[1].status='DONE';await grantTaskCompletionRewards(tx,'u',[items[1].dueDate],now);assert.equal(score.efficiencyScore,35);
+ await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,35);
+ assert.equal(recorded.size,2);
 });

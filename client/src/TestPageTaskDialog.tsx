@@ -35,7 +35,7 @@ const reminders = [
 const periods: Array<{value:RecurrencePeriod;label:string}> = [
   {value:'DAILY',label:'Каждый день'},
   {value:'WEEKLY',label:'Каждую неделю'},
-  {value:'MONTHLY',label:'Каждый месяц'}
+  {value:'MONTHLY',label:'Каждый месяц'}, {value:'YEARLY',label:'Каждый год'}
 ];
 function localDate(value?:string|null) {
   if(!value)return '';
@@ -175,7 +175,7 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
           {recurring&&<div className="tp-task-recurrence">
             <div className="tp-task-settings-row"><label htmlFor="tp-task-period"><span className="tp-task-field-icon" style={{background:'var(--tp-edit)'}} aria-hidden="true"><Clock3 size={15}/></span>Периодичность</label>
               <select id="tp-task-period" className="tp-task-native-select" value={period}
-                onChange={e=>{setPeriod(e.target.value as RecurrencePeriod);setRuleChanged(true);}}>
+                onChange={e=>{const next=e.target.value as RecurrencePeriod;setPeriod(next);if(next==='YEARLY')setSlots(old=>[{time:old[0]?.time||'09:00',month:Number(dueDate.slice(5,7))||1,monthDay:Number(dueDate.slice(8,10))||1}]);setRuleChanged(true);}}>
                 {periods.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}
               </select></div>
             {slots.map((slot,index)=><div key={index} className="tp-task-repeat-slot">
@@ -186,9 +186,10 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
                 value={slot.weekday||1} onChange={e=>editSlot(index,{weekday:Number(e.target.value)})}>
                 {recurrenceWeekdays.map(w=><option key={w.value} value={w.value}>{w.label}</option>)}
               </select>}
-              {period==='MONTHLY'&&<select className="tp-task-native-select" aria-label="Число месяца"
+              {period==='YEARLY'&&<select className="tp-task-native-select" aria-label="Месяц года" value={slot.month||1} onChange={e=>editSlot(index,{month:Number(e.target.value),monthDay:Math.min(slot.monthDay||1,new Date(Date.UTC(2024,Number(e.target.value),0)).getUTCDate())})}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</select>}
+              {(period==='MONTHLY'||period==='YEARLY')&&<select className="tp-task-native-select" aria-label="Число месяца"
                 value={slot.monthDay||1} onChange={e=>editSlot(index,{monthDay:Number(e.target.value)})}>
-                {Array.from({length:31},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}
+                {Array.from({length:period==='YEARLY'?new Date(Date.UTC(2024,slot.month||1,0)).getUTCDate():31},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}
               </select>}
               <button type="button" title="Удалить повторение" aria-label="Удалить повторение" disabled={slots.length===1}
                 onClick={()=>{setSlots(items=>items.filter((_,i)=>i!==index));setRuleChanged(true);}}><Trash2 size={16}/></button>

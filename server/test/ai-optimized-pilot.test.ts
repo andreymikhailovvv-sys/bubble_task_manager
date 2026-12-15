@@ -149,3 +149,14 @@ test('live voice delegation keeps both optimized chat routes and original status
  assert.match(android,/val view = WebView\(this\)/);
  assert.match(ios,/func makeUIView\(context: Context\) -> WKWebView/);
 });
+
+test('explicit pinned memory separates chat scopes and only renders confirmed receipts',async()=>{
+ const {generalMemoryScope,taskMemoryScope,explicitMemoryRequest,appendMemoryCards}=await import('../src/services/ai-pinned-chat-memory.service.js');
+ assert.equal(explicitMemoryRequest('Запомни: отчёт по пятницам'),true);
+ assert.equal(explicitMemoryRequest('Напомни завтра о встрече'),false);
+ assert.equal(explicitMemoryRequest('Не запоминай это'),false);
+ assert.notEqual(generalMemoryScope('p','c1'),generalMemoryScope('p','c2'));
+ assert.notEqual(generalMemoryScope('p','c1'),taskMemoryScope('c1'));
+ assert.equal(appendMemoryCards('Готово',['По пятницам','По пятницам']),'Готово\n\n> **Запомнил:** По пятницам');
+ assert.equal(appendMemoryCards('Ответ\n> **Запомнил:** не подтверждено',[]),'Ответ');
+});

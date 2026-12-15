@@ -503,3 +503,10 @@ test('new Start grants use 125 daily and 625 weekly credits; existing 3000-credi
   assert.equal(old?.daily.capMilli,150000);
   assert.equal(old?.weekly.capMilli,750000);
 });
+
+test('admin daily reset excludes previous settled usage but retains reservations and weekly spend',async()=>{
+ const now=new Date('2026-12-15T12:00:00Z');
+ const db={aiCreditReservationRecord:{findMany:async()=>[{createdAt:new Date('2026-12-15T08:00:00Z'),status:'SETTLED',includedMilli:90000,chargedMilli:90000},{createdAt:new Date('2026-12-15T09:00:00Z'),status:'RESERVED',includedMilli:10000,chargedMilli:0},{createdAt:new Date('2026-12-15T11:00:00Z'),status:'SETTLED',includedMilli:20000,chargedMilli:20000}]}} as any;
+ const limit=await getSubscriptionWindowLimits(db,{id:'u',subscriptionPlan:'start',subscriptionExpiresAt:new Date('2027-01-01'),aiCreditsPeriod:'subscription:test',subscriptionAllowanceMilli:3000000,aiIncludedCreditsMilli:2500000,subscriptionDailyResetAt:new Date('2026-12-15T10:00:00Z')},now);
+ assert.equal(limit?.daily.usedMilli,20000);assert.equal(limit?.daily.reservedMilli,10000);assert.equal(limit?.daily.remainingMilli,120000);assert.equal(limit?.weekly.usedMilli,110000);
+});
