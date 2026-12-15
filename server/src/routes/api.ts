@@ -902,11 +902,11 @@ apiRouter.get(['/auth/yandex/callback','/auth/vk/callback'], asyncHandler(async 
     const identity = await fetchIdentity(flow, req.query.code, req.query.device_id);
     const user = await finishIdentity(flow, identity, req.user?.id ?? null, authService.resolveDeviceId(req), req.ip);
     setAuthCookies(res, user);
-    res.redirect('/?externalAuth=success');
+    res.redirect('/?enter=1&externalAuth=success');
   } catch (error) {
     const reason = error instanceof Error && ['email_conflict','account_conflict','use_link','session_changed','invalid_state'].includes(error.message) ? error.message : 'unavailable';
     console.warn('[Auth/RussianID] callback rejected', provider, reason);
-    res.redirect('/?externalAuth='+reason);
+    res.redirect('/?enter=1&externalAuth='+reason);
   }
 }));
 apiRouter.get('/auth/google', (req, res, next) => {
@@ -1031,7 +1031,7 @@ apiRouter.patch('/user/profile', requireAuth, async (req, res) => {
   // A Telegram-linked account is an authenticated account as well, even
   // when it was created before we required an email/username.
   // Telegram Mini App logs in via signed initData and receives the same JWT.
-  if (!user || !(user.username || user.email || user.googleSub || user.telegramChatId)) {
+  if (!user || !(user.username || user.email || user.googleSub || user.telegramChatId || user.yandexSub || user.vkSub)) {
     res.status(403).json({ error: 'Настройки профиля доступны только для аккаунта' });
     return;
   }

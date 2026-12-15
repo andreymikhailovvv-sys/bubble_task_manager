@@ -1,3 +1,4 @@
+import { RussianIdButtons } from './components/RussianIdButtons';
 import { registerVisiblePlannerWorkspace } from './lib/browser-system-notifications';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
@@ -1080,6 +1081,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     }
   };
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
+  useEffect(()=>{if(!isWebRuntime)return;const open=(event:Event)=>{setAuthError(null);setAuthModalMode((event as CustomEvent).detail==='register'?'register':'login');};window.addEventListener('btm:open-auth',open);return()=>window.removeEventListener('btm:open-auth',open);},[isWebRuntime]);
   const [authLogin, setAuthLogin] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [accountEmailDraft, setAccountEmailDraft] = useState('');
@@ -1497,6 +1499,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     || currentUser?.username?.trim()
     || currentUser?.email?.trim()
     || currentUser?.googleSub
+    || currentUser?.yandexLinked || currentUser?.vkLinked
     || (isTelegramRuntime && currentUser?.id)
   );
   const accountDisplayName = currentUser?.name?.trim()
@@ -4657,6 +4660,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                         }}>Ввести код подтверждения</button>
                     ) : null}
                     {accountEmailMessage ? <p className="mb-2 text-xs text-sky-500" role="status">{accountEmailMessage}</p> : null}
+                    {isWebRuntime&&currentUser&&<RussianIdButtons user={currentUser} link/>}
                     {isWebRuntime ? (
                       <button type="button" className="surface-muted w-full rounded-xl px-3 py-2 text-sm text-primary"
                         onClick={() => void logout()} disabled={logoutSubmitting}>{logoutSubmitting ? 'Выходим…' : 'Выйти'}</button>
@@ -6543,6 +6547,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                   <span>Я согласен на обработку персональных данных. <a href="/legal/consent" target="_blank" rel="noreferrer" className="text-sky-300 underline">Прочитать согласие</a></span>
                 </label>
               ) : null}
+              <RussianIdButtons consentAccepted={authModalMode==='register'?authConsentAccepted:undefined}/>
               {authError ? <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{authError}</p> : null}
               <button type="submit" disabled={authSubmitting} className="w-full rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
                 {authSubmitting ? 'Подождите…' : authModalMode === 'login' ? 'Войти' : 'Зарегистрироваться'}
