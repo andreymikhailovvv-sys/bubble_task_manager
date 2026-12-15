@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { readTaskAssistantNdjson } from '../../client/src/lib/api.js';
 import { validateUploadedImage, selectUploadedImageForEdit } from '../src/services/ai-user-image-input.js';
 
 const upload = (name: string, mimeType: string, bytes: Buffer) => ({
@@ -46,10 +47,35 @@ test('failed task image edits show original error and leave prompt and file for 
     readFile(new URL('../../client/src/lib/api.ts', import.meta.url), 'utf8'),
   ]);
   assert.match(controller, /writeStreamEvent\(\{ type: 'error', message \}\)/);
-  assert.match(api, /if \(event\.type === 'error'\) throw new Error\(event\.message\)/);
+  // Upload-progress streaming must preserve the same error message and quota code.
+  assert.match(api, /event\.type === 'error'\) throw streamStorageError\(event\.message \|\| 'Ошибка чата ИИ',\s*event\.code\)/);
+  assert.match(api, /new Error\(message\) as ApiError;\s*error\.code\s*=\s*code/);
   assert.match(web, /error instanceof Error && error\.message\.trim\(\)/);
   assert.match(web, /setAiPendingFiles\(\(current\) => current\.length \? current : aiPendingFiles\)/);
   assert.match(web, /setFocusAiPendingFiles\(\(current\) => current\.length \? current : focusAiPendingFiles\)/);
   assert.match(mini, /setAiPendingFiles\(\(current\) => current\.length \? current : aiPendingFiles\)/);
   assert.match(mini, /setAiDialogByTask\(\(prev\) => \(\{[\s\S]*?\[openedTask\.id\]: \[\.\.\.nextDialog, \{ role: 'assistant', content: message \}\]/);
+});
+
+test('task chat streaming preserves original image errors and storage quota codes', async () => {
+  const cases = [
+    { message: 'Не удалось обработать изображение. Попробуйте PNG.' },
+    { message: 'Лимит вложений исчерпан', code: 'ATTACHMENT_STORAGE_LIMIT' },
+    { message: 'Для загрузки вложений войдите в аккаунт', code: 'GUEST_ATTACHMENT_STORAGE_LIMIT' },
+  ];
+  for (const payload of cases) {
+    const bytes = new TextEncoder().encode(JSON.stringify({ type: 'error', ...payload }) + '\n');
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    await assert.rejects(readTaskAssistantNdjson(stream), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, payload.message);
+      assert.equal((error as Error & { code?: string }).code, payload.code);
+      return true;
+    });
+  }
 });
