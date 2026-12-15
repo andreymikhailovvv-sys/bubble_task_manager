@@ -3,10 +3,13 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../src/db/prisma.js';
 import { personalAiWriteTarget } from '../src/lib/personal-ai-storage-mode.js';
-import { saveConversationUploads, AI_CHAT_ATTACHMENT_RETENTION_BYTES } from '../src/services/ai-conversation-attachments.service.js';
+import { saveConversationUploads } from '../src/services/ai-conversation-attachments.service.js';
 import { createGeneratedAiFile, hydrateAiFile } from '../src/services/personal-ai-object.service.js';
 import { wordDocumentService } from '../src/services/word-document.service.js';
 import { excelWorkbookService } from '../src/services/excel-workbook.service.js';
+import { getPersonalStorageUsage, TaskAttachmentQuotaError } from '../src/services/personal-storage-quota.service.js';
+import { deletePersonalFiles, listPersonalFiles } from '../src/services/personal-file-manager.service.js';
+import { taskAttachmentService } from '../src/services/task-attachment.service.js';
 import { drainPersonalTaskCleanup } from '../src/services/personal-task-object.service.js';
 
 test('AI activation is independent of task mode and canary is allowlisted', () => {
@@ -71,26 +74,35 @@ test('PostgreSQL + mock S3: generated files, retained uploads, duplicate message
     assert.equal(upload.contentBase64,'');
     assert.equal((await hydrateAiFile('ai-uploads',upload)).contentBase64,'YWJj');
     assert.equal(await prisma.personalTaskObjectReservation.count({where:{userId:owner.id}}),0);
-    // Retention must enqueue deletion for an expired S3 upload, not just delete its row.
-    // Establish a deterministic order: new upload > filler > legacy > expired S3.
-    // The existing greedy retention policy skips oversized candidates, so an
-    // accidentally newer legacy file would cause the filler itself to be skipped.
-    await prisma.aiConversationAttachment.updateMany({where:{userId:owner.id,objectKey:null},data:{createdAt:new Date(1000)}});
-    await prisma.aiConversationAttachment.update({where:{id:upload.id},data:{createdAt:new Date(0)}});
-    const filler=await prisma.aiConversationAttachment.create({data:{userId:owner.id,projectId:'project',chatId:'chat',messageId:randomUUID(),ordinal:0,fileName:'quota fixture',mimeType:'text/plain',size:AI_CHAT_ATTACHMENT_RETENTION_BYTES-3,contentBase64:'fixture',createdAt:new Date(2000)}});
-    const newestMessageId=randomUUID();
-    await saveConversationUploads({...scope,messageId:newestMessageId});
-    assert.equal(await prisma.aiConversationAttachment.findUnique({where:{id:upload.id}}),null);
-    const retained=await prisma.aiConversationAttachment.findMany({where:{userId:owner.id},select:{id:true,messageId:true,size:true}});
-    assert.equal(retained.length,2);
-    assert.ok(retained.some(row=>row.id===filler.id));
-    assert.ok(retained.some(row=>row.messageId===newestMessageId));
-    assert.equal(retained.reduce((sum,row)=>sum+row.size,0),AI_CHAT_ATTACHMENT_RETENTION_BYTES);
+    // The limit spans task uploads, generated documents and chat uploads.
+    // Pre-existing files must remain intact when a new upload is rejected.
+    const task=await prisma.task.create({data:{userId:owner.id,title:'Quota test'}});
+    const usage=await getPersonalStorageUsage(owner.id);
+    assert.equal(usage.plan,'free');
+    assert.equal(usage.categories.reduce((n,c)=>n+c.usedBytes,0),usage.usedBytes);
+    const filler=await prisma.taskAttachment.create({data:{userId:owner.id,taskId:task.id,name:'quota fixture',mimeType:'text/plain',size:usage.limitBytes-usage.usedBytes,contentBase64:'fixture'}});
+    const previousPuts=putCount;
+    await assert.rejects(saveConversationUploads({...scope,messageId:randomUUID()}),TaskAttachmentQuotaError);
+    await assert.rejects(createGeneratedAiFile({data:generated,select}),TaskAttachmentQuotaError);
+    assert.equal(putCount,previousPuts);
+    assert.ok(await prisma.aiConversationAttachment.findUnique({where:{id:upload.id}}));
+    assert.ok(await prisma.aiGeneratedDocument.findUnique({where:{id:png.id}}));
+    assert.equal((await deletePersonalFiles(other.id,{kind:'chat',ids:[upload.id]})).deletedCount,0);
+    const page=await listPersonalFiles(owner.id,{kind:'chat',search:'test.txt',sort:'size'});
+    assert.ok(page.files.some(f=>f.id===upload.id));
+    assert.equal((await deletePersonalFiles(owner.id,{kind:'chat',ids:[upload.id]})).deletedCount,1);
     const deletion=await prisma.personalTaskObjectReservation.findUniqueOrThrow({where:{objectKey:upload.objectKey!}});
     assert.equal(deletion.state,'CLEANUP');
     await drainPersonalTaskCleanup();
     assert.ok(![...objects.keys()].some(key=>key.endsWith(upload.objectKey!)));
-    await prisma.aiConversationAttachment.delete({where:{id:filler.id}});
+    await prisma.taskAttachment.delete({where:{id:filler.id}});
+    // Guests have a real 5 MiB quota in the database fallback path too.
+    const guest=await prisma.user.create({data:{deviceId:randomUUID()}});
+    try{
+      const guestTask=await prisma.task.create({data:{userId:guest.id,title:'Guest task'}});
+      const size=5*1024*1024+1;
+      await assert.rejects(taskAttachmentService.create(guestTask.id,guest.id,{name:'guest.txt',mimeType:'text/plain',size,contentBase64:Buffer.alloc(size,97).toString('base64')}), (error:unknown)=>error instanceof TaskAttachmentQuotaError && error.code==='GUEST_ATTACHMENT_STORAGE_LIMIT');
+    }finally{await prisma.user.delete({where:{id:guest.id}});}
     // Ambiguous failed write must remain reserved until cleanup.
     failPut=true;
     await assert.rejects(createGeneratedAiFile({data:generated,select}));
