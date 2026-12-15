@@ -8,7 +8,8 @@ test('general AI returns Economic confirmation chips instead of redirecting to O
   const controller=read('../src/controllers/ai.controller.ts');
   assert.match(tools,/economicProposals=await Promise\.all\(saved\.map/);
   assert.match(tools,/getEconomicProposalView\(input\.userId,item\.id\)/);
-  assert.match(tools,/\), economicProposals, telegramSendDraft/);
+  assert.match(tools,/\), remembered, economicProposals, telegramSendDraft/);
+  assert.match(tools,/if\(result\.ok\)remembered\.push\(result\.content\)/);
   assert.match(controller,/economicProposals: result\.economicProposals/);
   assert.doesNotMatch(tools,/Откройте вкладку «Экономыч» → «Обзор»/);
   assert.doesNotMatch(tools,/Предложение ожидает подтверждения в Экономыч → Обзор/);
