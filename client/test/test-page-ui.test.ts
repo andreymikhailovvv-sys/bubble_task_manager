@@ -1169,3 +1169,19 @@ test('notes navigation clears an old explicit note request and mascot retains on
  assert.ok(notes.includes('const justOpened = boardOpen && !previousBoardOpen.current'));
  assert.ok(notes.includes('if (justOpened && !editing) void reload()'));
 });
+
+test('provider consent is validated on click and linked marks do not alter centering',()=>{
+ const buttons=read('../src/components/RussianIdButtons.tsx');
+ const css=read('../src/components/RussianIdButtons.css');
+ assert.match(buttons,/if\(!accepted\)\{setConsentError\(true\);return;\}/);
+ assert.match(buttons,/disabled=\{!!busy\|\|!!linked\(provider\)\}/);
+ assert.match(buttons,/if\(accepted\)setConsentError\(false\)/);
+ assert.match(buttons,/rid-provider-content/);
+ assert.match(buttons,/rid-linked/);
+ assert.match(css,/\.rid-check\{position:absolute;/);
+ assert.match(css,/\.rid-provider\.rid-linked\{[^}]*background:/);
+ assert.match(buttons,/\/auth-icons\//);
+ assert.match(testPage,/tp-dialog tp-auth-dialog/);
+ assert.match(styles,/\.tp-root \.tp-account-heading\{justify-content:flex-start/);
+ assert.match(styles,/\.tp-account-heading>\.tp-account-edit\{[^}]*min-height:37px/);
+});
