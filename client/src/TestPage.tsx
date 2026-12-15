@@ -128,6 +128,8 @@ export default function TestPage() {
   const [error, setError] = useState('');
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [authError,setAuthError]=useState('');
+  useEffect(()=>{setAuthError('');},[authMode]);
   const [registrationVerify,setRegistrationVerify]=useState(false);
   const [registrationNotice,setRegistrationNotice]=useState('');
   const pendingVerificationSeen=useRef<string|null>(null);
@@ -678,10 +680,11 @@ export default function TestPage() {
   };
   const submitAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if(authBusy)return;
     setAuthBusy(true);
-    setError('');
+    setAuthError('');
     try {
-      if (authMode === 'register' && !authForm.consent) throw new Error('Для регистрации необходимо принять условия сервиса.');
+      if (authMode === 'register' && !authForm.consent) throw new Error('Необходимо согласиться на обработку персональных данных и принять условия сервиса.');
       const result = authMode === 'register'
         ? await api.register({ login: authForm.login.trim(), password: authForm.password, name: authForm.name.trim(), email: authForm.email.trim(), consentAccepted: true })
         : await api.login({ login: authForm.login.trim(), password: authForm.password });
@@ -693,7 +696,7 @@ export default function TestPage() {
       }
       if(result.user.plannerWorkspaceMode==='professional'&&window.location.pathname==='/'){window.location.assign('/professional');return;}
       await refresh();
-    } catch (cause) { setError(errorText(cause)); }
+    } catch (cause) { setAuthError(errorText(cause)); }
     finally { setAuthBusy(false); }
   };
   useEffect(() => {
@@ -1195,17 +1198,24 @@ export default function TestPage() {
       </div>
     </section></div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{integrationOpen&&<TestPageIntegrationsDialog onClose={()=>setIntegrationOpen(false)}/>}</TestPageWindowPresence>
-    <TestPageWindowPresence>{authMode && <div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setAuthMode(null); }}><section className="tp-dialog" role="dialog" aria-modal="true" aria-label={authMode === 'login' ? 'Вход' : 'Регистрация'}><header><div><span className="tp-eyebrow">ПЛАНИРОВЫЧ AI</span><h2>{authMode === 'login' ? 'Вход в аккаунт' : 'Регистрация'}</h2></div><button onClick={() => setAuthMode(null)} aria-label="Закрыть"><X size={19}/></button></header>
-      <form className="tp-dialog-content tp-auth-form" onSubmit={submitAuth}>{error && <p className="tp-alert" role="alert">{error}</p>}{authMode === 'register' && <><label>Имя<input required value={authForm.name} onChange={event => setAuthForm(f => ({...f,name:event.target.value}))}/></label><label>Email<input required type="email" value={authForm.email} onChange={event => setAuthForm(f => ({...f,email:event.target.value}))}/></label></>}
-      <label>{authMode==='login'?'Логин или подтверждённая почта':'Логин'}<input required autoComplete="username" value={authForm.login} onChange={event => setAuthForm(f => ({...f,login:event.target.value}))}/></label>
-      <label>Пароль<input required type="password" minLength={authMode === 'register' ? 6 : undefined} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={authForm.password} onChange={event => setAuthForm(f => ({...f,password:event.target.value}))}/></label>
-      {authMode==='login'&&<a className="tp-forgot-password" href="/auth/email?mode=forgot">Забыли пароль?</a>}
-      {authMode==='register'&&<p className="tp-auth-password-hint">Пароль: не менее 6 символов. 300 тестовых ИИ-кредитов начисляются после подтверждения почты.</p>}
-      {authMode === 'register' && <label className="tp-consent"><input type="checkbox" checked={authForm.consent} onChange={event => setAuthForm(f => ({...f,consent:event.target.checked}))}/> Согласен с <a href="/legal/terms" target="_blank" rel="noreferrer">условиями сервиса</a> и <a href="/legal/privacy" target="_blank" rel="noreferrer">обработкой данных</a></label>}
-      <RussianIdButtons consentAccepted={authMode==='register'?authForm.consent:undefined}/>
-      <button type="submit" className="tp-primary" disabled={authBusy}>{authBusy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
-      <button type="button" className="tp-auth-switch" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Создать аккаунт' : 'Уже есть аккаунт? Войти'}</button>
-      </form></section></div>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{authMode && <div className="tp-overlay" onMouseDown={event => { if (!authBusy&&event.target === event.currentTarget) setAuthMode(null); }}>
+      <section className="tp-dialog tp-auth-dialog" role="dialog" aria-modal="true" aria-labelledby="tp-auth-title">
+        <header><div><h2 id="tp-auth-title">{authMode==='login'?'Вход в аккаунт':'Создать аккаунт'}</h2><p>{authMode==='login'?'Продолжите планирование в своём аккаунте.':'Сохраните задачи и откройте все возможности Планировыча.'}</p></div><button type="button" disabled={authBusy} onClick={()=>setAuthMode(null)} aria-label="Закрыть"><X size={19}/></button></header>
+        <div className="tp-dialog-content tp-auth-content">
+          <form className="tp-auth-form" onSubmit={submitAuth}>
+            {authMode==='register'&&<div className="tp-auth-fields"><label>Имя<input required autoComplete="name" placeholder="Ваше имя" value={authForm.name} onChange={event=>setAuthForm(f=>({...f,name:event.target.value}))}/></label><label>Электронная почта<input required type="email" autoComplete="email" placeholder="name@example.com" value={authForm.email} onChange={event=>setAuthForm(f=>({...f,email:event.target.value}))}/></label></div>}
+            <label>{authMode==='login'?'Логин или подтверждённая почта':'Логин'}<input required autoComplete="username" placeholder={authMode==='login'?'Введите логин или почту':'Придумайте логин'} value={authForm.login} onChange={event=>setAuthForm(f=>({...f,login:event.target.value}))}/></label>
+            <label>Пароль<input required type="password" minLength={authMode==='register'?6:undefined} autoComplete={authMode==='login'?'current-password':'new-password'} placeholder={authMode==='register'?'Не менее 6 символов':'Введите пароль'} value={authForm.password} onChange={event=>setAuthForm(f=>({...f,password:event.target.value}))}/></label>
+            {authMode==='login'&&<a className="tp-forgot-password" href="/auth/email?mode=forgot">Забыли пароль?</a>}
+            {authMode==='register'&&<><p className="tp-auth-password-hint">300 пробных ИИ-кредитов после подтверждения почты.</p><label className="tp-consent"><input type="checkbox" checked={authForm.consent} onChange={event=>{setAuthForm(f=>({...f,consent:event.target.checked}));if(event.target.checked)setAuthError(current=>current.startsWith('Необходимо согласиться')?'':current);}}/><span>Согласен на <a href="/legal/consent" target="_blank" rel="noreferrer">обработку персональных данных</a> и принимаю <a href="/legal/terms" target="_blank" rel="noreferrer">условия сервиса</a>.</span></label></>}
+            {authError&&<p className="tp-alert tp-auth-error" role="alert">{authError}</p>}
+            <button type="submit" className="tp-primary tp-auth-submit" disabled={authBusy}>{authBusy?'Подождите…':authMode==='login'?'Войти':'Зарегистрироваться'}</button>
+          </form>
+          <RussianIdButtons key={authMode} consentAccepted={authMode==='register'?authForm.consent:undefined}/>
+          <div className="tp-auth-switch-row"><span>{authMode==='login'?'Нет аккаунта?':'Уже есть аккаунт?'}</span><button type="button" className="tp-auth-switch" disabled={authBusy} onClick={()=>setAuthMode(authMode==='login'?'register':'login')}>{authMode==='login'?'Зарегистрироваться':'Войти'}</button></div>
+        </div>
+      </section>
+    </div>}</TestPageWindowPresence>
     {user&&<EmailVerificationDialog open={registrationVerify&&!!user.registrationPending} alternative={<RussianIdButtons user={user} link/>} email={user.pendingEmail||user.email||''} initialNotice={registrationNotice} onClose={()=>setRegistrationVerify(false)} onVerified={async()=>{setRegistrationVerify(false);await refresh();}}/>}
     {busy && <div className="tp-saving" role="status"><Loader2 className="tp-spin" size={16}/> Сохраняем…</div>}
   </div>;
