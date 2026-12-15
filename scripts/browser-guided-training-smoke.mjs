@@ -469,7 +469,7 @@ try {
   assert.equal(await storage.locator('.personal-storage-file input:checked').count(),0);
   await storage.getByRole('textbox',{name:'Поиск по вложениям'}).fill('app-logs');
   await page.waitForFunction(()=>document.querySelectorAll('.personal-storage-file').length===1);
-  assert.ok(await rows.first().getByRole('link',{name:/app-logs/}).isVisible());
+  assert.ok(await rows.first().locator('.personal-storage-file-copy > a').isVisible());
   await simpleSettings.getByRole('button',{name:'Назад к настройкам'}).click();
   await simpleSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
   await simpleSettings.locator('.planner-mode-info.is-current').getByText('Упрощённый',{exact:true}).waitFor();

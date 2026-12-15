@@ -164,7 +164,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
       {page?.files.map(file=><article className="personal-storage-file" key={fileKey(file)} data-selected={selectedKeys.has(fileKey(file))}>
         <input className="personal-storage-checkbox" type="checkbox" aria-label={'Выбрать '+file.name} checked={selectedKeys.has(fileKey(file))} disabled={busy} onChange={event=>{setConfirmation(null);setSelected(old=>event.target.checked?[...old,file]:old.filter(item=>fileKey(item)!==fileKey(file)));}}/>
         <FilePreview file={file}/>
-        <div className="personal-storage-file-copy"><a href={api.personalFileDownloadUrl(file)} download={file.name} title={file.name}>{file.name}</a><small title={source(file)}>{source(file)}</small><small>{formatStorageMiB(file.size)} · {new Date(file.createdAt).toLocaleDateString('ru-RU')}</small></div>
+        <div className="personal-storage-file-copy"><a className="profile-attachment-file-link mt-1" href={api.personalFileDownloadUrl(file)} download={file.name} title={file.name}>{file.name}</a><small title={source(file)}>{source(file)}</small><small>{formatStorageMiB(file.size)} · {new Date(file.createdAt).toLocaleDateString('ru-RU')}</small></div>
         <div className="personal-storage-file-actions">
           <button type="button" title="Показать источник" aria-label={'Показать источник '+file.name} className="personal-storage-button personal-storage-show" disabled={busy} onClick={()=>void showSource(file)}><ArrowUpRight size={15}/><span>Показать</span></button>
           <a className="personal-storage-icon" href={api.personalFileDownloadUrl(file)} download={file.name} title="Скачать" aria-label={'Скачать '+file.name}><ArrowDownToLine size={17}/></a>
