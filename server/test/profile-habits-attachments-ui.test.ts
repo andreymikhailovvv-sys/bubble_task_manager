@@ -102,3 +102,19 @@ test('Android habits group by schedule and keep centers unfilled while progress 
   assert.doesNotMatch(legacyRing, /done -> baseColor|if \(done\) Color\.White|border = if \(done\)/);
   assert.match(ui, /habitEmojiCompletionFilter\(scheduledToday && amount>=target\)/);
 });
+
+test('personal file manager keeps three independent category filters, bounded rows and exact source anchors', () => {
+  const ui=read('../../client/src/components/AttachmentStorageSettings.tsx');
+  const css=read('../../client/src/styles.css');
+  const source=read('../../client/src/lib/personalFileSource.ts');
+  assert.match(ui,/useState<Category\[\]>\(\['task','chat','ai'\]\)/);
+  assert.match(ui,/label: 'Вложения ИИ в чате', kinds: \['image', 'document'\]/);
+  assert.match(ui,/setSelected\(\[\.\.\.result.values\(\)\]\)/);
+  assert.match(ui,/ids.slice\(i,i\+100\)/);
+  assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css,/grid-template-columns:18px 44px minmax\(0,1fr\) auto/);
+  assert.match(css,/white-space:nowrap; overflow:hidden; text-overflow:ellipsis/);
+  assert.match(source,/message.id===file.messageId/);
+  assert.match(source,/message.generatedDocument\?\.id===file.id/);
+  assert.match(source,/scrollIntoView\(/);
+});

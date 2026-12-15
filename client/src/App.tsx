@@ -42,7 +42,7 @@ import { TaskCompletionReportDialog } from './components/TaskCompletionReportDia
 import { TaskAiEmptyState } from './components/TaskAiEmptyState';
 import { CustomSelect } from './components/CustomSelect';
 import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
-import type { OpenPersonalFileSource } from './lib/personalFileSource';
+import { findPersonalFileMessage, type OpenPersonalFileSource } from './lib/personalFileSource';
 import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type SubscriptionPlan, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
 import { calcScore, getTaskCoefficient, type BubbleRankingMode } from './lib/layout';
 import { resolveSphereIcon } from './lib/sphereIcons';
@@ -5095,10 +5095,10 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     setGeneralAiSearchQuery('');
     const project=aiChatProjects.find(p=>(!file.projectId||p.id===file.projectId)&&p.chats.some(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id)));
     const chat=project?.chats.find(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id));
-    if(chat&&project){
+    if(chat&&project&&findPersonalFileMessage(chat.messages,file)>=0){
       setIsSettingsOpen(false);setIsProfileModalOpen(false);setActiveAiChatProjectId(project.id);setActiveAiChatId(chat.id);setIsAiChatOpen(true);return true;
     }
-    if(file.chatId===QUICK_AI_CHAT_ID||quickAiChatMessages.some(m=>m.generatedDocument?.id===file.id)){
+    if(file.chatId===QUICK_AI_CHAT_ID&&findPersonalFileMessage(quickAiChatMessages,file)>=0){
       setIsSettingsOpen(false);setIsProfileModalOpen(false);setActiveAiChatProjectId(aiChatProjects[0]?.id??'');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);return true;
     }
     return false;

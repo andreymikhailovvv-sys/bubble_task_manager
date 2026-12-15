@@ -46,6 +46,14 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   const [search,setSearch]=useState('');
   const [sort,setSort]=useState('newest');
   const [filtersOpen,setFiltersOpen]=useState(false);
+  const filterRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!filtersOpen)return;
+    const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!filterRef.current?.contains(event.target))setFiltersOpen(false);};
+    const key=(event:KeyboardEvent)=>{if(event.key==='Escape')setFiltersOpen(false);};
+    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);
+    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);};
+  },[filtersOpen]);
   const [offset,setOffset]=useState(0);
   const [page,setPage]=useState<{files:PersonalFile[];nextOffset:number|null}|null>(null);
   const [selected,setSelected]=useState<PersonalFile[]>([]);
@@ -67,7 +75,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   const choose=(category:Category)=>{resetSelection();setActive(current=>current.includes(category)?current.filter(id=>id!==category):[...current,category]);};
   const selectAll=async()=>{
     if(busy||!kindKey||!page)return;
-    setBusy(true);setError('');setNotice('');
+    setBusy(true);setConfirmation(null);setError('');setNotice('');
     try{
       const result=new Map<string,PersonalFile>();
       let cursor:number|null=0;
@@ -131,15 +139,15 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
         const checked=active.includes(id);
         return <button key={id} type="button" disabled={busy} aria-pressed={checked} className="personal-storage-category" onClick={()=>choose(id)}>
           <span className="personal-storage-category-top"><Icon size={18}/><span className="personal-storage-category-check">{checked&&<Check size={13}/>}</span></span>
-          <strong>{label}</strong><small>{total?count+' · '+formatStorageMiB(bytes):'…'}</small>
+          <strong>{label}</strong><small>{total?count+' '+(count%100>=11&&count%100<=14?'файлов':count%10===1?'файл':count%10>=2&&count%10<=4?'файла':'файлов')+' · '+formatStorageMiB(bytes):'…'}</small>
         </button>;
       })}
     </div>
     <div className="personal-storage-toolbar" role="group" aria-label="Управление вложениями">
       <label className="personal-storage-search"><Search size={16}/><input aria-label="Поиск по вложениям" placeholder="Поиск вложений" value={search} disabled={busy} onChange={event=>{resetSelection();setSearch(event.target.value);}}/></label>
-      <button type="button" className="personal-storage-button" disabled={busy||!selected.length} onClick={()=>setSelected([])}>Снять выделение</button>
+      <button type="button" className="personal-storage-button" disabled={busy||!selected.length} onClick={()=>{setSelected([]);setConfirmation(null);}}>Снять выделение</button>
       <button type="button" className="personal-storage-button" disabled={busy||!page?.files.length} onClick={()=>void selectAll()}>Выделить все</button>
-      <div className="personal-storage-filter">
+      <div ref={filterRef} className="personal-storage-filter">
         <button type="button" className="personal-storage-button personal-storage-filter-trigger" title="Фильтры и сортировка" aria-label="Фильтры и сортировка" aria-expanded={filtersOpen} disabled={busy} onClick={()=>setFiltersOpen(open=>!open)}><SlidersHorizontal size={16}/></button>
         {filtersOpen&&<div className="personal-storage-filter-menu" role="group" aria-label="Сортировка файлов" onKeyDown={event=>{if(event.key==='Escape')setFiltersOpen(false);}}>
           {([{id:'newest',label:'Сначала новые'},{id:'oldest',label:'Сначала старые'},{id:'size',label:'По размеру'}]).map(option=><button type="button" key={option.id} aria-pressed={sort===option.id} onClick={()=>{if(sort!==option.id){resetSelection();setSort(option.id);}setFiltersOpen(false);}}>{option.label}{sort===option.id&&<Check size={14}/>}</button>)}
@@ -154,7 +162,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
     {page===null&&!error?<p role="status">Загрузка файлов…</p>:page&&!page.files.length?<p>{active.length?'Файлы не найдены.':'Выберите хотя бы одну категорию.'}</p>:null}
     <div className="personal-storage-list">
       {page?.files.map(file=><article className="personal-storage-file" key={fileKey(file)} data-selected={selectedKeys.has(fileKey(file))}>
-        <input className="personal-storage-checkbox" type="checkbox" aria-label={'Выбрать '+file.name} checked={selectedKeys.has(fileKey(file))} disabled={busy} onChange={event=>setSelected(old=>event.target.checked?[...old,file]:old.filter(item=>fileKey(item)!==fileKey(file)))}/>
+        <input className="personal-storage-checkbox" type="checkbox" aria-label={'Выбрать '+file.name} checked={selectedKeys.has(fileKey(file))} disabled={busy} onChange={event=>{setConfirmation(null);setSelected(old=>event.target.checked?[...old,file]:old.filter(item=>fileKey(item)!==fileKey(file)));}}/>
         <FilePreview file={file}/>
         <div className="personal-storage-file-copy"><a href={api.personalFileDownloadUrl(file)} download={file.name} title={file.name}>{file.name}</a><small title={source(file)}>{source(file)}</small><small>{formatStorageMiB(file.size)} · {new Date(file.createdAt).toLocaleDateString('ru-RU')}</small></div>
         <div className="personal-storage-file-actions">
