@@ -1440,6 +1440,14 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [aiChatRenameDraft, setAiChatRenameDraft] = useState('');
   const [subtaskOrderMap, setSubtaskOrderMap] = useState<Record<string, string[]>>({});
   const [habits, setHabits] = useState<Habit[]>([]);
+  useEffect(()=>{
+    const complete=(event:Event)=>{
+      const detail=(event as CustomEvent<{userId:string;habitId:string}>).detail;
+      if(detail.userId===currentUser?.id)setHabits(current=>current.some(habit=>habit.id===detail.habitId)?current.filter(habit=>habit.id!==detail.habitId):current);
+    };
+    window.addEventListener('btm:habit-completed',complete);
+    return()=>window.removeEventListener('btm:habit-completed',complete);
+  },[currentUser?.id]);
   const [subtaskFilterMode, setSubtaskFilterMode] = useState<SubtaskFilterMode>('urgency');
   const [subtaskAuthorFilterByTaskId, setSubtaskAuthorFilterByTaskId] = useState<Record<string, string | null>>({});
   const [isSubtaskFilterOpen, setIsSubtaskFilterOpen] = useState(false);

@@ -885,7 +885,7 @@ export default function TestPage() {
               <TestPageAchievements key={user.id} progress={achievementProgress} error={achievementError} onReward={wardrobe.showReward}/>
             </div>
             <div className="tp-overview-duo">
-              <TestPageHabits key={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
+              <TestPageHabits key={user.id} userId={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
               <TestPageRating user={user}/>
             </div>
 

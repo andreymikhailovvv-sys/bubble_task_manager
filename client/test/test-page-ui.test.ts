@@ -1155,3 +1155,14 @@ test('calendar subtasks retain neutral surfaces and show the parent sector only 
   assert.ok(!base.includes('--tp-calendar-task-color')&&!hover.includes('--tp-calendar-task-color'));
  }
 });
+
+
+test('notes navigation clears an old explicit note request and mascot retains only its accessible name',()=>{
+ assert.ok(testPage.includes('setRequestedNote(null);setSection(key)'));
+ assert.ok(testPage.includes('onRequestedNoteDismissed={()=>setRequestedNote(null)}'));
+ assert.ok(!testPage.includes('title="Чат с Плаником"'));
+ assert.ok(testPage.includes('aria-label="Открыть чат с Плаником"'));
+ const notes=read('../src/components/StandaloneNotesWorkspace.tsx');
+ assert.ok(notes.includes('const justOpened = boardOpen && !previousBoardOpen.current'));
+ assert.ok(notes.includes('if (justOpened && !editing) void reload()'));
+});

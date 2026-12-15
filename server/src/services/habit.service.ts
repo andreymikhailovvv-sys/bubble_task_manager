@@ -174,7 +174,8 @@ const ensureHabitDurationCompletion = async (habit: Awaited<ReturnType<typeof pr
       _sum: { amount: true }
     });
     if ((total._sum.amount ?? 0) >= habit.totalRepeatTarget) {
-      return prisma.habit.update({ where: { id: habit.id }, data: { isAutoCompleted: true, autoCompletedAt: new Date() } });
+      await prisma.habit.updateMany({where:{id:habit.id,userId:habit.userId,isArchived:false,isAutoCompleted:false,finishedAt:null,durationMode:'REPEAT_COUNT',totalRepeatTarget:habit.totalRepeatTarget},data:{isAutoCompleted:true,autoCompletedAt:new Date()}});
+      return prisma.habit.findUniqueOrThrow({where:{id:habit.id}});
     }
   }
 
