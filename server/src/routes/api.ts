@@ -1,3 +1,4 @@
+import { createMarketingLink, getMarketingAnalytics } from '../services/marketing-links.service.js';
 import { getDatabaseMonitoring } from '../services/database-monitoring.service.js';
 import { validatePlannerAiText } from '../lib/planner-data-limits.js';
 import { listPersonalFiles, deletePersonalFiles, getPersonalQuickFileContext } from '../services/personal-file-manager.service.js';
@@ -1164,6 +1165,17 @@ const requireAdminPassword = (req: any, res: any): boolean => {
   return true;
 };
 
+apiRouter.post('/admin/marketing/stats',asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  res.json(await getMarketingAnalytics(req.body?.period,req.body?.slug));
+}));
+apiRouter.post('/admin/marketing/links',asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  try {res.status(201).json(await createMarketingLink(req.body));}
+  catch(error){if(error instanceof TypeError){res.status(400).json({error:error.message});return;}throw error;}
+}));
 apiRouter.post('/admin/storage/personal-policy', asyncHandler(async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   if(!requireAdminPassword(req,res))return;
