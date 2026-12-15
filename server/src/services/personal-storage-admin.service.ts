@@ -1,5 +1,6 @@
 import { migrationStatus } from './personal-storage-migration.service.js';
 import { personalAiWriteSettings } from '../lib/personal-ai-storage-mode.js';
+import { readStoragePolicy } from '../lib/personal-storage-policy.js';
 import { sharedStorageCapacity } from '../lib/shared-storage-capacity.js';
 import { personalTaskWriteSettings } from '../lib/personal-task-storage-mode.js';
 import { prisma } from '../db/prisma.js';
@@ -67,7 +68,7 @@ export async function getPersonalStorageAdminStatus() {
   const pendingBytes = safeNumber(pending?.bytes ?? 0n);
   const cleanupBytes = safeNumber(cleanup?.bytes ?? 0n);
   const accountedS3Bytes = personal.reduce((n, row) => n + row.s3Bytes, business.reservedBytes + pendingBytes + cleanupBytes);
-  const capacityBytes = sharedStorageCapacity();
+  const capacityBytes = (await readStoragePolicy(prisma)).capacityBytes ?? sharedStorageCapacity();
   const { mode, canaryUsers, unsupportedWriteMode } = personalTaskWriteSettings();
   const ai = personalAiWriteSettings();
   return {

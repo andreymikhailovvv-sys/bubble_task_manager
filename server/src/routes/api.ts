@@ -1,3 +1,5 @@
+import { listPersonalFiles, deletePersonalFiles } from '../services/personal-file-manager.service.js';
+import { getStoragePolicyAdmin, updateStoragePolicyAdmin } from '../services/personal-storage-policy-admin.service.js';
 import { getCleanupStatus, controlCleanup, CleanupControlError } from '../services/personal-storage-cleanup.service.js';
 import { getStorageBackupStatus, controlStorageBackup, configureIncrementalBackup, StorageBackupControlError } from '../services/storage-backup.service.js';
 import { controlPersonalMigration, MigrationControlError } from '../services/personal-storage-migration.service.js';
@@ -1160,6 +1162,16 @@ const requireAdminPassword = (req: any, res: any): boolean => {
   return true;
 };
 
+apiRouter.post('/admin/storage/personal-policy', asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  try {
+    res.json(req.body?.policy===undefined?await getStoragePolicyAdmin():await updateStoragePolicyAdmin(req.body.policy));
+  } catch(error) {
+    if(error instanceof TypeError){res.status(400).json({error:error.message});return;}
+    throw error;
+  }
+}));
 apiRouter.post('/admin/storage/status', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!requireAdminPassword(req, res)) return;
@@ -2194,6 +2206,15 @@ apiRouter.get('/ai-chat/uploaded-attachments/:messageId/:ordinal/download', requ
     'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Type-Options': 'nosniff'
   });
   res.send(Buffer.from(hydrated.contentBase64, 'base64'));
+}));
+apiRouter.get('/user/files', requireAuth, asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  try{res.json(await listPersonalFiles(req.user!.id,req.query));}
+  catch(error){if(error instanceof TypeError){res.status(400).json({error:error.message});return;}throw error;}
+}));
+apiRouter.post('/user/files/delete',requireAuth,mailOrigin,asyncHandler(async(req,res)=>{
+  try{res.json(await deletePersonalFiles(req.user!.id,req.body));}
+  catch(error){if(error instanceof TypeError){res.status(400).json({error:error.message});return;}throw error;}
 }));
 apiRouter.get('/user/attachments/storage', requireAuth, asyncHandler(taskAttachmentController.storage));
 apiRouter.get('/user/attachments', requireAuth, asyncHandler(taskAttachmentController.listOwned));
