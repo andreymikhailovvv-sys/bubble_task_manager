@@ -2421,3 +2421,21 @@ model DatabaseSizeSample {
   bytes BigInt
   sampledAt DateTime
 }
+
+// Aggregated marketing navigation statistics; no individual visitor identifiers.
+model MarketingLink {
+  slug String @id
+  label String
+  createdAt DateTime @default(now())
+  dailyClicks MarketingDailyClick[]
+}
+
+model MarketingDailyClick {
+  slug String
+  link MarketingLink @relation(fields: [slug], references: [slug], onDelete: Cascade)
+  day String
+  source String
+  clicks Int @default(0)
+  @@id([slug, day, source])
+  @@index([day])
+}
