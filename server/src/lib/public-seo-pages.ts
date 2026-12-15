@@ -9,6 +9,7 @@ const SEO_PAGE_DIRECTORIES: Record<string, string> = {
   '/task-manager/': 'task-manager',
   '/ai-planner/': 'ai-planner',
   '/welcome/': 'welcome',
+  '/economych/': 'economych',
   // APK page is intentionally independent of the main React entrypoint.
   '/android': 'android'
 };
@@ -32,7 +33,7 @@ export const createPublicSeoPagesMiddleware = (clientDist: string): RequestHandl
   }
 
   // The canonical URLs have trailing slashes. Preserve campaign query parameters.
-  if (req.path === '/task-manager' || req.path === '/ai-planner' || req.path === '/welcome') {
+  if (req.path === '/task-manager' || req.path === '/ai-planner' || req.path === '/welcome' || req.path === '/economych') {
     const queryStart = req.originalUrl.indexOf('?');
     const query = queryStart === -1 ? '' : req.originalUrl.slice(queryStart);
     res.redirect(301, `${req.path}/${query}`);
