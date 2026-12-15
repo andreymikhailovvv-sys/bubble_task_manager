@@ -648,7 +648,7 @@ export type MascotWardrobeState = { userId:string; rank:number; expiresAt:string
 export const api = {
   getAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)),
   applyAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)+'/apply',{method:'POST'}),
-  getTaskCompletionRewards:()=>request<{userId:string;rewards:{id:string;scope:'daily'|'all';bonus:number}[]}>('/api/planner/task-completion-rewards'),
+  getTaskCompletionRewards:()=>request<{userId:string;rewards:{id:string;scope:'daily'|'all';bonus:number}[];habitCompletions?:{id:string;habitId:string;title:string;completedAt:string;automatic:boolean}[]}>('/api/planner/task-completion-rewards'),
   getPlannerStrike: () => request<import('./strikeMode').StrikeStatus>('/api/planner/strike'),
   getPlannerAchievements: () => request<import('./achievementChanges').AchievementProgress>('/api/planner/achievements'),
   recordAchievementFocus: (sessionId:string,action:'start'|'tick'|'stop') => request<{accepted:boolean}>('/api/planner/achievements/focus',{method:'POST',body:JSON.stringify({sessionId,action})}),
@@ -938,11 +938,11 @@ export const api = {
   createHabit: (payload: Partial<Habit>) => request<Habit>('/api/habits', { method: 'POST', body: JSON.stringify(payload) }),
   updateHabit: (id: string, payload: Partial<Habit>) => request<Habit>(`/api/habits/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   completeHabit: (id: string, payload: { dateKey: string; amount?: number; completedAt?: string }) =>
-    request<Habit>(`/api/habits/${id}/complete`, { method: 'POST', body: JSON.stringify(payload) }),
+    request<Habit>(`/api/habits/${id}/complete`, { method: 'POST', body: JSON.stringify(payload) }).then(habit=>{if(habit.isAutoCompleted&&typeof window!=='undefined')window.dispatchEvent(new Event('btm:habit-completion-changed'));return habit;}),
   uncompleteHabit: (id: string, payload: { dateKey: string; amount?: number }) =>
     request<Habit>(`/api/habits/${id}/uncomplete`, { method: 'POST', body: JSON.stringify(payload) }),
   finishHabit: (id: string) =>
-    request<{ ok: true; finishedAt: string }>(`/api/habits/${id}/finish`, { method: 'POST' }),
+    request<{ ok: true; finishedAt: string }>(`/api/habits/${id}/finish`, { method: 'POST' }).then(result=>{if(typeof window!=='undefined')window.dispatchEvent(new Event('btm:habit-completion-changed'));return result;}),
   deleteHabit: (id: string) => request<{ ok: true }>(`/api/habits/${id}`, { method: 'DELETE' }),
   getInsights: () => request<{ id: string; text: string }[]>('/api/dashboard/insights'),
   getAttachmentStorage: () => request<AttachmentStorage>('/api/user/attachments/storage'),

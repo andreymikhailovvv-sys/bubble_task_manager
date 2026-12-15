@@ -169,8 +169,12 @@ export function StandaloneNotesWorkspace({ userId, requestedNote, mode = 'widget
 
   // Refresh when the board is opened: notes may have been created by AI or
   // Telegram since the widget first loaded.
+  const previousBoardOpen = useRef(boardOpen);
   useEffect(() => {
-    if (boardOpen && !editing) void reload();
+    const justOpened = boardOpen && !previousBoardOpen.current;
+    previousBoardOpen.current = boardOpen;
+    // The account effect already loads on mount. Only refresh on a real reopen.
+    if (justOpened && !editing) void reload();
   }, [boardOpen, reload]);
 
   useEffect(() => {
