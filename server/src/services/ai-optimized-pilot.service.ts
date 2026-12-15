@@ -2,9 +2,13 @@ import { labDateBound,labDateKey } from './code-mode-lab-read-quality.js';
 import { normalizePlannerDueDate } from './planner-due-date.service.js';
 import type { PlannerListInput,PlannerBatchActionInput } from './planner-tools.service.js';
 
-/** Fail closed: no global rollout, no roles, no wildcard, no client override. */
-export function optimizedPilotAccess(userId:string|undefined,enabled=process.env.AI_OPTIMIZED_ENABLED,owner=process.env.AI_OPTIMIZED_USER_ID){
-  return enabled==='true'&&!!userId&&!!owner&&owner.trim()===userId&&!owner.includes(',')&&owner!=='*';
+/** Default architecture for every authenticated interactive chat.
+ * This is a routing decision, not an authorization check. Existing owner,
+ * subscription and operation checks still run in the actual handlers.
+ * The private lab and autonomous task monitoring keep their own paths.
+ */
+export function optimizedChatEnabled(userId:string|undefined,context:{lab?:boolean;background?:boolean}={}){
+  return !!userId&&!context.lab&&!context.background;
 }
 export const PILOT_SUMMARY_TOOL={type:'function',name:'get_task_summary',strict:true,description:'Краткая карточка задачи: ID, название, статус, срок и родитель. Для выбора родителя новой подзадачи достаточно search_tasks или этой карточки. Полное описание и подзадачи — get_task, если действительно нужны.',parameters:{type:'object',additionalProperties:false,required:['id'],properties:{id:{type:'string'}}}} as const;
 export const PILOT_BULK_TOOL={type:'function',name:'bulk_reschedule_tasks',strict:true,description:'Подготовить перенос ВСЕХ просроченных активных обычных задач и подзадач без отдельного перечисления ID. Не включает события, напоминания, завершённые задачи. Используй только для явной просьбы перенести все просроченные задачи без дополнительных фильтров. Сохраняет существующее локальное время, если preserveTime=true; иначе конец дня, time=HH:mm переопределяет время. Дата today/tomorrow/YYYY-MM-DD. Карточка ожидает подтверждения или действующей настройки автоприменения.',parameters:{type:'object',additionalProperties:false,required:['date','preserveTime','time'],properties:{date:{type:'string'},preserveTime:{type:'boolean'},time:{type:['string','null']}}}} as const;

@@ -20,7 +20,7 @@ import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type Telegram
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
 import { requiresNoteCreation } from './ai-create-note.service.js';
-import { optimizedPilotAccess,selectPilotTools,pilotToolSelection,expandPilotTools } from './ai-optimized-pilot.service.js';
+import { optimizedChatEnabled,selectPilotTools,pilotToolSelection,expandPilotTools } from './ai-optimized-pilot.service.js';
 import { TASK_RUN_CODE_TOOL } from './ai-production-code-mode.service.js';
 import { createTaskChatWorkspaceTools, TASK_CHAT_WORKSPACE_TOOL_NAMES } from './task-chat-workspace-tools.service.js';
 import { selectRequiredPersonalLookup } from './ai-personal-search-intent.js';
@@ -2395,7 +2395,7 @@ export const aiAssistantService = {
             ? 'Для ЭТОГО запроса сервер предоставил инструмент web_search. Можешь использовать его, если нужны актуальные внешние факты; поиск НЕ обязателен. Не говори, что у тебя нет доступа к интернету. Поиск оплачивается только при реальном вызове.'
             : 'В ЭТОМ запросе веб-поиск недоступен из-за отсутствия резерва кредитов. Не утверждай, что весь сервис лишён интернета; уточни, что поиск в этом запросе не удалось оплатить.' }
         ];
-        const taskPilot=optimizedPilotAccess(input.userId)&&!autonomousMonitoring&&input.billingFeature!=='task_monitoring';
+        const taskPilot=optimizedChatEnabled(input.userId,{background:autonomousMonitoring||input.billingFeature==='task_monitoring'});
         const taskSelected=taskPilot?selectPilotTools(question,undefined,{recentText:trimmedHistory.slice(-4).map(item=>String(item.content??'').slice(-1000)).join('\n'),hasUploads:hasAttachments})??new Set<string>():undefined;
         if(taskSelected){
           if(!autonomousMonitoring&&explicitMemoryRequest(question))taskSelected.add('remember_chat_information');

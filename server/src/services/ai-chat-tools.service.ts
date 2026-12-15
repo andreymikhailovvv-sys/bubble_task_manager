@@ -3,7 +3,7 @@ import { GOAL_TOOLS, plannerGoalsService, prepareGoalAction, sameGoalAction, typ
 import { isCodeModeLabTool, isLabHabitTool } from './code-mode-lab-policy.js';
 import type { SnapshotHabit, snapshotReaders } from './code-mode-lab-snapshot.js';
 import { PRODUCTION_RUN_CODE_TOOL,runProductionCode,samePreparedCodeAction } from './ai-production-code-mode.service.js';
-import { optimizedPilotAccess,selectPilotTools,usePilotPlannerReads,pilotToolSelection,expandPilotTools,PILOT_SUMMARY_TOOL,PILOT_BULK_TOOL,pilotDateFilters,pilotBulkActions,isBroadPilotReschedule } from './ai-optimized-pilot.service.js';
+import { optimizedChatEnabled,selectPilotTools,usePilotPlannerReads,pilotToolSelection,expandPilotTools,PILOT_SUMMARY_TOOL,PILOT_BULK_TOOL,pilotDateFilters,pilotBulkActions,isBroadPilotReschedule } from './ai-optimized-pilot.service.js';
 import { habitScheduledOnLocalDay } from '../lib/habit-notification-schedule.js';
 import { labDateKey, preparedScheduleFacts, summarizeLabHabits } from './code-mode-lab-read-quality.js';
 import { READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL, readAssistantSettings, prepareAssistantSettings } from './assistant-settings-proposal.service.js';
@@ -427,10 +427,10 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
   const rank = input.lab ? 0 : await getSubscriptionRank(input.userId);
   const planner = input.lab?.planner ?? plannerToolsService;
   const assistantReplyTools = input.assistantReplyContext ? [PREPARE_ASSISTANT_REPLY_TOOL, READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL] : [];
-  const pilotSelected=!input.lab&&optimizedPilotAccess(input.userId)?selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
+  const pilotSelected=optimizedChatEnabled(input.userId,{lab:!!input.lab})?(selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
     recentText:input.pilotRecentText,assistantKind:input.assistantReplyContext?.kind,hasUploads:!!input.fileTools?.uploads?.length,
     hasReferencedFiles:!!input.fileTools?.catalog.items.length&&/файл|вложени|документ|картин|изображени|скриншот|(?:этот|эту|его|её|ее)\s+(?:измени|исправь)|\[\[file/i.test(input.pilotQuestion??'')
-  }):null;
+  })??new Set<string>(input.requiredLookupTool?[input.requiredLookupTool]:[])):null;
   if (input.numberedImageEdit) pilotSelected?.add('generate_image');
   const remembered:string[]=[];
   const memoryEnabled=!input.lab&&!!input.memoryContext&&explicitMemoryRequest(input.memoryContext.question);
