@@ -2406,3 +2406,18 @@ model PersonalStoragePolicy {
   capacityBytes BigInt?
   updatedAt DateTime @updatedAt
 }
+
+// Internal counters maintained transactionally by PostgreSQL triggers.
+model PlannerTaskCounter {
+  scope String
+  key String
+  count Int
+  @@id([scope, key])
+  @@index([scope, count])
+}
+
+model DatabaseSizeSample {
+  day String @id
+  bytes BigInt
+  sampledAt DateTime
+}
