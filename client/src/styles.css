@@ -17563,4 +17563,5 @@ body[data-theme='dark'] .personal-storage-warning,.tp-dark .personal-storage-war
 .personal-storage-category-progress { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:7px; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--tp-text,var(--text-primary)); }
 .personal-storage-list-status { min-height:16px; font-size:11px; color:var(--tp-muted,var(--text-muted)); }
 .personal-storage-list[aria-busy=true] { opacity:.65; pointer-events:none; }
-.task-attachment-pill a, .task-attachment-pill button:first-child { color:var(--text-primary); }
+.task-attachment-pill a, .task-attachment-pill button:first-child { color:inherit; }
+.task-attachment-pill a:hover, .task-attachment-pill button:first-child:hover { color:inherit; }

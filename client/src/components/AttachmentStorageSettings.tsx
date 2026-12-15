@@ -108,7 +108,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
       }
       const origin=await resolvePersonalFileHistory(file);
       if(!origin){
-        if(file.category!=='deleted'&&(file.taskId||file.chatId)&&await onOpenSource?.(file)){revealPersonalFile(file);return;}
+        if((file.taskId||file.chatId)&&await onOpenSource?.(file)){revealPersonalFile(file);return;}
         setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;
       }
       if(await onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}

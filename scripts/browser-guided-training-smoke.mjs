@@ -462,6 +462,8 @@ try {
   const userCategory=cards.filter({hasText:'Пользовательские вложения в чате'});
   const beforeFilter=await simpleSettings.boundingBox();
   await userCategory.click();
+  assert.equal(await storage.locator('.personal-storage-list').getAttribute('aria-busy'),'true');
+  assert.equal(await rows.count(),4);
   await page.waitForFunction(()=>document.querySelectorAll('.personal-storage-file').length===3);
   const afterFilter=await simpleSettings.boundingBox();
   assert.ok(Math.abs(beforeFilter.height-afterFilter.height)<2&&Math.abs(beforeFilter.y-afterFilter.y)<2,'Storage window stays put');
@@ -479,7 +481,7 @@ try {
   storageNavigationSmoke=true;
   await rows.first().getByRole('button',{name:/Показать источник/}).click();
   await page.locator('.tp-focus-dialog').waitFor({state:'visible'});
-  await page.locator('.tp-focus-dialog').getByRole('button',{name:/Закрыть/}).first().click();
+  await page.locator('.tp-focus-dialog').getByRole('button',{name:'Закрыть',exact:true}).click();
   await simpleSettings.waitFor({state:'visible'});
   assert.equal(await storage.getByRole('textbox',{name:'Поиск по вложениям'}).inputValue(),'app-logs');
   await storage.getByRole('textbox',{name:'Поиск по вложениям'}).fill('Пользователь');
