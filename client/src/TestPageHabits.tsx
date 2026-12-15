@@ -44,7 +44,7 @@ function nextHabitWeekday(habit:Habit,key:string,timeZone:string){
   }return '';
 }
 const getAmount=(habit:Habit,key:string)=>habit.stats.find(stat=>stat.dateKey===key)?.amount||0;
-export function TestPageHabits({timeZone,onProgressChange,compact=false}:{timeZone:string;onProgressChange?:()=>void;compact?:boolean}) {
+export function TestPageHabits({timeZone,userId,onProgressChange,compact=false}:{timeZone:string;userId?:string;onProgressChange?:()=>void;compact?:boolean}) {
   const [habits,setHabits]=useState<Habit[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<string|null>(null);
@@ -64,6 +64,19 @@ export function TestPageHabits({timeZone,onProgressChange,compact=false}:{timeZo
     const interval=window.setInterval(()=>setClock(new Date()),60_000);
     return()=>window.clearInterval(interval);
   },[]);
+  useEffect(()=>{
+    if(!userId)return;
+    const complete=(event:Event)=>{
+      const detail=(event as CustomEvent<{userId:string;habitId:string;completedAt:string;automatic:boolean}>).detail;
+      if(detail.userId!==userId)return;
+      const update=(habit:Habit):Habit=>habit.id!==detail.habitId?habit:detail.automatic
+        ? {...habit,isAutoCompleted:true,autoCompletedAt:detail.completedAt}
+        : {...habit,isArchived:true,finishedAt:detail.completedAt};
+      setHabits(current=>current.map(update));setSelected(current=>current?update(current):current);
+    };
+    window.addEventListener('btm:habit-completed',complete);
+    return()=>window.removeEventListener('btm:habit-completed',complete);
+  },[userId]);
   const key=dateKey(timeZone,clock);
   const items=useMemo(()=>habits.filter(h=>!h.isArchived&&!h.finishedAt&&!h.isAutoCompleted),[habits]);
   const eligible=items.filter(h=>scheduled(h,key,timeZone,clock));

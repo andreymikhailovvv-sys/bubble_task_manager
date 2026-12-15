@@ -291,7 +291,7 @@ export default function TestMainPage() {
         <TestPageChat key={user!.id} theme={theme} tasks={tasks} spheres={spheres} onClose={() => deleteBlock(block.id)}
           onOpenTask={task => setEditing({ task })} onDataChanged={() => void refresh()}/>
       </div>;
-      case 'habits': return <div className="tm-habits-host"><TestPageHabits timeZone={timeZone}/></div>;
+      case 'habits': return <div className="tm-habits-host"><TestPageHabits userId={user?.id} timeZone={timeZone}/></div>;
       case 'upcoming': return <div className="tm-upcoming-host">
         <FullscreenUpcomingTasksPanel tasks={upcomingTasks} onOpenTask={task => setEditing({ task })}
           onComplete={task => toggleDone(task).catch(() => undefined)} />

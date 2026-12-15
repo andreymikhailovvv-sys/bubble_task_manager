@@ -132,33 +132,40 @@ const ensureHabitDurationCompletion = async (habit: Awaited<ReturnType<typeof pr
   if (habit.isAutoCompleted || habit.isArchived || habit.finishedAt) return habit;
 
   if (habit.durationMode === 'UNTIL_DATE' && habit.endDate && habit.endDate.getTime() <= Date.now()) {
-    const existingAutoCompletion = await prisma.habitCompletion.findFirst({
-      where: { habitId: habit.id, userId: habit.userId, source: 'AUTO_DURATION' }
-    });
-    if (!existingAutoCompletion) {
-      await prisma.habitCompletion.create({
-        data: {
-          habit: { connect: { id: habit.id } },
-          user: { connect: { id: habit.userId } },
-          amount: habit.targetCount,
-          dateKey: toDateKeyFromDate(habit.endDate),
-          completedAt: habit.endDate,
-          targetAtCompletion: habit.targetCount,
-          source: 'AUTO_DURATION',
-          recurrenceSnapshot: {
-            recurrenceType: habit.recurrenceType,
-            intervalDays: habit.intervalDays,
-            weekdays: habit.weekdays,
-            reminderTime: habit.reminderTime,
-            reminderTimes: normalizeReminderTimes(habit.reminderTimes, habit.reminderTime ? [habit.reminderTime] : []),
-            durationMode: habit.durationMode,
-            endDate: habit.endDate.toISOString(),
-            totalRepeatTarget: habit.totalRepeatTarget
-          }
-        }
+    const endDate=habit.endDate;
+    // Claim the duration transition before writing its automatic completion.
+    // Concurrent list/notice requests must not create duplicate history rows.
+    return prisma.$transaction(async tx=>{
+      const changed=await tx.habit.updateMany({where:{id:habit.id,userId:habit.userId,isAutoCompleted:false,isArchived:false,finishedAt:null,durationMode:'UNTIL_DATE',endDate:endDate},data:{isAutoCompleted:true,autoCompletedAt:new Date()}});
+      if(!changed.count)return tx.habit.findUniqueOrThrow({where:{id:habit.id}});
+      const existingAutoCompletion = await tx.habitCompletion.findFirst({
+        where: { habitId: habit.id, userId: habit.userId, source: 'AUTO_DURATION' }
       });
-    }
-    return prisma.habit.update({ where: { id: habit.id }, data: { isAutoCompleted: true, autoCompletedAt: new Date() } });
+      if (!existingAutoCompletion) {
+        await tx.habitCompletion.create({
+          data: {
+            habit: { connect: { id: habit.id } },
+            user: { connect: { id: habit.userId } },
+            amount: habit.targetCount,
+            dateKey: toDateKeyFromDate(endDate),
+            completedAt: endDate,
+            targetAtCompletion: habit.targetCount,
+            source: 'AUTO_DURATION',
+            recurrenceSnapshot: {
+              recurrenceType: habit.recurrenceType,
+              intervalDays: habit.intervalDays,
+              weekdays: habit.weekdays,
+              reminderTime: habit.reminderTime,
+              reminderTimes: normalizeReminderTimes(habit.reminderTimes, habit.reminderTime ? [habit.reminderTime] : []),
+              durationMode: habit.durationMode,
+              endDate: endDate.toISOString(),
+              totalRepeatTarget: habit.totalRepeatTarget
+            }
+          }
+        });
+      }
+      return tx.habit.findUniqueOrThrow({where:{id:habit.id}});
+    });
   }
 
   if (habit.durationMode === 'REPEAT_COUNT' && habit.totalRepeatTarget) {
@@ -167,7 +174,8 @@ const ensureHabitDurationCompletion = async (habit: Awaited<ReturnType<typeof pr
       _sum: { amount: true }
     });
     if ((total._sum.amount ?? 0) >= habit.totalRepeatTarget) {
-      return prisma.habit.update({ where: { id: habit.id }, data: { isAutoCompleted: true, autoCompletedAt: new Date() } });
+      await prisma.habit.updateMany({where:{id:habit.id,userId:habit.userId,isArchived:false,isAutoCompleted:false,finishedAt:null,durationMode:'REPEAT_COUNT',totalRepeatTarget:habit.totalRepeatTarget},data:{isAutoCompleted:true,autoCompletedAt:new Date()}});
+      return prisma.habit.findUniqueOrThrow({where:{id:habit.id}});
     }
   }
 
@@ -217,7 +225,28 @@ const serializeHabit = async (rawHabit: Awaited<ReturnType<typeof prisma.habit.f
   };
 };
 
+export type HabitCompletionNotice={id:string;habitId:string;title:string;completedAt:string;automatic:boolean};
+export function habitCompletionNotice(habit:{id:string;name:string;isAutoCompleted:boolean;autoCompletedAt:Date|null;finishedAt:Date|null},since:Date):HabitCompletionNotice|null{
+  const automatic=habit.isAutoCompleted&&!!habit.autoCompletedAt;
+  const completedAt=automatic?habit.autoCompletedAt:habit.finishedAt;
+  if(!completedAt||completedAt<since)return null;
+  const iso=completedAt.toISOString();
+  return {id:habit.id+':'+iso,habitId:habit.id,title:habit.name,completedAt:iso,automatic};
+}
 export const habitService = {
+  // Reuse the existing central-notice poll. Only due date-limited habits and
+  // recently completed rows are read; no full statistics serialization.
+  recentCompletionNotices:async(userId:string,now=new Date())=>{
+    const since=new Date(now.getTime()-86400000);
+    const habits=await prisma.habit.findMany({where:{userId,OR:[{isArchived:false,isAutoCompleted:false,finishedAt:null,durationMode:'UNTIL_DATE',endDate:{lte:now}},{finishedAt:{gte:since}},{isAutoCompleted:true,autoCompletedAt:{gte:since}}]},orderBy:{updatedAt:'asc'}});
+    const notices:HabitCompletionNotice[]=[];
+    for(const habit of habits){
+      const current=habit.durationMode==='UNTIL_DATE'&&!habit.isArchived&&!habit.isAutoCompleted&&!habit.finishedAt&&habit.endDate&&habit.endDate<=now?await ensureHabitDurationCompletion(habit):habit;
+      const notice=habitCompletionNotice(current,since);
+      if(notice)notices.push(notice);
+    }
+    return notices.sort((a,b)=>a.completedAt.localeCompare(b.completedAt));
+  },
   // The summary API only carries 120 dates. Fetch complete history on demand
   // when a particular habit's tracker is opened, without bloating the list.
   history: async (id: string, userId: string) => {

@@ -929,7 +929,8 @@ apiRouter.get('/credit-packs', async (_req, res) => {
 apiRouter.get('/planner/task-completion-rewards',requireAuth,asyncHandler(async(req,res)=>{
  const userId=req.user!.id;res.set('Cache-Control','no-store');
  const grants=await prisma.aiRequestRatingGrant.findMany({where:{userId,requestKey:{startsWith:'tasks-completed:'},createdAt:{gte:new Date(Date.now()-86400000)}},select:{id:true,requestKey:true},orderBy:{createdAt:'asc'}});
- res.json({userId,rewards:grants.map(grant=>({id:grant.id,scope:grant.requestKey.startsWith('tasks-completed:daily:')?'daily':'all',bonus:grant.requestKey.startsWith('tasks-completed:daily:')?5:10}))});
+ const habitCompletions=await habitService.recentCompletionNotices(userId).catch(error=>{console.warn('[Habit completion notices]',error);return [];});
+ res.json({userId,habitCompletions,rewards:grants.map(grant=>({id:grant.id,scope:grant.requestKey.startsWith('tasks-completed:daily:')?'daily':'all',bonus:grant.requestKey.startsWith('tasks-completed:daily:')?5:10}))});
 }));
 apiRouter.get('/planner/strike',requireAuth,asyncHandler(async(req,res)=>{res.set('Cache-Control','no-store');res.json(await getPlannerStrike(req.user!.id));}));
 apiRouter.get('/planner/achievements',requireAuth,asyncHandler(async(req,res)=>{res.json(await getPlannerAchievements(req.user!.id));}));

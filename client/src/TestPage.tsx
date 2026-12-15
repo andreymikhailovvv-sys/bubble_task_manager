@@ -119,7 +119,7 @@ export default function TestPage() {
     const poll=async()=>{if(running){again=true;return;}running=true;try{const goals=await api.getGoals();if(!alive)return;const {next,completed}=completedGoalTransitions(previous,goals);previous=next;for(const goal of completed)window.dispatchEvent(new CustomEvent('btm:central-goal',{detail:{userId,id:goal.id,title:goal.title}}));}catch{/* Retry on next refresh. */}finally{running=false;if(again&&alive){again=false;void poll();}}};
     const refreshGoals=()=>void poll();window.addEventListener('btm:goals-changed',refreshGoals);window.addEventListener('focus',refreshGoals);void poll();const timer=window.setInterval(refreshGoals,20000);return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('btm:goals-changed',refreshGoals);window.removeEventListener('focus',refreshGoals);};
   },[user?.id,user?.isGuest]);
-  const goalTaskSignature=tasks.filter(task=>task.goalId).map(task=>task.id+':'+task.goalId+':'+task.status).sort().join('|');
+  const goalTaskSignature=useMemo(()=>tasks.filter(task=>task.goalId).map(task=>task.id+':'+task.goalId+':'+task.status).sort().join('|'),[tasks]);
   useEffect(()=>{window.dispatchEvent(new Event('btm:goals-changed'));},[goalTaskSignature]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -482,17 +482,19 @@ export default function TestPage() {
   // baseline, so an old backlog never spams left-side alerts.
   useEffect(()=>{
     if(!user?.id)return;
-    let active=true,baseline=false;
+    let active=true,baseline=false,pending=false;
     let toastTimeout:number|undefined;
     noticedIds.current.clear();
     const pull=async()=>{
+      if(pending)return;
+      pending=true;
       try{
         const result=await api.getSystemNotifications();
         if(!active)return;
         const notices=result.notifications.filter(isWebSystemNotification);
         const newcomers=notices.filter(item=>!noticedIds.current.has(item.id));
         notices.forEach(item=>noticedIds.current.add(item.id));
-        setSystemNotices(notices);
+        setSystemNotices(current=>JSON.stringify(current)===JSON.stringify(notices)?current:notices);
         setUnreadCount(notices.filter(item=>item.readAt==null).length);
         if(baseline){
           for(const item of newcomers){
@@ -508,7 +510,7 @@ export default function TestPage() {
           }
         }
         baseline=true;
-      }catch(error){console.warn('[Test Page notifications]',error);}
+      }catch(error){console.warn('[Test Page notifications]',error);}finally{pending=false;}
     };
     void pull();
     const timer=window.setInterval(pull,15_000);
@@ -537,7 +539,7 @@ export default function TestPage() {
     if(!user?.id)return;
     const id=user.id;let active=true,pending=false;
     const pull=async()=>{if(pending||document.visibilityState!=='visible')return;pending=true;
-      try{const {user:next}=await api.getMe();if(active)setUser(current=>current?.id===id&&next.id===id?{...current,efficiencyScore:next.efficiencyScore,efficiencyTaskScore:next.efficiencyTaskScore,efficiencyHabitScore:next.efficiencyHabitScore,efficiencyAiScore:next.efficiencyAiScore,efficiencyFocusScore:next.efficiencyFocusScore,efficiencyLastActivityAt:next.efficiencyLastActivityAt}:current);}catch{/* retry on next refresh */}finally{pending=false;}
+      try{const {user:next}=await api.getMe();if(active)setUser(current=>{if(current?.id!==id||next.id!==id)return current;const fields=['efficiencyScore','efficiencyTaskScore','efficiencyHabitScore','efficiencyAiScore','efficiencyFocusScore','efficiencyLastActivityAt'] as const;if(fields.every(field=>current[field]===next[field]))return current;return {...current,efficiencyScore:next.efficiencyScore,efficiencyTaskScore:next.efficiencyTaskScore,efficiencyHabitScore:next.efficiencyHabitScore,efficiencyAiScore:next.efficiencyAiScore,efficiencyFocusScore:next.efficiencyFocusScore,efficiencyLastActivityAt:next.efficiencyLastActivityAt};});}catch{/* retry on next refresh */}finally{pending=false;}
     };
     const timer=window.setInterval(pull,60000);window.addEventListener('focus',pull);
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
@@ -833,7 +835,7 @@ export default function TestPage() {
         <nav className="tp-nav" aria-label="Разделы Планировыча">
           {navigation.map(({key,title,icon:Icon}) => <button key={key} type="button"
             className={section === key ? 'selected' : ''} aria-current={section === key ? 'page' : undefined}
-            onClick={() => {setSection(key);setMenuOpen(false);requestAnimationFrame(()=>{mainRef.current?.scrollTo({top:0,behavior:'instant'});window.scrollTo({top:0,behavior:'instant'});}); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
+            onClick={() => {setRequestedNote(null);setSection(key);setMenuOpen(false);requestAnimationFrame(()=>{mainRef.current?.scrollTo({top:0,behavior:'instant'});window.scrollTo({top:0,behavior:'instant'});}); }}><Icon size={19}/><span>{title}</span>{section === key && <ChevronRight size={15}/>}</button>)}
         </nav>
         <div className="tp-sidebar-footer"><span className="tp-avatar">{(user?.name || user?.username || 'П').slice(0, 1).toUpperCase()}</span>
           <div><strong>{user?.name || user?.username || 'Гость'}</strong><small>{user ? 'Личные задачи' : 'Войдите в аккаунт'}</small></div></div>
@@ -883,7 +885,7 @@ export default function TestPage() {
               <TestPageAchievements key={user.id} progress={achievementProgress} error={achievementError} onReward={wardrobe.showReward}/>
             </div>
             <div className="tp-overview-duo">
-              <TestPageHabits key={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
+              <TestPageHabits key={user.id} userId={user.id} compact timeZone={timeZone} onProgressChange={()=>setAchievementRevision(v=>v+1)}/>
               <TestPageRating user={user}/>
             </div>
 
@@ -950,7 +952,7 @@ export default function TestPage() {
           </section>}
           {section === 'notes' && <section className="tp-work-area tp-notes-area"><div className="tp-section-heading"><div><h2>Мои заметки</h2><p>Списки, группы и редактор заметок.</p></div></div>
             <StandaloneNotesWorkspace key={user.id} userId={user.id} mode="inline" requestedNote={requestedNote}
-              editorOutsideInline onClose={() => setSection('overview')}/>
+              editorOutsideInline onRequestedNoteDismissed={()=>setRequestedNote(null)} onClose={() => {setRequestedNote(null);setSection('overview');}}/>
           </section>}
           <footer className="tp-footer">Планировыч AI · Задачи, привычки и ИИ в одном пространстве.</footer>
         </>}
@@ -974,7 +976,7 @@ export default function TestPage() {
       <div className="mascot-wardrobe-anchor tp-mascot-dressing">
       <PlanikReplySpeech simple active={compactChatActivity.busy} text={compactChatActivity.reply??''} chatVisible={assistantOpen||taskContextLoading}/>
       {floatingChatTaskId&&taskContextLoading&&<div className="tp-task-context-speech" role="status"><Loader2 size={17} className="tp-spin" aria-hidden="true"/><span>Загружаю контекст задачи<span className="tp-context-dots" aria-hidden="true"><i/><i/><i/></span></span></div>}
-      <button className="tp-mascot" type="button" title="Чат с Плаником" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
+      <button className="tp-mascot" type="button" aria-label="Открыть чат с Плаником" aria-expanded={assistantOpen} disabled={!!floatingChatTaskId&&taskContextLoading}
       onClick={()=>setAssistantOpen(previous=>!previous)}>
       <PlanikMascot onFilesDrop={files=>{resetTaskChat();setMascotFiles(files);setAssistantOpen(true);}} notificationCount={unreadCount} celebrationKey={celebrationKey} completion={planikCompletion} rating={ratingCelebration}
         busy={(!!floatingChatTaskId&&taskContextLoading)||taskAssistantActivity.busy||assistantActivity.busy} progress={floatingChatTaskId&&taskContextLoading?'analyzing_request':taskAssistantActivity.busy?taskAssistantActivity.progress:assistantActivity.progress} skinId={wardrobe.rendered('planner')}/>
