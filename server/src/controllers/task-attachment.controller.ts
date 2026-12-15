@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { taskAttachmentService, isQuotaError } from '../services/task-attachment.service.js';
+import { getManagerStorageCategories } from '../services/personal-file-manager.service.js';
 import { prisma } from '../db/prisma.js';
 import { signTaskAttachmentDownloadToken, verifyTaskAttachmentDownloadToken } from '../services/task-attachment-download.service.js';
 
@@ -24,7 +25,12 @@ const sendAttachment = (res: Response, attachment: { name: string; mimeType: str
 export const taskAttachmentController = {
   storage: async (req: Request, res: Response) => {
     res.set('Cache-Control', 'private, no-store');
-    res.json(await taskAttachmentService.storage(req.user!.id));
+    const userId=req.user!.id;
+    if(req.query.manager==='1'){
+      const [storage,managerCategories]=await Promise.all([taskAttachmentService.storage(userId),getManagerStorageCategories(userId)]);
+      res.json({...storage,managerCategories});return;
+    }
+    res.json(await taskAttachmentService.storage(userId));
   },
   listOwned: async (req: Request, res: Response) => {
     res.set('Cache-Control', 'private, no-store');

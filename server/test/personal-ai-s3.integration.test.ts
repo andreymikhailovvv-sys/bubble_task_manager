@@ -8,7 +8,7 @@ import { createGeneratedAiFile, hydrateAiFile } from '../src/services/personal-a
 import { wordDocumentService } from '../src/services/word-document.service.js';
 import { excelWorkbookService } from '../src/services/excel-workbook.service.js';
 import { getPersonalStorageUsage, TaskAttachmentQuotaError } from '../src/services/personal-storage-quota.service.js';
-import { deletePersonalFiles, listPersonalFiles, getPersonalQuickFileContext } from '../src/services/personal-file-manager.service.js';
+import { deletePersonalFiles, listPersonalFiles, getPersonalQuickFileContext, getManagerStorageCategories } from '../src/services/personal-file-manager.service.js';
 import { taskAttachmentService } from '../src/services/task-attachment.service.js';
 import { drainPersonalTaskCleanup } from '../src/services/personal-task-object.service.js';
 
@@ -100,6 +100,18 @@ test('PostgreSQL + mock S3: generated files, retained uploads, duplicate message
     assert.ok(combined.files.every(f=>f.kind==='task'||f.kind==='chat'));
     await assert.rejects(listPersonalFiles(owner.id,{kinds:'image,all'}),TypeError);
     const oldAnchor=await prisma.generalAiMessage.create({data:{userId:owner.id,role:'assistant',content:'Historical generated file',generatedDocument:{id:png.id,fileName:'test.png',mimeType:'image/png',size:3},createdAt:new Date('2025-01-01T00:00:00Z')}});
+    const orphanFiles=await listPersonalFiles(owner.id,{categories:'deleted'});
+    assert.ok(orphanFiles.files.some(f=>f.id===word.id));
+    assert.ok(orphanFiles.files.some(f=>f.id===upload.id));
+    assert.ok(!orphanFiles.files.some(f=>f.id===png.id));
+    assert.ok((await listPersonalFiles(owner.id,{categories:'task,ai'})).files.some(f=>f.id===png.id));
+    await prisma.user.update({where:{id:owner.id},data:{aiChatProjects:[{id:scope.projectId,chats:[{id:scope.chatId,messages:[{id:scope.messageId,role:'user',content:'File'}]}]}]}});
+    assert.ok((await listPersonalFiles(owner.id,{categories:'chat'})).files.some(f=>f.id===upload.id));
+    const breakdown=await getManagerStorageCategories(owner.id);
+    const quota=await getPersonalStorageUsage(owner.id);
+    assert.equal(breakdown.reduce((sum,c)=>sum+c.usedBytes,0),quota.usedBytes);
+    assert.equal(breakdown.reduce((sum,c)=>sum+c.count,0),quota.count);
+    assert.ok(!(await listPersonalFiles(other.id,{categories:'deleted'})).files.some(f=>f.id===word.id));
     const excerpt=await getPersonalQuickFileContext(owner.id,'image',png.id);
     assert.ok(excerpt.messages.some(m=>m.id===oldAnchor.id));
     assert.deepEqual((await getPersonalQuickFileContext(other.id,'image',png.id)).messages,[]);

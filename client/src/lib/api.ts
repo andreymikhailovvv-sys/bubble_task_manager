@@ -32,9 +32,10 @@ export type AdminStorageStatus = {
 export type AdminStorageProbe = { ok: boolean; stage: 'configuration' | 'busy' | 'write' | 'read' | 'delete' | 'complete'; cleanupFailed: boolean; checkedAt: string };
 export type PersonalFileKind = 'task'|'chat'|'image'|'document';
 export type PersonalStoragePlan = 'guest'|'free'|'start'|'pro'|'max';
-export type PersonalFile = {id:string;kind:PersonalFileKind;name:string;mimeType:string;size:number;createdAt:string;taskId:string|null;taskTitle:string|null;projectId:string|null;chatId:string|null;messageId:string|null;ordinal:number|null};
+export type PersonalFileCategory='task'|'chat'|'ai'|'deleted';
+export type PersonalFile = {category?:PersonalFileCategory;id:string;kind:PersonalFileKind;name:string;mimeType:string;size:number;createdAt:string;taskId:string|null;taskTitle:string|null;projectId:string|null;chatId:string|null;messageId:string|null;ordinal:number|null};
 export type PersonalStoragePolicy = {limits:Record<PersonalStoragePlan,number>;capacityBytes:number|null;effectiveCapacityBytes:number|null;plans:{plan:PersonalStoragePlan;accounts:number;activeAccounts:number;usedBytes:number;potentialBytes:number}[]};
-export type AttachmentStorage = { usedBytes: number; limitBytes: number; count: number; overLimit: boolean; plan: string; categories?: {kind:PersonalFileKind;usedBytes:number;count:number}[] };
+export type AttachmentStorage = { usedBytes: number; limitBytes: number; count: number; overLimit: boolean; plan: string; managerCategories?:{kind:PersonalFileCategory;usedBytes:number;count:number}[]; categories?: {kind:PersonalFileKind;usedBytes:number;count:number}[] };
 export type AccountAttachment = { id: string; taskId: string; name: string; mimeType: string; size: number; createdAt: string; taskTitle: string; parentTaskId: string | null; parentTaskTitle: string | null };
 export const formatStorageMiB = (bytes: number) => (bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' МБ';
 export const ATTACHMENT_STORAGE_LIMIT_EVENT = 'planirovych:attachment-storage-limit';
@@ -962,8 +963,8 @@ export const api = {
     request<{ ok: true; finishedAt: string }>(`/api/habits/${id}/finish`, { method: 'POST' }).then(result=>{if(typeof window!=='undefined')window.dispatchEvent(new Event('btm:habit-completion-changed'));return result;}),
   deleteHabit: (id: string) => request<{ ok: true }>(`/api/habits/${id}`, { method: 'DELETE' }),
   getInsights: () => request<{ id: string; text: string }[]>('/api/dashboard/insights'),
-  getAttachmentStorage: () => request<AttachmentStorage>('/api/user/attachments/storage'),
-  listPersonalFiles:(kind:PersonalFileKind|'all',search:string,sort:string,offset=0,kinds?:string)=>request<{files:PersonalFile[];nextOffset:number|null}>('/api/user/files?'+new URLSearchParams({kind,search,sort,offset:String(offset),...(kinds?{kinds}:{})}),{cache:'no-store'}),
+  getAttachmentStorage: (manager=false) => request<AttachmentStorage>('/api/user/attachments/storage'+(manager?'?manager=1':'')),
+  listPersonalFiles:(kind:PersonalFileKind|'all',search:string,sort:string,offset=0,kinds?:string,categories?:string)=>request<{files:PersonalFile[];nextOffset:number|null}>('/api/user/files?'+new URLSearchParams({kind,search,sort,offset:String(offset),...(kinds?{kinds}:{}),...(categories?{categories}:{})}),{cache:'no-store'}),
   getPersonalQuickFileContext:(kind:PersonalFileKind,id:string)=>request<{messages:ChatMessage[]}>(`/api/user/files/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/quick-context`,{cache:'no-store'}),
   deletePersonalFiles:(kind:PersonalFileKind|'all',ids?:string[])=>request<{ok:true;deletedCount:number}>('/api/user/files/delete',{method:'POST',body:JSON.stringify(ids?{kind,ids}:{kind,all:true})}),
   personalFileDownloadUrl:(file:PersonalFile)=>file.kind==='task'&&file.taskId?'/api/tasks/'+encodeURIComponent(file.taskId)+'/attachments/'+encodeURIComponent(file.id)+'/download':file.kind==='chat'&&file.messageId&&file.ordinal!==null?'/api/ai-chat/uploaded-attachments/'+encodeURIComponent(file.messageId)+'/'+file.ordinal+'/download':'/api/ai-documents/'+encodeURIComponent(file.id)+'/download',

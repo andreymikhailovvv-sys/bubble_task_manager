@@ -1,23 +1,31 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowUpRight, Check, File, FileImage, FileSpreadsheet, FileText, FileType2, MessageSquare, Paperclip, Search, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpRight, Check, File, FileImage, FileSpreadsheet, FileText, FileType2, MessageSquare, Paperclip, Search, SlidersHorizontal, Sparkles, Trash2, Archive } from 'lucide-react';
 import { AiMessageAttachments, getAiAttachmentKind, splitAiMessageAttachments } from './AiAttachmentTiles';
 import { AiGeneratedDocumentButton } from './AiGeneratedDocumentButton';
 import { WorkAiMessageBody } from './WorkAiMessageBody';
 import { resolvePersonalFileHistory, revealPersonalFile, findPersonalFileMessage, type OpenPersonalFileSource, type PersonalFileHistory } from '../lib/personalFileSource';
-import { api, formatStorageMiB, type AttachmentStorage, type PersonalFile, type PersonalFileKind } from '../lib/api';
+import { api, formatStorageMiB, type AttachmentStorage, type PersonalFile, type PersonalFileCategory } from '../lib/api';
 const categories = [
-  { id: 'task', label: 'Вложения задач и событий', kinds: ['task'], Icon: Paperclip },
-  { id: 'chat', label: 'Пользовательские вложения в чате', kinds: ['chat'], Icon: MessageSquare },
-  { id: 'ai', label: 'Вложения ИИ в чате', kinds: ['image', 'document'], Icon: Sparkles },
+  { id: 'task', label: 'Вложения задач и событий', Icon: Paperclip },
+  { id: 'chat', label: 'Пользовательские вложения в чате', Icon: MessageSquare },
+  { id: 'ai', label: 'Вложения ИИ в чате', Icon: Sparkles },
+  { id: 'deleted', label: 'Вложения удалённых задач и чатов', Icon: Archive },
 ] as const;
-type Category = typeof categories[number]['id'];
+type Category = PersonalFileCategory;
 const fileKey = (file: PersonalFile) => file.kind + ':' + file.id;
-const fileLabels: Record<PersonalFileKind,string> = {task:'Задача или событие',chat:'Вложение пользователя',image:'Изображение ИИ',document:'Документ ИИ'};
-const colors={task:'var(--tp-create, #9180d4)',chat:'var(--tp-edit, #5996cf)',image:'var(--tp-complete, #409e83)',document:'var(--tp-feature, #bc8e52)'};
+const fileLabels = {task:'Задача или событие',chat:'Вложение пользователя',image:'Изображение ИИ',document:'Документ ИИ'};
+const colors:Record<Category,string>={task:'#9180d4',chat:'#5996cf',ai:'#409e83',deleted:'#bc8e52'};
+function categoryUsage(storage:AttachmentStorage|null){
+  if(storage?.managerCategories)return storage.managerCategories;
+  return categories.map(({id})=>{
+    const rows=storage?.categories?.filter(r=>id==='ai'?(r.kind==='image'||r.kind==='document'):r.kind===id)??[];
+    return {kind:id,count:rows.reduce((n,r)=>n+r.count,0),usedBytes:rows.reduce((n,r)=>n+r.usedBytes,0)};
+  });
+}
 export function useAttachmentStorage(enabled:boolean) {
   const [storage,setStorage]=useState<AttachmentStorage|null>(null);
   const [error,setError]=useState('');
-  const refresh=useCallback(async()=>{try{setStorage(await api.getAttachmentStorage());setError('');}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить хранилище.');}},[]);
+  const refresh=useCallback(async()=>{try{setStorage(await api.getAttachmentStorage(true));setError('');}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить хранилище.');}},[]);
   useEffect(()=>{if(enabled)void refresh();},[enabled,refresh]);
   return {storage,error,refresh};
 }
@@ -26,7 +34,7 @@ export function AttachmentStorageSummary({storage}:{storage:AttachmentStorage|nu
   const pct=storage.limitBytes>0?Math.min(100,100*storage.usedBytes/storage.limitBytes):0;
   const scale=Math.max(storage.usedBytes,storage.limitBytes,1);
   return <span className="personal-storage-summary"><span>{formatStorageMiB(storage.usedBytes)} занято из {formatStorageMiB(storage.limitBytes)}</span>
-    <span role="progressbar" aria-label="Заполненность вложений" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="personal-storage-meter">{storage.categories?storage.categories.map(row=><span key={row.kind} style={{width:100*row.usedBytes/scale+'%',background:colors[row.kind==='document'?'image':row.kind]}}/>):<span style={{width:pct+'%',background:'var(--tp-create,#9180d4)'}}/>}</span>
+    <span role="progressbar" aria-label="Заполненность вложений" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="personal-storage-meter">{storage.managerCategories||storage.categories?categoryUsage(storage).map(row=><span key={row.kind} style={{width:100*row.usedBytes/scale+'%',background:colors[row.kind]}}/>):<span style={{width:pct+'%',background:'var(--tp-create,#9180d4)'}}/>}</span>
   </span>;
 }
 function FilePreview({file}:{file:PersonalFile}) {
@@ -42,7 +50,7 @@ function FilePreview({file}:{file:PersonalFile}) {
 
 export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:ReturnType<typeof useAttachmentStorage>;onChanged?:()=>void;onOpenSource?:OpenPersonalFileSource}){
   const [history,setHistory]=useState<PersonalFileHistory|null>(null);
-  const [active,setActive]=useState<Category[]>(['task','chat','ai']);
+  const [active,setActive]=useState<Category[]>(['task','chat','ai','deleted']);
   const [search,setSearch]=useState('');
   const [sort,setSort]=useState('newest');
   const [filtersOpen,setFiltersOpen]=useState(false);
@@ -56,31 +64,33 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   },[filtersOpen]);
   const [offset,setOffset]=useState(0);
   const [page,setPage]=useState<{files:PersonalFile[];nextOffset:number|null}|null>(null);
+  const [loadedKey,setLoadedKey]=useState('');
   const [selected,setSelected]=useState<PersonalFile[]>([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0);
   const [confirmation,setConfirmation]=useState<PersonalFile[]|null>(null);
-  const kinds:PersonalFileKind[]=categories.filter(c=>active.includes(c.id)).flatMap<PersonalFileKind>(c=>[...c.kinds]);
-  const kindKey=kinds.join(',');
+  const kindKey=categories.filter(c=>active.includes(c.id)).map(c=>c.id).join(',');
+  const requestKey=JSON.stringify([kindKey,search,sort,offset,revision]);
+  const updating=loadedKey!==requestKey;
   useEffect(()=>{
     let cancelled=false;
-    setPage(null);setConfirmation(null);
-    if(!kindKey){setPage({files:[],nextOffset:null});return;}
-    const timer=window.setTimeout(()=>{void api.listPersonalFiles('all',search,sort,offset,kindKey).then(result=>{if(!cancelled)setPage(result);}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:'Не удалось загрузить вложения.');});},search?250:0);
+    setConfirmation(null);
+    if(!kindKey){setPage({files:[],nextOffset:null});setLoadedKey(requestKey);return;}
+    const timer=window.setTimeout(()=>{void api.listPersonalFiles('all',search,sort,offset,undefined,kindKey).then(result=>{if(!cancelled){setPage(result);setLoadedKey(requestKey);}}).catch(e=>{if(!cancelled){setError(e instanceof Error?e.message:'Не удалось загрузить вложения.');setPage({files:[],nextOffset:null});setLoadedKey(requestKey);}});},search?250:0);
     return()=>{cancelled=true;window.clearTimeout(timer);};
-  },[kindKey,search,sort,offset,revision]);
-  const resetSelection=()=>{setSelected([]);setConfirmation(null);setOffset(0);setPage(null);setNotice('');setError('');};
+  },[kindKey,search,sort,offset,requestKey]);
+  const resetSelection=()=>{setSelected([]);setConfirmation(null);setOffset(0);setNotice('');setError('');};
   const choose=(category:Category)=>{resetSelection();setActive(current=>current.includes(category)?current.filter(id=>id!==category):[...current,category]);};
   const selectAll=async()=>{
-    if(busy||!kindKey||!page)return;
+    if(busy||updating||!kindKey||!page)return;
     setBusy(true);setConfirmation(null);setError('');setNotice('');
     try{
       const result=new Map<string,PersonalFile>();
       let cursor:number|null=0;
       while(cursor!==null){
-        const batch=await api.listPersonalFiles('all',search,sort,cursor,kindKey);
+        const batch=await api.listPersonalFiles('all',search,sort,cursor,undefined,kindKey);
         for(const file of batch.files)result.set(fileKey(file),file);
         cursor=batch.nextOffset;
       }
@@ -89,16 +99,19 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
     finally{setBusy(false);}
   };
   const showSource=async(file:PersonalFile)=>{
-    if(busy)return;
+    if(busy||updating||file.category==='deleted')return;
     setBusy(true);setError('');
     try{
       if(file.kind==='task'){
-        if(onOpenSource?.(file)){revealPersonalFile(file);return;}
+        if(await onOpenSource?.(file)){revealPersonalFile(file);return;}
         setError('Исходная задача или событие недоступны.');return;
       }
       const origin=await resolvePersonalFileHistory(file);
-      if(!origin){setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;}
-      if(onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}
+      if(!origin){
+        if((file.taskId||file.chatId)&&await onOpenSource?.(file)){revealPersonalFile(file);return;}
+        setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;
+      }
+      if(await onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}
       setHistory(origin);
     }catch(e){setError(e instanceof Error?e.message:'Не удалось открыть источник.');}
     finally{setBusy(false);}
@@ -125,7 +138,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   };
   const total=state.storage;
   const used=total?total.usedBytes/Math.max(1,total.limitBytes):0;
-  const source=(file:PersonalFile)=>file.taskTitle?'«'+file.taskTitle+'»':file.chatId==='quick-ai-requests'?'Быстрые запросы':file.chatId?'Чат проекта':fileLabels[file.kind];
+  const source=(file:PersonalFile)=>file.category==='deleted'?'Исходный чат или задача недоступны':file.taskTitle?'«'+file.taskTitle+'»':file.chatId==='quick-ai-requests'?'Быстрые запросы':file.chatId?'Чат проекта':fileLabels[file.kind];
   const selectedKeys=new Set(selected.map(fileKey));
   if(history)return <PersonalFileHistoryView history={history} onClose={()=>setHistory(null)}/>;
   return <section aria-label="Хранилище вложений" className="personal-storage-manager">
@@ -133,20 +146,21 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
     <AttachmentStorageSummary storage={total}/>
     {used>=.8&&<p className="personal-storage-warning" role="status">{used>=1?'Лимит достигнут. Старые файлы сохранены; освободите место или измените тариф.':'Хранилище заполнено на '+Math.floor(used*100)+'%. При необходимости удалите ненужные файлы.'}</p>}
     <div className="personal-storage-categories" aria-label="Категории вложений">
-      {categories.map(({id,label,kinds,Icon})=>{
-        const rows=total?.categories?.filter(row=>(kinds as readonly PersonalFileKind[]).includes(row.kind))??[];
-        const count=rows.reduce((n,row)=>n+row.count,0), bytes=rows.reduce((n,row)=>n+row.usedBytes,0);
+      {categories.map(({id,label,Icon})=>{
+        const {count,usedBytes:bytes}=categoryUsage(total).find(row=>row.kind===id)??{count:0,usedBytes:0};
+        const percent=total?100*bytes/Math.max(1,total.limitBytes):0;
         const checked=active.includes(id);
         return <button key={id} type="button" disabled={busy} aria-pressed={checked} className="personal-storage-category" onClick={()=>choose(id)}>
           <span className="personal-storage-category-top"><Icon size={18}/><span className="personal-storage-category-check">{checked&&<Check size={13}/>}</span></span>
           <strong>{label}</strong><small>{total?count+' '+(count%100>=11&&count%100<=14?'файлов':count%10===1?'файл':count%10>=2&&count%10<=4?'файла':'файлов')+' · '+formatStorageMiB(bytes):'…'}</small>
+          <span className="personal-storage-category-progress"><span className="personal-storage-meter" aria-hidden="true"><span style={{width:Math.min(100,percent)+'%',background:colors[id]}}/></span><span>{total?new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(percent)+'%':'…'}</span></span>
         </button>;
       })}
     </div>
     <div className="personal-storage-toolbar" role="group" aria-label="Управление вложениями">
       <label className="personal-storage-search"><Search size={16}/><input aria-label="Поиск по вложениям" placeholder="Поиск вложений" value={search} disabled={busy} onChange={event=>{resetSelection();setSearch(event.target.value);}}/></label>
       <button type="button" className="personal-storage-button" disabled={busy||!selected.length} onClick={()=>{setSelected([]);setConfirmation(null);}}>Снять выделение</button>
-      <button type="button" className="personal-storage-button" disabled={busy||!page?.files.length} onClick={()=>void selectAll()}>Выделить все</button>
+      <button type="button" className="personal-storage-button" disabled={busy||updating||!page?.files.length} onClick={()=>void selectAll()}>Выделить все</button>
       <div ref={filterRef} className="personal-storage-filter">
         <button type="button" className="personal-storage-button personal-storage-filter-trigger" title="Фильтры и сортировка" aria-label="Фильтры и сортировка" aria-expanded={filtersOpen} disabled={busy} onClick={()=>setFiltersOpen(open=>!open)}><SlidersHorizontal size={16}/></button>
         {filtersOpen&&<div className="personal-storage-filter-menu" role="group" aria-label="Сортировка файлов" onKeyDown={event=>{if(event.key==='Escape')setFiltersOpen(false);}}>
@@ -158,20 +172,19 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
     {confirmation&&<div className="personal-storage-confirm" role="alert"><strong>Удалить выбранные файлы ({confirmation.length})?</strong><p>Файлы будут удалены без возможности восстановления через личный кабинет. Задачи и переписка останутся; ссылки на удалённые файлы перестанут работать.</p><div className="personal-storage-toolbar"><button type="button" className="personal-storage-button" disabled={busy} onClick={()=>setConfirmation(null)}>Отмена</button><button type="button" className="personal-storage-button danger" disabled={busy} onClick={()=>void remove()}>{busy?'Удаляем…':'Удалить'}</button></div></div>}
     {(error||state.error)&&<p role="alert" className="personal-storage-warning">{error||state.error}</p>}
     {notice&&<p role="status">{notice}</p>}
-    {busy&&!confirmation&&<p role="status">Обрабатываем файлы…</p>}
-    {page===null&&!error?<p role="status">Загрузка файлов…</p>:page&&!page.files.length?<p>{active.length?'Файлы не найдены.':'Выберите хотя бы одну категорию.'}</p>:null}
-    <div className="personal-storage-list">
+    <div className="personal-storage-list-status" role="status">{busy&&!confirmation?'Обрабатываем файлы…':updating?'Обновляем список…':page&&!page.files.length?(active.length?'Файлы не найдены.':'Выберите хотя бы одну категорию.'):'\u00a0'}</div>
+    <div className="personal-storage-list" aria-busy={updating}>
       {page?.files.map(file=><article className="personal-storage-file" key={fileKey(file)} data-selected={selectedKeys.has(fileKey(file))}>
-        <input className="personal-storage-checkbox" type="checkbox" aria-label={'Выбрать '+file.name} checked={selectedKeys.has(fileKey(file))} disabled={busy} onChange={event=>{setConfirmation(null);setSelected(old=>event.target.checked?[...old,file]:old.filter(item=>fileKey(item)!==fileKey(file)));}}/>
+        <input className="personal-storage-checkbox" type="checkbox" aria-label={'Выбрать '+file.name} checked={selectedKeys.has(fileKey(file))} disabled={busy||updating} onChange={event=>{setConfirmation(null);setSelected(old=>event.target.checked?[...old,file]:old.filter(item=>fileKey(item)!==fileKey(file)));}}/>
         <FilePreview file={file}/>
         <div className="personal-storage-file-copy"><a className="profile-attachment-file-link mt-1" href={api.personalFileDownloadUrl(file)} download={file.name} title={file.name}>{file.name}</a><small title={source(file)}>{source(file)}</small><small>{formatStorageMiB(file.size)} · {new Date(file.createdAt).toLocaleDateString('ru-RU')}</small></div>
         <div className="personal-storage-file-actions">
-          <button type="button" title="Показать источник" aria-label={'Показать источник '+file.name} className="personal-storage-button personal-storage-show" disabled={busy} onClick={()=>void showSource(file)}><ArrowUpRight size={15}/><span>Показать</span></button>
+          <button type="button" title={file.category==='deleted'?'Исходная переписка или задача недоступна':'Показать источник'} aria-label={'Показать источник '+file.name} className="personal-storage-button personal-storage-show" disabled={busy||updating||file.category==='deleted'} onClick={()=>void showSource(file)}><ArrowUpRight size={15}/><span>Показать</span></button>
           <a className="personal-storage-icon" href={api.personalFileDownloadUrl(file)} download={file.name} title="Скачать" aria-label={'Скачать '+file.name}><ArrowDownToLine size={17}/></a>
         </div>
       </article>)}
     </div>
-    {(offset>0||page?.nextOffset!=null)&&<div className="personal-storage-toolbar personal-storage-pagination"><button type="button" className="personal-storage-button" disabled={busy||!offset} onClick={()=>{setPage(null);setOffset(n=>Math.max(0,n-50));}}>Назад</button><small>Страница {offset/50+1}</small><button type="button" className="personal-storage-button" disabled={busy||page?.nextOffset==null} onClick={()=>{const next=page?.nextOffset;if(next!=null){setPage(null);setOffset(next);}}}>Далее</button></div>}
+    {(offset>0||page?.nextOffset!=null)&&<div className="personal-storage-toolbar personal-storage-pagination"><button type="button" className="personal-storage-button" disabled={busy||updating||!offset} onClick={()=>{setOffset(n=>Math.max(0,n-50));}}>Назад</button><small>Страница {offset/50+1}</small><button type="button" className="personal-storage-button" disabled={busy||updating||page?.nextOffset==null} onClick={()=>{const next=page?.nextOffset;if(next!=null){setOffset(next);}}}>Далее</button></div>}
   </section>;
 }
 

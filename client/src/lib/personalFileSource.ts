@@ -8,7 +8,7 @@ export type PersonalFileHistory = {
   recent: boolean;
   recentProfessional: boolean;
 };
-export type OpenPersonalFileSource = (file: PersonalFile, history?: PersonalFileHistory) => boolean;
+export type OpenPersonalFileSource = (file: PersonalFile, history?: PersonalFileHistory) => boolean | Promise<boolean>;
 const QUICK='quick-ai-requests';
 
 export function findPersonalFileMessage(messages: ChatMessage[], file: PersonalFile): number {

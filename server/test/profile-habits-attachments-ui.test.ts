@@ -43,7 +43,7 @@ test('bulk attachment removal only deletes signed-in user files after explicit c
   assert.match(manager, /confirmation/);
   assert.match(manager, /Удалить выбранные файлы/);
   assert.match(manager, /confirmation\.filter\(file=>file\.kind===kind\)/);
-  assert.match(manager, /api\.listPersonalFiles\('all',search,sort,cursor,kindKey\)/);
+  assert.match(manager, /api\.listPersonalFiles\('all',search,sort,cursor,undefined,kindKey\)/);
   assert.match(files, /WHERE kind IN/);
   assert.match(manager, /api\.deletePersonalFiles/);
   assert.match(files, /const where=\{userId/);
@@ -103,15 +103,24 @@ test('Android habits group by schedule and keep centers unfilled while progress 
   assert.match(ui, /habitEmojiCompletionFilter\(scheduledToday && amount>=target\)/);
 });
 
-test('personal file manager keeps three independent category filters, bounded rows and exact source anchors', () => {
+test('personal file manager keeps four independent category filters, bounded rows and exact source anchors', () => {
   const ui=read('../../client/src/components/AttachmentStorageSettings.tsx');
   const css=read('../../client/src/styles.css');
   const source=read('../../client/src/lib/personalFileSource.ts');
-  assert.match(ui,/useState<Category\[\]>\(\['task','chat','ai'\]\)/);
-  assert.match(ui,/label: 'Вложения ИИ в чате', kinds: \['image', 'document'\]/);
+  assert.match(ui,/useState<Category\[\]>\(\['task','chat','ai','deleted'\]\)/);
+  assert.match(ui,/label: 'Вложения ИИ в чате'/);
   assert.match(ui,/setSelected\(\[\.\.\.result.values\(\)\]\)/);
   assert.match(ui,/ids.slice\(i,i\+100\)/);
-  assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css,/\.personal-storage-categories \{ display:grid; grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.doesNotMatch(ui,/setPage\(null\)/);
+  assert.match(ui,/personal-storage-category-progress/);
+  assert.match(ui,/aria-busy=\{updating\}/);
+  assert.doesNotMatch(css,/\.personal-storage-manager \.personal-storage-category\[aria-pressed=true\] \{/);
+  const simple=read('../../client/src/TestPage.tsx');
+  const settings=read('../../client/src/TestPageSettings.tsx');
+  assert.match(simple,/suspended=\{!!storageSource\}/);
+  assert.match(simple,/setFocusChatId\(task.id\);setGeneralForContext\(false\);setTaskContextLoading\(false\);setAssistantOpen\(true\)/);
+  assert.match(settings,/hidden=\{suspended\}/);
   assert.match(css,/grid-template-columns:18px 44px minmax\(0,1fr\) auto/);
   assert.match(css,/white-space:nowrap; overflow:hidden; text-overflow:ellipsis/);
   assert.match(source,/message.id===file.messageId/);

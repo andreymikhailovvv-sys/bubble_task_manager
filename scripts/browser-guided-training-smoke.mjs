@@ -65,12 +65,13 @@ try {
     if(message.type()==='error'&&/react|render|hook|TypeError|Ошибка рендера/i.test(message.text()))
       failures.push(message.text().slice(0,600));
   });
+  let storageNavigationSmoke=false;
   const storageFiles=[
     {id:'storage-task',kind:'task',name:'app-logs-'+('249577-2026-12-15T09-36-26-828Z-').repeat(6)+'.txt',mimeType:'text/plain',size:4096,taskId:tasks[0].id,taskTitle:tasks[0].title},
     {id:'storage-user',kind:'chat',name:'Пользователь.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',size:2048,chatId:'quick-ai-requests',messageId:'storage-user-message',ordinal:0},
     {id:'storage-image',kind:'image',name:'Изображение.png',mimeType:'image/png',size:70},
     {id:'storage-pdf',kind:'document',name:'Отчёт.pdf',mimeType:'application/pdf',size:1024},
-  ].map(file=>({createdAt:startedAt,taskId:null,taskTitle:null,projectId:null,chatId:null,messageId:null,ordinal:null,...file}));
+  ].map(file=>({createdAt:startedAt,taskId:null,taskTitle:null,projectId:null,chatId:null,messageId:null,ordinal:null,...file,category:file.kind==='image'?'ai':file.kind==='document'?'deleted':file.kind}));
   let writes=0;
   let wardrobeWrites=0;
   const quickHistory=[];
@@ -131,12 +132,14 @@ try {
     }
     else if(path==='/api/task-shares/smoke-invite-token')payload={title:tasks[0].title,description:tasks[0].description,subtaskCount:0,ownerName:user.name};
     else if(path==='/api/task-shares/smoke-invite-token/accept'&&method==='POST')payload={taskId:tasks[0].id};
-    else if(path==='/api/user/attachments/storage')payload={usedBytes:storageFiles.reduce((n,f)=>n+f.size,0),limitBytes:50*1024*1024,count:storageFiles.length,overLimit:false,plan:'free',categories:storageFiles.map(f=>({kind:f.kind,count:1,usedBytes:f.size}))};
+    else if(path==='/api/user/attachments/storage')payload={usedBytes:storageFiles.reduce((n,f)=>n+f.size,0),limitBytes:50*1024*1024,count:storageFiles.length,overLimit:false,plan:'free',categories:storageFiles.map(f=>({kind:f.kind,count:1,usedBytes:f.size})),managerCategories:storageFiles.map(f=>({kind:f.category,count:1,usedBytes:f.size}))};
     else if(path==='/api/user/files'){
       const query=new URL(request.url()).searchParams;
       const kinds=(query.get('kinds')??'task,chat,image,document').split(',');
+      const categories=(query.get('categories')??'task,chat,ai,deleted').split(',');
+      await delay(120);
       const search=(query.get('search')??'').toLowerCase();
-      payload={files:storageFiles.filter(f=>kinds.includes(f.kind)&&f.name.toLowerCase().includes(search)),nextOffset:null};
+      payload={files:storageFiles.filter(f=>kinds.includes(f.kind)&&categories.includes(f.category)&&f.name.toLowerCase().includes(search)),nextOffset:null};
     }
     else if(path==='/api/ai-documents/storage-image/download'){
       await route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK9sAAAAASUVORK5CYII=','base64')});return;
@@ -145,11 +148,11 @@ try {
     else if(tasks[6]&&path==='/api/tasks/'+tasks[6].id&&method==='PATCH'&&typeof request.postDataJSON()?.dueDate==='string'){
       Object.assign(tasks[6],request.postDataJSON());payload=tasks[6];
     }
-    else if(/^\/api\/tasks\/[^/]+\/attachments$/.test(path))payload=[];
+    else if(/^\/api\/tasks\/[^/]+\/attachments$/.test(path))payload=storageNavigationSmoke&&path==='/api/tasks/'+tasks[0].id+'/attachments'?[storageFiles[0]]:[];
     else if(path==='/api/spheres')payload=spheres;
     else if(path==='/api/habits'||path==='/api/notes'||path==='/api/note-groups')payload=[];
     else if(path==='/api/ai-chat/projects')payload={projects:[]};
-    else if(path==='/api/ai-general-chat')payload={messages:quickHistory};
+    else if(path==='/api/ai-general-chat')payload={messages:storageNavigationSmoke?[{id:'storage-user-message',role:'user',content:'Проверка вложения\\n\\n📎 Файлы: Пользователь.docx',createdAt:startedAt},...quickHistory]:quickHistory};
     else if(path==='/api/ai-chat'&&method==='POST'){
       const body=request.postDataJSON();
       assert.equal(body.chatId,'quick-ai-requests');quickWrites++;
@@ -442,8 +445,8 @@ try {
   const cards=storage.locator('.personal-storage-category');
   const rows=storage.locator('.personal-storage-file');
   await rows.first().waitFor();
-  assert.equal(await cards.count(),3);
-  assert.equal(await storage.locator('.personal-storage-category[aria-pressed=true]').count(),3);
+  assert.equal(await cards.count(),4);
+  assert.equal(await storage.locator('.personal-storage-category[aria-pressed=true]').count(),4);
   assert.equal(await rows.count(),4);
   for(const width of [1440,390]){
     await page.setViewportSize({width,height:900});
@@ -451,14 +454,19 @@ try {
       const cards=[...root.querySelectorAll('.personal-storage-category')].map(e=>e.getBoundingClientRect());
       const rows=[...root.querySelectorAll('.personal-storage-file')];
       const rect=root.getBoundingClientRect();
-      return cards.length===3&&cards.every(e=>Math.abs(e.top-cards[0].top)<2&&e.width>60)&&
+      return cards.length===4&&cards.every(e=>e.width>60)&&Math.abs(cards[0].top-cards[1].top)<2&&Math.abs(cards[2].top-cards[3].top)<2&&cards[2].top>cards[0].top&&
         rows.every(row=>{const box=row.getBoundingClientRect(),link=row.querySelector('.personal-storage-file-copy > a');return box.height<120&&box.right<=rect.right+1&&link.clientWidth>12&&getComputedStyle(link).textOverflow==='ellipsis';});
     }), 'Attachment layout at '+width+'px');
   }
   await page.setViewportSize({width:1440,height:900});
   const userCategory=cards.filter({hasText:'Пользовательские вложения в чате'});
+  const beforeFilter=await simpleSettings.boundingBox();
   await userCategory.click();
+  assert.equal(await storage.locator('.personal-storage-list').getAttribute('aria-busy'),'true');
+  assert.equal(await rows.count(),4);
   await page.waitForFunction(()=>document.querySelectorAll('.personal-storage-file').length===3);
+  const afterFilter=await simpleSettings.boundingBox();
+  assert.ok(Math.abs(beforeFilter.height-afterFilter.height)<2&&Math.abs(beforeFilter.y-afterFilter.y)<2,'Storage window stays put');
   await userCategory.click();
   await page.waitForFunction(()=>document.querySelectorAll('.personal-storage-file').length===4);
   await storage.getByRole('button',{name:'Выделить все',exact:true}).click();
@@ -470,6 +478,20 @@ try {
   await storage.getByRole('textbox',{name:'Поиск по вложениям'}).fill('app-logs');
   await page.waitForFunction(()=>document.querySelectorAll('.personal-storage-file').length===1);
   assert.ok(await rows.first().locator('.personal-storage-file-copy > a').isVisible());
+  storageNavigationSmoke=true;
+  await rows.first().getByRole('button',{name:/Показать источник/}).click();
+  await page.locator('.tp-focus-dialog').waitFor({state:'visible'});
+  await page.locator('.tp-focus-dialog').getByRole('button',{name:'Закрыть',exact:true}).click();
+  await simpleSettings.waitFor({state:'visible'});
+  assert.equal(await storage.getByRole('textbox',{name:'Поиск по вложениям'}).inputValue(),'app-logs');
+  await storage.getByRole('textbox',{name:'Поиск по вложениям'}).fill('Пользователь');
+  await rows.filter({hasText:'Пользователь.docx'}).waitFor();
+  await rows.filter({hasText:'Пользователь.docx'}).getByRole('button',{name:/Показать источник/}).click();
+  await page.locator('.tp-assistant:not([hidden]) [data-personal-message="storage-user-message"]').waitFor({state:'visible'});
+  await page.locator('.tp-assistant:not([hidden])').getByRole('button',{name:'Закрыть чат'}).click();
+  await simpleSettings.waitFor({state:'visible'});
+  assert.equal(await storage.getByRole('textbox',{name:'Поиск по вложениям'}).inputValue(),'Пользователь');
+  storageNavigationSmoke=false;
   await simpleSettings.getByRole('button',{name:'Назад к настройкам'}).click();
   await simpleSettings.getByRole('button',{name:'Режим интерфейса',exact:true}).click();
   await simpleSettings.locator('.planner-mode-info.is-current').getByText('Упрощённый',{exact:true}).waitFor();

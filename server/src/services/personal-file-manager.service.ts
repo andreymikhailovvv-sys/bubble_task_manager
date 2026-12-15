@@ -2,21 +2,34 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { STORAGE_KINDS, type StorageKind } from './personal-storage-quota.service.js';
 
-type FileRow = {id:string;kind:StorageKind;name:string;mimeType:string;size:number;createdAt:Date;taskId:string|null;taskTitle:string|null;projectId:string|null;chatId:string|null;messageId:string|null;ordinal:number|null};
+export const MANAGER_CATEGORIES=['task','chat','ai','deleted'] as const;
+type ManagerCategory=typeof MANAGER_CATEGORIES[number];
+type FileRow = {category:ManagerCategory;id:string;kind:StorageKind;name:string;mimeType:string;size:number;createdAt:Date;taskId:string|null;taskTitle:string|null;projectId:string|null;chatId:string|null;messageId:string|null;ordinal:number|null};
 function parseKind(value:unknown):StorageKind|'all' {
   if(value==='all'||STORAGE_KINDS.includes(value as StorageKind))return value as StorageKind|'all';
   throw new TypeError('Неизвестная категория файла.');
 }
-export async function listPersonalFiles(userId:string,input:{kind?:unknown;kinds?:unknown;search?:unknown;sort?:unknown;offset?:unknown}) {
-  const kind=parseKind(input.kind??'all');
-  const kinds=input.kinds===undefined?(kind==='all'?[...STORAGE_KINDS]:[kind]):typeof input.kinds==='string'?input.kinds.split(',').map(parseKind):[];
-  if(!kinds.length||kinds.length>STORAGE_KINDS.length||kinds.some(k=>k==='all'))throw new TypeError('Неизвестная категория файла.');
-  const search=typeof input.search==='string'?input.search.trim().slice(0,180):'';
-  const offset=Number(input.offset??0);
-  if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw new TypeError('Некорректная страница.');
-  const order=input.sort==='size'?Prisma.sql`"size" DESC, "createdAt" DESC, id DESC`:input.sort==='oldest'?Prisma.sql`"createdAt" ASC, id ASC`:Prisma.sql`"createdAt" DESC, id DESC`;
-  const rows=await prisma.$queryRaw<FileRow[]>`
-    SELECT * FROM (
+
+// Classify only in the file manager, not on the hot path for quota checks.
+// Owner-scoped, bounded to this account's persisted project snapshot.
+function managerFiles(userId:string) {
+  return Prisma.sql`WITH projects AS (
+    SELECT p.value AS project
+    FROM "User" u CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(u."aiChatProjects")='array' THEN u."aiChatProjects" ELSE '[]'::jsonb END
+    ) p WHERE u.id=${userId}
+  ), chats AS (
+    SELECT project->>'id' AS project_id, c.value AS chat
+    FROM projects CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(project->'chats')='array' THEN project->'chats' ELSE '[]'::jsonb END
+    ) c
+  ), project_documents AS (
+    SELECT DISTINCT m.value->'generatedDocument'->>'id' AS id
+    FROM chats CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(chat->'messages')='array' THEN chat->'messages' ELSE '[]'::jsonb END
+    ) m WHERE m.value->'generatedDocument'->>'id' IS NOT NULL
+  ),
+    raw_files AS (
       SELECT a.id, 'task' AS kind,a.name,a."mimeType",a.size,a."createdAt",a."taskId",t.title AS "taskTitle",NULL::text AS "projectId",NULL::text AS "chatId",NULL::text AS "messageId",NULL::integer AS ordinal
       FROM "TaskAttachment" a LEFT JOIN "Task" t ON a."taskId"=t.id WHERE a."userId"=${userId}
       UNION ALL
@@ -25,8 +38,45 @@ export async function listPersonalFiles(userId:string,input:{kind?:unknown;kinds
       UNION ALL
       SELECT a.id,CASE WHEN a."mimeType" LIKE 'image/%' THEN 'image' ELSE 'document' END,a."fileName",a."mimeType",a.size,a."createdAt",a."taskId",t.title,NULL,NULL,NULL,NULL
       FROM "AiGeneratedDocument" a LEFT JOIN "Task" t ON a."taskId"=t.id WHERE a."userId"=${userId}
-    ) files
-    WHERE kind IN (${Prisma.join(kinds)}) AND (strpos(lower(name),lower(${search}))>0 OR strpos(lower(COALESCE("taskTitle",'')),lower(${search}))>0 OR ${search}='')
+    ),
+    files AS (
+      SELECT f.*, CASE
+        WHEN f.kind='task' THEN 'task'
+        WHEN f."taskId" IS NOT NULL THEN CASE WHEN f."taskTitle" IS NULL THEN 'deleted'
+          WHEN f.kind='chat' AND EXISTS (SELECT 1 FROM "TaskAiMessage" m WHERE m."taskId"=f."taskId" AND m.id=f."messageId") THEN 'chat'
+          WHEN f.kind<>'chat' AND EXISTS (SELECT 1 FROM "TaskAiMessage" m WHERE m."taskId"=f."taskId" AND m."generatedDocumentId"=f.id) THEN 'ai'
+          ELSE 'deleted' END
+        WHEN f.kind='chat' THEN CASE
+          WHEN f."chatId" IS NOT NULL AND f."chatId"<>'quick-ai-requests'
+            THEN CASE WHEN EXISTS (SELECT 1 FROM chats c WHERE c.project_id=f."projectId" AND c.chat->>'id'=f."chatId") THEN 'chat' ELSE 'deleted' END
+          WHEN EXISTS (SELECT 1 FROM "GeneralAiMessage" m WHERE m."userId"=${userId} AND m.id=f."messageId") THEN 'chat'
+          ELSE 'deleted' END
+        WHEN EXISTS (SELECT 1 FROM "GeneralAiMessage" m WHERE m."userId"=${userId} AND m."generatedDocument"->>'id'=f.id)
+          OR EXISTS (SELECT 1 FROM project_documents d WHERE d.id=f.id) THEN 'ai'
+        ELSE 'deleted' END AS category
+      FROM raw_files f
+    )`;
+}
+export async function getManagerStorageCategories(userId:string){
+  const rows=await prisma.$queryRaw<{kind:ManagerCategory;bytes:bigint;count:bigint}[]>`
+    ${managerFiles(userId)} SELECT category AS kind, COALESCE(SUM(size),0)::bigint AS bytes, COUNT(*) AS count FROM files GROUP BY category
+  `;
+  return MANAGER_CATEGORIES.map(kind=>{const row=rows.find(r=>r.kind===kind);return {kind,usedBytes:Number(row?.bytes??0n),count:Number(row?.count??0n)};});
+}
+
+export async function listPersonalFiles(userId:string,input:{kind?:unknown;kinds?:unknown;categories?:unknown;search?:unknown;sort?:unknown;offset?:unknown}) {
+  const kind=parseKind(input.kind??'all');
+  const kinds=input.kinds===undefined?(kind==='all'?[...STORAGE_KINDS]:[kind]):typeof input.kinds==='string'?input.kinds.split(',').map(parseKind):[];
+  if(!kinds.length||kinds.length>STORAGE_KINDS.length||kinds.some(k=>k==='all'))throw new TypeError('Неизвестная категория файла.');
+  const categories=input.categories===undefined?[...MANAGER_CATEGORIES]:typeof input.categories==='string'?input.categories.split(','):[];
+  if(!categories.length||categories.length>MANAGER_CATEGORIES.length||categories.some(c=>!MANAGER_CATEGORIES.includes(c as ManagerCategory)))throw new TypeError('Неизвестная категория файла.');
+  const search=typeof input.search==='string'?input.search.trim().slice(0,180):'';
+  const offset=Number(input.offset??0);
+  if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw new TypeError('Некорректная страница.');
+  const order=input.sort==='size'?Prisma.sql`"size" DESC, "createdAt" DESC, id DESC`:input.sort==='oldest'?Prisma.sql`"createdAt" ASC, id ASC`:Prisma.sql`"createdAt" DESC, id DESC`;
+  const rows=await prisma.$queryRaw<FileRow[]>`
+    ${managerFiles(userId)} SELECT * FROM files
+    WHERE kind IN (${Prisma.join(kinds)}) AND category IN (${Prisma.join(categories)}) AND (strpos(lower(name),lower(${search}))>0 OR strpos(lower(COALESCE("taskTitle",'')),lower(${search}))>0 OR ${search}='')
     ORDER BY ${order} LIMIT 51 OFFSET ${offset}
   `;
   return {files:rows.slice(0,50),nextOffset:rows.length>50?offset+50:null};
