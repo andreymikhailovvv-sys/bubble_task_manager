@@ -315,7 +315,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   };
   const transcript=useMemo(()=>messages.map((message,index)=><Fragment key={index===finalStreamIndex?streamTurn!.key:message.id||index}>
         {noticeTimeline.buckets[index].map(renderNotice)}
-        <div key="reply" className={'tp-chat-turn'+(message.role==='user'?' mine':'')} data-tp-turn-anchor={index===anchorIndex?'true':undefined}><article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
+        <div key="reply" className={'tp-chat-turn'+(message.role==='user'?' mine':'')} data-personal-message={message.id} data-personal-document={message.generatedDocument?.id} data-tp-turn-anchor={index===anchorIndex?'true':undefined}><article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
           <WorkAiMessageBody content={splitAiMessageAttachments(message.content.trim()).text} renderTaskReference={message.role==='assistant'?renderTaskReference:undefined}/>

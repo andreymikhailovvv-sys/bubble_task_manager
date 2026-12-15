@@ -1102,7 +1102,7 @@ export function TaskEditor({
                 } busy={isGeneratingByAi} />
 
                 {!externalSubtask && (isSubtask || isEventEditor) && task?.id ? editorAttachments.map((attachment) => (
-                  <div key={attachment.id} className="task-attachment-pill inline-flex max-w-[220px] items-center gap-1 rounded-full border px-2 py-1 text-[11px]">
+                  <div key={attachment.id} data-personal-attachment={attachment.id} className="task-attachment-pill inline-flex max-w-[220px] items-center gap-1 rounded-full border px-2 py-1 text-[11px]">
                     <a className="inline-flex min-w-0 items-center gap-1" href={api.getTaskAttachmentDownloadUrl(task!.id, attachment.id)} download={attachment.name}><Paperclip size={11} /><span className="truncate">{attachment.name}</span></a>
                     <button type="button" className="task-attachment-remove rounded-md p-0.5" aria-label={`Удалить ${attachment.name}`} onClick={() => void removeEditorAttachment(attachment.id)}><X size={11} /></button>
                   </div>

@@ -53,3 +53,30 @@ export async function deletePersonalFiles(userId:string,input:unknown) {
     return {ok:true,deletedCount};
   });
 }
+
+// Read a bounded excerpt for an old quick-chat file; the file and anchor
+// must belong to this account. No history is updated or supplied to the model.
+export async function getPersonalQuickFileContext(userId:string,kindValue:unknown,id:string) {
+  const kind=parseKind(kindValue);
+  if(!id||id.length>128||kind==='all'||kind==='task')throw new TypeError('Неизвестный файл.');
+  let messageId:string|undefined;
+  if(kind==='chat'){
+    const file=await prisma.aiConversationAttachment.findFirst({where:{id,userId,taskId:null,OR:[{chatId:null},{chatId:'quick-ai-requests'}]},select:{messageId:true}});
+    if(!file)return {messages:[]};
+    messageId=file.messageId;
+  }else{
+    const file=await prisma.aiGeneratedDocument.findFirst({where:{id,userId,taskId:null},select:{id:true}});
+    if(!file)return {messages:[]};
+  }
+  const anchor=await prisma.generalAiMessage.findFirst({
+    where:{userId,...(messageId?{id:messageId}:{generatedDocument:{path:['id'],equals:id}})},
+    select:{id:true,createdAt:true}
+  });
+  if(!anchor)return {messages:[]};
+  const select={id:true,role:true,content:true,createdAt:true,generatedDocument:true} as const;
+  const [before,after]=await Promise.all([
+    prisma.generalAiMessage.findMany({where:{userId},cursor:{id:anchor.id},orderBy:[{createdAt:'desc'},{id:'desc'}],take:25,select}),
+    prisma.generalAiMessage.findMany({where:{userId},cursor:{id:anchor.id},orderBy:[{createdAt:'asc'},{id:'asc'}],skip:1,take:25,select})
+  ]);
+  return {messages:[...before.reverse(),...after]};
+}

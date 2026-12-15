@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowUpRight, Check, File, FileImage, FileSpreadsheet, FileText, FileType2, MessageSquare, Paperclip, Search, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react';
-import { getAiAttachmentKind } from './AiAttachmentTiles';
+import { AiMessageAttachments, getAiAttachmentKind, splitAiMessageAttachments } from './AiAttachmentTiles';
+import { AiGeneratedDocumentButton } from './AiGeneratedDocumentButton';
+import { WorkAiMessageBody } from './WorkAiMessageBody';
+import { resolvePersonalFileHistory, revealPersonalFile, findPersonalFileMessage, type OpenPersonalFileSource, type PersonalFileHistory } from '../lib/personalFileSource';
 import { api, formatStorageMiB, type AttachmentStorage, type PersonalFile, type PersonalFileKind } from '../lib/api';
 const categories = [
   { id: 'task', label: 'Вложения задач и событий', kinds: ['task'], Icon: Paperclip },
@@ -37,7 +40,8 @@ function FilePreview({file}:{file:PersonalFile}) {
   </span>;
 }
 
-export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:ReturnType<typeof useAttachmentStorage>;onChanged?:()=>void;onOpenSource?:(file:PersonalFile)=>boolean}){
+export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:ReturnType<typeof useAttachmentStorage>;onChanged?:()=>void;onOpenSource?:OpenPersonalFileSource}){
+  const [history,setHistory]=useState<PersonalFileHistory|null>(null);
   const [active,setActive]=useState<Category[]>(['task','chat','ai']);
   const [search,setSearch]=useState('');
   const [sort,setSort]=useState('newest');
@@ -50,7 +54,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   const [notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0);
   const [confirmation,setConfirmation]=useState<PersonalFile[]|null>(null);
-  const kinds:PersonalFileKind[]=categories.filter(c=>active.includes(c.id)).flatMap(c=>[...c.kinds]);
+  const kinds:PersonalFileKind[]=categories.filter(c=>active.includes(c.id)).flatMap<PersonalFileKind>(c=>[...c.kinds]);
   const kindKey=kinds.join(',');
   useEffect(()=>{
     let cancelled=false;
@@ -74,6 +78,21 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
       }
       setSelected([...result.values()]);
     }catch(e){setError(e instanceof Error?e.message:'Не удалось выделить файлы.');}
+    finally{setBusy(false);}
+  };
+  const showSource=async(file:PersonalFile)=>{
+    if(busy)return;
+    setBusy(true);setError('');
+    try{
+      if(file.kind==='task'){
+        if(onOpenSource?.(file)){revealPersonalFile(file);return;}
+        setError('Исходная задача или событие недоступны.');return;
+      }
+      const origin=await resolvePersonalFileHistory(file);
+      if(!origin){setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;}
+      if(onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}
+      setHistory(origin);
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось открыть источник.');}
     finally{setBusy(false);}
   };
   const remove=async()=>{
@@ -100,6 +119,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   const used=total?total.usedBytes/Math.max(1,total.limitBytes):0;
   const source=(file:PersonalFile)=>file.taskTitle?'«'+file.taskTitle+'»':file.chatId==='quick-ai-requests'?'Быстрые запросы':file.chatId?'Чат проекта':fileLabels[file.kind];
   const selectedKeys=new Set(selected.map(fileKey));
+  if(history)return <PersonalFileHistoryView history={history} onClose={()=>setHistory(null)}/>;
   return <section aria-label="Хранилище вложений" className="personal-storage-manager">
     <strong>Мои вложения</strong>
     <AttachmentStorageSummary storage={total}/>
@@ -138,11 +158,33 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
         <FilePreview file={file}/>
         <div className="personal-storage-file-copy"><a href={api.personalFileDownloadUrl(file)} download={file.name} title={file.name}>{file.name}</a><small title={source(file)}>{source(file)}</small><small>{formatStorageMiB(file.size)} · {new Date(file.createdAt).toLocaleDateString('ru-RU')}</small></div>
         <div className="personal-storage-file-actions">
-          <button type="button" title="Показать источник" aria-label={'Показать источник '+file.name} className="personal-storage-button personal-storage-show" disabled={busy||!onOpenSource} onClick={()=>{if(!onOpenSource?.(file))setError('Исходный чат или задача недоступны в этом режиме.');}}><ArrowUpRight size={15}/><span>Показать</span></button>
+          <button type="button" title="Показать источник" aria-label={'Показать источник '+file.name} className="personal-storage-button personal-storage-show" disabled={busy} onClick={()=>void showSource(file)}><ArrowUpRight size={15}/><span>Показать</span></button>
           <a className="personal-storage-icon" href={api.personalFileDownloadUrl(file)} download={file.name} title="Скачать" aria-label={'Скачать '+file.name}><ArrowDownToLine size={17}/></a>
         </div>
       </article>)}
     </div>
     {(offset>0||page?.nextOffset!=null)&&<div className="personal-storage-toolbar personal-storage-pagination"><button type="button" className="personal-storage-button" disabled={busy||!offset} onClick={()=>{setPage(null);setOffset(n=>Math.max(0,n-50));}}>Назад</button><small>Страница {offset/50+1}</small><button type="button" className="personal-storage-button" disabled={busy||page?.nextOffset==null} onClick={()=>{const next=page?.nextOffset;if(next!=null){setPage(null);setOffset(next);}}}>Далее</button></div>}
+  </section>;
+}
+
+// A retained historical message may be outside the live chat's normal window,
+// or in a project unavailable in simple mode. Read it in context rather than
+// jumping to the bottom or modifying the active conversation.
+export function PersonalFileHistoryView({history,onClose}:{history:PersonalFileHistory;onClose:()=>void}){
+  const target=useRef<HTMLElement|null>(null);
+  const index=findPersonalFileMessage(history.messages,history.file);
+  useLayoutEffect(()=>{target.current?.scrollIntoView({block:'center',inline:'nearest'});},[history]);
+  return <section className="personal-storage-manager personal-storage-history" aria-label="История исходного чата">
+    <div className="personal-storage-toolbar"><button type="button" className="personal-storage-button" onClick={onClose}>Назад к вложениям</button><strong>{history.title}</strong></div>
+    <small>История чата · исходное сообщение</small>
+    {history.messages.map((message,i)=>{
+      const {text,names}=splitAiMessageAttachments(message.content);
+      return <article key={message.id??i} ref={i===index?target:undefined} data-source-target={i===index} className={'personal-storage-history-message '+(message.role==='user'?'is-user':'')}>
+        <small>{message.role==='user'?'Вы':'ИИ'}{message.createdAt?' · '+new Date(message.createdAt).toLocaleString('ru-RU'):''}</small>
+        <WorkAiMessageBody content={text}/>
+        {message.role==='user'&&names.length>0&&<AiMessageAttachments names={names} previews={message.attachmentPreviews} messageId={message.id}/>}
+        {message.generatedDocument&&<AiGeneratedDocumentButton document={message.generatedDocument}/>}
+      </article>;
+    })}
   </section>;
 }

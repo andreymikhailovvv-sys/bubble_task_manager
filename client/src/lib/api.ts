@@ -964,6 +964,7 @@ export const api = {
   getInsights: () => request<{ id: string; text: string }[]>('/api/dashboard/insights'),
   getAttachmentStorage: () => request<AttachmentStorage>('/api/user/attachments/storage'),
   listPersonalFiles:(kind:PersonalFileKind|'all',search:string,sort:string,offset=0,kinds?:string)=>request<{files:PersonalFile[];nextOffset:number|null}>('/api/user/files?'+new URLSearchParams({kind,search,sort,offset:String(offset),...(kinds?{kinds}:{})}),{cache:'no-store'}),
+  getPersonalQuickFileContext:(kind:PersonalFileKind,id:string)=>request<{messages:ChatMessage[]}>(`/api/user/files/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/quick-context`,{cache:'no-store'}),
   deletePersonalFiles:(kind:PersonalFileKind|'all',ids?:string[])=>request<{ok:true;deletedCount:number}>('/api/user/files/delete',{method:'POST',body:JSON.stringify(ids?{kind,ids}:{kind,all:true})}),
   personalFileDownloadUrl:(file:PersonalFile)=>file.kind==='task'&&file.taskId?'/api/tasks/'+encodeURIComponent(file.taskId)+'/attachments/'+encodeURIComponent(file.id)+'/download':file.kind==='chat'&&file.messageId&&file.ordinal!==null?'/api/ai-chat/uploaded-attachments/'+encodeURIComponent(file.messageId)+'/'+file.ordinal+'/download':'/api/ai-documents/'+encodeURIComponent(file.id)+'/download',
   listAccountAttachments: () => request<AccountAttachment[]>('/api/user/attachments'),

@@ -1,4 +1,4 @@
-import { listPersonalFiles, deletePersonalFiles } from '../services/personal-file-manager.service.js';
+import { listPersonalFiles, deletePersonalFiles, getPersonalQuickFileContext } from '../services/personal-file-manager.service.js';
 import { getStoragePolicyAdmin, updateStoragePolicyAdmin } from '../services/personal-storage-policy-admin.service.js';
 import { getCleanupStatus, controlCleanup, CleanupControlError } from '../services/personal-storage-cleanup.service.js';
 import { getStorageBackupStatus, controlStorageBackup, configureIncrementalBackup, StorageBackupControlError } from '../services/storage-backup.service.js';
@@ -2210,6 +2210,11 @@ apiRouter.get('/ai-chat/uploaded-attachments/:messageId/:ordinal/download', requ
 apiRouter.get('/user/files', requireAuth, asyncHandler(async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   try{res.json(await listPersonalFiles(req.user!.id,req.query));}
+  catch(error){if(error instanceof TypeError){res.status(400).json({error:error.message});return;}throw error;}
+}));
+apiRouter.get('/user/files/:kind/:id/quick-context',requireAuth,asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  try{res.json(await getPersonalQuickFileContext(req.user!.id,req.params.kind,req.params.id));}
   catch(error){if(error instanceof TypeError){res.status(400).json({error:error.message});return;}throw error;}
 }));
 apiRouter.post('/user/files/delete',requireAuth,mailOrigin,asyncHandler(async(req,res)=>{

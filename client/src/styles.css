@@ -17552,3 +17552,9 @@ body[data-theme='dark'] .personal-storage-warning,.tp-dark .personal-storage-war
   .personal-storage-manager .personal-storage-show svg { display:none; }
   .personal-storage-manager .personal-storage-icon { width:24px; }
 }
+
+.personal-storage-history { align-content:start; }
+.personal-storage-history-message { width:fit-content; max-width:90%; min-width:0; border:1px solid var(--tp-border,var(--panel-border,rgba(128,128,160,.23))); border-radius:14px; padding:12px; background:var(--tp-surface,var(--card-bg)); overflow-wrap:anywhere; }
+.personal-storage-history-message.is-user { justify-self:end; }
+.personal-storage-history-message[data-source-target=true] { border-color:var(--tp-complete,#409e83); background:color-mix(in srgb,var(--tp-complete,#409e83) 8%,transparent); }
+.personal-storage-history-message > small { display:block; font-size:11px; opacity:.8; margin-bottom:6px; }
