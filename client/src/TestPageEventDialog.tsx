@@ -1,3 +1,4 @@
+import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageTimelinePick } from './TestPageTimelinePick';
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
@@ -39,6 +40,7 @@ export function TestPageEventDialog({task,day,initialTime='09:00',initialKind='E
         {kind==='EVENT'&&<label>Место<input value={location} onChange={event=>setLocation(event.target.value)}/></label>}
         <label>Уведомление<select value={notify} onChange={event=>setNotify(event.target.value)}>{Array.from(new Set(['off','0','15','30','60','180',notify])).map(v=><option key={v} value={v}>{v==='off'?'Без уведомления':v==='0'?'В момент начала':'За '+v+' мин.'}</option>)}</select></label>
         <label>Описание<textarea rows={kind==='REMINDER'?2:3} value={description} onChange={event=>setDescription(event.target.value)}/></label>
+        {task&&kind==='EVENT'&&<TestPageFocusAttachments taskId={task.id}/>}
         {error&&<p className="tp-alert" role="alert">{error}</p>}
         <div className="tp-event-actions">{onDelete&&<button type="button" disabled={busy} className="tp-task-settings-danger" onClick={()=>{if(window.confirm(kind==='REMINDER'?'Удалить напоминание?':'Удалить событие?'))void run(onDelete);}}>Удалить</button>}<button type="submit" className={task?'tp-primary tp-action-complete':'tp-primary tp-action-create'} disabled={busy}>{busy?'Сохраняем…':'Сохранить'}</button></div>
       </form>

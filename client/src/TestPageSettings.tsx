@@ -5,7 +5,8 @@ import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, BellRing, CalendarClock, Check, ChevronRight, ClipboardList, LayoutDashboard, Loader2, Settings2, Sparkles, UserRound, X } from 'lucide-react';
-import { api, type CurrentUser, type PersonalFile } from './lib/api';
+import { api, type CurrentUser } from './lib/api';
+import type { OpenPersonalFileSource } from './lib/personalFileSource';
 import type { ChatMessage } from './lib/types';
 import { AiCheckupScheduleSettings } from './components/AiCheckupScheduleSettings';
 import { CustomSelect } from './components/CustomSelect';
@@ -29,7 +30,7 @@ type Props = {
   onUserUpdated: (user: CurrentUser) => void;
   onCheckup: (message: ChatMessage) => void;
   onClose: () => void;
-  onOpenSource?: (file:PersonalFile)=>boolean;
+  onOpenSource?: OpenPersonalFileSource;
 };
 
 export function TestPageSettings({ user, initialProfileOpen=false, initialSection='home', themeMode, onThemeMode, onUserUpdated, onCheckup, onClose, onOpenSource }: Props) {

@@ -8,7 +8,7 @@ import { createGeneratedAiFile, hydrateAiFile } from '../src/services/personal-a
 import { wordDocumentService } from '../src/services/word-document.service.js';
 import { excelWorkbookService } from '../src/services/excel-workbook.service.js';
 import { getPersonalStorageUsage, TaskAttachmentQuotaError } from '../src/services/personal-storage-quota.service.js';
-import { deletePersonalFiles, listPersonalFiles } from '../src/services/personal-file-manager.service.js';
+import { deletePersonalFiles, listPersonalFiles, getPersonalQuickFileContext } from '../src/services/personal-file-manager.service.js';
 import { taskAttachmentService } from '../src/services/task-attachment.service.js';
 import { drainPersonalTaskCleanup } from '../src/services/personal-task-object.service.js';
 
@@ -90,6 +90,19 @@ test('PostgreSQL + mock S3: generated files, retained uploads, duplicate message
     assert.equal((await deletePersonalFiles(other.id,{kind:'chat',ids:[upload.id]})).deletedCount,0);
     const page=await listPersonalFiles(owner.id,{kind:'chat',search:'test.txt',sort:'size'});
     assert.ok(page.files.some(f=>f.id===upload.id));
+    const generatedOnly=await listPersonalFiles(owner.id,{kinds:'image,document'});
+    assert.ok(generatedOnly.files.some(f=>f.id===png.id));
+    assert.ok(generatedOnly.files.some(f=>f.id===word.id));
+    assert.ok(generatedOnly.files.every(f=>f.kind==='image'||f.kind==='document'));
+    const combined=await listPersonalFiles(owner.id,{kinds:'task,chat'});
+    assert.ok(combined.files.some(f=>f.id===upload.id));
+    assert.ok(combined.files.some(f=>f.id===filler.id));
+    assert.ok(combined.files.every(f=>f.kind==='task'||f.kind==='chat'));
+    await assert.rejects(listPersonalFiles(owner.id,{kinds:'image,all'}),TypeError);
+    const oldAnchor=await prisma.generalAiMessage.create({data:{userId:owner.id,role:'assistant',content:'Historical generated file',generatedDocument:{id:png.id,fileName:'test.png',mimeType:'image/png',size:3},createdAt:new Date('2025-01-01T00:00:00Z')}});
+    const excerpt=await getPersonalQuickFileContext(owner.id,'image',png.id);
+    assert.ok(excerpt.messages.some(m=>m.id===oldAnchor.id));
+    assert.deepEqual((await getPersonalQuickFileContext(other.id,'image',png.id)).messages,[]);
     assert.equal((await deletePersonalFiles(owner.id,{kind:'chat',ids:[upload.id]})).deletedCount,1);
     const deletion=await prisma.personalTaskObjectReservation.findUniqueOrThrow({where:{objectKey:upload.objectKey!}});
     assert.equal(deletion.state,'CLEANUP');

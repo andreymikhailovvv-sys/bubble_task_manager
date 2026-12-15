@@ -41,7 +41,10 @@ test('bulk attachment removal only deletes signed-in user files after explicit c
   const files=read('../src/services/personal-file-manager.service.ts');
   assert.match(app, /<AttachmentStorageSettings/);
   assert.match(manager, /confirmation/);
-  assert.match(manager, /Удалить все вложения аккаунта/);
+  assert.match(manager, /Удалить выбранные файлы/);
+  assert.match(manager, /confirmation\.filter\(file=>file\.kind===kind\)/);
+  assert.match(manager, /api\.listPersonalFiles\('all',search,sort,cursor,kindKey\)/);
+  assert.match(files, /WHERE kind IN/);
   assert.match(manager, /api\.deletePersonalFiles/);
   assert.match(files, /const where=\{userId/);
 });
@@ -98,4 +101,20 @@ test('Android habits group by schedule and keep centers unfilled while progress 
   assert.match(legacyRing, /circleColor\.copy\(alpha = if \(scheduledToday\) \.2f else \.6f\)/);
   assert.doesNotMatch(legacyRing, /done -> baseColor|if \(done\) Color\.White|border = if \(done\)/);
   assert.match(ui, /habitEmojiCompletionFilter\(scheduledToday && amount>=target\)/);
+});
+
+test('personal file manager keeps three independent category filters, bounded rows and exact source anchors', () => {
+  const ui=read('../../client/src/components/AttachmentStorageSettings.tsx');
+  const css=read('../../client/src/styles.css');
+  const source=read('../../client/src/lib/personalFileSource.ts');
+  assert.match(ui,/useState<Category\[\]>\(\['task','chat','ai'\]\)/);
+  assert.match(ui,/label: 'Вложения ИИ в чате', kinds: \['image', 'document'\]/);
+  assert.match(ui,/setSelected\(\[\.\.\.result.values\(\)\]\)/);
+  assert.match(ui,/ids.slice\(i,i\+100\)/);
+  assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css,/grid-template-columns:18px 44px minmax\(0,1fr\) auto/);
+  assert.match(css,/white-space:nowrap; overflow:hidden; text-overflow:ellipsis/);
+  assert.match(source,/message.id===file.messageId/);
+  assert.match(source,/message.generatedDocument\?\.id===file.id/);
+  assert.match(source,/scrollIntoView\(/);
 });
