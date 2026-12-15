@@ -12,6 +12,7 @@ export type AdminStorageCleanup = {
   remainingCount:number;remainingBytes:number;auditStartedAt:string|null;auditedAt:string|null;lastError:string|null;inFlight:boolean;blocker:string|null;
 };
 export type AdminStorageBackup = {
+  incremental:boolean;formatVersion:number;uploadedBytes:number;reusedBytes:number;
   enabled:boolean; automatic:boolean; reason:string|null; status:string; runId:string|null;
   startedAt:string|null; completedAt:string|null; lastError:string|null; inFlight:boolean;
   count:number; bytes:number; verifiedCount:number; verifiedBytes:number;
@@ -758,6 +759,7 @@ export const api = {
   adminStorageMigrationControl: (password: string, action: 'start' | 'pause', backupConfirmed: boolean) => request<AdminStorageMigration>('/api/admin/storage/migration/control', { method: 'POST', body: JSON.stringify({ password, action, backupConfirmed }), cache: 'no-store' }),
   adminStorageCleanupStatus: (password:string) => request<AdminStorageCleanup>('/api/admin/storage/cleanup/status',{method:'POST',body:JSON.stringify({password}),cache:'no-store'}),
   adminStorageCleanupControl: (password:string,action:'audit'|'clear'|'pause',input:{jobId?:string|null;confirmation?:string;databaseBackupConfirmed?:boolean;restoreConfirmed?:boolean}={}) => request<AdminStorageCleanup>('/api/admin/storage/cleanup/control',{method:'POST',body:JSON.stringify({password,action,...input}),cache:'no-store'}),
+  adminStorageBackupPolicy: (password:string,incremental:boolean,lifecycleConfirmed:boolean) => request<AdminStorageBackup>('/api/admin/storage/backup/policy',{method:'POST',body:JSON.stringify({password,incremental,lifecycleConfirmed}),cache:'no-store'}),
   adminStorageBackupStatus: (password:string) => request<AdminStorageBackup>('/api/admin/storage/backup/status',{method:'POST',body:JSON.stringify({password}),cache:'no-store'}),
   adminStorageBackupControl: (password:string,action:'start'|'pause'|'resume'|'abandon') => request<AdminStorageBackup>('/api/admin/storage/backup/control',{method:'POST',body:JSON.stringify({password,action}),cache:'no-store'}),
   adminStorageProbe: (password: string) => request<AdminStorageProbe>('/api/admin/storage/probe', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),

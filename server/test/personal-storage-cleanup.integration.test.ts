@@ -4,10 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../src/db/prisma.js';
 import { storageHash } from '../src/lib/work-s3.js';
 import { personalObjectKey } from '../src/lib/personal-s3.js';
-import { backupFingerprint, storageBackupConfiguration, BACKUP_PREFIX } from '../src/lib/storage-backup-config.js';
+import { backupObjectKey, backupManifestKey } from '../src/lib/storage-backup-format.js';
+import { backupFingerprint, storageBackupConfiguration } from '../src/lib/storage-backup-config.js';
 import { controlCleanup,getCleanupStatus,tickCleanup } from '../src/services/personal-storage-cleanup.service.js';
 
-test('legacy cleanup requires a complete independent audit, explicit approval and fresh readback; never changes metadata or S3',async()=>{
+for(const formatVersion of [1,2]) test('legacy cleanup v'+formatVersion+' requires a complete independent audit, explicit approval and fresh readback; never changes metadata or S3',async()=>{
   assert.ok(process.env.DATABASE_URL?.includes('economic_ci'));
   const env={
     WORK_S3_ENDPOINT:'https://source.example.test',WORK_S3_BUCKET:'source-bucket',WORK_S3_REGION:'ru-1',WORK_S3_ACCESS_KEY:'work-key',WORK_S3_SECRET_KEY:'work-secret',
@@ -28,9 +29,10 @@ test('legacy cleanup requires a complete independent audit, explicit approval an
   const generated=await prisma.aiGeneratedDocument.create({data:{...common,fileName:'generated.txt',objectKey:keys[2]}});
   const newFile=await prisma.aiGeneratedDocument.create({data:{...common,fileName:'new.txt',objectKey:personalObjectKey('ai-generated'),contentBase64:''}});
   const id=randomUUID(),startedAt=new Date(),cfg=storageBackupConfiguration().config!;
-  const entries=keys.map((sourceKey,i)=>({sourceKey,kind:['attachments','ai-uploads','ai-generated'][i],size:3,sha256,backupKey:BACKUP_PREFIX+id+'/objects/'+sourceKey}));
-  const manifest=Buffer.from(JSON.stringify({version:1,runId:id,startedAt:startedAt.toISOString(),objects:entries}));
-  const manifestKey=BACKUP_PREFIX+id+'/manifest.json';
+  const identity={id,startedAt,formatVersion};
+  const entries=keys.map((sourceKey,i)=>({sourceKey,kind:['attachments','ai-uploads','ai-generated'][i],size:3,sha256,backupKey:backupObjectKey(identity,{sourceKey,size:3,sha256})}));
+  const manifest=Buffer.from(JSON.stringify({version:formatVersion,runId:id,startedAt:startedAt.toISOString(),objects:entries}));
+  const manifestKey=backupManifestKey(identity);
   await prisma.personalStorageMigration.create({data:{id:'legacy-copy-v1',status:'COMPLETE'}});
   const targets=new Map(entries.map(x=>[x.backupKey,bytes]));
   targets.set(manifestKey,manifest);
@@ -57,7 +59,7 @@ test('legacy cleanup requires a complete independent audit, explicit approval an
   try{
     await tickCleanup();assert.equal(reads,0);
     await assert.rejects(controlCleanup('audit'),/резервная копия/i);
-    await prisma.storageBackupRun.create({data:{id,status:'COMPLETE',startedAt,completedAt:new Date(),sourceHash:backupFingerprint(cfg.work),targetHash:backupFingerprint(cfg.target),manifestKey,manifestHash:storageHash(manifest),manifestSize:manifest.length}});
+    await prisma.storageBackupRun.create({data:{id,formatVersion,status:'COMPLETE',startedAt,completedAt:new Date(),sourceHash:backupFingerprint(cfg.work),targetHash:backupFingerprint(cfg.target),manifestKey,manifestHash:storageHash(manifest),manifestSize:manifest.length}});
     await prisma.storageBackupItem.createMany({data:entries.map(({backupKey:_,...item})=>({...item,runId:id,verifiedAt:new Date()}))});
     let status=await controlCleanup('audit');assert.equal(status.totalCount,3);
     await assert.rejects(controlCleanup('clear',confirm(status.id)),/аудит/);

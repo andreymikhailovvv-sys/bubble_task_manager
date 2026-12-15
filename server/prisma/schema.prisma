@@ -2311,6 +2311,9 @@ model StorageBackupRun {
   manifestKey   String?
   manifestHash  String?
   manifestSize  Int?
+  formatVersion Int      @default(1)
+  uploadedBytes BigInt   @default(0)
+  reusedBytes   BigInt   @default(0)
   items         StorageBackupItem[]
 
   @@index([startedAt])
@@ -2380,4 +2383,12 @@ model PersonalStorageCleanupItem {
   @@id([runId, sourceKey])
   @@index([runId, auditedAt])
   @@index([runId, clearedAt])
+}
+
+// Explicitly acknowledged lifecycle policy, bound to the independent destination.
+model StorageBackupPolicy {
+  id          String   @id
+  targetHash  String
+  incremental Boolean @default(false)
+  updatedAt   DateTime @updatedAt
 }

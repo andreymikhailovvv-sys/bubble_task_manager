@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type PersonalStorageCleanup } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { storageHash, readWorkS3File, WORK_STORAGE_MAX_FILE } from '../lib/work-s3.js';
-import { BACKUP_PREFIX, backupFingerprint, storageBackupConfiguration } from '../lib/storage-backup-config.js';
+import { backupFingerprint, storageBackupConfiguration } from '../lib/storage-backup-config.js';
 import { assertPersonalObjectKey, type PersonalFileKind } from '../lib/personal-s3.js';
+import { backupManifestKey, backupObjectKey, type BackupIdentity } from '../lib/storage-backup-format.js';
 import { migrationPrerequisiteError } from './personal-storage-migration.service.js';
 import { serializableStorage } from './personal-task-object.service.js';
 
@@ -47,12 +48,11 @@ async function inventory(tx:Db):Promise<Item[]> {
   return rows;
 }
 const digest=(items:Item[])=>storageHash(JSON.stringify(items.map(i=>[i.kind,i.fileId,i.sourceKey,i.size,i.sha256])));
-const backupPath=(id:string,key:string)=>BACKUP_PREFIX+id+'/objects/'+key;
 async function backupRun(id?:string){
   const cfg=settings();
   const run=await prisma.storageBackupRun.findFirst({where:{...(id?{id}:{}),status:'COMPLETE',
     startedAt:{gte:new Date(Date.now()-2*DAY)},targetHash:backupFingerprint(cfg.target),sourceHash:backupFingerprint(cfg.work)},orderBy:{completedAt:'desc'}});
-  if(!run || !run.manifestKey || !run.manifestHash || !run.manifestSize || run.manifestKey!==BACKUP_PREFIX+run.id+'/manifest.json')
+  if(!run || !run.manifestKey || !run.manifestHash || !run.manifestSize || run.manifestKey!==backupManifestKey(run))
     throw new CleanupControlError('Нужна завершённая резервная копия S3 не старше 48 часов с корректным манифестом.');
   return {cfg,run,manifestKey:run.manifestKey,manifestHash:run.manifestHash,manifestSize:run.manifestSize};
 }
@@ -60,19 +60,19 @@ async function checkManifest(id?:string){
   const b=await backupRun(id);
   const bytes=await readWorkS3File(b.cfg.target,b.manifestKey,b.manifestSize,b.manifestHash);
   const data=JSON.parse(bytes.toString('utf8')) as {version:number;runId:string;objects:(Item & {backupKey:string})[]};
-  ensure(data.version===1 && data.runId===b.run.id && Array.isArray(data.objects) && data.objects.length<=MAX_ITEMS,'Некорректный манифест резервной копии.');
+  ensure(data.version===b.run.formatVersion && data.runId===b.run.id && (data as {startedAt?:string}).startedAt===b.run.startedAt.toISOString() && Array.isArray(data.objects) && data.objects.length<=MAX_ITEMS,'Некорректный манифест резервной копии.');
   const entries=new Map(data.objects.map(i=>[i.sourceKey,i]));
   ensure(entries.size===data.objects.length,'Повторяющийся ключ в манифесте.');
   return {...b,entries};
 }
-async function assertCovered(tx:Db,backupId:string,items:Item[],entries:Map<string,Item & {backupKey:string}>){
-  const saved=await tx.storageBackupItem.findMany({where:{runId:backupId,verifiedAt:{not:null}},select:{sourceKey:true,kind:true,size:true,sha256:true}});
+async function assertCovered(tx:Db,backup:BackupIdentity,items:Item[],entries:Map<string,Item & {backupKey:string}>){
+  const saved=await tx.storageBackupItem.findMany({where:{runId:backup.id,verifiedAt:{not:null}},select:{sourceKey:true,kind:true,size:true,sha256:true}});
   const map=new Map(saved.map(i=>[i.sourceKey,i]));
   for(const i of items){
     const row=map.get(i.sourceKey),manifest=entries.get(i.sourceKey);
     ensure(row && manifest && row.kind===i.kind && row.size===i.size && row.sha256===i.sha256 &&
       manifest.kind===i.kind && manifest.size===i.size && manifest.sha256===i.sha256 &&
-      manifest.backupKey===backupPath(backupId,i.sourceKey),'Резервная копия не покрывает все исходные файлы. Создайте новый бэкап.');
+      manifest.backupKey===backupObjectKey(backup,i),'Резервная копия не покрывает все исходные файлы. Создайте новый бэкап.');
   }
 }
 async function prerequisites(tx:Db){
@@ -112,7 +112,7 @@ export async function controlCleanup(action:'audit'|'clear'|'pause',input:{jobId
       await prerequisites(tx);
       const items=await inventory(tx);
       ensure(items.length>0,'Старых оригиналов для очистки нет.');
-      await assertCovered(tx,b.run.id,items,b.entries);
+      await assertCovered(tx,b.run,items,b.entries);
       const id=randomUUID();
       await tx.personalStorageCleanup.create({data:{id,status:'AUDITING',backupRunId:b.run.id,inventoryHash:digest(items),totalCount:items.length}});
       for(let i=0;i<items.length;i+=500)await tx.personalStorageCleanupItem.createMany({data:items.slice(i,i+500).map(item=>({...item,runId:id}))});
@@ -128,7 +128,7 @@ export async function controlCleanup(action:'audit'|'clear'|'pause',input:{jobId
       await prerequisites(tx);
       const items=await inventory(tx);
       ensure(digest(items)===job.inventoryHash && items.length===job.totalCount,'Состав файлов изменился. Запустите аудит заново.');
-      await assertCovered(tx,b.run.id,items,b.entries);
+      await assertCovered(tx,b.run,items,b.entries);
       const changed=await tx.personalStorageCleanup.updateMany({where:{id:job.id,status:'AUDITED',auditedCount:job.totalCount,OR:[{leaseUntil:null},{leaseUntil:{lte:new Date()}}]},data:{status:'CLEARING',cleanupStartedAt:new Date()}});
       ensure(changed.count===1,'Состояние задания изменилось.');
     });
@@ -149,7 +149,7 @@ async function verify(item:Item,job:PersonalStorageCleanup){
   const bytes=Buffer.from(row.contentBase64,'base64');
   ensure(bytes.length===item.size && storageHash(bytes)===item.sha256,'Контрольная сумма оригинала PostgreSQL не совпадает.');
   await readWorkS3File(b.cfg.personal,item.sourceKey,item.size,item.sha256);
-  await readWorkS3File(b.cfg.target,backupPath(b.run.id,item.sourceKey),item.size,item.sha256);
+  await readWorkS3File(b.cfg.target,backupObjectKey(b.run,item),item.size,item.sha256);
   return row.contentBase64;
 }
 let ticking=false;

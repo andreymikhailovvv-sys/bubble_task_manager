@@ -10,6 +10,7 @@ export default function AdminStorageBackup({password}:{password:string}) {
   const [status,setStatus]=useState<AdminStorageBackup|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [lifecycleConfirmed,setLifecycleConfirmed]=useState(false);
   useEffect(()=>{
     if(!password || busy) return;
     let cancelled=false, loading=false;
@@ -28,6 +29,12 @@ export default function AdminStorageBackup({password}:{password:string}) {
     setBusy(true);setError('');
     try{setStatus(await api.adminStorageBackupControl(password,action));}
     catch(e){setError(e instanceof Error?e.message:'Не удалось изменить задание.');}
+    finally{setBusy(false);}
+  }
+  async function policy(incremental:boolean){
+    setBusy(true);setError('');
+    try{setStatus(await api.adminStorageBackupPolicy(password,incremental,lifecycleConfirmed));setLifecycleConfirmed(false);}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить режим.');}
     finally{setBusy(false);}
   }
   const progress=status?.count?Math.floor(100*status.verifiedCount/status.count):0;
@@ -52,13 +59,20 @@ export default function AdminStorageBackup({password}:{password:string}) {
           <button className={button} disabled={busy||status.inFlight} onClick={()=>void control('abandon')}>Завершить неполное задание</button>
         </>:<button className={button} disabled={busy||!!status.reason||status.inFlight} onClick={()=>void control('start')}>Создать резервную копию</button>}
       </div>
+      <div className="space-y-2 rounded-lg border border-slate-700 p-3 text-sm">
+        <strong>Экономия места: {status.incremental?'Инкрементальный режим':'Полные копии'}</strong>
+        <p>Текущая копия: {status.formatVersion===2?'инкрементальная':'полная'}. Записано новых данных: {fmt(status.uploadedBytes)}; повторно использовано: {fmt(status.reusedBytes)}.</p>
+        <p className="text-xs text-slate-400">Файлы с одинаковым SHA-256 и размером сохраняются один раз за 7-дневное поколение. Каждый ежедневный манифест содержит полный список файлов. Смена поколения ограничивает срок хранения удалённых данных без удаления общих объектов самим сервисом.</p>
+        {!status.incremental&&<label className="flex items-start gap-2"><input type="checkbox" checked={lifecycleConfirmed} onChange={e=>setLifecycleConfirmed(e.target.checked)}/>На отдельном резервном бакете настроены правила: bubble-backups/v2/manifests/ — 14 дней; bubble-backups/v2/objects/ — 23 дня. Нет общего правила, удаляющего эти объекты раньше; учтены версии и правила хранения персональных данных.</label>}
+        <button type="button" className={button} disabled={busy||!!status.reason||status.inFlight||status.status==='RUNNING'||status.status==='PAUSED'||(!status.incremental&&!lifecycleConfirmed)} onClick={()=>void policy(!status.incremental)}>{status.incremental?'Вернуть полные копии':'Включить инкрементальные копии'}</button>
+      </div>
       <div className="space-y-1 rounded-lg bg-slate-950/60 p-3 text-sm">
         <strong>Последняя успешно проверенная копия</strong>
         <p>{last?date(last.completedAt):'Ещё нет'}</p>
         {last && <><p className="break-all text-xs text-slate-400">Манифест: {last.manifestKey}</p><p className="break-all text-xs text-slate-400">SHA-256: {last.manifestHash}</p>
         {(!last.targetMatches||!last.withinRetention)&&<p role="alert" className="text-amber-300">Копия устарела или настройки изменились. Не использовать как основание для очистки базы.</p>}</>}
       </div>
-      <p className="text-xs text-slate-400">Срок хранения 14 дней задаётся у провайдера отдельно. Успешная запись не заменяет проверку восстановления и не подтверждает, что копия до сих пор существует. Согласуйте снимок с бэкапом PostgreSQL. Никакие файлы в рабочем S3 и оригиналы в БД этот модуль не удаляет.</p>
+      <p className="text-xs text-slate-400">Срок хранения манифестов 14 дней, файлов v2 — 23 дня; правила задаются у провайдера отдельно. Успешная запись не заменяет проверку восстановления и не подтверждает, что копия до сих пор существует. Согласуйте снимок с бэкапом PostgreSQL. Никакие файлы в рабочем S3 и оригиналы в БД этот модуль не удаляет.</p>
     </>}
   </section>;
 }

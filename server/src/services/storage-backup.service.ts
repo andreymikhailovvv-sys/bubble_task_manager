@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
-import { storageBackupConfiguration, backupFingerprint, BACKUP_PREFIX } from '../lib/storage-backup-config.js';
+import { storageBackupConfiguration, backupFingerprint } from '../lib/storage-backup-config.js';
+import { backupManifestKey, backupObjectKey } from '../lib/storage-backup-format.js';
 import { assertPersonalObjectKey, type PersonalFileKind } from '../lib/personal-s3.js';
-import { readWorkS3File, workS3Request, storageHash, WORK_STORAGE_MAX_FILE, type WorkS3Config } from '../lib/work-s3.js';
+import { readWorkS3File, workS3Request, storageHash, WorkS3Error, WORK_STORAGE_MAX_FILE, type WorkS3Config } from '../lib/work-s3.js';
 import { serializableStorage } from './personal-task-object.service.js';
 
 const DAY = 24 * 60 * 60_000;
 const LEASE = 10 * 60_000;
 const MAX_ITEMS = 10000;
-const runSelect = { id:true,status:true,targetHash:true,sourceHash:true,startedAt:true,completedAt:true,leaseUntil:true,lastError:true,manifestKey:true,manifestHash:true } as const;
+const POLICY_ID='incremental-v2';
+const runSelect = { id:true,status:true,targetHash:true,sourceHash:true,startedAt:true,completedAt:true,leaseUntil:true,lastError:true,manifestKey:true,manifestHash:true,formatVersion:true,uploadedBytes:true,reusedBytes:true } as const;
 type Item = { sourceKey:string; kind:string; size:number; sha256:string };
 export class StorageBackupControlError extends Error {}
 
@@ -24,9 +26,6 @@ function assertSource(item: Item) {
     if (!['attachments','ai-uploads','ai-generated'].includes(item.kind)) throw new StorageBackupControlError('Неизвестный тип файла.');
     assertPersonalObjectKey(item.sourceKey,item.kind as PersonalFileKind);
   }
-}
-function objectPath(runId:string, sourceKey:string) {
-  return BACKUP_PREFIX + runId + '/objects/' + sourceKey;
 }
 async function putVerified(config: WorkS3Config, key:string, bytes:Buffer, hash:string) {
   const response = await workS3Request(config,'PUT',key,bytes);
@@ -55,8 +54,10 @@ async function startRun(automatic = false) {
     if (items.length>MAX_ITEMS) throw new StorageBackupControlError('Слишком много объектов для текущего формата копии. Требуется расширение лимита.');
     if (new Set(items.map(i=>i.sourceKey)).size!==items.length) throw new StorageBackupControlError('Повторяющийся ключ в исходных данных.');
     for (const item of items) assertSource(item);
+    const policy=await tx.storageBackupPolicy.findUnique({where:{id:POLICY_ID}});
+    const formatVersion=policy?.incremental&&policy.targetHash===backupFingerprint(target)?2:1;
     const id = randomUUID();
-    const run = await tx.storageBackupRun.create({data:{id,targetHash:backupFingerprint(target),sourceHash:backupFingerprint(work)},select:runSelect});
+    const run = await tx.storageBackupRun.create({data:{id,formatVersion,targetHash:backupFingerprint(target),sourceHash:backupFingerprint(work)},select:runSelect});
     for(let i=0;i<items.length;i+=500) await tx.storageBackupItem.createMany({data:items.slice(i,i+500).map(item=>({...item,runId:id}))});
     return run;
   });
@@ -64,9 +65,10 @@ async function startRun(automatic = false) {
 
 export async function getStorageBackupStatus() {
   const settings = storageBackupConfiguration();
-  const [latest, completed] = await prisma.$transaction([
+  const [latest, completed, policy] = await prisma.$transaction([
     prisma.storageBackupRun.findFirst({orderBy:{startedAt:'desc'},select:runSelect}),
-    prisma.storageBackupRun.findFirst({where:{status:'COMPLETE'},orderBy:{completedAt:'desc'},select:runSelect})
+    prisma.storageBackupRun.findFirst({where:{status:'COMPLETE'},orderBy:{completedAt:'desc'},select:runSelect}),
+    prisma.storageBackupPolicy.findUnique({where:{id:POLICY_ID}})
   ]);
   const [totals] = latest ? await prisma.$queryRaw<{count:bigint;bytes:bigint;verifiedCount:bigint;verifiedBytes:bigint}[]>`
     SELECT COUNT(*) AS count, COALESCE(SUM("size"),0) AS bytes,
@@ -83,10 +85,25 @@ export async function getStorageBackupStatus() {
     status:latest?.status??'IDLE',runId:latest?.id??null,startedAt:latest?.startedAt??null,
     completedAt:latest?.completedAt??null,lastError:latest?.lastError??null,
     inFlight:!!latest?.leaseUntil && latest.leaseUntil>new Date(),
+    incremental:!!settings.config&&!!policy?.incremental&&policy.targetHash===backupFingerprint(settings.config.target),
+    formatVersion:latest?.formatVersion??1,uploadedBytes:count(latest?.uploadedBytes),reusedBytes:count(latest?.reusedBytes),
     count:count(totals?.count),bytes:count(totals?.bytes),
     verifiedCount:count(totals?.verifiedCount),verifiedBytes:count(totals?.verifiedBytes),
     lastSuccess:completed ? {id:completed.id,startedAt:completed.startedAt,completedAt:completed.completedAt,manifestKey:completed.manifestKey,manifestHash:completed.manifestHash,targetMatches,
       withinRetention:Date.now()-completed.startedAt.getTime()<13*DAY} : null };
+}
+
+export async function configureIncrementalBackup(enabled:boolean, lifecycleConfirmed:boolean){
+  const {config,reason}=storageBackupConfiguration();
+  if(!config)throw new StorageBackupControlError(reason??'Настройте резервное хранилище.');
+  if(enabled&&!lifecycleConfirmed)throw new StorageBackupControlError('Подтвердите правила жизненного цикла v2.');
+  const targetHash=backupFingerprint(config.target);
+  await serializableStorage(async tx=>{
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(196745211)`;
+    if(await tx.storageBackupRun.findFirst({where:{OR:[{status:{in:['RUNNING','PAUSED']}},{leaseUntil:{gt:new Date()}}]}}))throw new StorageBackupControlError('Сначала завершите или остановите текущее задание резервного копирования.');
+    await tx.storageBackupPolicy.upsert({where:{id:POLICY_ID},create:{id:POLICY_ID,targetHash,incremental:enabled},update:{targetHash,incremental:enabled}});
+  });
+  return getStorageBackupStatus();
 }
 
 export async function controlStorageBackup(action:'start'|'pause'|'resume'|'abandon') {
@@ -139,9 +156,19 @@ export async function tickStorageBackup() {
       assertSource(item);
       // Do not fall back to PostgreSQL: this is an independent source audit.
       const bytes=await readWorkS3File(item.kind==='work'?work:personal,item.sourceKey,item.size,item.sha256);
-      await putVerified(target,objectPath(run.id,item.sourceKey),bytes,item.sha256);
+      const key=backupObjectKey(run,item);
+      let reused=false;
+      if(run.formatVersion===2){
+        try{await readWorkS3File(target,key,item.size,item.sha256);reused=true;}
+        catch(error){
+          // Only a definitive 404 permits a new upload. Never overwrite a corrupt
+          // shared object or interpret denied access / transport errors as missing.
+          if(!(error instanceof WorkS3Error)||error.status!==404)throw error;
+        }
+      }
+      if(!reused)await putVerified(target,key,bytes,item.sha256);
       await serializableStorage(async tx=>{
-        const active=await tx.storageBackupRun.updateMany({where:{id:activeRunId,leaseToken:token,leaseUntil:{gt:new Date()},status:{in:['RUNNING','PAUSED']}},data:{leaseUntil:new Date(Date.now()+LEASE)}});
+        const active=await tx.storageBackupRun.updateMany({where:{id:activeRunId,leaseToken:token,leaseUntil:{gt:new Date()},status:{in:['RUNNING','PAUSED']}},data:{leaseUntil:new Date(Date.now()+LEASE),uploadedBytes:{increment:reused?0n:BigInt(item.size)},reusedBytes:{increment:reused?BigInt(item.size):0n}}});
         if(!active.count) throw new StorageBackupControlError('Истекла аренда задания.');
         await tx.storageBackupItem.update({where:{runId_sourceKey:{runId:activeRunId,sourceKey:item.sourceKey}},data:{verifiedAt:new Date()}});
       });
@@ -149,9 +176,9 @@ export async function tickStorageBackup() {
     }
     // Manifest is the commit marker. Incomplete runs never get a successful status.
     const inventory=await prisma.storageBackupItem.findMany({where:{runId:run.id},orderBy:{sourceKey:'asc'},select:{sourceKey:true,kind:true,size:true,sha256:true}});
-    const manifest=Buffer.from(JSON.stringify({version:1,runId:run.id,startedAt:run.startedAt.toISOString(),objects:inventory.map(i=>({...i,backupKey:objectPath(run.id,i.sourceKey)}))}));
+    const manifest=Buffer.from(JSON.stringify({version:run.formatVersion,runId:run.id,startedAt:run.startedAt.toISOString(),objects:inventory.map(i=>({...i,backupKey:backupObjectKey(run,i)}))}));
     if(manifest.length>WORK_STORAGE_MAX_FILE) throw new StorageBackupControlError('Манифест превышает лимит.');
-    const key=BACKUP_PREFIX+run.id+'/manifest.json',hash=storageHash(manifest);
+    const key=backupManifestKey(run),hash=storageHash(manifest);
     await putVerified(target,key,manifest,hash);
     const changed=await prisma.storageBackupRun.updateMany({where:{id:run.id,leaseToken:token,leaseUntil:{gt:new Date()},status:{in:['RUNNING','PAUSED']}},data:{status:'COMPLETE',completedAt:new Date(),manifestKey:key,manifestHash:hash,manifestSize:manifest.length}});
     if(!changed.count) throw new StorageBackupControlError('Истекла аренда задания.');
