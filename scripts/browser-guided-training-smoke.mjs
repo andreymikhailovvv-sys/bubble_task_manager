@@ -204,9 +204,11 @@ try {
     assert.deepEqual(styles,{visibility:'visible',opacity:'1'});
     await page.locator('[data-guided-launcher] .planik-launcher-button').click({trial:true});
   };
-  // The first real hover offers only the chat tutorial. Skipping keeps the
-  // other lessons available, and manual replay bypasses first-visit markers.
+  // Opening the chat must not start any tutorial. Lessons are manual.
   await page.locator('.planik-launcher-button .planik-body-surface').first().hover();
+  await delay(400);
+  assert.equal(await overlay.count(),0,'Hover must not launch training');
+  await start('Общий чат с ИИ');
   await waitStep('ai-intro');
   await assertContext('[data-tour="quick-ai"]');
   // Local intro actions must retain their hierarchy and alignment on every card.
@@ -241,6 +243,11 @@ try {
   await page.getByRole('button',{name:'Закрыть чат',exact:true}).click();
 
   await page.locator('[data-tour="feature-focus-button"]:visible').first().click();
+  await page.locator('[data-tour="feature-focus-setup"]').waitFor({state:'visible'});
+  await delay(400);
+  assert.equal(await overlay.count(),0,'Opening focus must not launch training');
+  await page.locator('[data-tour="feature-focus-setup"]').getByRole('button',{name:'Отмена',exact:true}).click();
+  await start('Режим фокуса');
   await waitStep('window-focus-intro');
   await assertContext('[data-tour="feature-focus-setup"]');
   await next('feature-focus-setup');

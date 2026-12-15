@@ -81,7 +81,7 @@ import { completionProgress, type CompletionProgress } from './lib/completionSta
 import { BasicPlanikTraining } from './components/BasicPlanikTraining';
 import { TelegramAiAssistantSettings } from './components/TelegramAiAssistantSettings';
 import { MailAssistantSettings } from './components/MailAssistantSettings';
-import { BASIC_LESSON_ID, BASIC_OFFER_MARKER, trainingOfferKey, guidedSteps, nextGuidedStep, type AdvancedLesson, type AdvancedTrainingConfig, type LocalLesson, isLocalLesson, shouldOfferLocalTraining, LOCAL_TRAINING_DISABLED } from './lib/guidedTraining';
+import { BASIC_LESSON_ID, guidedSteps, nextGuidedStep, type AdvancedLesson, type AdvancedTrainingConfig, type LocalLesson, isLocalLesson, LOCAL_TRAINING_DISABLED } from './lib/guidedTraining';
 import { TRAINING_SPHERES, TRAINING_COMPLETE_ID, TRAINING_COMPLETE_TITLE, createTrainingTasks, createCompletionTrainingTask, nextBasicTrainingStep, applyTrainingBubbleAction, type BasicTrainingStep } from './lib/basicTraining';
 import { MascotIdentityContext, useMascotSurface } from './components/MascotPresence';
 import { useMascotWardrobe, MascotWardrobeDialog, MascotWardrobeTrigger } from './components/MascotWardrobe';
@@ -1032,13 +1032,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [basicStep, setBasicStep] = useState<BasicTrainingStep | null>(null);
   const [advancedTraining, setAdvancedTraining] = useState<{ lesson: AdvancedLesson; step: string } | null>(null);
   const guidedStep = advancedTraining?.step;
-  const autoLocalTrainingRef = useRef<(lesson: LocalLesson) => void>(() => {});
-  const localClaimPending = useRef<string | null>(null);
   const localSeen = useRef(new Set<string>());
-  const localStartGuard = useRef(false);
   const localFocusWasOpen = useRef(false);
   const localAiWasOpen = useRef(false);
-  const localBeginRef = useRef<(lesson: LocalLesson, manual: boolean) => void>(() => {});
   const advancedTransitionRef = useRef<string | null>(null);
   const localManual = useRef(false);
   const [guidedFocusSelected, setGuidedFocusSelected] = useState<string[]>([]);
@@ -1063,8 +1059,6 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [guidedAnimationPlayed, setGuidedAnimationPlayed] = useState(false);
   const guidedAssistant = guidedStep === 'feature-integration-telegram-ai' || guidedStep?.startsWith('feature-telegram-') && !['feature-telegram-button','feature-telegram-qr'].includes(guidedStep) ? 'telegram' : guidedStep === 'feature-integration-mail' || guidedStep?.startsWith('feature-mail-') ? 'mail' : null;
   const guidedAssistantSection = guidedStep?.split('-').slice(-1)[0] ?? 'intro';
-  const autoBasicStartRef = useRef<(() => void) | null>(null);
-  const autoBasicChecked = useRef<string | null>(null);
   const [basicOfferResolvedFor, setBasicOfferResolvedFor] = useState<string | null>(null);
   const deferTrainingNotices = authLoading || Boolean(currentUser && (!initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id)) || Boolean(basicStep || advancedTraining);
   useLayoutEffect(() => {
@@ -1939,27 +1933,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   }, [currentUser?.id]);
   useEffect(() => {
     if(timelineOnly)return;
-    // The new guide replaces the old invitation banner.
     setIsOnboardingOfferOpen(false);
-    const userId = currentUser?.id;
-    if (!userId || authLoading || !initialWorkspaceReady || autoBasicChecked.current === userId) return;
-    if (new URLSearchParams(window.location.search).has('joinTask')) { setBasicOfferResolvedFor(userId); return; }
-    autoBasicChecked.current = userId;
-    const key = trainingOfferKey(userId);
-    let seenLocally = false;
-    try { seenLocally = localStorage.getItem(key) === '1'; } catch { /* storage is optional */ }
-    if (currentUser?.completedLessonIds?.includes(BASIC_OFFER_MARKER)) { setBasicOfferResolvedFor(userId); return; }
-    void api.claimBasicTrainingOffer().then(({ show }) => {
-      if (trainingAccountRef.current !== userId) return;
-      try { localStorage.setItem(key, '1'); } catch { /* account marker is authoritative */ }
-      if (show && !seenLocally) autoBasicStartRef.current?.();
-    }).catch(() => {
-      // A temporary network failure must not block the workspace. The browser
-      // remembers the offer and the next authenticated boot can sync it.
-      if (trainingAccountRef.current !== userId || seenLocally) return;
-      try { localStorage.setItem(key, '1'); } catch { /* best effort */ }
-      autoBasicStartRef.current?.();
-    }).finally(() => { if (trainingAccountRef.current === userId) setBasicOfferResolvedFor(userId); });
+    if(currentUser?.id&&!authLoading&&initialWorkspaceReady)setBasicOfferResolvedFor(currentUser.id);
   }, [currentUser?.id, authLoading, initialWorkspaceReady]);
   useEffect(() => {
     if (!currentUser) return;
@@ -5241,12 +5216,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   }, [currentUser?.id]);
 
 
-  useEffect(() => {
-    if (timelineOnly || authLoading || !currentUser || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || basicStep || advancedTraining || activeTourStep || isUpdatesOpen) return;
-    if (isFocusSetupOpen) autoLocalTrainingRef.current('window-focus');
-    else if (focusedTask) autoLocalTrainingRef.current('window-task');
-    else if (quickAiPreviewHovered || isAiChatOpen || fullscreenPanels.some(panel => panel.kind === 'general-ai')) autoLocalTrainingRef.current('window-ai');
-  }, [authLoading, currentUser?.id, initialWorkspaceReady, basicOfferResolvedFor, basicStep, advancedTraining, activeTourStep, isUpdatesOpen, isFocusSetupOpen, focusedTask?.id, quickAiPreviewHovered, isAiChatOpen, fullscreenPanelSlots]);
+
 
   if (authLoading) {
     return (
@@ -5960,7 +5930,6 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     setPendingWorkspaceBlock(null);
     setBasicStep('intro');
   };
-  autoBasicStartRef.current = startBasicTraining;
   const rewardGuidedLesson = (lessonId: string) => {
     const userId = currentUser.id;
     void api.completeTrainingLesson(lessonId).then(({ awarded, reward, user }) => {
@@ -6050,25 +6019,12 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     if (lesson === 'window-focus' && !isFocusModeOpen) setIsFocusSetupOpen(true);
     setAdvancedTrainingStep(lesson, guidedSteps(lesson)[0]);
   };
-  localBeginRef.current = beginLocalTraining;
   const startLocalTraining = (lesson: LocalLesson, manual = false) => {
-    if (basicStep || advancedTraining || activeTourStep || (!manual && (isUpdatesOpen || !initialWorkspaceReady || basicOfferResolvedFor !== currentUser.id || isFocusModeOpen))) return;
-    const userId = currentUser.id;
-    const key = userId + ':' + lesson;
-    if (manual) { beginLocalTraining(lesson, true); void api.claimLocalTrainingOffer(lesson).then(({ markers }) => mergeLocalMarkers(userId, markers)).catch(error => console.error('Failed to mark window training visit', error)); return; }
-    if (localClaimPending.current || localSeen.current.has(key) || localSeen.current.has(userId + ':disabled') || !shouldOfferLocalTraining(lesson, currentUser.completedLessonIds ?? [])) return;
-    localClaimPending.current = key;
-    void api.claimLocalTrainingOffer(lesson).then(({ show, markers }) => {
-      if (trainingAccountRef.current !== userId) return;
-      localSeen.current.add(key);
-      mergeLocalMarkers(userId, markers);
-      if (show && !localStartGuard.current) localBeginRef.current(lesson, false);
-    }).catch(error => console.error('Failed to claim window training', error)).finally(() => {
-      if (localClaimPending.current === key) localClaimPending.current = null;
-    });
+    if(!manual||basicStep||advancedTraining||activeTourStep)return;
+    const userId=currentUser.id;
+    beginLocalTraining(lesson,true);
+    void api.claimLocalTrainingOffer(lesson).then(({markers})=>mergeLocalMarkers(userId,markers)).catch(error=>console.error('Failed to mark window training visit',error));
   };
-  localStartGuard.current = Boolean(basicStep || advancedTraining || activeTourStep || isUpdatesOpen);
-  autoLocalTrainingRef.current = lesson => startLocalTraining(lesson);
   const disableLocalTraining = () => {
     const userId = currentUser.id;
     localSeen.current.add(userId + ':disabled');

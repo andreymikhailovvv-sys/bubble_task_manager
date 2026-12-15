@@ -1,3 +1,4 @@
+import { taskAccessWhere } from '../lib/task-access.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { projectEfficiencyScores, EFFICIENCY_DIRECT_GAIN_MULTIPLIER, type EfficiencyBucketKey } from './efficiency-rating.service.js';
@@ -84,4 +85,29 @@ export async function grantCompletedStageGoalRating(tx:Prisma.TransactionClient,
   const completed=await tx.plannerGoal.findFirst({where:{id:goalId,userId,kind:'stages',
     tasks:{some:{},every:{status:'DONE'}}},select:{id:true}});
   return completed?grantGoalCompletionRating(tx,userId,goalId):false;
+}
+
+export const TASK_COMPLETION_BONUSES={daily:5,all:10} as const;
+export async function grantTaskCompletionRewards(tx:Prisma.TransactionClient,userId:string,completedDueDates:(Date|null)[],now=new Date()){
+  if(!completedDueDates.length)return;
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  const user=await tx.user.findUnique({where:{id:userId},select:{efficiencyTaskScore:true,efficiencyHabitScore:true,efficiencyAiScore:true,efficiencyFocusScore:true,efficiencyLastActivityAt:true,timeZone:true}});
+  if(!user)return;
+  const formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:user.timeZone||'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'});
+  const day=formatter.format(now);
+  const items=await tx.task.findMany({where:{AND:[taskAccessWhere(userId),{taskType:'TASK'}]},select:{status:true,dueDate:true,parentTaskId:true,collaboration:{select:{members:{where:{userId,isHidden:false},select:{statusOverride:true}}}}}});
+  const active=items.filter(item=>(!item.parentTaskId?item.collaboration?.members[0]?.statusOverride??item.status:item.status)!=='DONE');
+  const kinds:('daily'|'all')[]=[];
+  if(completedDueDates.some(d=>d&&formatter.format(d)===day)&&!active.some(item=>item.dueDate&&formatter.format(item.dueDate)===day))kinds.push('daily');
+  if(items.length&&!active.length)kinds.push('all');
+  let bonus=0;
+  for(const kind of kinds){
+    const grant=await tx.aiRequestRatingGrant.createMany({data:[{userId,requestKey:'tasks-completed:'+kind+':'+day}],skipDuplicates:true});
+    if(grant.count)bonus+=TASK_COMPLETION_BONUSES[kind];
+  }
+  if(!bonus)return;
+  const scores=projectEfficiencyScores({task:rounded(user.efficiencyTaskScore),habit:rounded(user.efficiencyHabitScore),ai:rounded(user.efficiencyAiScore),focus:rounded(user.efficiencyFocusScore)},user.efficiencyLastActivityAt,now,user.timeZone||'Europe/Moscow');
+  const total=scores.task+scores.habit+scores.ai+scores.focus;
+  const applied=rounded(Math.min(bonus,Math.max(0,100-total)));
+  await tx.user.update({where:{id:userId},data:{efficiencyTaskScore:rounded(scores.task+applied),efficiencyHabitScore:scores.habit,efficiencyAiScore:scores.ai,efficiencyFocusScore:scores.focus,efficiencyScore:rounded(Math.min(100,total+applied)),efficiencyLastActivityAt:now}});
 }

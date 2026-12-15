@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Copy } from 'lucide-react';
+import { Copy, BrainCircuit } from 'lucide-react';
 import { parseAiMarkdownTables, type AiMarkdownTableData } from '../lib/aiMarkdownTables';
 import { AiInlineMarkup } from './AiInlineMarkup';
 
@@ -60,7 +60,7 @@ function AiMarkdownTable({ table }: { table: AiMarkdownTableData }) {
   );
 }
 
-function renderTextAndTables(text: string, keyPrefix: string, renderText: (text: string, key: string) => ReactNode): ReactNode {
+function renderPlainTextAndTables(text: string, keyPrefix: string, renderText: (text: string, key: string) => ReactNode): ReactNode {
   const segments = parseAiMarkdownTables(text);
   if (segments.length === 1 && segments[0].type === 'text') return renderText(text, keyPrefix);
   return segments.map((segment, index) => (
@@ -71,6 +71,19 @@ function renderTextAndTables(text: string, keyPrefix: string, renderText: (text:
 }
 
 /** Render code fences separately so pipes inside source code are never mistaken for tables. */
+
+function renderTextAndTables(text:string,keyPrefix:string,renderText:(text:string,key:string)=>ReactNode):ReactNode {
+  const pattern=/^> \*\*Запомнил:\*\* (.+)$/gm;
+  const nodes:ReactNode[]=[];let last=0;
+  for(const match of text.matchAll(pattern)){
+    const index=match.index??0;
+    if(index>last)nodes.push(renderPlainTextAndTables(text.slice(last,index),keyPrefix+'-text-'+last,renderText));
+    nodes.push(<span key={keyPrefix+'-memory-'+index} className="task-followup-chip inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium my-1" data-tone={1} title={match[1]}><BrainCircuit size={14} className="shrink-0"/><span className="min-w-0 break-words">Запомнил: {match[1]}</span></span>);
+    last=index+match[0].length;
+  }
+  if(last<text.length)nodes.push(renderPlainTextAndTables(text.slice(last),keyPrefix+'-tail',renderText));
+  return nodes.length?nodes:null;
+}
 
 export function renderAiContentBlocks(content: string, renderText: (text: string, key: string) => ReactNode): ReactNode {
   const blocks: ReactNode[] = [];

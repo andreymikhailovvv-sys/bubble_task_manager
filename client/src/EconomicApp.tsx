@@ -1,3 +1,4 @@
+import { renderAiContentBlocks } from './components/AiCodeBlocks';
 import { ModuleSwitcher } from './components/PlannerNavigation';
 import { plannerModuleHref } from './lib/plannerWorkspaceMode';
 import { announceEconomicOperation, FINANCIAL_MASCOT_EVENT, type FinancialMascotMode } from './components/EconomicMoneyGesture';
@@ -902,7 +903,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
           {snapshot.assistantMessages.map(m =>
             <div key={m.id} className={'econ-chat-message ' + (m.role === 'user' ? 'mine' : 'assistant')}>
               <div className={'econ-chat-bubble ' + (m.role === 'user' ? 'mine' : 'assistant')}>
-                {m.content && <span>{m.content}</span>}
+                {m.content && (m.role==='assistant'?renderAiContentBlocks(m.content,(part,key)=><span key={key}>{part}</span>):<span>{m.content}</span>)}
                 {Boolean(m.attachmentNames?.length) &&
                   <div className="econ-message-files">{m.attachmentNames?.map((name,i) =>
                     <span key={name + i} title={name}><Paperclip size={12}/>{name}</span>)}</div>}

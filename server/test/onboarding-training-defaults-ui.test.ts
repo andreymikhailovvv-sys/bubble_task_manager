@@ -46,13 +46,14 @@ test('new-account starter tasks include requested importance, sectors and capita
   }
 });
 
-test('standard guide is offered once; the legacy banner remains supported by BubbleField', async () => {
+test('desktop training is manual; the legacy banner remains supported by BubbleField', async () => {
   const [desktop, bubble, menu] = await Promise.all([
     read('../../client/src/App.tsx'),
     read('../../client/src/components/BubbleField.tsx'),
     read('../../client/src/components/UpdatesMenu.tsx')
   ]);
-  assert.match(desktop, /api\.claimBasicTrainingOffer\(\)/);
+  assert.doesNotMatch(desktop, /api\.claimBasicTrainingOffer\(\)|autoLocalTrainingRef|autoBasicStartRef/);
+  assert.match(desktop,/if\(!manual\|\|basicStep\|\|advancedTraining\|\|activeTourStep\)return/);
   assert.match(desktop, /setIsOnboardingOfferOpen\(false\)/);
   assert.match(desktop, /showTrainingInvitation=\{!basicStep && isOnboardingOfferOpen\}/);
   assert.match(desktop, /onOpenTraining=\{\(\) => \{/);

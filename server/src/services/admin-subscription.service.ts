@@ -114,3 +114,22 @@ export async function setAdminSubscriptionAllowance(input:{userId:string;credits
     return {user:snapshot(updated),changed:previous!==nextAllowance,replay:false};
   });
 }
+
+/** Reset only today's settled usage counter. Open reservations and the weekly
+ * and monthly allowance remain charged. Use the same wallet lock as spending. */
+export async function resetAdminDailySubscriptionLimit(input:{userId:string;expectedPeriod:unknown;requestId:string;reason:unknown}){
+ if(typeof input.expectedPeriod!=='string'||typeof input.reason!=='string'||input.reason.length>500||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId))throw new AdminSubscriptionError(400,'Некорректные параметры сброса');
+ return prisma.$transaction(async tx=>{
+  await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id"=${input.userId} FOR UPDATE`);
+  const user=await tx.user.findUnique({where:{id:input.userId},select:walletSelect});
+  if(!user)throw new AdminSubscriptionError(404,'Пользователь не найден');
+  const replay=await tx.adminSubscriptionChange.findUnique({where:{id:input.requestId}});
+  if(replay){if(replay.userId!==user.id||replay.action!=='daily-reset')throw new AdminSubscriptionError(409,'Идентификатор уже использован');return {user:snapshot(user),changed:false,replay:true};}
+  const now=new Date();
+  if(!getSubscriptionPlanByKey(user.subscriptionPlan)||!user.subscriptionExpiresAt||user.subscriptionExpiresAt<=now||isGuestAccount(user))throw new AdminSubscriptionError(409,'Требуется активная подписка');
+  if(user.aiCreditsPeriod!==input.expectedPeriod)throw new AdminSubscriptionError(409,'Подписка изменилась. Обновите список пользователей.');
+  await tx.user.update({where:{id:user.id},data:{subscriptionDailyResetAt:now}});
+  await tx.adminSubscriptionChange.create({data:{id:input.requestId,userId:user.id,action:'daily-reset',previousPlan:user.subscriptionPlan,nextPlan:user.subscriptionPlan,previousExpiresAt:user.subscriptionExpiresAt,nextExpiresAt:user.subscriptionExpiresAt,previousIncludedMilli:user.aiIncludedCreditsMilli,nextIncludedMilli:user.aiIncludedCreditsMilli,previousPeriod:user.aiCreditsPeriod,nextPeriod:user.aiCreditsPeriod,reason:('Сброс дневного лимита. '+String(input.reason)).slice(0,500)}});
+  return {user:snapshot(user),changed:true,replay:false};
+ });
+}

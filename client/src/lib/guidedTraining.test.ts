@@ -30,7 +30,7 @@ test('training skins match actual catalog and include free and subscription tier
   assert.deepEqual([...new Set(TRAINING_SKINS.map(s => s.rank))], [0, 2, 3]);
 });
 
-test('first offer is separate from completion and account scoped', () => {
+test('legacy offer remains account scoped while professional training starts only from the menu', () => {
   assert.notEqual(trainingOfferKey('a'), trainingOfferKey('b'));
   const api = readFileSync(new URL('../../../server/src/routes/api.ts', import.meta.url), 'utf8');
   const claim = api.slice(api.indexOf("apiRouter.post('/training/basic/claim'"), api.indexOf("apiRouter.post('/training/lessons/:lessonId/complete'"));
@@ -39,8 +39,10 @@ test('first offer is separate from completion and account scoped', () => {
   assert.match(claim, /completedLessonIds\.includes\(BASIC_TRAINING_OFFER_MARKER\)/);
   assert.doesNotMatch(claim, /grantBonusCredits|buildEfficiencyUpdateData/);
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /api\.claimBasicTrainingOffer\(\)/);
-  assert.match(app, /if \(show && !seenLocally\) autoBasicStartRef\.current\?\.\(\)/);
+  assert.doesNotMatch(app, /api\.claimBasicTrainingOffer\(\)|autoBasicStartRef|autoLocalTrainingRef/);
+  assert.match(app, /onStartBasicTour=\{startBasicTraining\}/);
+  assert.match(app, /onStartLocalTour=\{lesson => startLocalTraining\(lesson, true\)\}/);
+  assert.match(app, /if\(!manual\|\|basicStep\|\|advancedTraining\|\|activeTourStep\)return/);
   assert.match(app, /rewardGuidedLesson\(BASIC_LESSON_ID\)/);
 });
 test('three standard lessons and one visible mascot during guided practice', () => {

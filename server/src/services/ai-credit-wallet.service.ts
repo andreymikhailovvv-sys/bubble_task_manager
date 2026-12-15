@@ -26,7 +26,7 @@ export type AiCreditReservation = {
   totalMilli: number;
 };
 
-type WalletRow = AiCreditBuckets & GuestIdentity & { id: string; aiCreditsPeriod: string; subscriptionPlan: string; subscriptionExpiresAt?: Date | null; subscriptionAllowanceMilli?: number };
+type WalletRow = AiCreditBuckets & GuestIdentity & { id: string; aiCreditsPeriod: string; subscriptionPlan: string; subscriptionExpiresAt?: Date | null; subscriptionAllowanceMilli?: number; subscriptionDailyResetAt?:Date|null };
 type WalletTransaction = Prisma.TransactionClient;
 type WalletDatabase = Pick<PrismaClient, '$transaction'>;
 
@@ -55,7 +55,7 @@ export function calculateDebitBreakdown(wallet: AiCreditBuckets, amountMilli: nu
 const selectWalletForUpdate = async (tx: WalletTransaction, userId: string): Promise<WalletRow | null> => {
   const rows = await tx.$queryRaw<WalletRow[]>(Prisma.sql`
     SELECT "id", "aiCreditsPeriod", "aiIncludedCreditsMilli", "aiBonusCreditsMilli", "aiPurchasedCreditsMilli",
-           "deviceId", "username", "passwordHash", "googleSub", "email", "telegramChatId", "subscriptionPlan", "subscriptionExpiresAt", "subscriptionAllowanceMilli"
+           "deviceId", "username", "passwordHash", "googleSub", "email", "telegramChatId", "subscriptionPlan", "subscriptionExpiresAt", "subscriptionAllowanceMilli", "subscriptionDailyResetAt"
     FROM "User"
     WHERE "id" = ${userId}
     FOR UPDATE
