@@ -1,3 +1,4 @@
+import { getCleanupStatus, controlCleanup, CleanupControlError } from '../services/personal-storage-cleanup.service.js';
 import { getStorageBackupStatus, controlStorageBackup, StorageBackupControlError } from '../services/storage-backup.service.js';
 import { controlPersonalMigration, MigrationControlError } from '../services/personal-storage-migration.service.js';
 import { hydrateAiFile } from '../services/personal-ai-object.service.js';
@@ -1112,6 +1113,19 @@ apiRouter.post('/admin/storage/status', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!requireAdminPassword(req, res)) return;
   res.json(await getPersonalStorageAdminStatus());
+}));
+apiRouter.post('/admin/storage/cleanup/status', asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  res.json(await getCleanupStatus());
+}));
+apiRouter.post('/admin/storage/cleanup/control', asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  const action=req.body?.action;
+  if(action!=='audit'&&action!=='clear'&&action!=='pause'){res.status(400).json({error:'Неизвестная операция'});return;}
+  try{res.json(await controlCleanup(action,req.body));}
+  catch(e){if(e instanceof CleanupControlError){res.status(409).json({error:e.message});return;}throw e;}
 }));
 apiRouter.post('/admin/storage/backup/status', asyncHandler(async (req,res)=>{
   res.set('Cache-Control','private, no-store');

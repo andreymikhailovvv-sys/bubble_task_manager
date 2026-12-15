@@ -2343,3 +2343,41 @@ model AiPinnedChatMemory {
   @@index([userId,scope,createdAt])
   @@index([taskId])
 }
+
+
+// Durable, explicitly authorized legacy content cleanup. File rows stay intact.
+model PersonalStorageCleanup {
+  id              String   @id
+  status          String
+  backupRunId     String
+  inventoryHash   String
+  totalCount      Int
+  auditedCount    Int      @default(0)
+  clearedCount    Int      @default(0)
+  clearedBytes    BigInt   @default(0)
+  lastKey         String?
+  lastError       String?
+  leaseToken      String?
+  leaseUntil      DateTime?
+  auditStartedAt  DateTime @default(now())
+  auditedAt       DateTime?
+  cleanupStartedAt DateTime?
+  updatedAt       DateTime @updatedAt
+  items           PersonalStorageCleanupItem[]
+}
+
+model PersonalStorageCleanupItem {
+  runId String
+  run PersonalStorageCleanup @relation(fields: [runId], references: [id], onDelete: Cascade)
+  kind String
+  fileId String
+  sourceKey String
+  size Int
+  sha256 String
+  auditedAt DateTime?
+  clearedAt DateTime?
+
+  @@id([runId, sourceKey])
+  @@index([runId, auditedAt])
+  @@index([runId, clearedAt])
+}

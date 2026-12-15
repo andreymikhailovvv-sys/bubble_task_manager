@@ -1,3 +1,4 @@
+import AdminStorageCleanup from './AdminStorageCleanup';
 import AdminStorageBackup from './AdminStorageBackup';
 import { useEffect, useState } from 'react';
 import { api, type AdminStorageStatus, type AdminStorageProbe } from '../lib/api';
@@ -74,7 +75,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
   const usagePercent = capacity && status ? 100 * status.accountedS3Bytes / capacity : null;
   return <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-900/70 p-4" aria-label="Файловое хранилище">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 5.1: резервное копирование без удаления оригиналов.</p></div>
+      <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 5.2: независимый аудит и управляемая очистка оригиналов.</p></div>
       <button type="button" className={button} disabled={!password || busy} onClick={() => void refresh()}>Обновить статистику</button>
     </div>
     {!status && !busy && <p className="text-sm text-slate-400">Введите пароль администратора и загрузите статистику.</p>}
@@ -98,6 +99,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
         {status.personal.map(item => <tr key={item.kind} className="border-t border-slate-700"><td className="p-2">{names[item.kind] ?? item.kind}</td><td className="p-2 tabular-nums">{item.count.toLocaleString('ru-RU')}</td><td className="p-2">{fmt(item.databaseBytes)}</td><td className="p-2">{fmt(item.s3Bytes)}</td></tr>)}
       </tbody></table></div>
       <AdminStorageBackup key={password} password={password}/>
+      <AdminStorageCleanup key={password} password={password}/>
       {migration && <div className="space-y-3 rounded-xl border border-slate-700 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>Перенос существующих файлов</strong><span className="text-sm">{({IDLE:'Не запущен',RUNNING:'Выполняется',PAUSED:'Приостановлен',FAILED:'Остановлен из-за ошибки',COMPLETE:'Копирование завершено'} as Record<string,string>)[migration.status] ?? migration.status}</span></div>
         <div className="flex justify-between gap-2 text-sm"><span>Проверенные копии: {copied} · {fmt(copiedBytes)}</span><span>Осталось: {remaining}</span></div>
@@ -109,7 +111,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
         {migration.prerequisiteError && <p role="alert" className="text-sm text-amber-300">{migration.prerequisiteError}</p>}
         {!running && remaining > 0 && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={backupConfirmed} onChange={event=>setBackupConfirmed(event.target.checked)}/>Подтверждаю актуальную резервную копию PostgreSQL, независимое резервное копирование S3 и проверку доступного места в Timeweb.</label>}
         <div className="flex flex-wrap gap-2">{running ? <button type="button" className={button} disabled={busy} onClick={()=>void control('pause')}>Приостановить</button> : <button type="button" className={button} disabled={busy || inFlight || !backupConfirmed || Boolean(migration.prerequisiteError) || remaining===0 || !capacity || status.projectedS3Bytes>capacity} onClick={()=>void control('start')}>{migration.status==='IDLE' ? 'Начать копирование' : 'Продолжить копирование'}</button>}</div>
-        {remaining===0 && <p className="text-sm text-emerald-300">Все существующие записи имеют объекты S3. Оригиналы остаются в базе до отдельной проверки и очистки.</p>}
+        {remaining===0 && <p className="text-sm text-emerald-300">Все существующие записи имеют объекты S3. Оригиналы, если ещё присутствуют, можно очистить только через отдельный аудит и подтверждение.</p>}
       </div>}
       <div className="space-y-2 rounded-xl border border-slate-700 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>Подключение личного S3</strong><button type="button" className={button} disabled={busy || status.connection !== 'configured'} onClick={() => void check()}>Проверить S3</button></div>
@@ -117,7 +119,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
         <p className="text-xs text-slate-400">Проверка создаёт и удаляет только временный объект в personal/v1/health/. Корпоративные файлы не затрагиваются.</p>
         {probe && <p role="status" className={probe.ok ? 'text-sm text-emerald-300' : 'text-sm text-amber-300'}>{stageLabels[probe.stage]} · {new Date(probe.checkedAt).toLocaleString('ru-RU')}{probe.cleanupFailed ? '. Временный объект мог остаться в health/.' : ''}</p>}
         {status.unsupportedWriteMode && <p role="alert" className="text-sm text-amber-300">Неподдерживаемый режим записи проигнорирован. Используется безопасный режим PostgreSQL.</p>}
-        <p className="text-xs text-slate-400">Статистика: {new Date(status.checkedAt).toLocaleString('ru-RU')}. Оригиналы старых файлов не удаляются на этом этапе.</p>
+        <p className="text-xs text-slate-400">Статистика: {new Date(status.checkedAt).toLocaleString('ru-RU')}. Очистка старых файлов доступна только через отдельное подтверждение.</p>
       </div>
     </>}
   </section>;

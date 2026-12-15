@@ -7,6 +7,10 @@ export type TaskMonitoringTrigger = { id: string; dueAt: string; title: string |
 
 export type ApiError = Error & { status?: number; code?: string };
 export type AiCheckupSchedule = { id: string; time: string; instructions: string };
+export type AdminStorageCleanup = {
+  id:string|null;status:string;backupRunId:string|null;totalCount:number;auditedCount:number;clearedCount:number;clearedBytes:number;
+  remainingCount:number;remainingBytes:number;auditStartedAt:string|null;auditedAt:string|null;lastError:string|null;inFlight:boolean;blocker:string|null;
+};
 export type AdminStorageBackup = {
   enabled:boolean; automatic:boolean; reason:string|null; status:string; runId:string|null;
   startedAt:string|null; completedAt:string|null; lastError:string|null; inFlight:boolean;
@@ -752,6 +756,8 @@ export const api = {
   uploadWorkStorageFile:(id:string,file:File,folderId:string|null)=>request<{file:WorkStorageFile}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files?${new URLSearchParams({name:file.name,...(folderId?{folderId}:{})})}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),
   adminStorageStatus: (password: string) => request<AdminStorageStatus>('/api/admin/storage/status', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
   adminStorageMigrationControl: (password: string, action: 'start' | 'pause', backupConfirmed: boolean) => request<AdminStorageMigration>('/api/admin/storage/migration/control', { method: 'POST', body: JSON.stringify({ password, action, backupConfirmed }), cache: 'no-store' }),
+  adminStorageCleanupStatus: (password:string) => request<AdminStorageCleanup>('/api/admin/storage/cleanup/status',{method:'POST',body:JSON.stringify({password}),cache:'no-store'}),
+  adminStorageCleanupControl: (password:string,action:'audit'|'clear'|'pause',input:{jobId?:string|null;confirmation?:string;databaseBackupConfirmed?:boolean;restoreConfirmed?:boolean}={}) => request<AdminStorageCleanup>('/api/admin/storage/cleanup/control',{method:'POST',body:JSON.stringify({password,action,...input}),cache:'no-store'}),
   adminStorageBackupStatus: (password:string) => request<AdminStorageBackup>('/api/admin/storage/backup/status',{method:'POST',body:JSON.stringify({password}),cache:'no-store'}),
   adminStorageBackupControl: (password:string,action:'start'|'pause'|'resume'|'abandon') => request<AdminStorageBackup>('/api/admin/storage/backup/control',{method:'POST',body:JSON.stringify({password,action}),cache:'no-store'}),
   adminStorageProbe: (password: string) => request<AdminStorageProbe>('/api/admin/storage/probe', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
