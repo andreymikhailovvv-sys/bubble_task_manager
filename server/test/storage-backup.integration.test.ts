@@ -5,7 +5,8 @@ import { prisma } from '../src/db/prisma.js';
 import { storageHash } from '../src/lib/work-s3.js';
 import { personalObjectKey } from '../src/lib/personal-s3.js';
 import { storageBackupConfiguration } from '../src/lib/storage-backup-config.js';
-import { controlStorageBackup, getStorageBackupStatus, tickStorageBackup } from '../src/services/storage-backup.service.js';
+import { backupObjectKey, backupManifestKey, BACKUP_EPOCH_DAYS, INCREMENTAL_OBJECT_RETENTION_DAYS } from '../src/lib/storage-backup-format.js';
+import { configureIncrementalBackup, controlStorageBackup, getStorageBackupStatus, tickStorageBackup } from '../src/services/storage-backup.service.js';
 
 const env={
   WORK_S3_ENDPOINT:'https://source.example.test',WORK_S3_BUCKET:'source-bucket',WORK_S3_REGION:'ru-1',
@@ -24,6 +25,22 @@ test('backup requires explicit enablement, independent credentials and retention
   assert.equal(storageBackupConfiguration({...env,STORAGE_BACKUP_DAILY:'true'}).automatic,true);
 });
 
+test('dedup keys are stable within an epoch, segregated by size and content, and rotate before referenced objects expire',()=>{
+  const epochMs=BACKUP_EPOCH_DAYS*86400000;
+  const start=new Date(epochMs*3000);
+  const a={id:randomUUID(),startedAt:start,formatVersion:2};
+  const b={id:randomUUID(),startedAt:new Date(start.getTime()+epochMs-1),formatVersion:2};
+  const c={...b,startedAt:new Date(start.getTime()+epochMs)};
+  const item={sourceKey:'personal/v1/attachments/first',sha256:storageHash('abc'),size:3};
+  assert.equal(backupObjectKey(a,item),backupObjectKey(b,{...item,sourceKey:'work/v1/org/second'}));
+  assert.notEqual(backupObjectKey(a,item),backupObjectKey(c,item));
+  assert.notEqual(backupObjectKey(a,item),backupObjectKey(a,{...item,size:4}));
+  assert.notEqual(backupObjectKey(a,item),backupObjectKey(a,{...item,sha256:storageHash('def')}));
+  assert.notEqual(backupManifestKey(a),backupManifestKey(b));
+  assert.ok(INCREMENTAL_OBJECT_RETENTION_DAYS>BACKUP_EPOCH_DAYS+1+14);
+  assert.throws(()=>backupObjectKey(a,{...item,sha256:'../../escape'}));
+});
+
 test('PostgreSQL and mocked S3: verified personal + work snapshot, pause, manifest, failed backup and daily scheduling',async()=>{
   assert.ok(process.env.DATABASE_URL?.includes('economic_ci'));
   const owner=await prisma.user.create({data:{email:'storage-backup-'+randomUUID()+'@example.test'}});
@@ -40,7 +57,7 @@ test('PostgreSQL and mocked S3: verified personal + work snapshot, pause, manife
   Object.assign(process.env,env);
   const oldFetch=globalThis.fetch;
   const target=new Map<string,Uint8Array>();
-  let corruptTarget=false,missingSource=false,puts=0;
+  let corruptTarget=false,missingSource=false,denyTarget=false,puts=0;
   globalThis.fetch=async (input,init)=>{
     const url=String(input),method=init?.method??'GET';
     if(url.startsWith('https://source.example.test/source-bucket/')){
@@ -49,9 +66,10 @@ test('PostgreSQL and mocked S3: verified personal + work snapshot, pause, manife
       assert.ok(keys.includes(key));
       return missingSource?new Response(null,{status:404}):new Response(new Uint8Array(bytes));
     }
-    assert.ok(url.startsWith('https://backup.example.test/backup-bucket/bubble-backups/v1/'));
+    assert.match(url,/^https:\/\/backup\.example\.test\/backup-bucket\/bubble-backups\/v[12]\//);
     if(method==='PUT'){puts++;target.set(url,new Uint8Array(init?.body as Uint8Array));return new Response(null,{status:204});}
     assert.equal(method,'GET','backup worker must not delete objects');
+    if(denyTarget)return new Response(null,{status:403});
     if(corruptTarget)return new Response('bad');
     return target.has(url)?new Response(new Uint8Array(target.get(url)!)):new Response(null,{status:404});
   };
@@ -76,6 +94,32 @@ test('PostgreSQL and mocked S3: verified personal + work snapshot, pause, manife
     assert.equal((await getStorageBackupStatus()).status,'FAILED','must not use legacy DB fallback');
     missingSource=false;
     assert.equal((await prisma.taskAttachment.findUniqueOrThrow({where:{id:attachment.id}})).contentBase64,'YWJj');
+    // V2 is opt-in and does not invalidate full snapshots.
+    await assert.rejects(configureIncrementalBackup(true,false),/жизненного цикла/);
+    await configureIncrementalBackup(true,true);
+    const firstV2=await controlStorageBackup('start');
+    assert.equal(firstV2.formatVersion,2);
+    const pinned=await prisma.storageBackupRun.findUniqueOrThrow({where:{id:firstV2.runId!}});
+    await assert.rejects(configureIncrementalBackup(false,false),/текущее задание/);
+    const beforeV2=puts;
+    for(let i=0;i<5;i++)await tickStorageBackup();
+    const v2=await getStorageBackupStatus();
+    assert.equal(v2.status,'COMPLETE');assert.equal(v2.uploadedBytes,3);assert.equal(v2.reusedBytes,9);assert.equal(puts,beforeV2+2);
+    const v2Manifest=JSON.parse(Buffer.from(target.get('https://backup.example.test/backup-bucket/'+v2.lastSuccess!.manifestKey)!).toString('utf8'));
+    assert.equal(v2Manifest.version,2);assert.equal(v2Manifest.objects.length,4);
+    assert.equal(new Set(v2Manifest.objects.map((x:{backupKey:string})=>x.backupKey)).size,1);
+    const nextV2=await controlStorageBackup('start');
+    await prisma.storageBackupRun.update({where:{id:nextV2.runId!},data:{startedAt:new Date(pinned.startedAt.getTime()+1)}});
+    for(let i=0;i<5;i++)await tickStorageBackup();
+    const reused=await getStorageBackupStatus();
+    assert.equal(reused.status,'COMPLETE');assert.equal(reused.uploadedBytes,0);assert.equal(reused.reusedBytes,12);assert.equal(puts,beforeV2+3);
+    const corrupted=await controlStorageBackup('start');
+    await prisma.storageBackupRun.update({where:{id:corrupted.runId!},data:{startedAt:new Date(pinned.startedAt.getTime()+2)}});
+    corruptTarget=true;await tickStorageBackup();corruptTarget=false;
+    assert.equal((await getStorageBackupStatus()).status,'FAILED');assert.equal(puts,beforeV2+3);
+    await controlStorageBackup('start');denyTarget=true;await tickStorageBackup();denyTarget=false;
+    assert.equal((await getStorageBackupStatus()).status,'FAILED');assert.equal(puts,beforeV2+3);
+    await configureIncrementalBackup(false,false);
     process.env.STORAGE_BACKUP_DAILY='true';
     const before=puts;await tickStorageBackup();assert.equal(puts,before,'not due yet');
     await prisma.storageBackupRun.updateMany({data:{startedAt:new Date(Date.now()-25*60*60_000)}});
@@ -83,6 +127,7 @@ test('PostgreSQL and mocked S3: verified personal + work snapshot, pause, manife
     assert.equal((await getStorageBackupStatus()).status,'RUNNING');
   } finally {
     globalThis.fetch=oldFetch;
+    await prisma.storageBackupPolicy.deleteMany({where:{id:'incremental-v2'}});
     await prisma.storageBackupRun.deleteMany();
     await prisma.organization.delete({where:{id:org.id}});
     await prisma.user.delete({where:{id:owner.id}});

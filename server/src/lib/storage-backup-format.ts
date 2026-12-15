@@ -13,7 +13,7 @@ export function backupManifestKey(run:BackupIdentity){
 }
 export function backupObjectKey(run:BackupIdentity,item:BackupObjectIdentity){
   if(run.formatVersion===1)return BACKUP_PREFIX+run.id+'/objects/'+item.sourceKey;
-  if(run.formatVersion!==2||!Number.isSafeInteger(item.size)||item.size<=0||!/^\w{64}$/.test(item.sha256)||!/^[a-f0-9]{64}$/.test(item.sha256))throw new Error('Invalid incremental backup identity');
+  if(run.formatVersion!==2||!Number.isSafeInteger(item.size)||item.size<=0||!/^[a-f0-9]{64}$/.test(item.sha256))throw new Error('Invalid incremental backup identity');
   const epoch=Math.floor(run.startedAt.getTime()/(BACKUP_EPOCH_DAYS*DAY));
   if(!Number.isSafeInteger(epoch)||epoch<0)throw new Error('Invalid backup epoch');
   return INCREMENTAL_PREFIX+'objects/'+epoch+'/'+item.sha256+'-'+item.size;
