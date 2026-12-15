@@ -1,3 +1,4 @@
+import { plannerDataLimitError } from './lib/planner-data-limits.js';
 import { startPersonalCleanupWorker } from './services/personal-storage-cleanup.service.js';
 import { startStorageBackupWorker } from './services/storage-backup.service.js';
 import { startPersonalMigrationWorker } from './services/personal-storage-migration.service.js';
@@ -106,6 +107,11 @@ app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(
 app.use('/api', apiRouter);
 
 app.use('/api', (error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const plannerLimit=plannerDataLimitError(error);
+  if(plannerLimit){const {status,...payload}=plannerLimit;res.status(status).json(payload);return;}
+  if(typeof error==='object'&&error!==null&&'type' in error&&error.type==='entity.too.large'){
+    res.status(413).json({code:'REQUEST_TOO_LARGE',error:'Запрос слишком большой.'});return;
+  }
   if (isQuotaError(error)) { res.status(413).json({error:error.message,code:error.code,usedBytes:error.usedBytes,limitBytes:error.limitBytes}); return; }
   if (error instanceof TaskStorageUnavailableError || error instanceof SharedStorageCapacityError) {
     res.status(error instanceof SharedStorageCapacityError ? 409 : 503).json({ error: error.message }); return;

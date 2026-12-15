@@ -1,3 +1,4 @@
+import AdminDatabaseMonitoring from './AdminDatabaseMonitoring';
 import AdminPersonalStoragePolicy from './AdminPersonalStoragePolicy';
 import AdminStorageCleanup from './AdminStorageCleanup';
 import AdminStorageBackup from './AdminStorageBackup';
@@ -79,6 +80,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
       <div><h2 className="text-lg font-semibold">Файловое хранилище</h2><p className="text-sm text-slate-400">Общий приватный бакет B2B и B2C. Этап 5.2: независимый аудит и управляемая очистка оригиналов.</p></div>
       <button type="button" className={button} disabled={!password || busy} onClick={() => void refresh()}>Обновить статистику</button>
     </div>
+    <AdminDatabaseMonitoring key={password} password={password}/>
     {!status && !busy && <p className="text-sm text-slate-400">Введите пароль администратора и загрузите статистику.</p>}
     {busy && <p role="status" className="text-sm text-slate-400">Выполняется запрос…</p>}
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
