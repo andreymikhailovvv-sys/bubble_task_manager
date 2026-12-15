@@ -41,7 +41,10 @@ test('bulk attachment removal only deletes signed-in user files after explicit c
   const files=read('../src/services/personal-file-manager.service.ts');
   assert.match(app, /<AttachmentStorageSettings/);
   assert.match(manager, /confirmation/);
-  assert.match(manager, /Удалить все вложения аккаунта/);
+  assert.match(manager, /Удалить выбранные файлы/);
+  assert.match(manager, /confirmation\.filter\(file=>file\.kind===kind\)/);
+  assert.match(manager, /api\.listPersonalFiles\('all',search,sort,cursor,kindKey\)/);
+  assert.match(files, /WHERE kind IN/);
   assert.match(manager, /api\.deletePersonalFiles/);
   assert.match(files, /const where=\{userId/);
 });
