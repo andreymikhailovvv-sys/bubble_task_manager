@@ -4056,3 +4056,8 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-auth-switch-row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px;font-size:12px;color:var(--tp-muted)}
 .tp-root .tp-auth-switch-row .tp-auth-switch{padding:5px 3px;font-size:12px}
 @media(max-width:480px){.tp-root .tp-auth-dialog>header{padding:18px 17px 12px}.tp-root .tp-auth-content{padding:0 17px 17px}.tp-root .tp-auth-dialog{max-height:calc(100dvh - 24px)}}
+
+/* Storage settings retain their geometry while an asynchronous filter changes the list. */
+.tp-root .tp-settings-dialog.tp-attachments-dialog { height:min(850px,88dvh); max-height:88dvh; }
+.tp-root .tp-attachments-dialog .tp-settings-content { min-height:0; flex:1 1 auto; overflow-y:auto; overflow-x:hidden; scrollbar-gutter:stable; }
+.tp-root .tp-focus-file a { color:var(--tp-text); }

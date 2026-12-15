@@ -17493,13 +17493,13 @@ body[data-theme] .tp-root button.tp-description-notes-button:hover{background:co
 .personal-storage-summary { display:grid; gap:5px; min-width:0; font-size:inherit; font-variant-numeric:tabular-nums; }
 .personal-storage-meter { display:flex; height:7px; background:rgba(128,128,160,.18); border-radius:8px; overflow:hidden; }
 .personal-storage-meter > span { display:block; height:100%; min-width:0; }
-.personal-storage-manager .personal-storage-categories { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; min-width:0; }
+.personal-storage-manager .personal-storage-categories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; }
 .personal-storage-manager .personal-storage-category { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; align-items:start; gap:6px; min-width:0; padding:10px; border:1px solid var(--tp-border,var(--panel-border,rgba(128,128,160,.23))); border-radius:12px; background:var(--tp-surface,var(--muted-bg,rgba(128,128,160,.07))); color:inherit; text-align:left; }
 .personal-storage-category-top { display:flex; align-items:center; justify-content:space-between; color:var(--tp-edit,#5996cf); }
-.personal-storage-category-check { display:grid; place-items:center; width:18px; height:18px; border:1px solid var(--tp-border,var(--panel-border,#999)); border-radius:5px; }
+.personal-storage-category-check { display:grid; place-items:center; width:18px; height:18px; border:1.5px solid var(--tp-muted,var(--text-muted,#64748b)); border-radius:5px; background:var(--tp-panel,var(--field-bg,transparent)); }
 .personal-storage-category[aria-pressed=true] .personal-storage-category-check { background:var(--tp-complete,#409e83); border-color:var(--tp-complete,#409e83); color:white; }
-.personal-storage-manager .personal-storage-category[aria-pressed=true] { border-color:var(--tp-complete,#409e83); background:color-mix(in srgb,var(--tp-complete,#409e83) 9%,transparent); }
-.personal-storage-category strong { font-size:12px; line-height:1.3; overflow-wrap:normal; word-break:normal; min-height:3.9em; }
+
+.personal-storage-category strong { font-size:15px; line-height:1.3; overflow-wrap:normal; word-break:normal; min-height:2.6em; color:var(--tp-text,var(--text-primary)); }
 .personal-storage-category small { font-size:11px; opacity:.85; font-variant-numeric:tabular-nums; overflow-wrap:normal; }
 .personal-storage-manager .personal-storage-toolbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; min-width:0; }
 .personal-storage-manager .personal-storage-search { display:flex; flex:1 1 125px; align-items:center; gap:6px; min-width:0; max-width:100%; padding:0 8px; min-height:37px; border:1px solid var(--tp-border,var(--panel-border,rgba(128,128,160,.25))); border-radius:10px; color:inherit; background:var(--tp-input,var(--muted-bg,transparent)); }
@@ -17527,10 +17527,11 @@ body[data-theme] .tp-root button.tp-description-notes-button:hover{background:co
 .personal-storage-preview.kind-pdf { color:#c95763; }
 .personal-storage-file-copy { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; min-width:0; overflow:hidden; }
 .personal-storage-manager .personal-storage-file-copy > a,.personal-storage-manager .personal-storage-file-copy > small { display:block; max-width:100%; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; word-break:normal; overflow-wrap:normal; }
-.personal-storage-manager .personal-storage-file-copy > a { margin:0; font-size:13px; font-weight:600; text-decoration:none; }
+.personal-storage-manager .personal-storage-file-copy > a { margin:0; font-size:13px; font-weight:600; text-decoration:none; color:var(--tp-text,var(--text-primary,#172033)); }
+.personal-storage-manager .personal-storage-file-copy > a:hover { color:var(--tp-text,var(--text-primary,#172033)); text-decoration:underline; }
 .personal-storage-file-copy small { opacity:.78; font-size:11px; line-height:1.3; }
 .personal-storage-file-actions { display:flex; align-items:center; gap:3px; }
-.personal-storage-manager .personal-storage-show { padding:5px 7px; min-height:37px; color:var(--tp-edit,#5996cf); }
+.personal-storage-manager .personal-storage-show { padding:5px 7px; min-height:37px; color:var(--tp-text,var(--text-primary,#172033)); }
 .personal-storage-manager .personal-storage-icon { display:inline-flex; flex:none; align-items:center; justify-content:center; width:30px; height:37px; border-radius:8px; color:inherit; background:transparent; }
 .personal-storage-manager :is(.personal-storage-category,.personal-storage-file):hover { border-color:var(--tp-edit,#5996cf); }
 .personal-storage-manager :is(.personal-storage-icon,.personal-storage-button):hover:not(:disabled) { background:rgba(128,128,160,.14); }
@@ -17543,7 +17544,7 @@ body[data-theme='dark'] .personal-storage-warning,.tp-dark .personal-storage-war
 .personal-storage-pagination { justify-content:center; }
 @media(max-width:450px){
   .personal-storage-manager .personal-storage-category { padding:7px; gap:5px; }
-  .personal-storage-category strong { font-size:11px; min-height:4.8em; overflow-wrap:break-word; }
+  .personal-storage-category strong { font-size:13px; min-height:3.9em; overflow-wrap:break-word; }
   .personal-storage-manager .personal-storage-search { flex-basis:100%; }
   .personal-storage-manager .personal-storage-file { grid-template-columns:16px 38px minmax(0,1fr) auto; gap:6px; padding:7px; }
   .personal-storage-preview { width:38px; height:38px; }
@@ -17558,3 +17559,8 @@ body[data-theme='dark'] .personal-storage-warning,.tp-dark .personal-storage-war
 .personal-storage-history-message.is-user { justify-self:end; }
 .personal-storage-history-message[data-source-target=true] { border-color:var(--tp-complete,#409e83); background:color-mix(in srgb,var(--tp-complete,#409e83) 8%,transparent); }
 .personal-storage-history-message > small { display:block; font-size:11px; opacity:.8; margin-bottom:6px; }
+
+.personal-storage-category-progress { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:7px; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--tp-text,var(--text-primary)); }
+.personal-storage-list-status { min-height:16px; font-size:11px; color:var(--tp-muted,var(--text-muted)); }
+.personal-storage-list[aria-busy=true] { opacity:.65; pointer-events:none; }
+.task-attachment-pill a, .task-attachment-pill button:first-child { color:var(--text-primary); }

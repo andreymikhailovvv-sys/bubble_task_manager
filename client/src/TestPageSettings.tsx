@@ -113,7 +113,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
   };
 
   return <><div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className={"tp-dialog tp-settings-dialog"+(accountOpen?" tp-account-dialog":"")} role="dialog" aria-label={accountOpen?"Настройки аккаунта":"Настройки Планировыча"} aria-modal="true">
+    <section className={"tp-dialog tp-settings-dialog"+(accountOpen?" tp-account-dialog":"")+(section==='attachments'?" tp-attachments-dialog":"")} role="dialog" aria-label={accountOpen?"Настройки аккаунта":"Настройки Планировыча"} aria-modal="true">
       <header><div className="tp-settings-heading">{section!=='home'&&<button type="button" aria-label="Назад к настройкам" disabled={!!saving} onClick={()=>{cancelProfile();setSection('home');}}><ArrowLeft size={19}/></button>}<div><span className="tp-eyebrow">{accountOpen?'АККАУНТ':'ПРЕДПОЧТЕНИЯ СЕРВИСА'}</span><h2>{accountOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-settings-content">
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')}><X size={15}/></button></div>}
