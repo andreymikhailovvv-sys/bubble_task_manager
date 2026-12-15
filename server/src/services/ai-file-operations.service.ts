@@ -1,6 +1,7 @@
 import { QUICK_AI_CHAT_ID } from './ai-conversation-attachments.service.js';
 import { hydrateAiFile } from './personal-ai-object.service.js';
 import { hydrateTaskAttachment } from './personal-task-object.service.js';
+import { isQuotaError } from './personal-storage-quota.service.js';
 import { SubscriptionAccessError } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
@@ -48,6 +49,7 @@ export type FileToolResult = {
 
 /** Keep actual file-tool errors separate from generated assistant prose. */
 export function fileToolFailure(error: unknown, fallback: string, code: string) {
+  if(isQuotaError(error))return {ok:false as const,code:error.code,message:error.message};
   if (error instanceof SubscriptionAccessError) return { ok: false as const, code: error.code, message: error.message, requiredPlan: error.requiredPlan };
   return { ok: false as const, code, message: error instanceof Error ? error.message : fallback };
 }

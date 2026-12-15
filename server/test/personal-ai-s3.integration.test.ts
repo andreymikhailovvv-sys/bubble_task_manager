@@ -28,7 +28,7 @@ test('PostgreSQL + mock S3: generated files, retained uploads, duplicate message
     PERSONAL_S3_ENDPOINT:'https://s3.example.test', PERSONAL_S3_BUCKET:'shared-bucket', PERSONAL_S3_REGION:'ru-1',
     PERSONAL_S3_ACCESS_KEY:'personal-key', PERSONAL_S3_SECRET_KEY:'personal-secret',
     PERSONAL_S3_SHARED_CAPACITY_BYTES:'100000000000',
-    PERSONAL_AI_STORAGE_WRITE_MODE:'database', PERSONAL_AI_STORAGE_CANARY_USER_IDS:owner.id
+    PERSONAL_STORAGE_WRITE_MODE:'database', PERSONAL_AI_STORAGE_WRITE_MODE:'database', PERSONAL_AI_STORAGE_CANARY_USER_IDS:owner.id
   };
   const oldEnv = Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   Object.assign(process.env,env);
@@ -96,6 +96,19 @@ test('PostgreSQL + mock S3: generated files, retained uploads, duplicate message
     await drainPersonalTaskCleanup();
     assert.ok(![...objects.keys()].some(key=>key.endsWith(upload.objectKey!)));
     await prisma.taskAttachment.delete({where:{id:filler.id}});
+    // Concurrent writes across the two database-backed categories cannot both
+    // spend the same final three bytes.
+    process.env.PERSONAL_AI_STORAGE_WRITE_MODE='database';
+    const current=await getPersonalStorageUsage(owner.id);
+    const raceFiller=await prisma.taskAttachment.create({data:{userId:owner.id,taskId:task.id,name:'race fixture',mimeType:'text/plain',size:current.limitBytes-current.usedBytes-3,contentBase64:'fixture'}});
+    const race=await Promise.allSettled([
+      taskAttachmentService.create(task.id,owner.id,file),
+      createGeneratedAiFile({data:generated,select})
+    ]);
+    assert.equal(race.filter(row=>row.status==='fulfilled').length,1);
+    assert.equal((await getPersonalStorageUsage(owner.id)).usedBytes,current.limitBytes);
+    await prisma.taskAttachment.delete({where:{id:raceFiller.id}});
+    process.env.PERSONAL_AI_STORAGE_WRITE_MODE='canary';
     // Guests have a real 5 MiB quota in the database fallback path too.
     const guest=await prisma.user.create({data:{deviceId:randomUUID()}});
     try{

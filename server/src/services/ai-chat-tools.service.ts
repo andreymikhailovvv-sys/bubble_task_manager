@@ -1217,7 +1217,9 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
               : await wordDocumentService.create({ userId: input.userId, spec: value });
             console.info('[AI tools] document created', { requestId, userId: input.userId, documentId: generatedDocument.id, fileName: generatedDocument.fileName, size: generatedDocument.size });
             return { ok: true, document: generatedDocument };
-          } catch {
+          } catch (error) {
+            const failure=fileToolFailure(error,'Не удалось создать документ.','DOCUMENT_CREATION_FAILED');
+            if(failure.code==='ATTACHMENT_STORAGE_LIMIT'||failure.code==='GUEST_ATTACHMENT_STORAGE_LIMIT')return failure;
             console.warn('[AI file tool] failed', { requestId, operation: name, code: 'DOCUMENT_CREATION_FAILED' });
             return { ok: false, code: 'DOCUMENT_CREATION_FAILED', message: 'Не удалось создать документ. Проверьте параметры и повторите запрос.' };
           }

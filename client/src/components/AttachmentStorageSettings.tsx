@@ -55,7 +55,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
   return <section aria-label="Хранилище вложений" className="personal-storage-manager">
     <strong>Мои вложения</strong>
     <AttachmentStorageSummary storage={total}/>
-    {used>=.8&&<p className="personal-storage-warning" role="status">{used>=1?'Лимит достигнут. Старые файлы сохранены; освободите место или измените тариф.':'Хранилище заполнено более чем на 80%. При необходимости удалите ненужные файлы.'}</p>}
+    {used>=.8&&<p className="personal-storage-warning" role="status">{used>=1?'Лимит достигнут. Старые файлы сохранены; освободите место или измените тариф.':'Хранилище заполнено на '+Math.floor(used*100)+'%. При необходимости удалите ненужные файлы.'}</p>}
     <div className="personal-storage-categories" aria-label="Категории вложений">
       {total?.categories?.map(row=>{const Icon=icons[row.kind];return <button key={row.kind} type="button" disabled={busy} aria-pressed={kind===row.kind} className="personal-storage-category" onClick={()=>choose(kind===row.kind?'all':row.kind)}><Icon size={18} style={{color:colors[row.kind]}}/><span><strong>{labels[row.kind]}</strong><small>{row.count} · {formatStorageMiB(row.usedBytes)}</small></span></button>;})}
     </div>
@@ -69,7 +69,7 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
       <button type="button" className="personal-storage-button danger" disabled={busy||!selected.length} onClick={()=>setConfirmation({ids:selected,label:'Удалить выбранные файлы ('+selected.length+')?'})}>Удалить выбранные</button>
       <button type="button" className="personal-storage-button danger" disabled={busy||!count} onClick={()=>setConfirmation({label:kind==='all'?'Удалить все вложения аккаунта?':'Удалить все файлы категории «'+labels[kind]+'»?'})}>Удалить все{kind!=='all'?' в категории':''}</button>
     </div>
-    {confirmation&&<div className="personal-storage-confirm" role="alert"><strong>{confirmation.label}</strong><p>Файлы будут удалены без возможности восстановления. Задачи и переписка останутся; ссылки на удалённые файлы перестанут работать.</p><div className="personal-storage-toolbar"><button type="button" className="personal-storage-button" disabled={busy} onClick={()=>setConfirmation(null)}>Отмена</button><button type="button" className="personal-storage-button danger" disabled={busy} onClick={()=>void remove()}>{busy?'Удаляем…':'Удалить'}</button></div></div>}
+    {confirmation&&<div className="personal-storage-confirm" role="alert"><strong>{confirmation.label}</strong><p>Файлы будут удалены без возможности восстановления через личный кабинет. Задачи и переписка останутся; ссылки на удалённые файлы перестанут работать.</p><div className="personal-storage-toolbar"><button type="button" className="personal-storage-button" disabled={busy} onClick={()=>setConfirmation(null)}>Отмена</button><button type="button" className="personal-storage-button danger" disabled={busy} onClick={()=>void remove()}>{busy?'Удаляем…':'Удалить'}</button></div></div>}
     {(error||state.error)&&<p role="alert" className="personal-storage-warning">{error||state.error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {page===null&&!error?<p role="status">Загрузка файлов…</p>:page&&!page.files.length?<p>Файлы не найдены.</p>:null}

@@ -110,7 +110,8 @@ test('profile storage is calm and attachment filenames are teal; upcoming cards 
     readFile(new URL('../../client/src/styles.css', import.meta.url), 'utf8')
   ]);
   assert.match(app, /profile-attachment-storage rounded-xl border/);
-  assert.match(app, /profile-attachment-file-link mt-1/);
+  const manager=await readFile(new URL('../../client/src/components/AttachmentStorageSettings.tsx',import.meta.url),'utf8');
+  assert.match(manager, /profile-attachment-file-link mt-1/);
   assert.match(css, /\.profile-attachment-storage \{/);
   assert.match(css, /\.profile-attachment-file-link \{ color: #0891b2; \}/);
   assert.match(css, /body\[data-theme='dark'\] \.profile-attachment-file-link \{ color: #67e8f9; \}/);
@@ -131,4 +132,18 @@ test('settings show occupied bytes rather than remaining bytes in both web modes
   assert.doesNotMatch(summary, /свободно из/);
   assert.match(professional, /<AttachmentStorageSummary storage=\{settingsAttachmentStorage\.storage\}/);
   assert.match(simple, /<AttachmentStorageSummary storage=\{attachmentState\.storage\}/);
+});
+
+test('guest file limit reuses the creation-limit dialog in both browser streaming paths',async()=>{
+  const [api,dialog,controller]=await Promise.all([
+    readFile(new URL('../../client/src/lib/api.ts',import.meta.url),'utf8'),
+    readFile(new URL('../../client/src/components/GuestRegistrationNotice.tsx',import.meta.url),'utf8'),
+    readFile(new URL('../src/controllers/ai.controller.ts',import.meta.url),'utf8')
+  ]);
+  assert.match(api,/GUEST_ATTACHMENT_STORAGE_LIMIT/);
+  assert.match(api,/btm:guest-creation-limit/);
+  assert.match(dialog,/attachmentLimit/);
+  assert.match(dialog,/лимита вложений пробного режима/);
+  assert.match(api,/streamStorageError\(event\.message/);
+  assert.match(controller,/code:error\.code/);
 });

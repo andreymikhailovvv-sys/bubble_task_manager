@@ -99,7 +99,7 @@ export default function AdminPersonalStorage({ password }: { password: string })
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-xs text-slate-400"><tr><th className="p-2">Личные файлы</th><th className="p-2">Количество</th><th className="p-2">В базе</th><th className="p-2">В S3</th></tr></thead><tbody>
         {status.personal.map(item => <tr key={item.kind} className="border-t border-slate-700"><td className="p-2">{names[item.kind] ?? item.kind}</td><td className="p-2 tabular-nums">{item.count.toLocaleString('ru-RU')}</td><td className="p-2">{fmt(item.databaseBytes)}</td><td className="p-2">{fmt(item.s3Bytes)}</td></tr>)}
       </tbody></table></div>
-      <AdminPersonalStoragePolicy key={password} password={password} onChanged={()=>void refresh()}/>
+      <AdminPersonalStoragePolicy key={password} password={password} onChanged={()=>{void api.adminStorageStatus(password).then(setStatus).catch(()=>setError('Не удалось обновить общую статистику.'));}}/>
       <AdminStorageBackup key={password} password={password}/>
       <AdminStorageCleanup key={password} password={password}/>
       {migration && <div className="space-y-3 rounded-xl border border-slate-700 p-4">
