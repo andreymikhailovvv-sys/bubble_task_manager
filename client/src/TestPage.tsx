@@ -245,9 +245,9 @@ export default function TestPage() {
   const resetTaskChat=useCallback(()=>{setFocusChatId(null);setTaskContextLoading(false);setGeneralForContext(false);},[]);
   useEffect(()=>{
     if(!storageSource)return;
-    const open=storageSource.type==='chat'?assistantOpen||taskContextLoading:storageSource.type==='event'?eventDialog?.task?.id===storageSource.id:storageSource.type==='subtask'?subtaskFocusId===storageSource.id:focusId===storageSource.id;
-    if(!open)setStorageSource(null);
-  },[storageSource,assistantOpen,taskContextLoading,eventDialog,subtaskFocusId,focusId]);
+    const open=storageSource.type==='chat'?(assistantOpen||taskContextLoading)&&(!storageSource.id||focusChatId===storageSource.id&&(focusId===storageSource.id||subtaskFocusId===storageSource.id)):storageSource.type==='event'?eventDialog?.task?.id===storageSource.id:storageSource.type==='subtask'?subtaskFocusId===storageSource.id:focusId===storageSource.id;
+    if(!open){if(storageSource.type==='chat'&&storageSource.id){setAssistantOpen(false);resetTaskChat();}setStorageSource(null);}
+  },[storageSource,assistantOpen,taskContextLoading,eventDialog,subtaskFocusId,focusId,focusChatId,resetTaskChat]);
   useEffect(()=>{setStorageSource(null);},[user?.id]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
@@ -1103,7 +1103,7 @@ export default function TestPage() {
       onOpenSource={(file,history)=>{
         if(file.taskId){
           const task=taskLookup.get(file.taskId);if(!task)return false;
-          if(file.kind!=='task'&&(!history?.recent||task.taskType==='EVENT'||task.taskType==='REMINDER'))return false;
+          if(file.kind!=='task'&&((history&&!history.recent)||task.taskType==='EVENT'||task.taskType==='REMINDER'))return false;
           if(!task.parentTaskId&&task.taskType!=='EVENT'&&task.taskType!=='REMINDER'&&focusId!==task.id&&!guardFocusExit())return false;
           if(file.kind==='task'){
             setAssistantOpen(false);
@@ -1117,7 +1117,7 @@ export default function TestPage() {
           }
           return true;
         }
-        if(file.chatId==='quick-ai-requests'&&history?.recent){
+        if(file.chatId==='quick-ai-requests'&&(!history||history.recent)){
           setStorageSource({type:'chat'});resetTaskChat();setAssistantOpen(true);return true;
         }
         return false;

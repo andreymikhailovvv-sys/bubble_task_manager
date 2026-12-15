@@ -42,7 +42,10 @@ function managerFiles(userId:string) {
     files AS (
       SELECT f.*, CASE
         WHEN f.kind='task' THEN 'task'
-        WHEN f."taskId" IS NOT NULL THEN CASE WHEN f."taskTitle" IS NULL THEN 'deleted' WHEN f.kind='chat' THEN 'chat' ELSE 'ai' END
+        WHEN f."taskId" IS NOT NULL THEN CASE WHEN f."taskTitle" IS NULL THEN 'deleted'
+          WHEN f.kind='chat' AND EXISTS (SELECT 1 FROM "TaskAiMessage" m WHERE m."taskId"=f."taskId" AND m.id=f."messageId") THEN 'chat'
+          WHEN f.kind<>'chat' AND EXISTS (SELECT 1 FROM "TaskAiMessage" m WHERE m."taskId"=f."taskId" AND m."generatedDocumentId"=f.id) THEN 'ai'
+          ELSE 'deleted' END
         WHEN f.kind='chat' THEN CASE
           WHEN f."chatId" IS NOT NULL AND f."chatId"<>'quick-ai-requests'
             THEN CASE WHEN EXISTS (SELECT 1 FROM chats c WHERE c.project_id=f."projectId" AND c.chat->>'id'=f."chatId") THEN 'chat' ELSE 'deleted' END

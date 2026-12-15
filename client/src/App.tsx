@@ -5102,7 +5102,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       if(!(await openFocusedTaskOverWorkspace(task.id,file.kind!=='task')))return false;
       setStorageSource({type:file.kind==='task'?'focus':'taskChat',id:task.id});return true;
     }
-    if(!history?.recentProfessional)return false;
+    if(history&&!history.recentProfessional)return false;
     setGeneralAiSearchQuery('');
     const project=aiChatProjects.find(p=>(!file.projectId||p.id===file.projectId)&&p.chats.some(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id)));
     const chat=project?.chats.find(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id));

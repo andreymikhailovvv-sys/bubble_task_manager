@@ -107,7 +107,10 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
         setError('Исходная задача или событие недоступны.');return;
       }
       const origin=await resolvePersonalFileHistory(file);
-      if(!origin){setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;}
+      if(!origin){
+        if(file.category!=='deleted'&&(file.taskId||file.chatId)&&await onOpenSource?.(file)){revealPersonalFile(file);return;}
+        setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;
+      }
       if(await onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}
       setHistory(origin);
     }catch(e){setError(e instanceof Error?e.message:'Не удалось открыть источник.');}
