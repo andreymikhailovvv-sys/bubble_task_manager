@@ -1,5 +1,7 @@
 # Code Mode Lab — PR 2
 
+This is the private benchmark laboratory, not the production Optimized configuration. Production Optimized + Code Mode is now the default for interactive chats; lab access stays separate and private. If the benchmark is no longer needed, remove its CODE_MODE_LAB_* settings (do not remove the production OPENAI_API_KEY). The historical PR descriptions below refer to the laboratory experiments.
+
 Disabled by default, no migration, no change to ordinary AI routing or credit wallet. Existing PR1 configuration is unchanged:
 - CODE_MODE_LAB_ENABLED=true
 - CODE_MODE_LAB_USER_IDS=<exact authenticated IDs>

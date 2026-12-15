@@ -1,12 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { optimizedPilotAccess, selectPilotTools, shouldOfferPilotCode, usePilotPlannerReads, pilotDateFilters, pilotBulkActions, pilotToolSelection, expandPilotTools } from '../src/services/ai-optimized-pilot.service.js';
-test('pilot fails closed and only admits exact single configured owner',()=>{
- assert.equal(optimizedPilotAccess('owner','true','owner'),true);
- for(const id of ['other','own','owner2',''])assert.equal(optimizedPilotAccess(id,'true','owner'),false);
- assert.equal(optimizedPilotAccess('owner','false','owner'),false);
- assert.equal(optimizedPilotAccess('owner','true','owner,other'),false);
- assert.equal(optimizedPilotAccess('owner','true','*'),false);
+import { optimizedChatEnabled, selectPilotTools, shouldOfferPilotCode, usePilotPlannerReads, pilotDateFilters, pilotBulkActions, pilotToolSelection, expandPilotTools } from '../src/services/ai-optimized-pilot.service.js';
+test('production Optimized is enabled for every authenticated interactive user independently of former pilot settings',()=>{
+ const oldEnabled=process.env.AI_OPTIMIZED_ENABLED,oldOwner=process.env.AI_OPTIMIZED_USER_ID;
+ try{
+   for(const settings of [undefined,'false','true']){
+     if(settings===undefined){delete process.env.AI_OPTIMIZED_ENABLED;delete process.env.AI_OPTIMIZED_USER_ID;}
+     else{process.env.AI_OPTIMIZED_ENABLED=settings;process.env.AI_OPTIMIZED_USER_ID='former-pilot-owner';}
+     for(const id of ['former-pilot-owner','another-user','new-user']){
+       assert.equal(optimizedChatEnabled(id),true);
+       assert.equal(optimizedChatEnabled(id,{lab:false,background:false}),true);
+       assert.equal(optimizedChatEnabled(id,{lab:true}),false);
+       assert.equal(optimizedChatEnabled(id,{background:true}),false);
+     }
+     assert.equal(optimizedChatEnabled(undefined),false);
+     assert.equal(optimizedChatEnabled(''),false);
+   }
+ }finally{
+   if(oldEnabled===undefined)delete process.env.AI_OPTIMIZED_ENABLED;else process.env.AI_OPTIMIZED_ENABLED=oldEnabled;
+   if(oldOwner===undefined)delete process.env.AI_OPTIMIZED_USER_ID;else process.env.AI_OPTIMIZED_USER_ID=oldOwner;
+ }
+});
+test('both production chat entry points use the default routing policy while lab/monitoring remain separate',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const general=await readFile(new URL('../src/services/ai-chat-tools.service.ts',import.meta.url),'utf8');
+ const task=await readFile(new URL('../src/services/ai-assistant.service.ts',import.meta.url),'utf8');
+ const policy=await readFile(new URL('../src/services/ai-optimized-pilot.service.ts',import.meta.url),'utf8');
+ assert.match(general,/optimizedChatEnabled\(input\.userId,\{lab:!!input\.lab\}\)/);
+ assert.match(task,/optimizedChatEnabled\(input\.userId,\{background:autonomousMonitoring\|\|input\.billingFeature==='task_monitoring'\}\)/);
+ for(const source of [general,task,policy])assert.doesNotMatch(source,/AI_OPTIMIZED_ENABLED|AI_OPTIMIZED_USER_ID|optimizedPilotAccess/);
 });
 test('pilot selects modules for combinations and keeps original deeper reads scoped',()=>{
  assert.ok(selectPilotTools('Какие задачи на завтра?','search_workspace')?.has('search_workspace'));
@@ -145,7 +167,7 @@ test('live voice delegation keeps both optimized chat routes and original status
  assert.match(live,/hasPlanikActionSurface\(result\)/);
  assert.match(live,/type: 'tool_result', callId, answer: speechSafeVoiceToolAnswer\(result.answer\)/);
  assert.match(server,/askAiChatWithTools\(\{ userId: input\.userId/);
- assert.match(server,/optimizedPilotAccess\(input\.userId\)&&!autonomousMonitoring/);
+ assert.match(server,/optimizedChatEnabled\(input\.userId,\{background:autonomousMonitoring\|\|input\.billingFeature==='task_monitoring'\}\)/);
  assert.match(android,/val view = WebView\(this\)/);
  assert.match(ios,/func makeUIView\(context: Context\) -> WKWebView/);
 });
