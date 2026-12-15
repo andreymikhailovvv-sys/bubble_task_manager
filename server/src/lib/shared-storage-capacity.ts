@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { readStoragePolicy } from './personal-storage-policy.js';
 
 export function sharedStorageCapacity(env: NodeJS.ProcessEnv = process.env) {
   const value = env.PERSONAL_S3_SHARED_CAPACITY_BYTES?.trim() || '100000000000';
@@ -13,7 +14,7 @@ export class SharedStorageCapacityError extends Error {
 // Must be called inside a SERIALIZABLE transaction before reserving bytes.
 // All application upload paths that share this bucket read the same totals.
 export async function assertSharedStorageCapacity(tx: Prisma.TransactionClient, size: number) {
-  const capacity = sharedStorageCapacity();
+  const capacity = (await readStoragePolicy(tx)).capacityBytes ?? sharedStorageCapacity();
   if (capacity === null || !Number.isSafeInteger(size) || size <= 0) throw new SharedStorageCapacityError();
   const [row] = await tx.$queryRaw<{ total: bigint }[]>`
     SELECT (

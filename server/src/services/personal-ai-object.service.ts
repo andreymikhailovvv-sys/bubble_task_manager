@@ -6,6 +6,8 @@ import { assertSharedStorageCapacity } from '../lib/shared-storage-capacity.js';
 import { personalAiWriteTarget } from '../lib/personal-ai-storage-mode.js';
 import { serializableStorage, TaskStorageUnavailableError } from './personal-task-object.service.js';
 
+import { checkPersonalQuota, notifyStorageCrossing } from './personal-storage-quota.service.js';
+
 type Kind = 'ai-uploads' | 'ai-generated';
 type File = { size: number; contentBase64: string };
 type Prepared = { objectKey: string; objectSha256: string };
@@ -24,7 +26,9 @@ export async function prepareAiObjects(kind: Kind, userId: string, taskId: strin
   const keys = files.map(() => personalObjectKey(kind));
   await serializableStorage(async tx => {
     await assertAiFileScope(tx, userId, taskId);
-    await assertSharedStorageCapacity(tx, files.reduce((n, file) => n + file.size, 0));
+    const size = files.reduce((n, file) => n + file.size, 0);
+    await checkPersonalQuota(tx,userId,size);
+    await assertSharedStorageCapacity(tx,size);
     await tx.personalTaskObjectReservation.createMany({ data: files.map((file, i) => ({
       objectKey: keys[i], userId, size: file.size, nextAttemptAt: new Date(Date.now() + 45 * 60_000)
     })) });
@@ -63,12 +67,20 @@ type GeneratedInput = File & { userId: string; taskId?: string | null; fileName:
 export async function createGeneratedAiFile({ data }: { data: GeneratedInput; select: typeof select }) {
   const target = personalAiWriteTarget(data.userId);
   if (target === 'paused') throw new TaskStorageUnavailableError('Сохранение файлов ИИ временно приостановлено.');
-  if (target === 'database') return prisma.aiGeneratedDocument.create({ data, select });
+  if (target === 'database') return serializableStorage(async tx=>{
+    await assertAiFileScope(tx,data.userId,data.taskId);
+    const usage=await checkPersonalQuota(tx,data.userId,data.size);
+    const saved=await tx.aiGeneratedDocument.create({data,select});
+    await notifyStorageCrossing(tx,data.userId,usage,data.size);
+    return saved;
+  });
   const [object] = await prepareAiObjects('ai-generated', data.userId, data.taskId, [data]);
   return serializableStorage(async tx => {
     await assertAiFileScope(tx, data.userId, data.taskId);
     await assertAiReservation(tx, object.objectKey, data.userId);
+    const usage=await checkPersonalQuota(tx,data.userId,data.size,data.size);
     const saved = await tx.aiGeneratedDocument.create({ data: { ...data, ...object, contentBase64: '' }, select });
+    await notifyStorageCrossing(tx,data.userId,usage,data.size);
     await tx.personalTaskObjectReservation.delete({ where: { objectKey: object.objectKey } });
     return saved;
   });
