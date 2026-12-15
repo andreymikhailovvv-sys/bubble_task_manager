@@ -103,12 +103,12 @@ export function AttachmentStorageSettings({state,onChanged,onOpenSource}:{state:
     setBusy(true);setError('');
     try{
       if(file.kind==='task'){
-        if(onOpenSource?.(file)){revealPersonalFile(file);return;}
+        if(await onOpenSource?.(file)){revealPersonalFile(file);return;}
         setError('Исходная задача или событие недоступны.');return;
       }
       const origin=await resolvePersonalFileHistory(file);
       if(!origin){setError('Исходное сообщение не найдено. Возможно, переписка удалена.');return;}
-      if(onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}
+      if(await onOpenSource?.(origin.file,origin)){revealPersonalFile(origin.file);return;}
       setHistory(origin);
     }catch(e){setError(e instanceof Error?e.message:'Не удалось открыть источник.');}
     finally{setBusy(false);}

@@ -42,7 +42,7 @@ import { TaskCompletionReportDialog } from './components/TaskCompletionReportDia
 import { TaskAiEmptyState } from './components/TaskAiEmptyState';
 import { CustomSelect } from './components/CustomSelect';
 import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
-import { findPersonalFileMessage, type OpenPersonalFileSource } from './lib/personalFileSource';
+import { type OpenPersonalFileSource } from './lib/personalFileSource';
 import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type SubscriptionPlan, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
 import { calcScore, getTaskCoefficient, type BubbleRankingMode } from './lib/layout';
 import { resolveSphereIcon } from './lib/sphereIcons';
@@ -913,6 +913,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [storageSource,setStorageSource]=useState<{type:'focus'|'editor'|'taskChat'|'chat';id?:string}|null>(null);
   const [settingsSection,setSettingsSection]=useState<'home'|'mode'|'theme'|'timezone'|'notifications'|'checkup'|'report'|'attachments'>('home');
   const settingsAttachmentStorage = useAttachmentStorage(isSettingsOpen);
   useEffect(()=>{if(!isSettingsOpen)setSettingsSection('home');},[isSettingsOpen]);
@@ -1486,6 +1487,12 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const profileAttachmentStorage=useAttachmentStorage(isProfileModalOpen);
   const [areAccountAttachmentsOpen,setAreAccountAttachmentsOpen]=useState(false);
+  useEffect(()=>{
+    if(!storageSource)return;
+    const open=storageSource.type==='chat'?isAiChatOpen:storageSource.type==='editor'?editorState?.task?.id===storageSource.id:storageSource.type==='taskChat'?focusedTaskId===storageSource.id&&isAiExpanded:focusedTaskId===storageSource.id;
+    if(!open)setStorageSource(null);
+  },[storageSource,isAiChatOpen,editorState,focusedTaskId,isAiExpanded]);
+  useEffect(()=>{setStorageSource(null);},[currentUser?.id]);
   const [quotaToast, setQuotaToast] = useState('');
   useEffect(() => {
     const handleLimit = (event: Event) => {
@@ -2200,13 +2207,13 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       }
       const tourKeepsSettingsOpen = activeTourStep === 'workspace-settings'
         || activeTourStep === 'ai-checkup';
-      if (!tourKeepsSettingsOpen && isSettingsOpen && settingsMenuRef.current && target && !settingsMenuRef.current.contains(target) && !(target instanceof Element && target.closest('[data-tour="settings-panel"]'))) {
+      if (!storageSource && !tourKeepsSettingsOpen && isSettingsOpen && settingsMenuRef.current && target && !settingsMenuRef.current.contains(target) && !(target instanceof Element && target.closest('[data-tour="settings-panel"]'))) {
         setIsSettingsOpen(false);
       }
     };
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [activeTourStep, isSettingsOpen, isSphereFilterOpen]);
+  }, [activeTourStep, isSettingsOpen, isSphereFilterOpen, storageSource]);
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -2649,14 +2656,15 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     await load();
   };
   const openFocusedTaskOverWorkspace = async (taskId: string | null, expandAi = false) => {
-    if (!taskId) return;
-    if (focusedTaskId !== taskId && focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return;
+    if (!taskId) return false;
+    if (focusedTaskId !== taskId && focusedTask && focusedDraft && !(await flushFocusedTaskSave())) return false;
     if (focusedTaskId !== taskId) {
       if (focusedTaskId) taskComposerDraftsRef.current.set(focusedTaskId, { text: aiDraft, files: aiPendingFiles, reply: replyToAiTask });
       restoreTaskComposer(taskId);
     }
     setFocusedTaskId(taskId);
     setIsAiExpanded(expandAi);
+    return true;
   };
 
   const applyFocusedRecurrence = async () => {
@@ -5082,24 +5090,27 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     setIsProfileModalOpen(true);
   };
 
-  const openPersonalFileSource:OpenPersonalFileSource=(file,history)=>{
+  const openPersonalFileSource:OpenPersonalFileSource=async(file,history)=>{
     if(file.taskId){
       const task=tasks.find(item=>item.id===file.taskId);
-      if(!task)return false;
-      setFocusedAiSearchQuery('');setFocusAiSearchQuery('');
-      setIsSettingsOpen(false);setIsProfileModalOpen(false);setIsAiChatOpen(false);
-      if(file.kind==='task')openTaskWithFocusGuard(task);else void openFocusedTaskOverWorkspace(task.id,true);
-      return true;
+      if(!task||shouldWarnAboutFocusDistraction(task))return false;
+      setFocusedAiSearchQuery('');setFocusAiSearchQuery('');setIsAiChatOpen(false);
+      if(file.kind==='task'&&(task.taskType==='EVENT'||task.parentTaskId)){
+        setEditorState({task});setStorageSource({type:'editor',id:task.id});return true;
+      }
+      if(file.kind==='task'&&task.taskType==='REMINDER')return false;
+      if(!(await openFocusedTaskOverWorkspace(task.id,file.kind!=='task')))return false;
+      setStorageSource({type:file.kind==='task'?'focus':'taskChat',id:task.id});return true;
     }
     if(!history?.recentProfessional)return false;
     setGeneralAiSearchQuery('');
     const project=aiChatProjects.find(p=>(!file.projectId||p.id===file.projectId)&&p.chats.some(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id)));
     const chat=project?.chats.find(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id));
-    if(chat&&project&&findPersonalFileMessage(chat.messages,file)>=0){
-      setIsSettingsOpen(false);setIsProfileModalOpen(false);setActiveAiChatProjectId(project.id);setActiveAiChatId(chat.id);setIsAiChatOpen(true);return true;
+    if(chat&&project){
+      setActiveAiChatProjectId(project.id);setActiveAiChatId(chat.id);setStorageSource({type:'chat'});setIsAiChatOpen(true);return true;
     }
-    if(file.chatId===QUICK_AI_CHAT_ID&&findPersonalFileMessage(quickAiChatMessages,file)>=0){
-      setIsSettingsOpen(false);setIsProfileModalOpen(false);setActiveAiChatProjectId(aiChatProjects[0]?.id??'');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);return true;
+    if(file.chatId===QUICK_AI_CHAT_ID&&aiChatProjects[0]){
+      setActiveAiChatProjectId(aiChatProjects[0].id);setActiveAiChatId(QUICK_AI_CHAT_ID);setStorageSource({type:'chat'});setIsAiChatOpen(true);return true;
     }
     return false;
   };
@@ -7031,7 +7042,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         />
       ) : null}
       {isSettingsOpen ? createPortal(
-        <div data-theme={effectiveThemeMode} className="fixed inset-0 z-[290] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
+        <div data-theme={effectiveThemeMode} hidden={!!storageSource} inert={storageSource?true:undefined} style={storageSource?{display:'none'}:undefined} className="fixed inset-0 z-[290] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
           onMouseDown={(event) => { if (event.target === event.currentTarget && activeTourStep !== 'workspace-settings' && activeTourStep !== 'ai-checkup') setIsSettingsOpen(false); }}>
           <section data-tour="settings-panel" data-settings-modal role="dialog" aria-modal="true" aria-label="Настройки"
             className="settings-modal-shell surface-popover light-dropdown relative flex h-[min(88dvh,820px)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
@@ -7946,7 +7957,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         </div>
       ) : null}
       {isProfileModalOpen && hasAccount ? (
-        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) closeProfileModal(); }}>
+        <div hidden={!!storageSource} inert={storageSource?true:undefined} style={storageSource?{display:'none'}:undefined} className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) closeProfileModal(); }}>
           <section className="profile-modal surface-popover w-full max-w-md rounded-2xl border p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>

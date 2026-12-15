@@ -31,9 +31,10 @@ type Props = {
   onCheckup: (message: ChatMessage) => void;
   onClose: () => void;
   onOpenSource?: OpenPersonalFileSource;
+  suspended?:boolean;
 };
 
-export function TestPageSettings({ user, initialProfileOpen=false, initialSection='home', themeMode, onThemeMode, onUserUpdated, onCheckup, onClose, onOpenSource }: Props) {
+export function TestPageSettings({ user, initialProfileOpen=false, initialSection='home', themeMode, onThemeMode, onUserUpdated, onCheckup, onClose, onOpenSource, suspended=false }: Props) {
   const [section,setSection]=useState<'home'|'account'|'mode'|'theme'|'timezone'|'notifications'|'report'|'checkup'|'attachments'>(initialProfileOpen?'account':initialSection);
   const accountOpen=section==='account';
   const attachmentState=useAttachmentStorage(true);
@@ -112,7 +113,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
     finally { setCheckupBusy(false); }
   };
 
-  return <><div className="tp-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return <><div className="tp-overlay" hidden={suspended} inert={suspended||undefined} style={suspended?{display:'none'}:undefined} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={"tp-dialog tp-settings-dialog"+(accountOpen?" tp-account-dialog":"")+(section==='attachments'?" tp-attachments-dialog":"")} role="dialog" aria-label={accountOpen?"Настройки аккаунта":"Настройки Планировыча"} aria-modal="true">
       <header><div className="tp-settings-heading">{section!=='home'&&<button type="button" aria-label="Назад к настройкам" disabled={!!saving} onClick={()=>{cancelProfile();setSection('home');}}><ArrowLeft size={19}/></button>}<div><span className="tp-eyebrow">{accountOpen?'АККАУНТ':'ПРЕДПОЧТЕНИЯ СЕРВИСА'}</span><h2>{accountOpen?'Настройки аккаунта':'Настройки Планировыча'}</h2></div></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-settings-content">

@@ -193,6 +193,7 @@ export default function TestPage() {
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const completionInFlightRef = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storageSource,setStorageSource]=useState<{type:'task'|'subtask'|'event'|'chat';id?:string}|null>(null);
   const [settingsSection,setSettingsSection]=useState<'home'|'checkup'>('home');
   const [progressOpen,setProgressOpen]=useState<'today'|'all'|null>(null);
   useEffect(()=>{if(!progressOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setProgressOpen(null);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[progressOpen]);
@@ -242,6 +243,12 @@ export default function TestPage() {
     setTaskContextLoading(!USE_LEGACY_TASK_CHAT);
   },[]);
   const resetTaskChat=useCallback(()=>{setFocusChatId(null);setTaskContextLoading(false);setGeneralForContext(false);},[]);
+  useEffect(()=>{
+    if(!storageSource)return;
+    const open=storageSource.type==='chat'?assistantOpen||taskContextLoading:storageSource.type==='event'?eventDialog?.task?.id===storageSource.id:storageSource.type==='subtask'?subtaskFocusId===storageSource.id:focusId===storageSource.id;
+    if(!open)setStorageSource(null);
+  },[storageSource,assistantOpen,taskContextLoading,eventDialog,subtaskFocusId,focusId]);
+  useEffect(()=>{setStorageSource(null);},[user?.id]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [systemNotices,setSystemNotices]=useState<SystemNotice[]>([]);
   const [noticeToast,setNoticeToast]=useState<SystemNotice|null>(null);
@@ -1091,9 +1098,30 @@ export default function TestPage() {
       onClose={() => setFocusChatId(null)}
       onOpenTask={task => { setFocusChatId(null); task.parentTaskId ? setSubtaskFocusId(task.id) : setFocusId(task.id); }}/>}</TestPageWindowPresence>
 
-    <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} initialSection={settingsSection} themeMode={themeMode} onThemeMode={changeThemeMode}
+    <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} suspended={!!storageSource} initialSection={settingsSection} themeMode={themeMode} onThemeMode={changeThemeMode}
       onUserUpdated={setUser} onClose={() => {setSettingsOpen(false);setSettingsSection('home');}}
-      onOpenSource={(file,history)=>{if(file.taskId){const task=taskLookup.get(file.taskId);if(!task)return false;if(file.kind!=='task'&&!history?.recent)return false;setSettingsOpen(false);if(file.kind==='task')openCalendarItem(task);else openTaskChat(task.id);return true;}if(file.chatId==='quick-ai-requests'&&history?.recent){setSettingsOpen(false);resetTaskChat();setAssistantOpen(true);return true;}return false;}}
+      onOpenSource={(file,history)=>{
+        if(file.taskId){
+          const task=taskLookup.get(file.taskId);if(!task)return false;
+          if(file.kind!=='task'&&(!history?.recent||task.taskType==='EVENT'||task.taskType==='REMINDER'))return false;
+          if(!task.parentTaskId&&task.taskType!=='EVENT'&&task.taskType!=='REMINDER'&&focusId!==task.id&&!guardFocusExit())return false;
+          if(file.kind==='task'){
+            setAssistantOpen(false);
+            setStorageSource({type:task.taskType==='EVENT'||task.taskType==='REMINDER'?'event':task.parentTaskId?'subtask':'task',id:task.id});
+            openCalendarItem(task);
+          }else{
+            // The floating task chat is bound to an existing focus window.
+            if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
+            setStorageSource({type:'chat',id:task.id});
+            setFocusChatId(task.id);setGeneralForContext(false);setTaskContextLoading(false);setAssistantOpen(true);
+          }
+          return true;
+        }
+        if(file.chatId==='quick-ai-requests'&&history?.recent){
+          setStorageSource({type:'chat'});resetTaskChat();setAssistantOpen(true);return true;
+        }
+        return false;
+      }}
       onCheckup={message => { resetTaskChat();setManualCheckup(message); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
       <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">
