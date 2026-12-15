@@ -1,5 +1,5 @@
 import { getCleanupStatus, controlCleanup, CleanupControlError } from '../services/personal-storage-cleanup.service.js';
-import { getStorageBackupStatus, controlStorageBackup, StorageBackupControlError } from '../services/storage-backup.service.js';
+import { getStorageBackupStatus, controlStorageBackup, configureIncrementalBackup, StorageBackupControlError } from '../services/storage-backup.service.js';
 import { controlPersonalMigration, MigrationControlError } from '../services/personal-storage-migration.service.js';
 import { hydrateAiFile } from '../services/personal-ai-object.service.js';
 import { getPersonalStorageAdminStatus } from '../services/personal-storage-admin.service.js';
@@ -1132,6 +1132,13 @@ apiRouter.post('/admin/storage/backup/status', asyncHandler(async (req,res)=>{
   res.set('Cache-Control','private, no-store');
   if(!requireAdminPassword(req,res)) return;
   res.json(await getStorageBackupStatus());
+}));
+apiRouter.post('/admin/storage/backup/policy', asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  if(typeof req.body?.incremental!=='boolean'){res.status(400).json({error:'Некорректный режим копирования'});return;}
+  try{res.json(await configureIncrementalBackup(req.body.incremental,req.body.lifecycleConfirmed===true));}
+  catch(e){if(e instanceof StorageBackupControlError){res.status(409).json({error:e.message});return;}throw e;}
 }));
 apiRouter.post('/admin/storage/backup/control', asyncHandler(async (req,res)=>{
   res.set('Cache-Control','private, no-store');

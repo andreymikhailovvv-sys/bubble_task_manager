@@ -1,0 +1,2 @@
+ALTER TABLE "StorageBackupRun" ADD COLUMN "formatVersion" INTEGER NOT NULL DEFAULT 1 CHECK ("formatVersion" IN (1,2)), ADD COLUMN "uploadedBytes" BIGINT NOT NULL DEFAULT 0, ADD COLUMN "reusedBytes" BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE "StorageBackupPolicy" ("id" TEXT PRIMARY KEY, "targetHash" TEXT NOT NULL, "incremental" BOOLEAN NOT NULL DEFAULT FALSE, "updatedAt" TIMESTAMP(3) NOT NULL);
