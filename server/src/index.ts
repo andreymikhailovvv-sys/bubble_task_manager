@@ -109,6 +109,9 @@ app.use('/api', (error: unknown, req: express.Request, res: express.Response, _n
     res.status(error instanceof SharedStorageCapacityError ? 409 : 503).json({ error: error.message }); return;
   }
   if (error instanceof SubscriptionAccessError) { res.status(403).json({error:error.message,code:error.code,requiredPlan:error.requiredPlan}); return; }
+  if (error instanceof Error && error.message.includes('BTM_GUEST_CREATION_LIMIT')) {
+    res.status(403).json({ code: 'GUEST_CREATION_LIMIT', error: 'Достигнут лимит пробного режима. Войдите или подтвердите почту, чтобы продолжить.' }); return;
+  }
   const errorCode = typeof error === 'object' && error !== null && 'code' in error
     ? String(error.code)
     : '';

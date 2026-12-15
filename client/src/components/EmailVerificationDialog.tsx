@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { announceAccountEmailVerified } from '../lib/account-email-status-events';
 
@@ -6,12 +6,13 @@ type Props = {
   open: boolean;
   email: string;
   initialNotice?: string;
+  alternative?: ReactNode;
   onClose: () => void;
   onVerified: () => void | Promise<void>;
 };
 
 /** Shared desktop / compact web activation, used after signup and from profile. */
-export default function EmailVerificationDialog({ open, email, initialNotice, onClose, onVerified }: Props) {
+export default function EmailVerificationDialog({ open, email, initialNotice, onClose, onVerified, alternative }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -111,6 +112,7 @@ export default function EmailVerificationDialog({ open, email, initialNotice, on
           <button type="button" onClick={() => void refresh()} disabled={busy} className="text-sky-300 underline disabled:opacity-50">Я перешёл по ссылке</button>
         </div>
         <p className="mt-4 text-xs leading-5 text-slate-400">Ссылка находится в том же письме. После подтверждения код перестанет действовать, и наоборот.</p>
+      {alternative}
       </section>
     </div>
   );

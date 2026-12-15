@@ -110,6 +110,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     if (errorCode === 'ATTACHMENT_STORAGE_LIMIT' && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(ATTACHMENT_STORAGE_LIMIT_EVENT, { detail: { message: errorMessage } }));
     }
+    if (errorCode === 'GUEST_CREATION_LIMIT' && typeof window !== 'undefined') window.dispatchEvent(new Event('btm:guest-creation-limit'));
     if (response.status === 401) {
       unauthorizedHandler?.();
     }
@@ -320,6 +321,9 @@ export type CurrentUser = {
   name?: string | null;
   avatarUrl?: string | null;
   googleSub?: string | null;
+  yandexLinked?: boolean;
+  vkLinked?: boolean;
+  registrationPending?: boolean;
   deviceId?: string | null;
   isGuest?: boolean;
   aiCredits?: number;
@@ -819,6 +823,8 @@ export const api = {
   adminWorkManagedMembers:(password:string,id:string)=>request<{members:{id:string;name:string|null;login:string|null}[]}>(`/api/admin/organizations/${encodeURIComponent(id)}/managed-members`,{method:'POST',body:JSON.stringify({password})}),
   adminChangeWorkCredentials:(password:string,id:string,memberId:string,value:{login?:string;resetPassword:boolean})=>request<{login:string;password:string|null}>(`/api/admin/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}/credentials`,{method:'POST',body:JSON.stringify({password,...value})}),
   acceptWorkInvitation: (token: string) => request<{ organizationId: string }>(`/api/business/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body: JSON.stringify({}) }),
+  getAuthProviders: () => request<{yandex:boolean;vk:boolean}>('/api/auth/providers'),
+  startExternalAuth: (provider:'yandex'|'vk',link:boolean) => request<{url:string}>('/api/auth/'+provider+'/start',{method:'POST',body:JSON.stringify({link,consentAccepted:true})}),
   getMe: () => request<{ user: CurrentUser }>('/api/auth/me', { cache: 'no-store' }),
   getAiChatProjects: <T>() => request<{ projects: T[] | null }>('/api/ai-chat/projects'),
   getAiChatThreadMessages: (projectId: string, chatId: string) => request<{ messages: ChatMessage[]; projectsOutline: import('./ai-chat-reconciliation').AiChatProjectOutline[] }>(`/api/ai-chat/projects/${encodeURIComponent(projectId)}/chats/${encodeURIComponent(chatId)}/messages`),

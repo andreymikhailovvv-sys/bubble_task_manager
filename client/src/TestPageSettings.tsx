@@ -1,3 +1,4 @@
+import { RussianIdButtons } from './components/RussianIdButtons';
 import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
 import { Paperclip } from 'lucide-react';
 import EmailVerificationDialog from './components/EmailVerificationDialog';
@@ -41,14 +42,14 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
   const [verifyOpen,setVerifyOpen]=useState(false);
   const [verifyNotice,setVerifyNotice]=useState('');
   const [profile, setProfile] = useState({
-    name: user.name || '', email: user.email || '', username: user.username || '',
+    name: user.name || '', email: user.pendingEmail || user.email || '', username: user.username || '',
     currentPassword: '', newPassword: ''
   });
 
   useEffect(() => setProfile({
     name: user.name || '', email: user.email || '', username: user.username || '',
     currentPassword: '', newPassword: ''
-  }), [user.id,user.name,user.email,user.username]);
+  }), [user.id,user.name,user.email,user.pendingEmail,user.username]);
 
   const saveSetting = async (key: string, patch: Parameters<typeof api.updateUserSettings>[0]) => {
     setSaving(key); setError('');
@@ -89,7 +90,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
     } finally { setSaving(''); }
   };
   const cancelProfile=()=>{
-    setProfile({name:user.name||'',email:user.email||'',username:user.username||'',currentPassword:'',newPassword:''});
+    setProfile({name:user.name||'',email:user.pendingEmail||user.email||'',username:user.username||'',currentPassword:'',newPassword:''});
     setProfileEditing(false);setError('');
   };
   const openVerification=async()=>{
@@ -161,7 +162,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
           <form className="tp-profile-form" onSubmit={event => void saveProfile(event)}>
             <label>Имя<input value={profile.name} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,name:e.target.value}))}/></label>
             <label>Логин<input value={profile.username} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,username:e.target.value}))}/></label>
-            <label>Email<input type="email" value={profile.email} readOnly={!profileEditing} required onChange={e => setProfile(p => ({...p,email:e.target.value}))}/></label>
+            <label>Email<input type="email" value={profile.email} readOnly={!profileEditing} onChange={e => setProfile(p => ({...p,email:e.target.value}))}/></label>
             {!user.isGuest&&<div className="tp-account-verification">
               <span>{user.pendingEmail?'Ожидает подтверждения: '+user.pendingEmail:user.emailVerified?'Почта подтверждена':'Почта не подтверждена'}</span>
               {(user.pendingEmail||(!user.emailVerified&&user.email))&&<button type="button" className="tp-text-action" disabled={!!saving} onClick={()=>void openVerification()}>Подтвердить почту</button>}
@@ -170,6 +171,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
             <label>Новый пароль<input type="password" autoComplete="new-password" value={profile.newPassword} onChange={e => setProfile(p => ({...p,newPassword:e.target.value}))}/></label>
             <div className="tp-account-edit-actions"><button type="submit" className="tp-primary" disabled={saving === 'profile'}>{saving === 'profile' ? 'Сохраняем…' : 'Сохранить профиль'}</button><button type="button" className="tp-secondary" disabled={!!saving} onClick={cancelProfile}>Отмена</button></div></>:<label>Пароль<input readOnly type="password" value={user.hasPassword===false?'':'••••••••'} placeholder="Пароль не задан" autoComplete="off"/></label>}
           </form>
+          {!user.isGuest&&<RussianIdButtons user={user} link/>}
           {!user.isGuest&&<button type="button" className="tp-secondary tp-account-logout" disabled={!!saving} onClick={()=>{setSaving('logout');void api.logout().then(()=>window.location.assign('/')).catch(cause=>{setError(cause instanceof Error?cause.message:'Не удалось выйти из аккаунта.');setSaving('');});}}>Выйти из аккаунта</button>}
         </div>}
       </div>

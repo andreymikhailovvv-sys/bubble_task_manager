@@ -1,3 +1,4 @@
+import GuestRegistrationNotice from './components/GuestRegistrationNotice';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 // Load only the selected route. The desktop workspace should not parse
@@ -201,6 +202,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               ? <MiniApp runtime="web" />
               : <App />}
       </React.Suspense>
+      {!isClassicTimelineFrame && !isAndroidMascotRoute && !isAndroidPlanikRoute && !isMiniAppRoute && !isTelegramAuthRoute && !isAccountEmailRoute && !isAdminRoute && !isPublicRoute && !isCodeModeLabRoute && !isBusinessRoute && !isEconomicRoute ? <GuestRegistrationNotice/> : null}
       {!isClassicTimelineFrame && !isAndroidMascotRoute && !isAndroidPlanikRoute && !isMiniAppRoute && !isTelegramAuthRoute && !isAccountEmailRoute && !isAdminRoute && !isPublicRoute && !isCodeModeLabRoute ? <RatingCentralNotices/> : null}
       {!isClassicTimelineFrame && !isAndroidMascotRoute && !isBusinessRoute && !isMiniAppRoute && !isAndroidPlanikRoute && !isTelegramAuthRoute && !isAdminRoute && !isCodeModeLabRoute ? <CookieBanner /> : null}
     </AppErrorBoundary>

@@ -8,6 +8,8 @@ export type GuestIdentity = {
   username?: string | null;
   passwordHash?: string | null;
   googleSub?: string | null;
+  yandexSub?: string | null;
+  vkSub?: string | null;
   email?: string | null;
   telegramChatId?: string | null;
 };
@@ -17,5 +19,7 @@ export const isGuestAccount = (user: GuestIdentity): boolean =>
   && !user.username
   && !user.passwordHash
   && !user.googleSub
+  && !user.yandexSub
+  && !user.vkSub
   && !user.email
   && !user.telegramChatId;

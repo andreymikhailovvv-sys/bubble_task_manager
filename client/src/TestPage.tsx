@@ -1,3 +1,5 @@
+import { RussianIdButtons } from './components/RussianIdButtons';
+import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { TestPageGoals } from './TestPageGoals';
 import { completedGoalTransitions } from './lib/plannerGoalProgress';
 import { SharedTaskIcon, TestPageCollaboration, TestPageInvitation, TestPageSubtaskComments } from './TestPageCollaboration';
@@ -126,6 +128,11 @@ export default function TestPage() {
   const [error, setError] = useState('');
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [registrationVerify,setRegistrationVerify]=useState(false);
+  const [registrationNotice,setRegistrationNotice]=useState('');
+  const pendingVerificationSeen=useRef<string|null>(null);
+  useEffect(()=>{if(user?.registrationPending&&pendingVerificationSeen.current!==user.id){pendingVerificationSeen.current=user.id;setRegistrationVerify(true);}},[user?.id,user?.registrationPending]);
+  useEffect(()=>{const open=(event:Event)=>{setError('');setAuthMode((event as CustomEvent).detail==='register'?'register':'login');};window.addEventListener('btm:open-auth',open);return()=>window.removeEventListener('btm:open-auth',open);},[]);
   const [authForm, setAuthForm] = useState({ login: '', password: '', email: '', name: '', consent: false });
   const [editor, setEditor] = useState<{ task?: Task; sphereId?: string } | null>(null);
   const [testTaskDialog, setTestTaskDialog] = useState<{ task?: Task; parentTask?: Task; initialDueDate?: string; goalId?:string; goalSphereId?:string|null } | null>(null);
@@ -680,6 +687,10 @@ export default function TestPage() {
         : await api.login({ login: authForm.login.trim(), password: authForm.password });
       setUser(result.user);
       setAuthMode(null);
+      if(result.user.registrationPending){
+        setRegistrationNotice('emailDelivery' in result && result.emailDelivery==='SENT'?'Письмо с кодом и ссылкой отправлено.':'Подтвердите почту. При необходимости отправьте письмо повторно.');
+        setRegistrationVerify(true);
+      }
       if(result.user.plannerWorkspaceMode==='professional'&&window.location.pathname==='/'){window.location.assign('/professional');return;}
       await refresh();
     } catch (cause) { setError(errorText(cause)); }
@@ -854,7 +865,7 @@ export default function TestPage() {
             <TestPageCalendarAdd global onCreate={kind=>{if(!user){setAuthMode('login');return;}if(kind==='TASK')setTestTaskDialog({});else setEventDialog({day:today,kind});}}/>
             {user && <button type="button" className="tp-settings-action" aria-label="Настройки" title="Настройки" onClick={() => {setSettingsSection('home');setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>}
             {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionDailyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
-            {(!user||user.isGuest) && <><button className="auth-login-button" type="button" title="Войти" onClick={() => setAuthMode('login')}><LogIn size={16}/> <span>Войти</span></button><button className="auth-register-button" type="button" title="Регистрация" onClick={() => setAuthMode('register')}><UserPlus size={16}/> <span>Регистрация</span></button></>}
+            {user?.registrationPending&&<button type="button" className="auth-register-button" onClick={()=>setRegistrationVerify(true)}>Подтвердить почту</button>}{(!user||user.isGuest) && <><button className="auth-login-button" type="button" title="Войти" onClick={() => setAuthMode('login')}><LogIn size={16}/> <span>Войти</span></button><button className="auth-register-button" type="button" title="Регистрация" onClick={() => setAuthMode('register')}><UserPlus size={16}/> <span>Регистрация</span></button></>}
             <button type="button" className="tp-top-theme" aria-label={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} title={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} onClick={()=>changeThemeMode(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button>
             <button type="button" aria-label="Интеграции" title="Интеграции" onClick={() => setIntegrationOpen(true)}><SlidersHorizontal size={16}/><span>Интеграции</span></button>
             <a className="tp-about-icon" href="/about" aria-label="О сервисе" title="О сервисе"><CircleHelp size={18}/></a>
@@ -1191,10 +1202,11 @@ export default function TestPage() {
       {authMode==='login'&&<a className="tp-forgot-password" href="/auth/email?mode=forgot">Забыли пароль?</a>}
       {authMode==='register'&&<p className="tp-auth-password-hint">Пароль: не менее 6 символов. 300 тестовых ИИ-кредитов начисляются после подтверждения почты.</p>}
       {authMode === 'register' && <label className="tp-consent"><input type="checkbox" checked={authForm.consent} onChange={event => setAuthForm(f => ({...f,consent:event.target.checked}))}/> Согласен с <a href="/legal/terms" target="_blank" rel="noreferrer">условиями сервиса</a> и <a href="/legal/privacy" target="_blank" rel="noreferrer">обработкой данных</a></label>}
-      <button type="button" className="tp-secondary" onClick={()=>api.loginWithGoogle()}>Войти через Google</button>
+      <RussianIdButtons consentAccepted={authMode==='register'?authForm.consent:undefined}/>
       <button type="submit" className="tp-primary" disabled={authBusy}>{authBusy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
       <button type="button" className="tp-auth-switch" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Создать аккаунт' : 'Уже есть аккаунт? Войти'}</button>
       </form></section></div>}</TestPageWindowPresence>
+    {user&&<EmailVerificationDialog open={registrationVerify&&!!user.registrationPending} alternative={<RussianIdButtons user={user} link/>} email={user.pendingEmail||user.email||''} initialNotice={registrationNotice} onClose={()=>setRegistrationVerify(false)} onVerified={async()=>{setRegistrationVerify(false);await refresh();}}/>}
     {busy && <div className="tp-saving" role="status"><Loader2 className="tp-spin" size={16}/> Сохраняем…</div>}
   </div>;
 }

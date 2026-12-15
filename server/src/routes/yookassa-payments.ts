@@ -36,9 +36,9 @@ yookassaPaymentsRouter.post('/credit-packs/:packKey', requireAuth, async (req, r
   if (!CLIENT_REQUEST_ID_PATTERN.test(clientRequestId) || !['web', 'miniapp'].includes(clientSurface)) return void res.status(400).json({ error: 'Неверные параметры платежа.' });
   if (!isYooKassaConfigured()) return void res.status(503).json({ error: 'Оплата временно недоступна.' });
 
-  const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { id: true, username: true, email: true, googleSub: true, telegramChatId: true } });
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { id: true, username: true, email: true, googleSub: true, telegramChatId: true, yandexSub: true, vkSub: true, emailVerifiedAt: true, trialCreditsPendingEmailVerification: true } });
   if (!user) return void res.status(401).json({ error: 'Unauthorized' });
-  if (!user.username && !user.email && !user.googleSub && !user.telegramChatId) return void res.status(403).json({ code: 'PAYMENT_ACCOUNT_REQUIRED', error: 'Для покупки кредитов войдите или зарегистрируйтесь.' });
+  if ((!user.username && !user.email && !user.googleSub && !user.telegramChatId && !user.yandexSub && !user.vkSub) || (user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub)) return void res.status(403).json({ code: 'PAYMENT_ACCOUNT_REQUIRED', error: 'Для покупки кредитов войдите или зарегистрируйтесь.' });
   const customerEmail = resolveReceiptEmail(user, req.body?.receiptEmail);
   if (!customerEmail) return void res.status(400).json({ code: 'RECEIPT_EMAIL_REQUIRED', error: 'Укажите email для получения чека.' });
   const active = await prisma.creditPack.findUnique({ where: { key: pack.key }, select: { isActive: true } });

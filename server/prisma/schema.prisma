@@ -424,6 +424,8 @@ model User {
   deviceId     String?  @unique
   name         String?
   googleSub    String?  @unique
+  yandexSub String? @unique
+  vkSub String? @unique
   avatarUrl    String?
   timeZone     String?
   primarySidebarOrder String[] @default([])
@@ -700,6 +702,7 @@ model PlannerGoal {
 }
 
 model Task {
+  onboardingSample Boolean @default(false)
   goalId String?
   goal PlannerGoal? @relation(fields: [goalId], references: [id], onDelete: SetNull)
   id                  String     @id @default(cuid())

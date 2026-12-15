@@ -1,3 +1,4 @@
+import { RussianIdButtons } from './components/RussianIdButtons';
 import { useRatingCelebration } from './hooks/useRatingCelebration';
 import {usePlannerAchievementProgress} from './TestPageAchievements';
 import {useAchievementFocusClock} from './hooks/useAchievementFocusClock';
@@ -1480,6 +1481,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     const query = params.toString();
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   }, []);
+  useEffect(()=>{if(timelineOnly)return;const open=(event:Event)=>{setAuthError(null);setAuthModalMode((event as CustomEvent).detail==='register'?'register':'login');};window.addEventListener('btm:open-auth',open);return()=>window.removeEventListener('btm:open-auth',open);},[timelineOnly]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [attachmentStorage, setAttachmentStorage] = useState<AttachmentStorage | null>(null);
   const [accountAttachments, setAccountAttachments] = useState<AccountAttachment[]>([]);
@@ -5240,6 +5242,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     currentUser.username?.trim()
     || currentUser.email?.trim()
     || currentUser.googleSub?.trim()
+    || currentUser.yandexLinked || currentUser.vkLinked
   );
 
 
@@ -7891,6 +7894,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       {emailVerificationOpen && currentUser ? (
         <EmailVerificationDialog
           open={emailVerificationOpen}
+          alternative={currentUser.registrationPending?<RussianIdButtons user={currentUser} link/>:undefined}
           email={currentUser.pendingEmail || currentUser.email || authEmail}
           initialNotice={emailVerificationNotice}
           onClose={() => setEmailVerificationOpen(false)}
@@ -7949,6 +7953,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 {authModalMode === 'login' ? 'Войти' : 'Зарегистрироваться'}
               </button>
             </div>
+            <RussianIdButtons consentAccepted={authModalMode==='register'?personalDataConsentAccepted:undefined}/>
             <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-center">
               <a className="public-secondary-link text-xs" href="/legal/privacy">Политика обработки персональных данных</a>
               <a className="public-secondary-link text-xs" href="/legal/cookies">Политика cookies</a>
@@ -8051,6 +8056,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                 </div>
               ) : null}
               {emailVerificationMessage ? <p className="text-xs text-cyan-400" role="status">{emailVerificationMessage}</p> : null}
+              <RussianIdButtons user={currentUser} link/>
               {currentUser.hasPassword ? (
                 <label className="profile-field-label">Текущий пароль
                   <input className="profile-field" value={profileCurrentPassword} type="password" autoComplete="current-password" onChange={(event) => setProfileCurrentPassword(event.target.value)} />

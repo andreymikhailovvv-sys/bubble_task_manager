@@ -58,6 +58,7 @@ import { calendarExportController } from '../controllers/calendar-export.control
 import { AccountRegistrationError, PERSONAL_DATA_CONSENT_VERSION, accountRegistrationService, normalizeAccountLogin, validatePersonalDataConsent } from '../services/account-registration.service.js';
 import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_BUCKET_ORDER, projectEfficiencyScores, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
 import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, getSubscriptionWindowSnapshot, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
+import { isProvider, providerEnabled, makeFlow, sealFlow, readFlow, authorizationUrl, fetchIdentity, finishIdentity } from '../services/russian-id.service.js';
 import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
@@ -338,6 +339,9 @@ const toAuthUser = async (user: {
   name?: string | null;
   avatarUrl?: string | null;
   googleSub?: string | null;
+  yandexSub?: string | null;
+  vkSub?: string | null;
+  trialCreditsPendingEmailVerification?: boolean;
   deviceId?: string | null;
   aiCredits?: number;
   aiCreditsPeriod?: string;
@@ -392,6 +396,9 @@ const toAuthUser = async (user: {
   name: user.name,
   avatarUrl: user.avatarUrl,
   googleSub: user.googleSub,
+  yandexLinked: Boolean(user.yandexSub),
+  vkLinked: Boolean(user.vkSub),
+  registrationPending: Boolean(user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub),
   deviceId: user.deviceId,
   isGuest: isGuestAccount(user),
   aiCredits: Math.floor(aiCreditsMilli / 1000),
@@ -862,6 +869,46 @@ apiRouter.post('/auth/login', async (req, res) => {
   res.json({ user: await toAuthUser(user) });
 });
 
+apiRouter.get('/auth/providers', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ yandex: providerEnabled('yandex'), vk: providerEnabled('vk') });
+});
+const russianIdCookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/api/auth', maxAge: 600_000 };
+const russianIdLimiter = new FixedWindowRateLimiter(20, 600_000);
+apiRouter.post('/auth/:provider/start', mailOrigin, asyncHandler(async (req, res) => {
+  const provider = req.params.provider;
+  if (!isProvider(provider) || !providerEnabled(provider)) { res.status(503).json({error:'Способ входа пока недоступен'}); return; }
+  if (rejectOnRateLimit(res, russianIdLimiter.consume(rateLimitIpKey(req)))) return;
+  if (req.body?.consentAccepted !== true) { res.status(400).json({error:'Необходимо согласие на обработку персональных данных'}); return; }
+  const current = req.user?.id ? await prisma.user.findUnique({where:{id:req.user.id}}) : null;
+  const link = req.body?.link === true;
+  if (current?.workManagedOrganizationId || (link && (!current || isGuestAccount(current))) || (!link && current && !isGuestAccount(current))) {
+    res.status(409).json({error:'Для привязки используйте настройки своего аккаунта'}); return;
+  }
+  const flow = makeFlow(provider, current?.id ?? null, current?.authVersion ?? null, link);
+  res.cookie('btm_oauth_'+provider, sealFlow(flow), russianIdCookieOptions);
+  res.set('Cache-Control', 'no-store');
+  res.json({ url: authorizationUrl(flow) });
+}));
+apiRouter.get(['/auth/yandex/callback','/auth/vk/callback'], asyncHandler(async (req, res) => {
+  const provider = req.path.includes('/yandex/') ? 'yandex' : 'vk';
+  const cookie = 'btm_oauth_'+provider;
+  const raw = req.cookies?.[cookie];
+  res.clearCookie(cookie, {...russianIdCookieOptions,maxAge:undefined});
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  try {
+    const flow = readFlow(raw, provider, req.query.state);
+    const identity = await fetchIdentity(flow, req.query.code, req.query.device_id);
+    const user = await finishIdentity(flow, identity, req.user?.id ?? null, authService.resolveDeviceId(req), req.ip);
+    setAuthCookies(res, user);
+    res.redirect('/?enter=1&externalAuth=success');
+  } catch (error) {
+    const reason = error instanceof Error && ['email_conflict','account_conflict','use_link','session_changed','invalid_state'].includes(error.message) ? error.message : 'unavailable';
+    console.warn('[Auth/RussianID] callback rejected', provider, reason);
+    res.redirect('/?enter=1&externalAuth='+reason);
+  }
+}));
 apiRouter.get('/auth/google', (req, res, next) => {
   if (!isGoogleAuthEnabled) {
     res.status(503).json({ error: 'Google авторизация временно отключена' });
@@ -984,9 +1031,12 @@ apiRouter.patch('/user/profile', requireAuth, async (req, res) => {
   // A Telegram-linked account is an authenticated account as well, even
   // when it was created before we required an email/username.
   // Telegram Mini App logs in via signed initData and receives the same JWT.
-  if (!user || !(user.username || user.email || user.googleSub || user.telegramChatId)) {
+  if (!user || !(user.username || user.email || user.googleSub || user.telegramChatId || user.yandexSub || user.vkSub)) {
     res.status(403).json({ error: 'Настройки профиля доступны только для аккаунта' });
     return;
+  }
+  if (user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub && !emailRaw) {
+    res.status(400).json({error:'Для завершения регистрации подтвердите почту или привяжите Яндекс ID / VK ID'}); return;
   }
   const usernameChanged = requestedUsername !== null && requestedUsername !== user.username;
   if (usernameChanged && user.passwordHash && !authService.verifyPassword(currentPassword, user.passwordHash)) {
@@ -1696,6 +1746,13 @@ apiRouter.patch('/user/settings', requireAuth, async (req, res) => {
       name: true,
       avatarUrl: true,
       googleSub: true,
+      yandexSub: true,
+      vkSub: true,
+      emailVerifiedAt: true,
+      pendingEmail: true,
+      trialCreditsPendingEmailVerification: true,
+      passwordHash: true,
+      telegramChatId: true,
       deviceId: true,
       aiCredits: true,
       aiCreditsPeriod: true,
@@ -1862,7 +1919,11 @@ apiRouter.get('/auth/me', async (req, res) => {
 });
 
 
-apiRouter.post('/telegram/link-token', requireAuth, async (req, res) => {
+apiRouter.post('/telegram/link-token', requireAuth, asyncHandler(async (req, res) => {
+  const user = await prisma.user.findUnique({where:{id:req.user!.id}});
+  if (!user || isGuestAccount(user) || (user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub)) {
+    res.status(403).json({error:'Сначала войдите через Яндекс ID, VK ID или подтвердите электронную почту'}); return;
+  }
   console.info(`[TelegramLink] link-token requested userId=${req.user!.id}`);
   const tokenData = telegramService.createTelegramLinkToken(req.user!.id);
   if (!tokenData) {
@@ -1873,7 +1934,7 @@ apiRouter.post('/telegram/link-token', requireAuth, async (req, res) => {
 
   console.info(`[TelegramLink] link-token response created userId=${req.user!.id} expiresInSeconds=${tokenData.expiresInSeconds}`);
   res.json(tokenData);
-});
+}));
 
 apiRouter.post('/miniapp/client-log', (req, res) => {
   const event = typeof req.body?.event === 'string' ? req.body.event.trim().slice(0, 80) : 'unknown';
@@ -2486,10 +2547,10 @@ apiRouter.delete('/system-notifications/ios-devices', requireAuth, mailOrigin, a
 apiRouter.get('/system-notifications', requireAuth, asyncHandler(async (req, res) => {
   const identity = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { username: true, googleSub: true, emailVerifiedAt: true }
+    select: { username: true, googleSub: true, emailVerifiedAt: true, yandexSub: true, vkSub: true }
   });
   const reminderEventKey = 'account-email-verification-required:' + req.user!.id;
-  if (identity && (identity.username || identity.googleSub) && !identity.emailVerifiedAt) {
+  if (identity && (identity.username || identity.googleSub) && !identity.emailVerifiedAt && !identity.yandexSub && !identity.vkSub) {
     // A single permanent eventKey prevents duplicate notifications on polls,
     // reloads and concurrent app servers. Reading it never creates another.
     await prisma.systemNotification.createMany({
@@ -2500,7 +2561,7 @@ apiRouter.get('/system-notifications', requireAuth, asyncHandler(async (req, res
       }],
       skipDuplicates: true
     });
-  } else if (identity?.emailVerifiedAt) {
+  } else if (identity?.emailVerifiedAt || identity?.yandexSub || identity?.vkSub) {
     // An already completed step should not linger as an unread warning.
     await prisma.systemNotification.updateMany({
       where: { userId: req.user!.id, eventKey: reminderEventKey, readAt: null },
