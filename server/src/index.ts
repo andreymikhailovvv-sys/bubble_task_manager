@@ -1,3 +1,4 @@
+import { marketingRedirect } from './services/marketing-links.service.js';
 import { plannerDataLimitError } from './lib/planner-data-limits.js';
 import { startPersonalCleanupWorker } from './services/personal-storage-cleanup.service.js';
 import { startStorageBackupWorker } from './services/storage-backup.service.js';
@@ -102,6 +103,8 @@ if (authMailIssues.length) {
 } else {
   console.info('[AuthEmail] transactional SMTP settings present (delivery not yet tested).');
 }
+// Dedicated public navigation route, independent of auth and SPA routing.
+app.get('/r/:slug', marketingRedirect);
 app.use(authSession);
 app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(req,res,next)):next());
 app.use('/api', apiRouter);

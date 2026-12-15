@@ -1,3 +1,4 @@
+import AdminMarketingAnalytics from './components/AdminMarketingAnalytics';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api, type AdminBroadcastImage, type AdminBroadcastTarget, type AdminSubscriptionPlan, type AdminSubscriptionChange, type AdminUser, type CreditUsageStatistics, type SubscriptionLinks, type AdminWorkOrganization, type AdminWorkCreditHistory, type WorkModulePolicy } from './lib/api';
 import { CreditUsageStats } from './components/CreditUsageStats';
@@ -57,7 +58,7 @@ export default function AdminPage() {
   const [workCreatePolicy,setWorkCreatePolicy]=useState<WorkModulePolicy>({enabledModules:['projects'],hiddenTabs:['ai']});
   const [workCreateBusy,setWorkCreateBusy]=useState(false);
   const [workCreateError,setWorkCreateError]=useState('');
-  const [workView,setWorkView]=useState<'users'|'organizations'|'storage'>('users');
+  const [workView,setWorkView]=useState<'users'|'organizations'|'storage'|'marketing'>('users');
   const [error, setError] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [modelAccessSaving,setModelAccessSaving]=useState(false);
@@ -479,11 +480,13 @@ export default function AdminPage() {
           </button>
         </form>
 
-        <div className="flex gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-2">
+        <div className="flex flex-wrap gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-2">
           <button type="button" onClick={()=>setWorkView('users')} className={`rounded-lg px-4 py-2 text-sm ${workView==='users'?'bg-cyan-700 text-white':'text-slate-300'}`}>Пользователи</button>
           <button type="button" onClick={()=>setWorkView('organizations')} className={`rounded-lg px-4 py-2 text-sm ${workView==='organizations'?'bg-cyan-700 text-white':'text-slate-300'}`}>Организации ({workOrganizations.length})</button>
           <button type="button" onClick={()=>setWorkView('storage')} className={`rounded-lg px-4 py-2 text-sm ${workView==='storage'?'bg-cyan-700 text-white':'text-slate-300'}`}>Хранилище</button>
+          <button type="button" onClick={()=>setWorkView('marketing')} className={`rounded-lg px-4 py-2 text-sm ${workView==='marketing'?'bg-cyan-700 text-white':'text-slate-300'}`}>Маркетинг</button>
         </div>
+        {workView==='marketing'&&<AdminMarketingAnalytics key={password} password={password}/>}
         {workView==='storage'&&<AdminPersonalStorage key={password} password={password}/>}
         {workView==='organizations'&&<div className="grid gap-4 md:grid-cols-[320px_1fr]">
           <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">

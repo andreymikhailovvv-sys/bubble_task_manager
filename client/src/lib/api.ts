@@ -29,6 +29,11 @@ export type AdminStorageStatus = {
   writeMode: 'database' | 'canary' | 's3' | 'paused'; unsupportedWriteMode: boolean; checkedAt: string;
   pendingBytes: number; cleanupBytes: number; pendingCount: number; cleanupCount: number; canaryCount: number;
 };
+export type MarketingAnalytics = {
+  period:'7'|'30'|'90'|'all';slug:string|null;total:number;checkedAt:string;
+  links:{slug:string;label:string;url:string;clicks:number}[];
+  sources:{source:string;clicks:number}[];days:{day:string;clicks:number}[];
+};
 export type AdminDatabaseMonitoring = {
   checkedAt:string;bytes:number;capacityBytes:number|null;connections:number;maxConnections:number;
   categories:{name:string;dataBytes:number;indexBytes:number;totalBytes:number}[];
@@ -775,6 +780,8 @@ export const api = {
   getWorkStorageDownloadUrl:(id:string,fileId:string)=>`/api/business/organizations/${encodeURIComponent(id)}/storage/files/${encodeURIComponent(fileId)}/download`,
   uploadWorkStorageFile:(id:string,file:File,folderId:string|null)=>request<{file:WorkStorageFile}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files?${new URLSearchParams({name:file.name,...(folderId?{folderId}:{})})}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),
   adminPersonalStoragePolicy: (password:string,policy?:{limits:Record<PersonalStoragePlan,number>;capacityBytes:number|null})=>request<PersonalStoragePolicy>('/api/admin/storage/personal-policy',{method:'POST',body:JSON.stringify({password,policy}),cache:'no-store'}),
+  adminMarketingStats:(password:string,period:'7'|'30'|'90'|'all',slug:string|null)=>request<MarketingAnalytics>('/api/admin/marketing/stats',{method:'POST',body:JSON.stringify({password,period,slug}),cache:'no-store'}),
+  adminCreateMarketingLink:(password:string,slug:string,label:string)=>request<{slug:string;label:string}>('/api/admin/marketing/links',{method:'POST',body:JSON.stringify({password,slug,label}),cache:'no-store'}),
   adminDatabaseMonitoring: (password:string) => request<AdminDatabaseMonitoring>('/api/admin/storage/database',{method:'POST',body:JSON.stringify({password}),cache:'no-store'}),
   adminStorageStatus: (password: string) => request<AdminStorageStatus>('/api/admin/storage/status', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
   adminStorageMigrationControl: (password: string, action: 'start' | 'pause', backupConfirmed: boolean) => request<AdminStorageMigration>('/api/admin/storage/migration/control', { method: 'POST', body: JSON.stringify({ password, action, backupConfirmed }), cache: 'no-store' }),
