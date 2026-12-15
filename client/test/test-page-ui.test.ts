@@ -160,7 +160,10 @@ test('subtask click opens its own focus and settings separately', () => {
 });
 test('inline Notes uses an external centered editor portal without changing classic defaults', () => {
   const notes = read('../src/components/StandaloneNotesWorkspace.tsx');
-  assert.match(testPage, /editorOutsideInline onClose/);
+  const workspace = testPage.match(/<StandaloneNotesWorkspace\b[\s\S]*?\/>/)?.[0] ?? '';
+  assert.match(workspace, /\bmode="inline"/);
+  assert.match(workspace, /\beditorOutsideInline(?=\s|\/>)/);
+  assert.match(workspace, /\bonClose=\{/);
   assert.match(notes, /editorOutsideInline = false/);
   assert.match(notes, /inlineTarget=\{mode === 'inline' && !editorOutsideInline \? inlineMount : undefined\}/);
   assert.match(styles, /body:has\(\.tp-root\.tp-light\) \.notes-editor-backdrop/);
