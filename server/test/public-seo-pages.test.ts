@@ -13,7 +13,7 @@ let server: ReturnType<ReturnType<typeof express>['listen']>;
 let baseUrl: string;
 
 before(async () => {
-  for (const file of ['index.html', 'seo-pages.css', 'task-manager/index.html', 'ai-planner/index.html', 'welcome/index.html', 'welcome/welcome.css', 'welcome/welcome.js', 'android/index.html', 'android/android.css', 'android/android.js', 'android/qr.svg']) {
+  for (const file of ['index.html', 'seo-pages.css', 'task-manager/index.html', 'ai-planner/index.html', 'welcome/index.html', 'welcome/welcome.css', 'welcome/welcome.js', 'economych/index.html', 'economych/landing.css', 'economych/icon.svg', 'sitemap.xml', 'android/index.html', 'android/android.css', 'android/android.js', 'android/qr.svg']) {
     assert.ok(existsSync(path.join(clientDist, file)), `Run the client build before this test (missing ${file})`);
   }
 
@@ -164,4 +164,38 @@ test('Android standalone assets do not include or trigger the main application',
   assert.ok(script.includes("getElementById('download-link')"));
   assert.ok(!script.includes("from 'react'"));
   assert.ok(!script.includes('import('));
+});
+
+test('Economych serves a separate public landing, not the authenticated workspace', async () => {
+  const response = await fetch(baseUrl + '/economych/');
+  const body = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /text\/html/);
+  assert.ok(body.includes('rel="canonical" href="https://planirovych.ru/economych/"'));
+  assert.ok(body.includes('href="/economic"'));
+  assert.ok(body.includes('href="/?enter=1"'));
+  assert.ok(body.includes('Распознаёт чеки и скриншоты'));
+  assert.ok(body.includes('Все суммы условные'));
+  assert.ok(!body.includes('<div id="root">'));
+  assert.ok(!body.includes('type="module"'));
+  assert.ok(!body.includes('telegram.org/js'));
+  assert.equal(response.headers.get('set-cookie'), null);
+  const redirect = await fetch(baseUrl + '/economych?utm_source=forum', { redirect: 'manual' });
+  assert.equal(redirect.status, 301);
+  assert.equal(redirect.headers.get('location'), '/economych/?utm_source=forum');
+  const head = await fetch(baseUrl + '/economych/', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  const styles = await fetch(baseUrl + '/economych/landing.css');
+  assert.equal(styles.status, 200);
+  assert.match(styles.headers.get('content-type') ?? '', /text\/css/);
+  const css = await styles.text();
+  assert.ok(css.includes('prefers-reduced-motion'));
+  assert.ok(css.includes('prefers-color-scheme:light'));
+  const icon = await fetch(baseUrl + '/economych/icon.svg');
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get('content-type') ?? '', /image\/svg\+xml/);
+  const sitemap = await (await fetch(baseUrl + '/sitemap.xml')).text();
+  assert.ok(sitemap.includes('https://planirovych.ru/economych/'));
+  const welcome = await (await fetch(baseUrl + '/welcome/')).text();
+  assert.ok(welcome.includes('href="/economych/"'));
 });
