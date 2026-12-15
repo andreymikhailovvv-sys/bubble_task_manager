@@ -6,7 +6,7 @@ const authLogContext = (req: Request) => {
   const origin = req.get('origin') ?? 'no-origin';
   const host = req.get('host') ?? 'unknown-host';
   const forwardedHost = req.get('x-forwarded-host') ?? 'no-forwarded-host';
-  return `method=${req.method} path=${req.originalUrl} host=${host} forwardedHost=${forwardedHost} origin=${origin}`;
+  return `method=${req.method} path=${req.path} host=${host} forwardedHost=${forwardedHost} origin=${origin}`;
 };
 
 export const authSession = async (req: Request, res: Response, next: NextFunction) => {

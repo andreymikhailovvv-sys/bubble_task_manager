@@ -6565,6 +6565,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
       {emailVerificationOpen && currentUser ? createPortal((
         <EmailVerificationDialog
           open={emailVerificationOpen}
+          alternative={isWebRuntime&&currentUser.registrationPending?<RussianIdButtons user={currentUser} link/>:undefined}
           email={currentUser.pendingEmail || currentUser.email || authEmail}
           initialNotice={emailVerificationNotice}
           onClose={() => setEmailVerificationOpen(false)}

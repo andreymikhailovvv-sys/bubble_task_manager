@@ -38,9 +38,9 @@ subscriptionPaymentsRouter.post('/subscriptions/:planKey', requireAuth, async (r
   }
   if (!isYooKassaConfigured()) return void res.status(503).json({ error: 'Оплата временно недоступна.' });
   const user = await prisma.user.findUnique({ where: { id: req.user!.id },
-    select: { id: true, username: true, email: true, googleSub: true, telegramChatId: true } });
+    select: { id: true, username: true, email: true, googleSub: true, telegramChatId: true, yandexSub: true, vkSub: true, emailVerifiedAt: true, trialCreditsPendingEmailVerification: true } });
   if (!user) return void res.status(401).json({ error: 'Unauthorized' });
-  if (!user.username && !user.email && !user.googleSub && !user.telegramChatId) {
+  if ((!user.username && !user.email && !user.googleSub && !user.telegramChatId && !user.yandexSub && !user.vkSub) || (user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub)) {
     return void res.status(403).json({ code: 'PAYMENT_ACCOUNT_REQUIRED', error: 'Для покупки подписки войдите или зарегистрируйтесь.' });
   }
   const customerEmail = resolveReceiptEmail(user, req.body?.receiptEmail);

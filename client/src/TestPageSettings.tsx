@@ -90,7 +90,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
     } finally { setSaving(''); }
   };
   const cancelProfile=()=>{
-    setProfile({name:user.name||'',email:user.email||'',username:user.username||'',currentPassword:'',newPassword:''});
+    setProfile({name:user.name||'',email:user.pendingEmail||user.email||'',username:user.username||'',currentPassword:'',newPassword:''});
     setProfileEditing(false);setError('');
   };
   const openVerification=async()=>{

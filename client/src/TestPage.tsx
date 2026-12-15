@@ -1206,7 +1206,7 @@ export default function TestPage() {
       <button type="submit" className="tp-primary" disabled={authBusy}>{authBusy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
       <button type="button" className="tp-auth-switch" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Создать аккаунт' : 'Уже есть аккаунт? Войти'}</button>
       </form></section></div>}</TestPageWindowPresence>
-    {user&&<EmailVerificationDialog open={registrationVerify&&!!user.registrationPending} email={user.pendingEmail||user.email||''} initialNotice={registrationNotice} onClose={()=>setRegistrationVerify(false)} onVerified={async()=>{setRegistrationVerify(false);await refresh();}}/>}
+    {user&&<EmailVerificationDialog open={registrationVerify&&!!user.registrationPending} alternative={<RussianIdButtons user={user} link/>} email={user.pendingEmail||user.email||''} initialNotice={registrationNotice} onClose={()=>setRegistrationVerify(false)} onVerified={async()=>{setRegistrationVerify(false);await refresh();}}/>}
     {busy && <div className="tp-saving" role="status"><Loader2 className="tp-spin" size={16}/> Сохраняем…</div>}
   </div>;
 }

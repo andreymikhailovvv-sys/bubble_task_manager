@@ -1035,6 +1035,9 @@ apiRouter.patch('/user/profile', requireAuth, async (req, res) => {
     res.status(403).json({ error: 'Настройки профиля доступны только для аккаунта' });
     return;
   }
+  if (user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub && !emailRaw) {
+    res.status(400).json({error:'Для завершения регистрации подтвердите почту или привяжите Яндекс ID / VK ID'}); return;
+  }
   const usernameChanged = requestedUsername !== null && requestedUsername !== user.username;
   if (usernameChanged && user.passwordHash && !authService.verifyPassword(currentPassword, user.passwordHash)) {
     res.status(400).json({ error: 'Для изменения логина укажите текущий пароль' });
@@ -1743,6 +1746,13 @@ apiRouter.patch('/user/settings', requireAuth, async (req, res) => {
       name: true,
       avatarUrl: true,
       googleSub: true,
+      yandexSub: true,
+      vkSub: true,
+      emailVerifiedAt: true,
+      pendingEmail: true,
+      trialCreditsPendingEmailVerification: true,
+      passwordHash: true,
+      telegramChatId: true,
       deviceId: true,
       aiCredits: true,
       aiCreditsPeriod: true,
@@ -1909,7 +1919,11 @@ apiRouter.get('/auth/me', async (req, res) => {
 });
 
 
-apiRouter.post('/telegram/link-token', requireAuth, async (req, res) => {
+apiRouter.post('/telegram/link-token', requireAuth, asyncHandler(async (req, res) => {
+  const user = await prisma.user.findUnique({where:{id:req.user!.id}});
+  if (!user || isGuestAccount(user) || (user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub)) {
+    res.status(403).json({error:'Сначала войдите через Яндекс ID, VK ID или подтвердите электронную почту'}); return;
+  }
   console.info(`[TelegramLink] link-token requested userId=${req.user!.id}`);
   const tokenData = telegramService.createTelegramLinkToken(req.user!.id);
   if (!tokenData) {
@@ -1920,7 +1934,7 @@ apiRouter.post('/telegram/link-token', requireAuth, async (req, res) => {
 
   console.info(`[TelegramLink] link-token response created userId=${req.user!.id} expiresInSeconds=${tokenData.expiresInSeconds}`);
   res.json(tokenData);
-});
+}));
 
 apiRouter.post('/miniapp/client-log', (req, res) => {
   const event = typeof req.body?.event === 'string' ? req.body.event.trim().slice(0, 80) : 'unknown';
@@ -2533,10 +2547,10 @@ apiRouter.delete('/system-notifications/ios-devices', requireAuth, mailOrigin, a
 apiRouter.get('/system-notifications', requireAuth, asyncHandler(async (req, res) => {
   const identity = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { username: true, googleSub: true, emailVerifiedAt: true }
+    select: { username: true, googleSub: true, emailVerifiedAt: true, yandexSub: true, vkSub: true }
   });
   const reminderEventKey = 'account-email-verification-required:' + req.user!.id;
-  if (identity && (identity.username || identity.googleSub) && !identity.emailVerifiedAt) {
+  if (identity && (identity.username || identity.googleSub) && !identity.emailVerifiedAt && !identity.yandexSub && !identity.vkSub) {
     // A single permanent eventKey prevents duplicate notifications on polls,
     // reloads and concurrent app servers. Reading it never creates another.
     await prisma.systemNotification.createMany({
@@ -2547,7 +2561,7 @@ apiRouter.get('/system-notifications', requireAuth, asyncHandler(async (req, res
       }],
       skipDuplicates: true
     });
-  } else if (identity?.emailVerifiedAt) {
+  } else if (identity?.emailVerifiedAt || identity?.yandexSub || identity?.vkSub) {
     // An already completed step should not linger as an unread warning.
     await prisma.systemNotification.updateMany({
       where: { userId: req.user!.id, eventKey: reminderEventKey, readAt: null },

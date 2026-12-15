@@ -7894,6 +7894,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       {emailVerificationOpen && currentUser ? (
         <EmailVerificationDialog
           open={emailVerificationOpen}
+          alternative={currentUser.registrationPending?<RussianIdButtons user={currentUser} link/>:undefined}
           email={currentUser.pendingEmail || currentUser.email || authEmail}
           initialNotice={emailVerificationNotice}
           onClose={() => setEmailVerificationOpen(false)}
