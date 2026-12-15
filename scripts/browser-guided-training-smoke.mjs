@@ -855,6 +855,9 @@ try {
   await simpleChat.locator('textarea').fill('Проверка сохранения сообщения');
   await simpleChat.getByRole('button',{name:'Отправить',exact:true}).click();
   await simpleChat.getByText('Ответ из сохранённой истории',{exact:true}).waitFor();
+  // Final text can render before the stream completion event is committed.
+  // Wait for the real terminal state; a stuck stream still fails this test.
+  await simpleChat.locator('.tp-chat-message.is-streaming').waitFor({state:'hidden',timeout:10000});
   assert.equal(quickWrites,1);
   assert.equal(await simpleChat.locator('.tp-chat-message.is-streaming').count(),0);
   assert.equal(await simpleChat.getByText('Быстрое вступление',{exact:true}).count(),0);
