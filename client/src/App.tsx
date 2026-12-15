@@ -42,7 +42,7 @@ import { TaskCompletionReportDialog } from './components/TaskCompletionReportDia
 import { TaskAiEmptyState } from './components/TaskAiEmptyState';
 import { CustomSelect } from './components/CustomSelect';
 import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
-import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, formatStorageMiB, type AttachmentStorage, type AccountAttachment, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type SubscriptionPlan, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
+import { INSUFFICIENT_AI_CREDITS_MESSAGE, formatAiRequestError, api, stripAiChatDisplayPreviews, stripAiChatProjectDisplayPreviews, setUnauthorizedHandler, ATTACHMENT_STORAGE_LIMIT_EVENT, type PersonalFile, type CreditPack, type CreditUsageStatistics, type CurrentUser, type SubscriptionLinks, type SubscriptionPlan, type TaskAiProgressStatus, type AiChatProgressStatus, type TelegramAiAssistantInbox, type MailAiInbox } from './lib/api';
 import { calcScore, getTaskCoefficient, type BubbleRankingMode } from './lib/layout';
 import { resolveSphereIcon } from './lib/sphereIcons';
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, Habit, Sphere, Task, TaskAttachment, TaskComment } from './lib/types';
@@ -1483,12 +1483,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   }, []);
   useEffect(()=>{if(timelineOnly)return;const open=(event:Event)=>{setAuthError(null);setAuthModalMode((event as CustomEvent).detail==='register'?'register':'login');};window.addEventListener('btm:open-auth',open);return()=>window.removeEventListener('btm:open-auth',open);},[timelineOnly]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [attachmentStorage, setAttachmentStorage] = useState<AttachmentStorage | null>(null);
-  const [accountAttachments, setAccountAttachments] = useState<AccountAttachment[]>([]);
-  const [areAccountAttachmentsOpen, setAreAccountAttachmentsOpen] = useState(false);
-  const [accountAttachmentsLoading, setAccountAttachmentsLoading] = useState(false);
-  const [accountAttachmentNotice, setAccountAttachmentNotice] = useState('');
-  const [deletingAllAccountAttachments, setDeletingAllAccountAttachments] = useState(false);
+  const profileAttachmentStorage=useAttachmentStorage(isProfileModalOpen);
+  const [areAccountAttachmentsOpen,setAreAccountAttachmentsOpen]=useState(false);
   const [quotaToast, setQuotaToast] = useState('');
   useEffect(() => {
     const handleLimit = (event: Event) => {
@@ -5082,57 +5078,30 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     setProfileError(null);
     setProfileSaved(false);
     setAreAccountAttachmentsOpen(false);
-    setAccountAttachmentNotice('');
-    setAccountAttachments([]);
-    setAttachmentStorage(null);
     setIsProfileModalOpen(true);
-    void api.getAttachmentStorage().then(setAttachmentStorage).catch(() => setProfileError('Не удалось загрузить данные хранилища.'));
   };
 
-  const toggleAccountAttachments = async () => {
-    if (areAccountAttachmentsOpen) { setAreAccountAttachmentsOpen(false); return; }
-    setAreAccountAttachmentsOpen(true);
-    setAccountAttachmentsLoading(true);
-    try { setAccountAttachments(await api.listAccountAttachments()); }
-    catch (error) { setProfileError(error instanceof Error ? error.message : 'Не удалось загрузить список вложений'); }
-    finally { setAccountAttachmentsLoading(false); }
-  };
-
-  const deleteAccountAttachment = async (attachment: AccountAttachment) => {
-    if (!window.confirm(`Удалить вложение «${attachment.name}»? Это действие нельзя отменить.`)) return;
-    try {
-      await api.deleteAccountAttachment(attachment.id);
-      setAccountAttachments((files) => files.filter((file) => file.id !== attachment.id));
-      setAttachmentStorage(await api.getAttachmentStorage());
-      await load();
-    } catch (error) {
-      setProfileError(error instanceof Error ? error.message : 'Не удалось удалить вложение');
+  const openPersonalFileSource=(file:PersonalFile)=>{
+    if(file.taskId){
+      const task=tasks.find(item=>item.id===file.taskId);
+      if(!task)return false;
+      setIsSettingsOpen(false);setIsProfileModalOpen(false);setIsAiChatOpen(false);
+      if(file.kind==='task')openTaskWithFocusGuard(task);else void openFocusedTaskOverWorkspace(task.id,true);
+      return true;
     }
-  };
-
-  const deleteAllAccountAttachments = async () => {
-    if (deletingAllAccountAttachments || !attachmentStorage?.count) return;
-    const count = attachmentStorage.count;
-    if (!window.confirm(`Удалить все вложения (${count}) из ваших задач? Файлы будут безвозвратно удалены, восстановить их нельзя. Сами задачи останутся.`)) return;
-    setDeletingAllAccountAttachments(true);
-    setProfileError(null);
-    try {
-      const result = await api.deleteAllAccountAttachments();
-      setAccountAttachments([]);
-      setAttachmentStorage(await api.getAttachmentStorage());
-      await load();
-      setProfileSaved(false);
-      setProfileError(null);
-      setAccountAttachmentNotice(`Удалено вложений: ${result.deletedCount}.`);
-    } catch (error) {
-      setProfileError(error instanceof Error ? error.message : 'Не удалось удалить все вложения');
-    } finally {
-      setDeletingAllAccountAttachments(false);
+    const project=aiChatProjects.find(p=>p.chats.some(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id)));
+    const chat=project?.chats.find(c=>c.id===file.chatId||c.messages.some(m=>m.generatedDocument?.id===file.id));
+    if(chat&&project){
+      setIsSettingsOpen(false);setIsProfileModalOpen(false);setActiveAiChatProjectId(project.id);setActiveAiChatId(chat.id);setIsAiChatOpen(true);return true;
     }
+    if(file.chatId===QUICK_AI_CHAT_ID||quickAiChatMessages.some(m=>m.generatedDocument?.id===file.id)){
+      setIsSettingsOpen(false);setIsProfileModalOpen(false);setActiveAiChatProjectId(aiChatProjects[0]?.id??'');setActiveAiChatId(QUICK_AI_CHAT_ID);setIsAiChatOpen(true);return true;
+    }
+    return false;
   };
 
   const closeProfileModal = () => {
-    if (profileSaving || deletingAllAccountAttachments) return;
+    if (profileSaving) return;
     setIsProfileModalOpen(false);
     setProfileError(null);
   };
@@ -7070,7 +7039,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             </div>
             <div className="settings-modal-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-6 pt-4 sm:px-6">
               {settingsSection==='home'&&!activeTourStep&&!advancedTraining&&<div className="professional-settings-index">{([{id:'attachments',label:'Вложения',Icon:Paperclip,color:'#167c91',description:'Хранилище файлов'},{id:'account',label:'Аккаунт',Icon:UserRound,color:'#2563b6',description:'Личные данные, пароль и выход'},{id:'mode',label:'Режим интерфейса',Icon:LayoutGrid,color:'#7348c4',description:'Упрощённое или профессиональное пространство'},{id:'theme',label:'Тема интерфейса',Icon:Settings,color:'#596578',description:'Светлая, тёмная или автоматическая тема'},{id:'timezone',label:'Часовой пояс',Icon:Clock3,color:'#167c91',description:'Местное время задач и расписаний'},{id:'notifications',label:'Уведомления браузера',Icon:BellRing,color:'#b83243',description:'Разрешения и оповещения браузера'},{id:'checkup',label:'ИИ-чекап',Icon:Sparkles,color:'#a05c16',description:'Расписание и инструкции для ИИ'},{id:'report',label:'Отчёты о выполнении',Icon:FileText,color:'#23804b',description:'Предложения отчётов после выполнения'}] as const).filter(item=>item.id!=='account'||hasAccount).filter(item=>item.id!=='mode'||!timelineOnly).map(({id,label,Icon,color,description})=><button type="button" key={id} aria-label={label} className="surface-card" onClick={()=>{if(id==='account'){setIsSettingsOpen(false);openProfileModal();}else setSettingsSection(id);}}><span style={{background:color}}><Icon size={18}/></span><span className="professional-settings-copy"><strong>{label}</strong><small>{id==='attachments'?<AttachmentStorageSummary storage={settingsAttachmentStorage.storage}/>:description}</small></span><ChevronRight size={16}/></button>)}</div>}
-              {settingsSection==='attachments'&&<AttachmentStorageSettings state={settingsAttachmentStorage} onChanged={()=>void load()}/>}
+              {settingsSection==='attachments'&&<AttachmentStorageSettings state={settingsAttachmentStorage} onChanged={()=>void load()} onOpenSource={openPersonalFileSource}/>}
               {!timelineOnly&&(settingsSection==='mode'||!!activeTourStep||!!advancedTraining)&&<PlannerModeSwitch mode="professional" className="planner-mode-switch-setting"/>}
               {(settingsSection==='theme'||!!activeTourStep||!!advancedTraining)&&<div className="surface-card light-dropdown-panel mb-3 rounded-lg border p-2">
                 <div className="mb-2 text-xs font-medium text-primary">Тема интерфейса</div>
@@ -7984,46 +7953,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             </div>
             <div className="max-h-[min(74vh,650px)] space-y-3 overflow-y-auto pr-1">
               <section className="profile-attachment-storage rounded-xl border border-[color:var(--panel-border)] bg-[color:var(--muted-bg)] p-3" aria-label="Хранилище вложений">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-primary">Вложения</span>
-                  <span className="text-xs tabular-nums text-muted">{attachmentStorage ? `${formatStorageMiB(attachmentStorage.usedBytes)} из ${formatStorageMiB(attachmentStorage.limitBytes)}` : 'Загрузка…'}</span>
-                </div>
-                {attachmentStorage ? (
-                  <>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-400/20" role="progressbar" aria-valuenow={Math.min(100, Math.round(100 * attachmentStorage.usedBytes / attachmentStorage.limitBytes))} aria-valuemin={0} aria-valuemax={100}>
-                      <div className={`h-full rounded-full ${attachmentStorage.overLimit ? 'bg-rose-500' : 'bg-cyan-600'}`} style={{ width: `${Math.min(100, 100 * attachmentStorage.usedBytes / attachmentStorage.limitBytes)}%` }} />
-                    </div>
-                    {attachmentStorage.usedBytes >= attachmentStorage.limitBytes ? <p className="mt-1.5 text-xs text-amber-600">Лимит достигнут. Старые файлы сохранены; новые можно загрузить после освобождения места.</p> : null}
-                  </>
-                ) : null}
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button type="button" className="profile-cancel-button inline-flex items-center gap-2 px-3 py-1.5 text-xs" onClick={() => void toggleAccountAttachments()}>
-                  <Paperclip size={13}/>{areAccountAttachmentsOpen ? 'Скрыть вложения' : 'Посмотреть вложения'}
-                  <ChevronDown size={12} className={areAccountAttachmentsOpen ? 'rotate-180' : ''}/>
-                </button>
-                {Boolean(attachmentStorage?.count) ? (
-                  <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 px-3 py-1.5 text-xs font-medium text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
-                    onClick={() => void deleteAllAccountAttachments()} disabled={deletingAllAccountAttachments || accountAttachmentsLoading}>
-                    <Trash2 size={13}/>{deletingAllAccountAttachments ? 'Удаляем…' : 'Удалить все вложения'}
-                  </button>
-                ) : null}
-                </div>
-                {accountAttachmentNotice ? <p role="status" className="mt-2 text-xs text-emerald-500">{accountAttachmentNotice}</p> : null}
-                {areAccountAttachmentsOpen ? (
-                  <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
-                    {accountAttachmentsLoading ? <p className="text-xs text-muted">Загрузка вложений…</p> : null}
-                    {!accountAttachmentsLoading && accountAttachments.length === 0 ? <p className="text-xs text-muted">Вложений пока нет.</p> : null}
-                    {accountAttachments.map((attachment) => (
-                      <div key={attachment.id} className="flex items-center gap-2 rounded-lg border border-[color:var(--panel-border)] p-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="break-words text-xs text-primary">{attachment.parentTaskTitle ? `Подзадача «${attachment.taskTitle}» → основная задача «${attachment.parentTaskTitle}»` : `Задача «${attachment.taskTitle}»`}</p>
-                          <a className="profile-attachment-file-link mt-1 block break-all text-xs hover:underline" href={api.getTaskAttachmentDownloadUrl(attachment.taskId, attachment.id)} download={attachment.name}>{attachment.name} · {formatStorageMiB(attachment.size)}</a>
-                        </div>
-                        <button type="button" aria-label={`Удалить вложение ${attachment.name}`} title="Удалить файл" className="shrink-0 rounded-md p-1.5 text-rose-500 hover:bg-rose-500/10" onClick={() => void deleteAccountAttachment(attachment)}><Trash2 size={15}/></button>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
+                <button type="button" className="personal-storage-profile-toggle" aria-expanded={areAccountAttachmentsOpen} onClick={()=>setAreAccountAttachmentsOpen(open=>!open)}><Paperclip size={16}/><span><strong>Вложения</strong><AttachmentStorageSummary storage={profileAttachmentStorage.storage}/></span><ChevronDown size={16} className={areAccountAttachmentsOpen?'rotate-180':''}/></button>
+                {areAccountAttachmentsOpen&&<AttachmentStorageSettings state={profileAttachmentStorage} onChanged={()=>void load()} onOpenSource={openPersonalFileSource}/>}
               </section>
               <label className="profile-field-label">Имя
                 <input className="profile-field" value={profileName} maxLength={100} autoComplete="name" onChange={(event) => setProfileName(event.target.value)} />

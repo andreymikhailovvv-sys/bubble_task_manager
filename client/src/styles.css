@@ -17487,3 +17487,34 @@ body[data-theme] .tp-root button.tp-description-notes-button:hover{background:co
 :is(.notes-editor-content,.task-description-inline-rich) .note-checkbox-item{margin-block:0;min-height:1.5em;align-items:flex-start;}
 :is(.notes-editor-content,.task-description-inline-rich) .note-checkbox-item>input{flex:none;}
 :is(.notes-editor-content,.task-description-inline-rich) .note-checkbox-item>span{min-width:0;flex:1;overflow-wrap:anywhere;}
+
+/* Personal storage uses the active planner surface and role tokens in both modes. */
+.personal-storage-manager { display:grid; gap:12px; padding:12px 0; font-size:13px; min-width:0; color:inherit; }
+.personal-storage-summary { display:grid; gap:5px; min-width:0; font-size:inherit; font-variant-numeric:tabular-nums; }
+.personal-storage-meter { display:flex; height:7px; background:rgba(128,128,160,.18); border-radius:8px; overflow:hidden; }
+.personal-storage-meter > span { display:block; height:100%; min-width:0; }
+.personal-storage-categories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.personal-storage-category,.personal-storage-file { display:flex; align-items:center; gap:9px; padding:10px; min-width:0; border:1px solid var(--panel-border,rgba(128,128,160,.23)); border-radius:12px; background:var(--muted-bg,rgba(128,128,160,.07)); text-align:left; color:inherit; }
+.personal-storage-category > span,.personal-storage-file-copy { display:grid; gap:3px; flex:1; min-width:0; overflow-wrap:anywhere; }
+.personal-storage-category small,.personal-storage-file small { opacity:.78; font-size:11px; }
+.personal-storage-category[aria-pressed=true],.personal-storage-button[aria-pressed=true] { border-color:var(--tp-complete,#409e83); background:rgba(64,158,131,.10); }
+.personal-storage-category:hover,.personal-storage-file:hover { border-color:var(--tp-edit,#5996cf); }
+.personal-storage-toolbar { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+.personal-storage-search,.personal-storage-toolbar select,.personal-storage-button { min-height:37px; border:1px solid var(--panel-border,rgba(128,128,160,.25)); border-radius:10px; padding:8px 12px; background:var(--muted-bg,rgba(128,128,160,.06)); color:inherit; font-size:12px; }
+.personal-storage-search { display:flex; flex:1; align-items:center; gap:7px; min-width:140px; }
+.personal-storage-search input { background:transparent; color:inherit; min-width:0; width:100%; border:0; outline:none; }
+.personal-storage-search:focus-within { outline:2px solid var(--tp-edit,#5996cf); outline-offset:1px; }
+.personal-storage-toolbar select option { background:var(--panel-bg, #f8fafc); color:var(--text-primary,#243046); }
+body[data-theme='dark'] .personal-storage-toolbar select option { background:#252936;color:#f1f5f9; }
+.personal-storage-button:disabled,.personal-storage-icon:disabled { opacity:.45; cursor:not-allowed; }
+.personal-storage-button.danger,.personal-storage-icon.danger { color:var(--tp-danger,#dc6578); background:transparent; }
+.personal-storage-list { display:grid; gap:7px; }
+.personal-storage-icon { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; color:inherit; background:transparent; }
+.personal-storage-icon:hover,.personal-storage-button:hover:not(:disabled) { background:rgba(128,128,160,.14); }
+.personal-storage-select { display:flex; align-items:center; gap:5px; font-size:12px; }
+.personal-storage-confirm { border:1px solid rgba(220,101,120,.5); border-radius:12px; padding:12px; display:grid; gap:8px; }
+.personal-storage-warning { color:var(--tp-danger,#b75064); font-size:12px; }
+body[data-theme='dark'] .personal-storage-warning { color:#f0a3b2; }
+.personal-storage-profile-toggle { display:flex; gap:9px; align-items:center; width:100%; text-align:left; color:inherit; }
+.personal-storage-profile-toggle > span { flex:1; display:grid; gap:5px; }
+@media(max-width:450px){.personal-storage-file{gap:5px;padding:8px}.personal-storage-categories{grid-template-columns:1fr}.personal-storage-icon{width:26px;height:30px}}
