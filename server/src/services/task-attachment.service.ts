@@ -2,7 +2,11 @@ import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
 import { Prisma } from '@prisma/client';
 import { personalTaskWriteTarget } from '../lib/personal-task-storage-mode.js';
-import { createS3TaskAttachment, hydrateTaskAttachment, pendingTaskBytes, TaskStorageUnavailableError } from './personal-task-object.service.js';
+import { createS3TaskAttachment, hydrateTaskAttachment, TaskStorageUnavailableError } from './personal-task-object.service.js';
+
+import { DEFAULT_STORAGE_LIMITS, MIB } from '../lib/personal-storage-policy.js';
+import { getPersonalStorageUsage, checkPersonalQuota, notifyStorageCrossing } from './personal-storage-quota.service.js';
+export { TaskAttachmentQuotaError, isQuotaError } from './personal-storage-quota.service.js';
 
 type CreateTaskAttachmentInput = {
   name: string;
@@ -12,21 +16,9 @@ type CreateTaskAttachmentInput = {
 };
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
-const MIB = 1024 * 1024;
-// ClickUp Free has 60 MB/workspace; here a smaller 50 MiB per-user
-// budget protects the PostgreSQL/base64 backing store.
-export const TASK_ATTACHMENT_STORAGE_LIMIT_MIB = { free: 50, start: 100, pro: 150, max: 250 } as const;
+export const TASK_ATTACHMENT_STORAGE_LIMIT_MIB = DEFAULT_STORAGE_LIMITS;
 export const taskAttachmentLimitBytes = (plan: string | null | undefined): number =>
   (TASK_ATTACHMENT_STORAGE_LIMIT_MIB[plan as keyof typeof TASK_ATTACHMENT_STORAGE_LIMIT_MIB] ?? TASK_ATTACHMENT_STORAGE_LIMIT_MIB.free) * MIB;
-
-export class TaskAttachmentQuotaError extends Error {
-  readonly code = 'ATTACHMENT_STORAGE_LIMIT';
-  constructor(readonly usedBytes: number, readonly limitBytes: number) {
-    super('Недостаточно места для вложения. Лимит хранилища достигнут. Подробности в личном кабинете.');
-    this.name = 'TaskAttachmentQuotaError';
-  }
-}
-export const isQuotaError = (error: unknown): error is TaskAttachmentQuotaError => error instanceof TaskAttachmentQuotaError;
 
 const SUPPORTED_TASK_ATTACHMENT_TYPES = new Set([
   'application/pdf',
@@ -52,15 +44,7 @@ const ensureTaskAccess = (taskId: string, userId: string) => prisma.task.findFir
   select: { id: true }
 });
 
-export async function getTaskAttachmentStorage(userId: string) {
-  const [user, aggregate] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionPlan: true } }),
-    prisma.taskAttachment.aggregate({ where: { userId }, _sum: { size: true }, _count: { _all: true } })
-  ]);
-  const usedBytes = aggregate._sum.size ?? 0;
-  const limitBytes = taskAttachmentLimitBytes(user.subscriptionPlan);
-  return { usedBytes, limitBytes, count: aggregate._count._all, overLimit: usedBytes > limitBytes, plan: user.subscriptionPlan };
-}
+export const getTaskAttachmentStorage = getPersonalStorageUsage;
 
 export const taskAttachmentService = {
   storage: getTaskAttachmentStorage,
@@ -142,11 +126,8 @@ export const taskAttachmentService = {
         where: { id: taskId, AND: [taskAccessWhere(userId)] }, select: { id: true }
       });
       if (!task) throw new Error('Задача недоступна');
-      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionPlan: true } });
-      const aggregate = await tx.taskAttachment.aggregate({ where: { userId }, _sum: { size: true } });
-      const usedBytes = (aggregate._sum.size ?? 0) + await pendingTaskBytes(tx, userId) - ownReservationBytes;
-      const limitBytes = taskAttachmentLimitBytes(user.subscriptionPlan);
-      if (usedBytes + size > limitBytes) throw new TaskAttachmentQuotaError(usedBytes, limitBytes);
+      const usage = await checkPersonalQuota(tx,userId,size,ownReservationBytes);
+      if (ownReservationBytes > 0 || personalTaskWriteTarget(userId)==='database') await notifyStorageCrossing(tx,userId,usage,size);
     };
     const target = personalTaskWriteTarget(userId);
     if (target === 'paused') throw new TaskStorageUnavailableError('Загрузка вложений временно приостановлена.');

@@ -2395,3 +2395,14 @@ model StorageBackupPolicy {
   incremental Boolean @default(false)
   updatedAt   DateTime @updatedAt
 }
+
+model PersonalStoragePolicy {
+  id String @id
+  guestMiB Int @default(5)
+  freeMiB Int @default(50)
+  startMiB Int @default(100)
+  proMiB Int @default(200)
+  maxMiB Int @default(400)
+  capacityBytes BigInt?
+  updatedAt DateTime @updatedAt
+}

@@ -30,16 +30,26 @@ export type AdminStorageStatus = {
   pendingBytes: number; cleanupBytes: number; pendingCount: number; cleanupCount: number; canaryCount: number;
 };
 export type AdminStorageProbe = { ok: boolean; stage: 'configuration' | 'busy' | 'write' | 'read' | 'delete' | 'complete'; cleanupFailed: boolean; checkedAt: string };
-export type AttachmentStorage = { usedBytes: number; limitBytes: number; count: number; overLimit: boolean; plan: string };
+export type PersonalFileKind = 'task'|'chat'|'image'|'document';
+export type PersonalStoragePlan = 'guest'|'free'|'start'|'pro'|'max';
+export type PersonalFile = {id:string;kind:PersonalFileKind;name:string;mimeType:string;size:number;createdAt:string;taskId:string|null;taskTitle:string|null;projectId:string|null;chatId:string|null;messageId:string|null;ordinal:number|null};
+export type PersonalStoragePolicy = {limits:Record<PersonalStoragePlan,number>;capacityBytes:number|null;effectiveCapacityBytes:number|null;plans:{plan:PersonalStoragePlan;accounts:number;activeAccounts:number;usedBytes:number;potentialBytes:number}[]};
+export type AttachmentStorage = { usedBytes: number; limitBytes: number; count: number; overLimit: boolean; plan: string; categories?: {kind:PersonalFileKind;usedBytes:number;count:number}[] };
 export type AccountAttachment = { id: string; taskId: string; name: string; mimeType: string; size: number; createdAt: string; taskTitle: string; parentTaskId: string | null; parentTaskTitle: string | null };
 export const formatStorageMiB = (bytes: number) => (bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' МБ';
 export const ATTACHMENT_STORAGE_LIMIT_EVENT = 'planirovych:attachment-storage-limit';
+function dispatchStorageError(code:string|undefined,message:string){
+  if(typeof window==='undefined')return;
+  if(code==='GUEST_ATTACHMENT_STORAGE_LIMIT')window.dispatchEvent(new CustomEvent('btm:guest-creation-limit',{detail:{kind:'attachments'}}));
+  else if(code==='ATTACHMENT_STORAGE_LIMIT')window.dispatchEvent(new CustomEvent(ATTACHMENT_STORAGE_LIMIT_EVENT,{detail:{message}}));
+}
+function streamStorageError(message:string,code?:string){dispatchStorageError(code,message);const error=new Error(message) as ApiError;error.code=code;return error;}
 type UnauthorizedHandler = () => void;
 export type AiBilling = { mode: 'dynamic' | 'legacy'; creditsSpentMilli: number };
 export type AiChatProgressStatus = 'analyzing_request' | 'using_chat_history' | 'searching_workspace' | 'searching_notes' | 'reading_note' | 'searching_tasks' | 'listing_tasks' | 'reading_task' | 'checking_sectors' | 'analyzing_retrieved_context' | 'applying_changes' | 'reading_attachment' | `reading_attachment:${string}` | 'searching_web' | 'analyzing_web_results' | 'forming_answer' | 'generating_image' | 'editing_image' | 'editing_document';
 export type TaskAiProgressStatus = 'analyzing_request' | 'using_chat_history' | 'searching_subtasks' | 'analyzing_subtasks' | 'reading_subtask' | 'searching_files' | 'reading_file' | `reading_file:${string}` | 'analyzing_retrieved_context' | 'searching_web' | 'analyzing_web_results' | 'forming_answer' | 'applying_changes' | 'generating_image' | 'editing_image' | 'editing_document';
 export type TaskAssistantResult = { taskProposal?: import('./types').AiTaskProposal | null; answer: string; model: string; telegramSendDraft?: TelegramInlineSendDraft | null; mailSendDraft?: MailSendDraft | null; telegramReadDraft?: TelegramReadDraft | null; taskDataChanged: boolean; actionReports?: string[]; generatedDocument?: GeneratedDocument | null; webSearchUsed?: boolean; webSources?: WebSource[]; webCitations?: WebCitation[]; billing?: AiBilling };
-type TaskAiStreamEvent = { type: 'status'; status: TaskAiProgressStatus } | { type: 'result'; result: TaskAssistantResult } | { type: 'error'; message: string } | { type: 'delta'; text: string } | { type: 'reset' } | { type: 'ping' };
+type TaskAiStreamEvent = { type: 'status'; status: TaskAiProgressStatus } | { type: 'result'; result: TaskAssistantResult } | { type: 'error'; message: string; code?:string } | { type: 'delta'; text: string } | { type: 'reset' } | { type: 'ping' };
 export type AiTextStreamCallbacks = { onTextDelta?: (text: string) => void; onTextReset?: () => void };
 
 let unauthorizedHandler: UnauthorizedHandler | null = null;
@@ -107,9 +117,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     const error = new Error(errorMessage) as ApiError;
     error.status = response.status;
     error.code = errorCode;
-    if (errorCode === 'ATTACHMENT_STORAGE_LIMIT' && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(ATTACHMENT_STORAGE_LIMIT_EVENT, { detail: { message: errorMessage } }));
-    }
+    dispatchStorageError(errorCode,errorMessage);
     if (errorCode === 'GUEST_CREATION_LIMIT' && typeof window !== 'undefined') window.dispatchEvent(new Event('btm:guest-creation-limit'));
     if (response.status === 401) {
       unauthorizedHandler?.();
@@ -132,7 +140,7 @@ export async function readTaskAssistantNdjson(stream: ReadableStream<Uint8Array>
     else if (event.type === 'delta') textEvents?.onTextDelta?.(event.text);
     else if (event.type === 'reset') textEvents?.onTextReset?.();
     else if (event.type === 'result') result = event.result;
-    else if (event.type === 'error') throw new Error(event.message);
+    else if (event.type === 'error') throw streamStorageError(event.message,event.code);
   };
   while (true) {
     const { value, done } = await reader.read();
@@ -188,12 +196,12 @@ function streamAiRequestWithUploadProgress<Result, Status extends string>(
     };
     const consume = (line: string) => {
       if (!line.trim()) return;
-      const event = JSON.parse(line) as { type?: string; status?: Status; result?: Result; message?: string; text?: string };
+      const event = JSON.parse(line) as { type?: string; status?: Status; result?: Result; message?: string; code?:string; text?: string };
       if (event.type === 'status' && event.status) options.onStatus?.(event.status);
       else if (event.type === 'delta' && typeof event.text === 'string') options.onTextDelta?.(event.text);
       else if (event.type === 'reset') options.onTextReset?.();
       else if (event.type === 'result' && event.result) result = event.result;
-      else if (event.type === 'error') throw new Error(event.message || 'Ошибка чата ИИ');
+      else if (event.type === 'error') throw streamStorageError(event.message || 'Ошибка чата ИИ',event.code);
     };
     const readAvailable = (final = false) => {
       if (error) return;
@@ -297,7 +305,7 @@ export type AssistantSettingsProposal = {id:string;kind:'telegram'|'mail';target
 export type AiChatResult = { assistantSettingsProposalId?: string | null; suggestedChatTitle?: string; economicProposals?: import('../components/EconomicAiProposalCard').EconomicAiProposal[]; taskProposal?: import('./types').AiTaskProposal | null; answer: string; model: string; telegramSendDraft?: TelegramInlineSendDraft | null; mailSendDraft?: MailSendDraft | null; telegramReadDraft?: TelegramReadDraft | null; taskDataChanged: boolean; actionReports?: string[]; generatedDocument?: GeneratedDocument | null; undoOperations?: Array<{ taskId: string; previous: { dueDate: string | null; status: 'TODO' | 'IN_PROGRESS' | 'DONE' } }>; webSearchUsed: boolean; webSources?: WebSource[]; webCitations?: WebCitation[]; billing?: AiBilling };
 export async function readAiChatNdjson(stream: ReadableStream<Uint8Array>, onStatus?: (status: AiChatProgressStatus) => void, textEvents?: AiTextStreamCallbacks): Promise<AiChatResult> {
   const reader = stream.getReader(); const decoder = new TextDecoder(); let buffer = ''; let result: AiChatResult | null = null;
-  const consume = (line: string) => { if (!line.trim()) return; const event = JSON.parse(line) as { type: string; status?: AiChatProgressStatus; result?: AiChatResult; message?: string; text?: string }; if (event.type === 'status' && event.status) onStatus?.(event.status); else if (event.type === 'delta' && typeof event.text === 'string') textEvents?.onTextDelta?.(event.text); else if (event.type === 'reset') textEvents?.onTextReset?.(); else if (event.type === 'result' && event.result) result = event.result; else if (event.type === 'error') throw new Error(event.message || 'Ошибка чата ИИ'); };
+  const consume = (line: string) => { if (!line.trim()) return; const event = JSON.parse(line) as { type: string; status?: AiChatProgressStatus; result?: AiChatResult; message?: string; code?:string; text?: string }; if (event.type === 'status' && event.status) onStatus?.(event.status); else if (event.type === 'delta' && typeof event.text === 'string') textEvents?.onTextDelta?.(event.text); else if (event.type === 'reset') textEvents?.onTextReset?.(); else if (event.type === 'result' && event.result) result = event.result; else if (event.type === 'error') throw streamStorageError(event.message || 'Ошибка чата ИИ',event.code); };
   while (true) { const { value, done } = await reader.read(); buffer += decoder.decode(value, { stream: !done }); const lines = buffer.split('\n'); buffer = lines.pop() ?? ''; lines.forEach(consume); if (done) break; }
   consume(buffer); if (!result) throw new Error('Сервер не вернул результат чата ИИ'); return result;
 }
@@ -759,6 +767,7 @@ export const api = {
   deleteWorkStorageFile:(id:string,fileId:string)=>request<{ok:boolean}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files/${encodeURIComponent(fileId)}`,{method:'DELETE'}),
   getWorkStorageDownloadUrl:(id:string,fileId:string)=>`/api/business/organizations/${encodeURIComponent(id)}/storage/files/${encodeURIComponent(fileId)}/download`,
   uploadWorkStorageFile:(id:string,file:File,folderId:string|null)=>request<{file:WorkStorageFile}>(`/api/business/organizations/${encodeURIComponent(id)}/storage/files?${new URLSearchParams({name:file.name,...(folderId?{folderId}:{})})}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),
+  adminPersonalStoragePolicy: (password:string,policy?:{limits:Record<PersonalStoragePlan,number>;capacityBytes:number|null})=>request<PersonalStoragePolicy>('/api/admin/storage/personal-policy',{method:'POST',body:JSON.stringify({password,policy}),cache:'no-store'}),
   adminStorageStatus: (password: string) => request<AdminStorageStatus>('/api/admin/storage/status', { method: 'POST', body: JSON.stringify({ password }), cache: 'no-store' }),
   adminStorageMigrationControl: (password: string, action: 'start' | 'pause', backupConfirmed: boolean) => request<AdminStorageMigration>('/api/admin/storage/migration/control', { method: 'POST', body: JSON.stringify({ password, action, backupConfirmed }), cache: 'no-store' }),
   adminStorageCleanupStatus: (password:string) => request<AdminStorageCleanup>('/api/admin/storage/cleanup/status',{method:'POST',body:JSON.stringify({password}),cache:'no-store'}),
@@ -954,6 +963,9 @@ export const api = {
   deleteHabit: (id: string) => request<{ ok: true }>(`/api/habits/${id}`, { method: 'DELETE' }),
   getInsights: () => request<{ id: string; text: string }[]>('/api/dashboard/insights'),
   getAttachmentStorage: () => request<AttachmentStorage>('/api/user/attachments/storage'),
+  listPersonalFiles:(kind:PersonalFileKind|'all',search:string,sort:string,offset=0)=>request<{files:PersonalFile[];nextOffset:number|null}>('/api/user/files?'+new URLSearchParams({kind,search,sort,offset:String(offset)}),{cache:'no-store'}),
+  deletePersonalFiles:(kind:PersonalFileKind|'all',ids?:string[])=>request<{ok:true;deletedCount:number}>('/api/user/files/delete',{method:'POST',body:JSON.stringify(ids?{kind,ids}:{kind,all:true})}),
+  personalFileDownloadUrl:(file:PersonalFile)=>file.kind==='task'&&file.taskId?'/api/tasks/'+encodeURIComponent(file.taskId)+'/attachments/'+encodeURIComponent(file.id)+'/download':file.kind==='chat'&&file.messageId&&file.ordinal!==null?'/api/ai-chat/uploaded-attachments/'+encodeURIComponent(file.messageId)+'/'+file.ordinal+'/download':'/api/ai-documents/'+encodeURIComponent(file.id)+'/download',
   listAccountAttachments: () => request<AccountAttachment[]>('/api/user/attachments'),
   deleteAccountAttachment: (id: string) => request<{ ok: true }>(`/api/user/attachments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   deleteAllAccountAttachments: () => request<{ ok: true; deletedCount: number }>('/api/user/attachments', { method: 'DELETE' }),

@@ -24,6 +24,7 @@ import { computeNextRecurringDueDate } from '../services/task.service.js';
 import { createAiBillingSystemNotification } from '../services/ai-billing-notification.service.js';
 import { randomUUID } from 'node:crypto';
 import { logAiTraceSummary } from '../services/ai-trace-summary.service.js';
+import { isQuotaError } from '../services/personal-storage-quota.service.js';
 import { saveConversationUploads, QUICK_AI_CHAT_ID } from '../services/ai-conversation-attachments.service.js';
 import { claimAiChatRequest, completeAiChatRequest, failAiChatRequest, aiChatDuplicateMessage, AiChatRequestKeyError, type AiChatRequestClaim } from '../services/ai-chat-request.service.js';
 
@@ -44,6 +45,7 @@ export const isDynamicTaskChatBillingEnabled = (userId: string) => {
 const INSUFFICIENT_AI_CREDITS_ERROR = 'Недостаточно AI кредитов';
 const INSUFFICIENT_AI_CREDITS_SYSTEM_MESSAGE = 'Системное сообщение: у пользователя недостаточно кредитов для использования ИИ-функции.';
 const sendAiError = (res: Response, error: unknown, fallback = 'Unknown AI error') => {
+  if(isQuotaError(error)){res.status(413).json({error:error.message,code:error.code,usedBytes:error.usedBytes,limitBytes:error.limitBytes});return;}
   if (error instanceof SubscriptionAccessError) { res.status(403).json({error:error.message,code:error.code,requiredPlan:error.requiredPlan}); return; }
   const message = error instanceof Error ? error.message : fallback;
   if (message === INSUFFICIENT_AI_CREDITS_ERROR) {
@@ -222,8 +224,8 @@ export const aiController = {
         stackFrames: error instanceof Error ? error.stack?.split(String.fromCharCode(10)).slice(1, 4).map(line => line.trim().slice(0, 200)) ?? [] : []
       });
       if (streaming) {
-        if (!res.headersSent) res.status(error instanceof AiChatRequestKeyError ? 400 : 500).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8' });
-        writeStreamEvent({ type: 'error', message: error instanceof Error ? error.message : 'Unknown AI error' }); res.end();
+        if (!res.headersSent) res.status(isQuotaError(error) ? 413 : error instanceof AiChatRequestKeyError ? 400 : 500).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8' });
+        writeStreamEvent({ type: 'error', message: error instanceof Error ? error.message : 'Unknown AI error', ...(isQuotaError(error)?{code:error.code}: {}) }); res.end();
       }
       else if (error instanceof AiChatRequestKeyError) res.status(400).json({ error: error.message });
       else sendAiError(res, error);
@@ -504,10 +506,10 @@ export const aiController = {
         stack: error instanceof Error ? error.stack : null
       });
       if (streaming) {
-        if (!res.headersSent) res.status(error instanceof AiChatRequestKeyError ? 400 : 500).set({
+        if (!res.headersSent) res.status(isQuotaError(error) ? 413 : error instanceof AiChatRequestKeyError ? 400 : 500).set({
           'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store'
         });
-        writeStreamEvent({ type: 'error', message });
+        writeStreamEvent({ type: 'error', message, ...(isQuotaError(error)?{code:error.code}: {}) });
         res.end();
       } else if (error instanceof AiChatRequestKeyError) res.status(400).json({ error: message });
       else sendAiError(res, error);

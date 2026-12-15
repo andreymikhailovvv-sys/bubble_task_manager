@@ -37,9 +37,13 @@ test('bulk attachment removal only deletes signed-in user files after explicit c
   assert.match(controller, /taskAttachmentService\.removeAllOwned\(req\.user!\.id\)/);
   assert.match(routes, /apiRouter\.delete\('\/user\/attachments', requireAuth, mailOrigin/);
   assert.match(client, /deleteAllAccountAttachments:/);
-  assert.match(app, /window\.confirm\(\`Удалить все вложения/);
-  assert.match(app, /attachmentStorage\.count/);
-  assert.match(app, /setAccountAttachments\(\[\]\)/);
+  const manager=read('../../client/src/components/AttachmentStorageSettings.tsx');
+  const files=read('../src/services/personal-file-manager.service.ts');
+  assert.match(app, /<AttachmentStorageSettings/);
+  assert.match(manager, /confirmation/);
+  assert.match(manager, /Удалить все вложения аккаунта/);
+  assert.match(manager, /api\.deletePersonalFiles/);
+  assert.match(files, /const where=\{userId/);
 });
 
 test("Mini App groups today's and later habits with small next weekday badge, theme-aware styles", () => {

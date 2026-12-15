@@ -2,6 +2,7 @@ import { startPersonalCleanupWorker } from './services/personal-storage-cleanup.
 import { startStorageBackupWorker } from './services/storage-backup.service.js';
 import { startPersonalMigrationWorker } from './services/personal-storage-migration.service.js';
 import { startPersonalTaskCleanupWorker, TaskStorageUnavailableError } from './services/personal-task-object.service.js';
+import { isQuotaError } from './services/personal-storage-quota.service.js';
 import { SharedStorageCapacityError } from './lib/shared-storage-capacity.js';
 import { SubscriptionAccessError } from './services/subscription-access.service.js';
 import { startSubscriptionWelcomeWorker } from './services/subscription-welcome-worker.service.js';
@@ -105,6 +106,7 @@ app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(
 app.use('/api', apiRouter);
 
 app.use('/api', (error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (isQuotaError(error)) { res.status(413).json({error:error.message,code:error.code,usedBytes:error.usedBytes,limitBytes:error.limitBytes}); return; }
   if (error instanceof TaskStorageUnavailableError || error instanceof SharedStorageCapacityError) {
     res.status(error instanceof SharedStorageCapacityError ? 409 : 503).json({ error: error.message }); return;
   }

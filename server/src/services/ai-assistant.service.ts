@@ -2628,8 +2628,7 @@ export const aiAssistantService = {
                 }) });
               } catch (error) {
                 providerInput.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify({
-                  ok: false, code: 'DOCUMENT_CREATION_FAILED',
-                  message: error instanceof Error ? error.message : 'Не удалось создать документ.'
+                  ...fileToolFailure(error,'Не удалось создать документ.','DOCUMENT_CREATION_FAILED')
                 }) });
               }
               input.onProgress?.('forming_answer');

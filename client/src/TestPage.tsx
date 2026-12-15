@@ -1093,6 +1093,7 @@ export default function TestPage() {
 
     <TestPageWindowPresence>{settingsOpen && user && <TestPageSettings user={user} initialSection={settingsSection} themeMode={themeMode} onThemeMode={changeThemeMode}
       onUserUpdated={setUser} onClose={() => {setSettingsOpen(false);setSettingsSection('home');}}
+      onOpenSource={file=>{if(file.taskId){const task=taskLookup.get(file.taskId);if(!task)return false;setSettingsOpen(false);if(file.kind==='task'){task.parentTaskId?setSubtaskFocusId(task.id):setFocusId(task.id);}else openTaskChat(task.id);return true;}if(file.chatId==='quick-ai-requests'){setSettingsOpen(false);resetTaskChat();setAssistantOpen(true);return true;}return false;}}
       onCheckup={message => { resetTaskChat();setManualCheckup(message); setAssistantOpen(true); }}/>}</TestPageWindowPresence>
     <TestPageWindowPresence>{parentCompletionId && taskLookup.get(parentCompletionId) && <div className="tp-overlay tp-parent-completion-overlay">
       <section className="tp-dialog" role="dialog" aria-modal="true" aria-label="Завершить основную задачу">

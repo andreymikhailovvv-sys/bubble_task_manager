@@ -1,3 +1,5 @@
+import { checkPersonalQuota } from './personal-storage-quota.service.js';
+import { serializableStorage } from './personal-task-object.service.js';
 import { createGeneratedAiFile, hydrateAiFile } from './personal-ai-object.service.js';
 import { requireSubscriptionFeature } from './subscription-access.service.js';
 import { prisma } from '../db/prisma.js';
@@ -142,6 +144,9 @@ export async function generateAiImage(input: {
     ? [input.uploadedSourceImage]
     : sourceImage ? [{ mimeType: 'image/png', contentBase64: (await hydrateAiFile('ai-generated', sourceImage)).contentBase64 }] : []);
   if (sources.length > AI_IMAGE_MAX_REFERENCE_FILES) throw new TypeError('Слишком много изображений-референсов.');
+  // Don't call the paid image provider if the account is already full.
+  // Actual output size is enforced again at the durable reservation.
+  await serializableStorage(tx=>checkPersonalQuota(tx,input.userId,1));
   const reservation = await reserveAiCreditsMilliUpTo(
     input.userId, AI_IMAGE_MIN_RESERVATION_MILLI, AI_IMAGE_MAX_RESERVATION_MILLI, undefined, 'premium'
   );

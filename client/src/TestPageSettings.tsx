@@ -5,7 +5,7 @@ import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, BellRing, CalendarClock, Check, ChevronRight, ClipboardList, LayoutDashboard, Loader2, Settings2, Sparkles, UserRound, X } from 'lucide-react';
-import { api, type CurrentUser } from './lib/api';
+import { api, type CurrentUser, type PersonalFile } from './lib/api';
 import type { ChatMessage } from './lib/types';
 import { AiCheckupScheduleSettings } from './components/AiCheckupScheduleSettings';
 import { CustomSelect } from './components/CustomSelect';
@@ -29,9 +29,10 @@ type Props = {
   onUserUpdated: (user: CurrentUser) => void;
   onCheckup: (message: ChatMessage) => void;
   onClose: () => void;
+  onOpenSource?: (file:PersonalFile)=>boolean;
 };
 
-export function TestPageSettings({ user, initialProfileOpen=false, initialSection='home', themeMode, onThemeMode, onUserUpdated, onCheckup, onClose }: Props) {
+export function TestPageSettings({ user, initialProfileOpen=false, initialSection='home', themeMode, onThemeMode, onUserUpdated, onCheckup, onClose, onOpenSource }: Props) {
   const [section,setSection]=useState<'home'|'account'|'mode'|'theme'|'timezone'|'notifications'|'report'|'checkup'|'attachments'>(initialProfileOpen?'account':initialSection);
   const accountOpen=section==='account';
   const attachmentState=useAttachmentStorage(true);
@@ -117,7 +118,7 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
         {error && <div className="tp-alert" role="alert">{error}<button type="button" onClick={() => setError('')}><X size={15}/></button></div>}
         {section==='home'&&<div className="tp-settings-index">{([{id:'attachments',title:'Вложения',Icon:Paperclip,color:'#167c91',description:'Хранилище файлов'},{id:'account',title:'Аккаунт',Icon:UserRound,color:'var(--tp-edit)',description:'Личные данные, пароль и выход'},{id:'mode',title:'Режим интерфейса',Icon:LayoutDashboard,color:'var(--tp-create)',description:'Упрощённое или профессиональное пространство'},{id:'theme',title:'Тема интерфейса',Icon:Settings2,color:'#596578',description:'Светлая, тёмная или автоматическая тема'},{id:'timezone',title:'Часовой пояс',Icon:CalendarClock,color:'var(--tp-edit)',description:'Местное время задач и расписаний'},{id:'notifications',title:'Уведомления браузера',Icon:BellRing,color:'var(--tp-feature)',description:'Разрешения и оповещения браузера'},{id:'report',title:'Отчёты о выполнении',Icon:ClipboardList,color:'var(--tp-complete)',description:'Предложения отчётов после выполнения'},{id:'checkup',title:'ИИ-чекап',Icon:Sparkles,color:'var(--tp-create)',description:'Расписание и инструкции для ИИ'}] as const).map(({id,title,Icon,color,description})=><button type="button" key={id} aria-label={title} onClick={()=>{setError('');setSection(id);}}><span className="tp-settings-section-icon" style={{background:color}}><Icon size={19}/></span><span className="tp-settings-section-copy"><strong>{title}</strong>{id==='attachments'?<small><AttachmentStorageSummary storage={attachmentState.storage}/></small>:<small>{description}</small>}</span><ChevronRight size={17}/></button>)}</div>}
         {!accountOpen?<>
-        {section==='attachments'&&<AttachmentStorageSettings state={attachmentState}/>}
+        {section==='attachments'&&<AttachmentStorageSettings state={attachmentState} onOpenSource={onOpenSource}/>}
         {section==='mode'&&<div className="tp-setting-row"><div><strong>Режим интерфейса</strong><p>Выбор сохраняется в аккаунте на всех устройствах.</p></div><PlannerModeSwitch mode="simple" className="planner-mode-switch-setting"/></div>}
         {section==='theme'&&<div className="tp-setting-row">
           <div><strong><Settings2 size={16}/> Тема интерфейса</strong><p>Автоматическая тема переключается в 20:00 и 05:00 по выбранному часовому поясу.</p></div>

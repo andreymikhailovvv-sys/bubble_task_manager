@@ -51,7 +51,7 @@ export const taskAttachmentController = {
       // Deduplicated daily to avoid a flood when the user repeatedly retries.
       const eventKey = 'attachment-quota:' + req.user!.id + ':' + new Date().toISOString().slice(0, 10);
       try {
-        await prisma.systemNotification.upsert({
+        if(error.plan!=='guest') await prisma.systemNotification.upsert({
           where: { eventKey },
           update: { readAt: null },
           create: { userId: req.user!.id, eventKey, content: 'Лимит вложений исчерпан. Удалите ненужные файлы или измените тариф. Подробнее в настройках личного кабинета.' }

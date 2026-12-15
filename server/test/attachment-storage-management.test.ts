@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { taskAttachmentLimitBytes, TASK_ATTACHMENT_STORAGE_LIMIT_MIB } from '../src/services/task-attachment.service.js';
-import { AI_CHAT_ATTACHMENT_RETENTION_BYTES, getExpiredAiChatUploadIds } from '../src/services/ai-conversation-attachments.service.js';
+import { storagePlan, validateStoragePolicy, DEFAULT_STORAGE_LIMITS } from '../src/lib/personal-storage-policy.js';
 
-test('плановые квоты в байтах: free 50, start 100, pro 150, max 250 MiB', () => {
+test('плановые квоты в байтах: guest 5, free 50, start 100, pro 200, max 400 MiB', () => {
   for (const [plan, size] of Object.entries(TASK_ATTACHMENT_STORAGE_LIMIT_MIB)) {
     assert.equal(taskAttachmentLimitBytes(plan), size * 1024 * 1024);
   }
@@ -12,28 +12,33 @@ test('плановые квоты в байтах: free 50, start 100, pro 150, 
   assert.equal(taskAttachmentLimitBytes('unknown'), 50 * 1024 * 1024);
 });
 
-test('удаляются только старые AI chat файлы, сумма последних не выше 160 MiB', () => {
-  const M = 1024 * 1024;
-  assert.equal(AI_CHAT_ATTACHMENT_RETENTION_BYTES, 160 * M);
-  assert.deepEqual(getExpiredAiChatUploadIds([
-    { id: 'new4', size: 4 * M },
-    { id: 'new5', size: 5 * M },
-    { id: 'old3', size: 3 * M },
-    { id: 'old2', size: 2 * M }
-  ], 10 * M), ['old3', 'old2']);
-  assert.deepEqual(getExpiredAiChatUploadIds([
-    { id: 'new8', size: 8 * M }, { id: 'old8', size: 8 * M }
-  ], 10 * M), ['old8']);
-  assert.deepEqual(getExpiredAiChatUploadIds([]), []);
-  assert.deepEqual(getExpiredAiChatUploadIds(Array.from({length:8},(_,i)=>({id:String(i),size:20*M}))),[]);
+test('гостевой и истёкший тарифы, валидность настроек', () => {
+  const future=new Date(Date.now()+86400000);
+  assert.deepEqual(DEFAULT_STORAGE_LIMITS,{guest:5,free:50,start:100,pro:200,max:400});
+  assert.equal(storagePlan({deviceId:'device'}),'guest');
+  assert.equal(storagePlan({username:'pending',trialCreditsPendingEmailVerification:true}),'guest');
+  assert.equal(storagePlan({deviceId:'device',yandexSub:'verified'}),'free');
+  assert.equal(storagePlan({subscriptionPlan:'max',subscriptionExpiresAt:new Date(0)}),'free');
+  assert.equal(storagePlan({subscriptionPlan:'max',subscriptionExpiresAt:future}),'max');
+  assert.throws(()=>validateStoragePolicy({limits:{...DEFAULT_STORAGE_LIMITS,guest:60},capacityBytes:null}),TypeError);
+  assert.throws(()=>validateStoragePolicy({limits:DEFAULT_STORAGE_LIMITS,capacityBytes:-1}),TypeError);
+  assert.equal(validateStoragePolicy({limits:DEFAULT_STORAGE_LIMITS,capacityBytes:100000000000}).capacityBytes,100000000000n);
 });
 
 test('новая квота применяется в serializable транзакции, старые вложения не трогает', async () => {
   const source = await readFile(new URL('../src/services/task-attachment.service.ts', import.meta.url), 'utf8');
   assert.match(source, /isolationLevel: Prisma\.TransactionIsolationLevel\.Serializable/);
-  assert.match(source, /usedBytes \+ size > limitBytes/);
-  assert.match(source, /throw new TaskAttachmentQuotaError/);
-  assert.match(source, /taskAttachment\.aggregate/);
+  const quota=await readFile(new URL('../src/services/personal-storage-quota.service.ts',import.meta.url),'utf8');
+  const chat=await readFile(new URL('../src/services/ai-conversation-attachments.service.ts',import.meta.url),'utf8');
+  const ai=await readFile(new URL('../src/services/personal-ai-object.service.ts',import.meta.url),'utf8');
+  assert.match(source,/checkPersonalQuota/);
+  assert.match(quota,/throw new TaskAttachmentQuotaError/);
+  assert.match(quota,/FROM "TaskAttachment"/);
+  assert.match(quota,/FROM "AiConversationAttachment"/);
+  assert.match(quota,/FROM "AiGeneratedDocument"/);
+  assert.match(chat,/checkPersonalQuota/);
+  assert.match(ai,/checkPersonalQuota/);
+  assert.doesNotMatch(chat,/aiConversationAttachment\.deleteMany/);
   assert.doesNotMatch(source.slice(source.indexOf('  create: async'), source.indexOf('  remove: async')), /deleteMany|updateMany/);
   assert.match(source, /listOwned: async/);
   assert.match(source, /where: \{ id: attachmentId, userId \}/);
@@ -105,7 +110,8 @@ test('profile storage is calm and attachment filenames are teal; upcoming cards 
     readFile(new URL('../../client/src/styles.css', import.meta.url), 'utf8')
   ]);
   assert.match(app, /profile-attachment-storage rounded-xl border/);
-  assert.match(app, /profile-attachment-file-link mt-1/);
+  const manager=await readFile(new URL('../../client/src/components/AttachmentStorageSettings.tsx',import.meta.url),'utf8');
+  assert.match(manager, /profile-attachment-file-link mt-1/);
   assert.match(css, /\.profile-attachment-storage \{/);
   assert.match(css, /\.profile-attachment-file-link \{ color: #0891b2; \}/);
   assert.match(css, /body\[data-theme='dark'\] \.profile-attachment-file-link \{ color: #67e8f9; \}/);
@@ -126,4 +132,18 @@ test('settings show occupied bytes rather than remaining bytes in both web modes
   assert.doesNotMatch(summary, /свободно из/);
   assert.match(professional, /<AttachmentStorageSummary storage=\{settingsAttachmentStorage\.storage\}/);
   assert.match(simple, /<AttachmentStorageSummary storage=\{attachmentState\.storage\}/);
+});
+
+test('guest file limit reuses the creation-limit dialog in both browser streaming paths',async()=>{
+  const [api,dialog,controller]=await Promise.all([
+    readFile(new URL('../../client/src/lib/api.ts',import.meta.url),'utf8'),
+    readFile(new URL('../../client/src/components/GuestRegistrationNotice.tsx',import.meta.url),'utf8'),
+    readFile(new URL('../src/controllers/ai.controller.ts',import.meta.url),'utf8')
+  ]);
+  assert.match(api,/GUEST_ATTACHMENT_STORAGE_LIMIT/);
+  assert.match(api,/btm:guest-creation-limit/);
+  assert.match(dialog,/attachmentLimit/);
+  assert.match(dialog,/лимита вложений пробного режима/);
+  assert.match(api,/streamStorageError\(event\.message/);
+  assert.match(controller,/code:error\.code/);
 });
