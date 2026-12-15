@@ -1,3 +1,5 @@
+import { getDatabaseMonitoring } from '../services/database-monitoring.service.js';
+import { validatePlannerAiText } from '../lib/planner-data-limits.js';
 import { listPersonalFiles, deletePersonalFiles, getPersonalQuickFileContext } from '../services/personal-file-manager.service.js';
 import { getStoragePolicyAdmin, updateStoragePolicyAdmin } from '../services/personal-storage-policy-admin.service.js';
 import { getCleanupStatus, controlCleanup, CleanupControlError } from '../services/personal-storage-cleanup.service.js';
@@ -1172,6 +1174,11 @@ apiRouter.post('/admin/storage/personal-policy', asyncHandler(async(req,res)=>{
     throw error;
   }
 }));
+apiRouter.post('/admin/storage/database', asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!requireAdminPassword(req,res))return;
+  res.json(await getDatabaseMonitoring());
+}));
 apiRouter.post('/admin/storage/status', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!requireAdminPassword(req, res)) return;
@@ -2135,10 +2142,10 @@ apiRouter.post('/tasks/:id/completion-report', requireAuth, asyncHandler(async (
   res.json(result);
 }));
 apiRouter.delete('/tasks/:id', requireAuth, asyncHandler(taskController.remove));
-apiRouter.get('/tasks/:id/comments', requireAuth, taskCommentController.list);
-apiRouter.post('/tasks/:id/comments', requireAuth, taskCommentController.create);
-apiRouter.post('/tasks/:id/comments/read', requireAuth, taskCommentController.markRead);
-apiRouter.post('/tasks/:id/comments/read-all', requireAuth, taskCommentController.markAllRead);
+apiRouter.get('/tasks/:id/comments', requireAuth, asyncHandler(taskCommentController.list));
+apiRouter.post('/tasks/:id/comments', requireAuth, asyncHandler(taskCommentController.create));
+apiRouter.post('/tasks/:id/comments/read', requireAuth, asyncHandler(taskCommentController.markRead));
+apiRouter.post('/tasks/:id/comments/read-all', requireAuth, asyncHandler(taskCommentController.markAllRead));
 apiRouter.post('/tasks/:id/share', requireAuth, asyncHandler(taskController.createShareLink));
 apiRouter.patch('/tasks/:id/collaboration', requireAuth, asyncHandler(taskController.updateCollaboration));
 apiRouter.delete('/tasks/:id/collaboration/members/:userId', requireAuth, asyncHandler(taskController.removeCollaborator));
@@ -2920,9 +2927,9 @@ apiRouter.post('/ai/audio/speak', requireAuth, taskProposalSameOrigin, asyncHand
   } catch (error) { webAudioFailure(res, error); }
 }));
 
-apiRouter.post('/ai-chat', requireAuth, aiController.askAiChat);
+apiRouter.post('/ai-chat', requireAuth, validatePlannerAiText, aiController.askAiChat);
 apiRouter.get('/ai-general-chat', requireAuth, aiController.getGeneralAssistantHistory);
-apiRouter.post('/ai-general-chat', requireAuth, aiController.askGeneralAssistant);
+apiRouter.post('/ai-general-chat', requireAuth, validatePlannerAiText, aiController.askGeneralAssistant);
 apiRouter.post('/ai-general-chat/undo', requireAuth, aiController.undoGeneralAssistantAction);
 // Lightweight, owner-scoped status of the ONE welcome request for this
 // monitoring generation. Shared by desktop and mobile progress indicators.
@@ -3012,13 +3019,13 @@ apiRouter.post('/tasks/:id/monitoring/statuses', requireAuth, taskProposalSameOr
 }));
 apiRouter.get('/tasks/:id/ai-chat', requireAuth, aiController.getTaskAssistantHistory);
 apiRouter.delete('/tasks/:id/ai-chat', requireAuth, aiController.clearTaskAssistantHistory);
-apiRouter.post('/tasks/:id/ai-chat', requireAuth, aiController.askTaskAssistant);
+apiRouter.post('/tasks/:id/ai-chat', requireAuth, validatePlannerAiText, aiController.askTaskAssistant);
 apiRouter.post('/tasks/:id/ai-chat/messages', requireAuth, aiController.appendTaskAssistantMessages);
 apiRouter.post('/tasks/:id/participant-messages', requireAuth, asyncHandler(taskParticipantMessageController.send));
 apiRouter.post('/tasks/:id/ai-subtasks', requireAuth, aiController.generateSubtasks);
 // Retired AI notifications: don't trigger deprecated model calls or affect task monitoring.
 apiRouter.post('/tasks/:id/ai-overdue-nudge', requireAuth, (_req, res) => res.status(410).json({ error: 'Уведомления от ИИ больше не поддерживаются' }));
-apiRouter.post('/tasks/ai-generate', requireAuth, aiController.generateTaskFromPrompt);
+apiRouter.post('/tasks/ai-generate', requireAuth, validatePlannerAiText, aiController.generateTaskFromPrompt);
 apiRouter.post('/ai/parse-recurrence', requireAuth, aiController.parseRecurrence);
 apiRouter.post('/timeline/ai-optimize', requireAuth, aiController.optimizeTimelineSchedule);
 apiRouter.post('/timeline/ai-optimize/apply', requireAuth, aiController.applyTimelineOptimization);
