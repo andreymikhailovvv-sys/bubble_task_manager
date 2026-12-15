@@ -58,6 +58,7 @@ import { calendarExportController } from '../controllers/calendar-export.control
 import { AccountRegistrationError, PERSONAL_DATA_CONSENT_VERSION, accountRegistrationService, normalizeAccountLogin, validatePersonalDataConsent } from '../services/account-registration.service.js';
 import { EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_BUCKET_ORDER, projectEfficiencyScores, type EfficiencyBucketKey, type EfficiencyBucketScores } from '../services/efficiency-rating.service.js';
 import { creditsToMilli, currentAiCreditsPeriod, getAiCreditWallet, getSubscriptionWindowSnapshot, grantBonusCreditsMilli, grantBonusCreditsMilliInTransaction } from '../services/ai-credit-wallet.service.js';
+import { isProvider, providerEnabled, makeFlow, sealFlow, readFlow, authorizationUrl, fetchIdentity, finishIdentity } from '../services/russian-id.service.js';
 import { isGuestAccount } from '../lib/guest-account.js';
 import { isBusinessAdmin } from '../lib/business-admin-access.js';
 import { businessOrganizationsRouter } from './business-organizations.js';
@@ -338,6 +339,9 @@ const toAuthUser = async (user: {
   name?: string | null;
   avatarUrl?: string | null;
   googleSub?: string | null;
+  yandexSub?: string | null;
+  vkSub?: string | null;
+  trialCreditsPendingEmailVerification?: boolean;
   deviceId?: string | null;
   aiCredits?: number;
   aiCreditsPeriod?: string;
@@ -392,6 +396,9 @@ const toAuthUser = async (user: {
   name: user.name,
   avatarUrl: user.avatarUrl,
   googleSub: user.googleSub,
+  yandexLinked: Boolean(user.yandexSub),
+  vkLinked: Boolean(user.vkSub),
+  registrationPending: Boolean(user.trialCreditsPendingEmailVerification && !user.emailVerifiedAt && !user.yandexSub && !user.vkSub),
   deviceId: user.deviceId,
   isGuest: isGuestAccount(user),
   aiCredits: Math.floor(aiCreditsMilli / 1000),
@@ -862,6 +869,46 @@ apiRouter.post('/auth/login', async (req, res) => {
   res.json({ user: await toAuthUser(user) });
 });
 
+apiRouter.get('/auth/providers', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ yandex: providerEnabled('yandex'), vk: providerEnabled('vk') });
+});
+const russianIdCookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/api/auth', maxAge: 600_000 };
+const russianIdLimiter = new FixedWindowRateLimiter(20, 600_000);
+apiRouter.post('/auth/:provider/start', mailOrigin, asyncHandler(async (req, res) => {
+  const provider = req.params.provider;
+  if (!isProvider(provider) || !providerEnabled(provider)) { res.status(503).json({error:'Способ входа пока недоступен'}); return; }
+  if (rejectOnRateLimit(res, russianIdLimiter.consume(rateLimitIpKey(req)))) return;
+  if (req.body?.consentAccepted !== true) { res.status(400).json({error:'Необходимо согласие на обработку персональных данных'}); return; }
+  const current = req.user?.id ? await prisma.user.findUnique({where:{id:req.user.id}}) : null;
+  const link = req.body?.link === true;
+  if (current?.workManagedOrganizationId || (link && (!current || isGuestAccount(current))) || (!link && current && !isGuestAccount(current))) {
+    res.status(409).json({error:'Для привязки используйте настройки своего аккаунта'}); return;
+  }
+  const flow = makeFlow(provider, current?.id ?? null, current?.authVersion ?? null, link);
+  res.cookie('btm_oauth_'+provider, sealFlow(flow), russianIdCookieOptions);
+  res.set('Cache-Control', 'no-store');
+  res.json({ url: authorizationUrl(flow) });
+}));
+apiRouter.get(['/auth/yandex/callback','/auth/vk/callback'], asyncHandler(async (req, res) => {
+  const provider = req.path.includes('/yandex/') ? 'yandex' : 'vk';
+  const cookie = 'btm_oauth_'+provider;
+  const raw = req.cookies?.[cookie];
+  res.clearCookie(cookie, {...russianIdCookieOptions,maxAge:undefined});
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  try {
+    const flow = readFlow(raw, provider, req.query.state);
+    const identity = await fetchIdentity(flow, req.query.code, req.query.device_id);
+    const user = await finishIdentity(flow, identity, req.user?.id ?? null, authService.resolveDeviceId(req), req.ip);
+    setAuthCookies(res, user);
+    res.redirect('/?externalAuth=success');
+  } catch (error) {
+    const reason = error instanceof Error && ['email_conflict','account_conflict','use_link','session_changed','invalid_state'].includes(error.message) ? error.message : 'unavailable';
+    console.warn('[Auth/RussianID] callback rejected', provider, reason);
+    res.redirect('/?externalAuth='+reason);
+  }
+}));
 apiRouter.get('/auth/google', (req, res, next) => {
   if (!isGoogleAuthEnabled) {
     res.status(503).json({ error: 'Google авторизация временно отключена' });

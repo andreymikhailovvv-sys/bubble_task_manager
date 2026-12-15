@@ -56,6 +56,7 @@ export const onboardingService = {
       const task = await client.task.create({
         data: {
           title: input.title,
+          onboardingSample: true,
           description: input.description,
           userId,
           sphereId: sphereByKey[input.sphereKey].id,
@@ -71,6 +72,7 @@ export const onboardingService = {
         await client.task.createMany({
           data: input.subtasks.map((subtask) => ({
             title: subtask.title,
+            onboardingSample: true,
             description: subtask.description ?? null,
             userId,
             sphereId: sphereByKey[input.sphereKey].id,
