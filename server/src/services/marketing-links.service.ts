@@ -69,7 +69,7 @@ export async function getMarketingAnalytics(rawPeriod:unknown,rawSlug:unknown) {
   const recent=marketingDay(new Date(now.getTime()-29*86400000));
   const dayFilter=start?Prisma.sql`AND "day">=${start}`:Prisma.empty;
   const linkFilter=slug?Prisma.sql`AND "slug"=${slug}`:Prisma.empty;
-  const [links,counts,sources,days]=await Promise.all([
+  const [links,counts,sources,days]=await prisma.$transaction([
     prisma.marketingLink.findMany({orderBy:{createdAt:'asc'},take:MARKETING_MAX_LINKS}),
     prisma.$queryRaw<CountRow[]>`SELECT "slug" AS key,SUM("clicks")::bigint AS clicks FROM "MarketingDailyClick"
       WHERE "source"='' ${dayFilter} GROUP BY "slug"`,
@@ -77,7 +77,7 @@ export async function getMarketingAnalytics(rawPeriod:unknown,rawSlug:unknown) {
       WHERE "source"<>'' ${dayFilter} ${linkFilter} GROUP BY "source" ORDER BY clicks DESC,key LIMIT 30`,
     prisma.$queryRaw<CountRow[]>`SELECT "day" AS key,SUM("clicks")::bigint AS clicks FROM "MarketingDailyClick"
       WHERE "source"='' AND "day">=${recent} ${dayFilter} ${linkFilter} GROUP BY "day" ORDER BY "day"`
-  ]);
+  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   const bySlug=new Map(counts.map(row=>[row.key,Number(row.clicks)]));
   const total=slug?(bySlug.get(slug)??0):[...bySlug.values()].reduce((a,b)=>a+b,0);
   const sourceTotal=sources.reduce((sum,row)=>sum+Number(row.clicks),0);
