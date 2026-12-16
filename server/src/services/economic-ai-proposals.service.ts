@@ -299,7 +299,7 @@ export async function prepareEconomicProposals(owner:string,actions:EconomicActi
   assertEconomicActionBatch(actions);
   // Bulk recategorization reads snapshots in one owner-scoped query, not N queries.
   if(actions.length>5){
-    const rows=await prisma.economicOperation.findMany({where:{userId:owner,id:{in:actions.map(a=>a.targetId!)},debtId:null,kind:{in:['EXPENSE','INCOME']}}});
+    const rows=await prisma.economicOperation.findMany({where:{userId:owner,id:{in:actions.map(a=>a.targetId!)},debtId:null,isAdjustment:false,kind:{in:['EXPENSE','INCOME']}}});
     const byId=new Map(rows.map(row=>[row.id,row]));
     return actions.map(action=>{
       const row=byId.get(action.targetId!);
@@ -317,6 +317,16 @@ export async function prepareEconomicProposals(owner:string,actions:EconomicActi
   return result;
 }
 export async function saveEconomicProposals(tx:Tx,owner:string,messageId:string,prepared:PreparedEconomicProposal[]){
+  if(prepared.length>5){
+    await tx.economicAiProposal.createMany({data:prepared.map(item=>({
+      userId:owner,messageId,entity:item.action.entity,action:item.action.action,
+      targetId:item.action.targetId,payload:item.action.payload as Prisma.InputJsonValue,
+      ...(item.before?{before:item.before as Prisma.InputJsonValue}:{})
+    }))});
+    const rows=await tx.economicAiProposal.findMany({where:{userId:owner,messageId},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+    const names=await economicAccountNames(owner,tx);
+    return rows.map(row=>economicProposalView(row,names));
+  }
   const rows=[];
   for(const item of prepared){
     rows.push(await tx.economicAiProposal.create({
@@ -402,10 +412,17 @@ export async function editEconomicProposal(owner:string,id:string,input:unknown)
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
 
-export async function applyEconomicProposal(owner:string,id:string,auto=false){
+function requireExpectedCategory(row:{entity:string;action:string;targetId:string|null;payload:unknown},expectedCategory:string|undefined){
+  if(expectedCategory===undefined)return;
+  const action=canonicalEconomicAction(row);
+  if(!isEconomicCategoryOnlyUpdate(action)||action.payload.category!==expectedCategory)
+    no('Категория предложения изменилась. Обновите список перед подтверждением.');
+}
+export async function applyEconomicProposal(owner:string,id:string,auto=false,expectedCategory?:string){
   return prisma.$transaction(async tx=>{
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
+    requireExpectedCategory(row,expectedCategory);
     if(row.status!=='PENDING')return economicProposalView(row,await economicAccountNames(owner,tx));
     const claim=await tx.economicAiProposal.updateMany({
       where:{id,userId:owner,status:'PENDING'},data:{status:'APPLYING'}
@@ -429,18 +446,20 @@ export async function applyEconomicProposal(owner:string,id:string,auto=false){
     return economicProposalView(updated,await economicAccountNames(owner,tx));
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
-export async function rejectEconomicProposal(owner:string,id:string){
+export async function rejectEconomicProposal(owner:string,id:string,expectedCategory?:string){
   const row=await prisma.economicAiProposal.findFirst({where:{id,userId:owner}});
   if(!row)no('Предложение не найдено.',404);
+  requireExpectedCategory(row,expectedCategory);
   if(row.status==='PENDING'){
     await prisma.economicAiProposal.updateMany({where:{id,userId:owner,status:'PENDING'},data:{status:'REJECTED'}});
   }
   return getEconomicProposalView(owner,id);
 }
-export async function undoEconomicProposal(owner:string,id:string){
+export async function undoEconomicProposal(owner:string,id:string,expectedCategory?:string){
   return prisma.$transaction(async tx=>{
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
+    requireExpectedCategory(row,expectedCategory);
     if(row.status!=='APPLIED')return economicProposalView(row,await economicAccountNames(owner,tx));
     const claim=await tx.economicAiProposal.updateMany({
       where:{id,userId:owner,status:'APPLIED'},data:{status:'UNDOING'}
@@ -487,4 +506,40 @@ export async function undoEconomicProposal(owner:string,id:string){
     });
     return economicProposalView(updated,await economicAccountNames(owner,tx));
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+}
+
+/** A single authenticated request for a reviewed group of category proposals.
+ * Each operation still goes through its original serializable approval/undo.
+ * Return authoritative individual outcomes, including conflicts; never claim all applied.
+ */
+export async function mutateEconomicCategoryBatch(owner:string,messageId:string,raw:unknown){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))no('Неверный пакет категорий.',400);
+  const input=raw as {action?:unknown;items?:unknown};
+  if(input.action!=='approve'&&input.action!=='reject'&&input.action!=='undo')no('Неизвестное действие.',400);
+  if(!Array.isArray(input.items)||!input.items.length||input.items.length>100)no('Допускается от 1 до 100 предложений.',400);
+  const items=input.items.map(value=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))no('Неверное предложение.',400);
+    const item=value as {id?:unknown;category?:unknown};
+    if(typeof item.id!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(item.id)||typeof item.category!=='string'||!item.category.trim()||item.category.length>60)
+      no('Неверное предложение.',400);
+    return {id:item.id,category:item.category};
+  });
+  const ids=items.map(x=>x.id);
+  if(new Set(ids).size!==ids.length)no('Повторяющиеся предложения.',400);
+  const rows=await prisma.economicAiProposal.findMany({where:{userId:owner,messageId,id:{in:ids}}});
+  if(rows.length!==items.length)no('Предложения не найдены.',404);
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  // Check all members before any mutation. Recheck inside each apply/undo transaction.
+  for(const item of items)requireExpectedCategory(byId.get(item.id)!,item.category);
+  const failures:Array<{id:string;error:string}>=[];
+  for(const item of items){
+    try{
+      const view=input.action==='approve'?await applyEconomicProposal(owner,item.id,false,item.category)
+        :input.action==='undo'?await undoEconomicProposal(owner,item.id,item.category)
+        :await rejectEconomicProposal(owner,item.id,item.category);
+      const expected=input.action==='approve'?'APPLIED':input.action==='undo'?'UNDONE':'REJECTED';
+      if(view.status!==expected)failures.push({id:item.id,error:'Статус изменился, действие не выполнено.'});
+    }catch(cause){failures.push({id:item.id,error:cause instanceof EconomicActionError?cause.message:'Не удалось обработать запись.'});}
+  }
+  return {proposals:await listEconomicProposalViews(owner,messageId),failures};
 }
