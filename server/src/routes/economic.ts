@@ -107,12 +107,18 @@ economicRouter.get('/snapshot', asyncHandler(async (req, res) => {
   const monthStart = new Date();
   monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
   const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
+  // Infer groupBy payloads before the transaction tuple supplies a contextual type.
+  // Prisma promises are lazy; all queries still execute in the same snapshot transaction.
+  const sourceGroups = prisma.economicOperation.groupBy({ by: ['sourceAccountId', 'kind'], where: { userId: owner }, _sum: { amountMinor: true } });
+  const incomingGroups = prisma.economicOperation.groupBy({ by: ['targetAccountId'], where: { userId: owner, kind: 'TRANSFER', targetAccountId: { not: null } }, _sum: { amountMinor: true } });
+  const monthKindGroups = prisma.economicOperation.groupBy({ by: ['kind'], where: { userId: owner, isAdjustment: false, kind: { in: ['INCOME', 'EXPENSE'] }, occurredAt: { gte: monthStart, lt: monthEnd } }, _sum: { amountMinor: true } });
+  const monthExpenseGroups = prisma.economicOperation.groupBy({ by: ['category'], where: { userId: owner, isAdjustment: false, kind: 'EXPENSE', occurredAt: { gte: monthStart, lt: monthEnd } }, _sum: { amountMinor: true } });
   const [accounts, sources, incoming, monthKinds, monthExpenseCategories, recent, categories, debts, loans, operationCount, messages] = await prisma.$transaction([
     prisma.economicAccount.findMany({ where: { userId: owner }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
-    prisma.economicOperation.groupBy({ by: ['sourceAccountId', 'kind'], where: { userId: owner }, _sum: { amountMinor: true } }),
-    prisma.economicOperation.groupBy({ by: ['targetAccountId'], where: { userId: owner, kind: 'TRANSFER', targetAccountId: { not: null } }, _sum: { amountMinor: true } }),
-    prisma.economicOperation.groupBy({ by: ['kind'], where: { userId: owner, isAdjustment: false, kind: { in: ['INCOME', 'EXPENSE'] }, occurredAt: { gte: monthStart, lt: monthEnd } }, _sum: { amountMinor: true } }),
-    prisma.economicOperation.groupBy({ by: ['category'], where: { userId: owner, isAdjustment: false, kind: 'EXPENSE', occurredAt: { gte: monthStart, lt: monthEnd } }, _sum: { amountMinor: true } }),
+    sourceGroups,
+    incomingGroups,
+    monthKindGroups,
+    monthExpenseGroups,
     prisma.economicOperation.findMany({ where: { userId: owner }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 8 }),
     prisma.economicCategory.findMany({ where: { userId: owner }, orderBy: { createdAt: 'asc' } }),
     prisma.economicDebt.findMany({ where: { userId: owner }, orderBy: [{ isClosed: 'asc' }, { createdAt: 'desc' }], take: 200 }),
