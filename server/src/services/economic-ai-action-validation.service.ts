@@ -128,11 +128,28 @@ export function canonicalEconomicAction(value:unknown):EconomicAction {
   return {entity:target,action:operation,targetId:targetId as string|null,payload:result};
 }
 
+// Large batches are intentionally restricted to category-only updates.
+export const MAX_ECONOMIC_CATEGORY_ACTIONS=100;
+export function isEconomicCategoryOnlyUpdate(action:EconomicAction){
+  return action.entity==='operation'&&action.action==='update'&&
+    Object.keys(action.payload).length===1&&typeof action.payload.category==='string'&&
+    action.payload.category.length<=60;
+}
+export function assertEconomicActionBatch(actions:readonly EconomicAction[]){
+  if(actions.length<1||actions.length>MAX_ECONOMIC_CATEGORY_ACTIONS)
+    throw new EconomicActionError('Допускается от 1 до 5 обычных изменений или до 100 изменений категорий.');
+  if(actions.length>5&&!actions.every(isEconomicCategoryOnlyUpdate))
+    throw new EconomicActionError('В одном запросе допускается от 1 до 5 изменений; до 100 только для смены категории операций.');
+  const ids=actions.filter(a=>a.action==='update').map(a=>a.entity+':'+a.targetId);
+  if(new Set(ids).size!==ids.length)throw new EconomicActionError('Одна запись не может изменяться дважды в одном пакете.');
+}
 export function parseEconomicToolActions(raw:unknown):EconomicAction[]{
-  if(typeof raw!=='string'||raw.length>12000)throw new EconomicActionError('Слишком много изменений.');
+  if(typeof raw!=='string'||raw.length>40000)throw new EconomicActionError('Слишком много изменений.');
   let list:unknown;
   try{list=JSON.parse(raw)}catch{throw new EconomicActionError('Не удалось прочитать предложения ИИ.');}
-  if(!Array.isArray(list)||list.length<1||list.length>5)
-    throw new EconomicActionError('В одном запросе допускается от 1 до 5 изменений.');
-  return list.map(canonicalEconomicAction);
+  if(!Array.isArray(list)||list.length<1||list.length>MAX_ECONOMIC_CATEGORY_ACTIONS)
+    throw new EconomicActionError('Допускается от 1 до 5 обычных изменений или до 100 изменений категорий.');
+  const actions=list.map(canonicalEconomicAction);
+  assertEconomicActionBatch(actions);
+  return actions;
 }
