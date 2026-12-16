@@ -117,13 +117,7 @@ const NOTIFY_PRESETS = [
   { value: "180", label: "За 3 часа" },
 ] as const;
 
-const IMPORTANCE_STYLES: Record<number, string> = {
-  1: "bg-sky-500/70 border-sky-300",
-  2: "bg-cyan-500/70 border-cyan-300",
-  3: "bg-violet-500/70 border-violet-300",
-  4: "bg-orange-500/70 border-orange-300",
-  5: "bg-rose-500/75 border-rose-300",
-};
+const IMPORTANCE_STYLES: Record<number, string> = {1:"planner-priority-1",2:"planner-priority-2",3:"planner-priority-3",4:"planner-priority-4",5:"planner-priority-5"};
 const SUBTASK_IMPORTANCE_OPTIONS = [
   { level: 1, color: "#38bdf8", label: "Низкая важность" },
   { level: 2, color: "#facc15", label: "Средняя важность" },
@@ -536,7 +530,7 @@ export function TaskEditor({
     return () => {
       if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
     };
-  }, [form, isEditing, onAutoSave, task?.id]);
+  }, [form, isEditing, onAutoSave, task?.id,completedTask]);
 
   const selectedImportance = form.importance ?? 3;
   const isSubtask = Boolean(form.parentTaskId);
@@ -624,7 +618,7 @@ export function TaskEditor({
   const uploadEditorAttachments = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (files.length === 0 || (!isSubtask && !isEventEditor)) return;
+    if (completedTask || files.length === 0 || (!isSubtask && !isEventEditor)) return;
     const normalized = files.filter((file) => SUPPORTED_AI_FILE_TYPES.has(file.type) || /\.(pdf|docx|xlsx?|png|jpe?g|webp|gif|txt)$/i.test(file.name));
     if (normalized.length !== files.length) { setAiError("Для события или подзадачи можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения."); return; }
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
@@ -1071,11 +1065,11 @@ export function TaskEditor({
                   <TaskDescriptionInput
                     key={task?.id ?? 'new-task'}
                     richInlineEditing
-                    readOnly={externalReadOnly}
+                    readOnly={externalReadOnly||completedTask}
                     className="subtask-description-inline invisible-scrollbar h-full min-h-0 w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent text-sm leading-6 text-muted outline-none placeholder:text-slate-400"
                     placeholder="Введите описание"
                     value={descriptionValue}
-                    onChange={externalReadOnly ? () => undefined : updateDescription}
+                    onChange={externalReadOnly||completedTask ? () => undefined : updateDescription}
                   />
                 )}
               </ResizableDescriptionSurface>
@@ -1132,7 +1126,7 @@ export function TaskEditor({
                   </span>
                 </button>
               ) : null}
-              {isNotesEditorOpen && !externalReadOnly ? (
+              {isNotesEditorOpen && !externalReadOnly && !completedTask ? (
                 <TaskNotesEditor
                   value={descriptionValue}
                   inlineTarget={notesInlineTarget}
@@ -1193,7 +1187,7 @@ export function TaskEditor({
                         key={level}
                         type="button"
                         title={label}
-                        className={`importance-choice-button task-edit-importance rounded-xl border px-2 py-2 text-sm font-semibold transition ${IMPORTANCE_STYLES[level]} ${selectedImportance === level ? "importance-choice-button-active ring-2" : "opacity-80 hover:opacity-100"}`}
+                        className={`importance-choice-button task-edit-importance rounded-xl border px-2 py-2 text-sm font-semibold transition ${IMPORTANCE_STYLES[level===1?1:level===2?3:5]} ${selectedImportance === level ? "importance-choice-button-active ring-2" : "opacity-80 hover:opacity-100"}`}
                         onClick={() =>
                           setForm((p) => ({ ...p, importance: level }))
                         }
