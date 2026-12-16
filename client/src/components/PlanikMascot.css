@@ -802,3 +802,13 @@ body[data-theme='dark'] .planik-rating-gain-label{background-image:linear-gradie
 .planik-mascot .planik-rating-orb .planik-rating-complete-check{position:static;width:32px;height:32px;color:#20b99a;animation:planik-rating-check-in .25s ease-out both}
 @keyframes planik-rating-check-in{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.planik-mascot .planik-rating-orb .planik-rating-complete-check{animation:none}}
+
+/* Jedi dismisses the badge with the hand on the viewer's right, without touching it. */
+.planik-mascot[data-skin="jedi"][data-mode="clearing"] :is(.planik-notif-static,.planik-notif-take-arm,.planik-notif-flying,.planik-notif-whoosh){display:none}
+.jedi-force-arm{transform-origin:296px 190px;animation:jedi-force-arm 1.66s ease-in-out both}
+.jedi-force-glow{filter:drop-shadow(0 0 4px #75cfff);animation:jedi-force-glow 1.66s ease-in-out both}
+.jedi-force-badge{transform-origin:130px 94px;animation:jedi-force-badge 1.66s cubic-bezier(.3,.15,.25,1) both}
+@keyframes jedi-force-arm{0%,100%{opacity:0;transform:rotate(40deg)}15%,35%{opacity:1;transform:rotate(-26deg)}52%,76%{opacity:1;transform:rotate(15deg)}}
+@keyframes jedi-force-glow{0%,12%,85%,100%{opacity:0}32%,52%{opacity:.9}68%{opacity:.45}}
+@keyframes jedi-force-badge{0%,26%{opacity:1;transform:translate(0,0)}42%{opacity:1;transform:translate(0,-12px)}80%{opacity:0;transform:translate(-145px,-30px) rotate(-35deg)}100%{opacity:0;transform:translate(-165px,-40px)}}
+@media(prefers-reduced-motion:reduce){.jedi-notification-force{display:none}}
