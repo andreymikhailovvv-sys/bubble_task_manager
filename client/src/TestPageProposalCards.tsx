@@ -291,7 +291,7 @@ export function TestPageFinanceProposal({initial,onApplied}:{initial:EconomicAiP
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}
     <div className="tp-proposal-actions">
       {proposal.action!=='delete'&&['PENDING','APPLIED'].includes(proposal.status)&&<button className="tp-secondary tp-action-edit" onClick={()=>setEditing(true)} disabled={busy}><Pencil size={15}/>Изменить</button>}
-      {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
+      {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy} onClick={()=>void act('approve')}><Check size={15}/>{proposal.action==='delete'?'Удалить':'Принять'}</button>
         <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
       {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
     </div>
