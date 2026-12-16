@@ -71,10 +71,10 @@ export async function findEconomicRecordsPage(owner:string,args:unknown){
   const {entity,query,exactCategory,offset,limit}=parseFinanceLookupArgs(args);
   if(entity!=='operation'){
     const records=await findEconomicRecords(owner,args);
-    return {records,total:records.length<10?records.length:null,hasMore:records.length===10,nextOffset:null};
+    return {records,total:records.length<10?records.length:null,hasMore:records.length===10?null:false,nextOffset:null};
   }
   const where:Prisma.EconomicOperationWhereInput=exactCategory
-    ? {userId:owner,category:{equals:query,mode:'insensitive'},kind:{in:['EXPENSE','INCOME']},debtId:null}
+    ? {userId:owner,category:{equals:query,mode:'insensitive'},kind:{in:['EXPENSE','INCOME']},debtId:null,isAdjustment:false}
     : {userId:owner,OR:[{title:{contains:query,mode:'insensitive'}},{category:{contains:query,mode:'insensitive'}},{id:query}]};
   const [total,rows]=await prisma.$transaction([
     prisma.economicOperation.count({where}),
