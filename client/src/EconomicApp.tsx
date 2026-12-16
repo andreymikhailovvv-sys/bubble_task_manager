@@ -10,6 +10,7 @@ import ModuleRail from './components/ModuleRail';
 import { PlanikMascot } from './components/PlanikMascot';
 import { MascotIdentityContext, useMascotSurface } from './components/MascotPresence';
 import { useMascotWardrobe, MascotWardrobeDialog, MascotWardrobeTrigger } from './components/MascotWardrobe';
+import { BulkEconomicCategoryProposals,isBulkEconomicCategoryBatch } from './components/BulkEconomicCategoryProposals';
 import { EconomicAiProposalCard, type EconomicAiProposal } from './components/EconomicAiProposalCard';
 import { askEconomicStream, ECONOMIC_ACCEPTED_FILE_TYPES, validateEconomicFiles, type EconomicAssistantStage } from './lib/economicAssistantStream';
 // Load the existing Planik transcription dialog only when Economic chat opens.
@@ -908,12 +909,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
                   <div className="econ-message-files">{m.attachmentNames?.map((name,i) =>
                     <span key={name + i} title={name}><Paperclip size={12}/>{name}</span>)}</div>}
               </div>
-              {m.role === 'assistant' && m.proposals?.map(item=>
+              {m.role === 'assistant' && m.proposals && (isBulkEconomicCategoryBatch(m.proposals)?<BulkEconomicCategoryProposals proposals={m.proposals} onApplied={refresh} generalChat={false}/>:m.proposals.map(item=>
                 <EconomicAiProposalCard key={item.id} initial={item}
                   autoApply={economicAutoApply}
                   onAutoApplyChange={changeEconomicAutoApply}
                   onRefresh={refresh}/>
-              )}
+              ))}
               {showCreditCost && m.role === 'assistant' && typeof m.creditsSpentMilli === 'number' && m.creditsSpentMilli > 0 &&
                 <div className="econ-message-credits" aria-label="Стоимость ответа ИИ">
                   <Sparkles size={11}/> Потрачено: {formatCreditsSpent(m.creditsSpentMilli)}

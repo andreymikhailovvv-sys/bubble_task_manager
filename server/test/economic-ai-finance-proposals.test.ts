@@ -68,10 +68,18 @@ test('assistant messages have explicit user-before-assistant timestamps',()=>{
 
 test('older records are retrieved by a separate owner-scoped, metered read-only tool',()=>{
   assert.match(assistant,/name: 'find_economic_records'/);
-  assert.match(assistant,/findEconomicRecords\(input\.owner/);
+  assert.match(assistant,/findEconomicRecordsPage\(input\.owner/);
   assert.match(assistant,/seenVersions\.set\(row\.entity\+':'\+row\.id/);
   assert.match(assistant,/for \(let callIndex = 1; callIndex <= 3; callIndex\+\+\)/);
   assert.match(lookup,/userId:owner/g);
   assert.match(lookup,/take:10/g);
   assert.doesNotMatch(lookup,/\.update\(|\.create\(|\.delete\(/);
+});
+
+test('large category-only batches are bounded, unique and cannot change money',()=>{
+  const changes=Array.from({length:100},(_,i)=>({entity:'operation',action:'update',targetId:'operation_'+i,payload:{category:'Продукты'}}));
+  assert.equal(parseEconomicToolActions(JSON.stringify(changes)).length,100);
+  assert.throws(()=>parseEconomicToolActions(JSON.stringify([...changes,{...changes[0],targetId:'operation_extra'}])),/100/);
+  assert.throws(()=>parseEconomicToolActions(JSON.stringify([...changes.slice(0,5),{...changes[5],payload:{category:'Продукты',amountMinor:'500'}}])),/1 до 5/);
+  assert.throws(()=>parseEconomicToolActions(JSON.stringify([changes[0],changes[0]])),/дважды/);
 });

@@ -17565,3 +17565,8 @@ body[data-theme='dark'] .personal-storage-warning,.tp-dark .personal-storage-war
 .personal-storage-list[aria-busy=true] { opacity:.65; pointer-events:none; }
 .task-attachment-pill a, .task-attachment-pill button:first-child { color:inherit; }
 .task-attachment-pill a:hover, .task-attachment-pill button:first-child:hover { color:inherit; }
+
+/* Unified Mini App header: the settings tile must contain only its centered gear. */
+.miniapp-shell .miniapp-unified-topbar-row button.miniapp-header-settings{display:flex;align-items:center;justify-content:center;flex:none;padding:0;gap:0;overflow:hidden}
+.miniapp-shell .miniapp-unified-topbar-row button.miniapp-header-settings>svg{display:block;width:1.2rem;height:1.2rem;flex:none;visibility:visible;opacity:1;color:#f5ca7a}
+body[data-theme='light'] .miniapp-shell .miniapp-unified-topbar-row button.miniapp-header-settings>svg,.miniapp-shell.miniapp-light .miniapp-unified-topbar-row button.miniapp-header-settings>svg{color:#a96012}

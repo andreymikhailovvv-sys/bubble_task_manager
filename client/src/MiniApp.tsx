@@ -4806,12 +4806,11 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                 type="button"
                 onClick={() => { setIsTimelineMoreOpen(false); setIsSettingsOpen((prev) => !prev); }}
                 data-miniapp-popover="settings"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-600 bg-slate-800 transition-colors hover:bg-amber-500/10"
+                className="miniapp-header-settings inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-600 bg-slate-800 transition-colors hover:bg-amber-500/10"
                 aria-label="Открыть настройки"
                 title="Настройки"
               >
-                <Settings size={16} className="text-amber-400" />
-                {displayMode === 'timeline' ? <span className="miniapp-utility-menu-label">Настройки</span> : null}
+                <Settings size={20} className="text-amber-400 shrink-0" aria-hidden="true" />
               </button>
               {isEfficiencyDetailsOpen ? (
                 <div data-miniapp-popover="efficiency" className="efficiency-details-popover-modern absolute right-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur">

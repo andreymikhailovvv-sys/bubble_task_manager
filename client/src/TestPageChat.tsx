@@ -13,7 +13,9 @@ import { reconcileSimpleQuickHistory, QUICK_CHAT_ID, SIMPLE_CHAT_LIMIT } from '.
 import { TelegramMessageQuickShare } from './components/TelegramMessageQuickShare';
 import { VoiceInputButton } from './components/VoiceInputButton';
 import type { AiTaskReference } from './lib/aiTaskReferences';
+import { CollapsibleUserMessage } from './components/CollapsibleUserMessage';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
+import { BulkEconomicCategoryProposals,isBulkEconomicCategoryBatch } from './components/BulkEconomicCategoryProposals';
 import { TestPageTaskProposal, TestPageFinanceProposal } from './TestPageProposalCards';
 import { TestPageCapabilities } from './TestPageCapabilities';
 import { AiGeneratedDocumentButton } from './components/AiGeneratedDocumentButton';
@@ -66,6 +68,12 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   },[]);
   const anchoredTurn=useRef<string|null>(null);
   const openScrollPending=useRef(true);
+  const openScrollFrame=useRef<number|null>(null);
+  const cancelOpenScroll=useCallback(()=>{
+    if(openScrollFrame.current!==null)window.cancelAnimationFrame(openScrollFrame.current);
+    openScrollFrame.current=null;
+  },[]);
+  useLayoutEffect(()=>cancelOpenScroll,[cancelOpenScroll]);
   const preserveScrollTop=useRef<number|null>(null);
   // Notices are display-only: do not send them as assistant/user conversation turns.
   const noticeTimeline=useMemo(()=>{
@@ -181,16 +189,25 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
   // collapse an artificial spacer underneath the reader.
   useLayoutEffect(()=>{
     const list=listRef.current;
-    if(!visible){openScrollPending.current=true;preserveScrollTop.current=null;return;}
+    if(!visible){cancelOpenScroll();openScrollPending.current=true;preserveScrollTop.current=null;return;}
     if(!list||loading)return;
     if(openScrollPending.current){
       openScrollPending.current=false;
       anchoredTurn.current=streamTurn?.key??null;
       list.scrollTop=list.scrollHeight;
+      // A child layout measurement can mount the long-message toggle after this
+      // first scroll. Align again after React commits that measured height.
+      // This is a one-shot opening correction, never a streaming scroll follower.
+      cancelOpenScroll();
+      openScrollFrame.current=window.requestAnimationFrame(()=>{
+        openScrollFrame.current=null;
+        if(listRef.current===list)list.scrollTop=list.scrollHeight;
+      });
       preserveScrollTop.current=null;
       return;
     }
     if(streamTurn&&anchoredTurn.current!==streamTurn.key){
+      cancelOpenScroll();
       const anchor=list.querySelector<HTMLElement>('[data-tp-turn-anchor="true"]');
       if(anchor){
         anchoredTurn.current=streamTurn.key;
@@ -203,9 +220,10 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       if(Math.abs(list.scrollTop-target)>1)list.scrollTop=target;
     }
     preserveScrollTop.current=null;
-  },[visible,loading,task?.id,messages,streamTurn,streamText,busy,progress,noticeTimeline.lastId]);
+  },[visible,loading,task?.id,messages,streamTurn,streamText,busy,progress,noticeTimeline.lastId,cancelOpenScroll]);
   const taskRefs=useMemo(()=>new Map(tasks.map(task=>[task.id,task])),[tasks]);
   const submit=async (message=draft)=>{
+    cancelOpenScroll();
     const question=message.trim();
     if((!question&&!pendingFiles.length)||inFlight.current||loading)return;
     if(guest){
@@ -318,7 +336,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         <div key="reply" className={'tp-chat-turn'+(message.role==='user'?' mine':'')} data-personal-message={message.id} data-personal-document={message.generatedDocument?.id} data-tp-turn-anchor={index===anchorIndex?'true':undefined}><article className={'tp-chat-message '+(message.role==='user'?'mine':'')}>
         <div className="tp-message-top"><span>{message.role==='user'?(task?.isCollaborative&&message.authorName?message.authorName:'Вы'):'ИИ'}{message.role==='user'&&task?.isCollaborative&&message.authorColor&&<i className="tp-chat-author-dot" style={{background:message.authorColor}}/>}</span><button type="button" aria-label="Копировать сообщение" onClick={()=>void copy(message.content,index)}>{copied===index?<Check size={13}/>:<Copy size={13}/>}</button></div>
         <div className="tp-message-body">
-          <WorkAiMessageBody content={splitAiMessageAttachments(message.content.trim()).text} renderTaskReference={message.role==='assistant'?renderTaskReference:undefined}/>
+          {message.role==='user'?<CollapsibleUserMessage><WorkAiMessageBody content={splitAiMessageAttachments(message.content.trim()).text}/></CollapsibleUserMessage>:<WorkAiMessageBody content={splitAiMessageAttachments(message.content.trim()).text} renderTaskReference={message.role==='assistant'?renderTaskReference:undefined}/>}
           {message.role==='user'&&(()=>{
             const {names}=splitAiMessageAttachments(message.content);
             return names.length?<AiMessageAttachments names={names} previews={message.attachmentPreviews} messageId={message.id}/>:null;
@@ -326,8 +344,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         </div>
         {message.role==='assistant'&&message.taskProposal&&
           <TestPageTaskProposal key={message.taskProposal.id} initial={message.taskProposal} spheres={spheres} onApplied={onDataChanged}/>}
-        {message.role==='assistant'&&message.economicProposals?.map(proposal=>
-          <TestPageFinanceProposal key={proposal.id} initial={proposal} onApplied={onDataChanged}/>)}
+        {message.role==='assistant'&&message.economicProposals&&(isBulkEconomicCategoryBatch(message.economicProposals)?<BulkEconomicCategoryProposals proposals={message.economicProposals} onApplied={onDataChanged}/>:message.economicProposals.map(proposal=>
+          <TestPageFinanceProposal key={proposal.id} initial={proposal} onApplied={onDataChanged}/>))}
         {message.role==='assistant'&&message.generatedDocument&&<AiGeneratedDocumentButton document={message.generatedDocument}/>}
         {message.role==='assistant'&&message.webSearchUsed&&<WebCitations sources={message.webSources} searched={message.webSearchUsed}/>}
         {message.role==='assistant'&&message.telegramSendDraft&&<TelegramInlineSendCard draft={message.telegramSendDraft}/>}
@@ -357,7 +375,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
         <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>
       </header>
-    <div className="tp-chat-list" ref={listRef}>
+    <div className="tp-chat-list" ref={listRef} onWheel={cancelOpenScroll} onTouchStart={cancelOpenScroll} onPointerDown={cancelOpenScroll} onKeyDown={cancelOpenScroll}>
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
       {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{modalTask?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
         <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}

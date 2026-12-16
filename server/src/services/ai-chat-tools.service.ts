@@ -39,9 +39,9 @@ import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type Telegr
 import { SEARCH_MAIL_TOOL, PREPARE_MAIL_TOOL, searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
 import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.js';
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
-import { findEconomicRecords } from './economic-ai-record-search.service.js';
+import { findEconomicRecordsPage } from './economic-ai-record-search.service.js';
 import { EconomicActionError, parseEconomicToolActions } from './economic-ai-action-validation.service.js';
-import { applyEconomicProposal, prepareEconomicProposals, saveEconomicProposals, getEconomicProposalView, type PreparedEconomicProposal } from './economic-ai-proposals.service.js';
+import { applyEconomicProposal, prepareEconomicProposals, saveEconomicProposals, listEconomicProposalViews, getEconomicProposalView, type PreparedEconomicProposal } from './economic-ai-proposals.service.js';
 
 /**
  * A dedicated reply-preparation tool for owner-authenticated managed assistant
@@ -788,14 +788,14 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
         if (name === 'find_economic_records') {
           if(!readFinancialContext)return {ok:false,code:'READ_FINANCES_FIRST',message:'Сначала вызови read_economic_overview.'};
           try {
-            const records=await findEconomicRecords(input.userId,value);
-            for(const row of records) {
+            const page=await findEconomicRecordsPage(input.userId,value);
+            for(const row of page.records) {
               if(row.updatedAt)observedFinancialVersions.set(row.entity+':'+row.id,row.updatedAt);
               else if(row.entity==='category'&&row.categoryKind&&row.categoryName&&row.createdAt)
                 observedFinancialVersions.set('category:'+row.id,
                   JSON.stringify({kind:row.categoryKind,name:row.categoryName,createdAt:row.createdAt}));
             }
-            return {ok:true,records};
+            return {ok:true,...page};
           }catch(cause){
             if(cause instanceof EconomicActionError)return {ok:false,code:'INVALID_LOOKUP',message:cause.message};
             throw cause;
@@ -1288,8 +1288,7 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
       // The same Economic proposal views used by the dedicated financial chat
       // must travel with this exact general-chat reply, not as a link to Overview.
       // Read again after auto-apply so the inline chips have authoritative status.
-      economicProposals=await Promise.all(saved.map(item=>
-        getEconomicProposalView(input.userId,item.id)));
+      economicProposals=saved[0]?.messageId?await listEconomicProposalViews(input.userId,saved[0].messageId):[];
       financialResult=autoApply&&failed===0
         ? 'Финансовые изменения внесены: '+applied+'. Карточки доступны прямо под ответом.'
         : 'Подготовлено финансовых изменений: '+saved.length+

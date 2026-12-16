@@ -4061,3 +4061,9 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-settings-dialog.tp-attachments-dialog { height:min(850px,88dvh); max-height:88dvh; }
 .tp-root .tp-attachments-dialog .tp-settings-content { min-height:0; flex:1 1 auto; overflow-y:auto; overflow-x:hidden; scrollbar-gutter:stable; }
 .tp-root .tp-focus-file a { color:var(--tp-text); }
+
+/* Same height and expansion control as the professional chat, on the user's bubble. */
+.tp-root .tp-chat-message.mine .collapsible-user-message-toggle{color:inherit;background:transparent;border:0;box-shadow:none;padding:0;min-height:24px}
+.tp-root .tp-chat-message.mine .collapsible-user-message-content{max-height:8.5rem;overflow:hidden}
+.tp-root .tp-chat-message.mine .collapsible-user-message.is-expanded .collapsible-user-message-content{max-height:none}
+.tp-root .tp-chat-message.mine .collapsible-user-message.is-collapsible:not(.is-expanded) .collapsible-user-message-content{mask-image:linear-gradient(to bottom,#000 0%,#000 68%,transparent 100%)}

@@ -85,8 +85,11 @@ export function createLabExtraAdapter(data:LabExtras){
           return {ok:true,overview:{...overview,recentOperations},source:'snapshot'};
         }
         case 'find_economic_records':{
-          const {entity,query}=parseFinanceLookupArgs(a);const found=records(entity).filter(r=>match(r,query)).slice(0,10);observe(entity,found);
-          return {ok:true,records:found,truncated:data.finance.truncated,source:'snapshot'};
+          const {entity,query,exactCategory,offset,limit}=parseFinanceLookupArgs(a);
+          const matching=records(entity).filter(r=>exactCategory?String(r.category??'').toLocaleLowerCase('ru-RU')===query.toLocaleLowerCase('ru-RU')&&!r.debtId&&['EXPENSE','INCOME'].includes(String(r.kind)):match(r,query));
+          const found=matching.slice(offset,offset+limit);observe(entity,found);
+          const hasMore=offset+found.length<matching.length;
+          return {ok:true,records:found,total:matching.length,hasMore,nextOffset:hasMore?offset+found.length:null,truncated:data.finance.truncated,source:'snapshot'};
         }
         case 'propose_economic_changes':{
           if(!readFinance)return err('READ_FINANCES_FIRST','Сначала получи финансовый обзор.');

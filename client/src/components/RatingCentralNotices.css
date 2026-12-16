@@ -57,3 +57,11 @@ body[data-theme=dark] .central-notice-rating,html[data-theme=dark] .central-noti
 .rating-strike-summary p{margin:5px 0;color:var(--cn-muted);font-size:12px}
 [data-theme=dark] .rating-strike-summary{--cn-muted:var(--tp-muted,#b6b2c4);--cn-edge:var(--tp-border,#514c63);--cn-close:var(--tp-panel,#393744)}
 .rating-strike-summary .central-strike-day[data-current=true][data-qualified=false] .central-strike-circle{outline-color:var(--cn-muted)}
+
+/* Animate the result's actual height so the centered card grows gradually. */
+.central-notice-result{display:grid;grid-template-rows:0fr;min-width:0;width:100%;margin-top:-12px;opacity:0;transform:translateY(7px);transition:grid-template-rows .48s cubic-bezier(.22,.7,.24,1),margin-top .48s cubic-bezier(.22,.7,.24,1),opacity .38s ease,transform .48s cubic-bezier(.22,.7,.24,1);pointer-events:none}
+.central-notice-result[data-visible=true]{grid-template-rows:1fr;margin-top:0;opacity:1;transform:none;pointer-events:auto}
+.central-notice-result-clip{min-height:0;overflow:hidden}
+.central-notice-result-content{display:grid;justify-items:center;gap:12px}
+.central-level-item .central-level-check{animation:central-notice-check-in .45s cubic-bezier(.22,.7,.24,1) both}
+@media(prefers-reduced-motion:reduce){.central-notice-result{transition:none;transform:none}.central-level-item .central-level-check{animation:none}}
