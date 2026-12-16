@@ -99,7 +99,7 @@ const percent = (completed: number, total: number) => total ? Math.round(complet
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить операцию.';
 const sortByDate = (a: Task, b: Task) => (a.dueDate ? Date.parse(a.dueDate) : Infinity) - (b.dueDate ? Date.parse(b.dueDate) : Infinity);
 const isOverdue = (task: Task) => !isDone(task) && !!task.dueDate && Number.isFinite(Date.parse(task.dueDate)) && Date.parse(task.dueDate) < Date.now();
-const FOCUS_IMPORTANCE_COLORS:Record<number,string>={1:'#67e8f9',2:'#0369a1',3:'#8b5cf6',4:'#f97316',5:'#f43f5e'};
+const FOCUS_IMPORTANCE_COLORS:Record<number,string>={1:'#b5a56a',2:'#d1a13d',3:'#e58432',4:'#e75942',5:'#ed343d'};
 const focusSubtaskSort = (a: Task, b: Task) =>
   Number(isDone(a)) - Number(isDone(b)) || urgentFocusSubtaskFirst(a, b);
 const formatCredits = (credits: number) => credits.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
@@ -455,7 +455,7 @@ export default function TestPage() {
     // The editor flushes buffered keystrokes on pointerdown. Read its
     // synchronous ref so clicking Complete never discards the final newline.
     window.clearTimeout(focusSaveTimer.current);
-    if (!focusTask) return;
+    if (!focusTask||isDone(focusTask)) return;
     const id=focusTask.id;
     // Drain every edit, including keystrokes while a previous save is pending.
     let content=focusDescriptionRef.current;
@@ -1075,7 +1075,7 @@ export default function TestPage() {
           <Sparkles size={16}/> Спросить ИИ</button>
       </div>
     </div></FocusedTaskWindowFrame>}</TestPageWindowPresence>
-    <TestPageWindowPresence>{focusNotesOpen&&focusTask&&<NotesEditor key={focusTask.id} heading="Описание задачи"
+    <TestPageWindowPresence>{focusNotesOpen&&focusTask&&!isDone(focusTask)&&<NotesEditor key={focusTask.id} heading="Описание задачи"
       value={focusDescription} onChange={editFocusDescription} showSaveAction
       onClose={()=>{void saveFocusDescription().then(()=>setFocusNotesOpen(false)).catch(cause=>setError(errorText(cause)));}}/>}</TestPageWindowPresence>
     <TestPageWindowPresence exitMs={100}>{subtaskFocus&&user&&testTaskDialog?.task?.id!==subtaskFocus.id&&<TestPageSubtaskFocus key={subtaskFocus.id}
