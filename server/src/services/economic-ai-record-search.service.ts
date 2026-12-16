@@ -41,7 +41,7 @@ export async function findEconomicRecords(owner:string,args:unknown):Promise<Sea
       OR:[{title:{contains:query,mode:'insensitive'}},{category:{contains:query,mode:'insensitive'}},{id:query}]},
       take:10,orderBy:{occurredAt:'desc'}});
     return rows.map(x=>({entity,id:x.id,title:x.title,kind:x.kind,
-      debtLinked:Boolean(x.debtId),amountMinor:x.amountMinor.toString(),
+      debtLinked:Boolean(x.debtId||x.loanId),amountMinor:x.amountMinor.toString(),
       accountId:x.sourceAccountId,updatedAt:x.updatedAt.toISOString()}));
   }
   if(entity==='debt'){
@@ -74,15 +74,15 @@ export async function findEconomicRecordsPage(owner:string,args:unknown){
     return {records,total:records.length<10?records.length:null,hasMore:records.length===10?null:false,nextOffset:null};
   }
   const where:Prisma.EconomicOperationWhereInput=exactCategory
-    ? {userId:owner,category:{equals:query,mode:'insensitive'},kind:{in:['EXPENSE','INCOME']},debtId:null,isAdjustment:false}
+    ? {userId:owner,category:{equals:query,mode:'insensitive'},kind:{in:['EXPENSE','INCOME']},debtId:null,loanId:null,isAdjustment:false}
     : {userId:owner,OR:[{title:{contains:query,mode:'insensitive'}},{category:{contains:query,mode:'insensitive'}},{id:query}]};
   const [total,rows]=await prisma.$transaction([
     prisma.economicOperation.count({where}),
     prisma.economicOperation.findMany({where,skip:offset,take:limit,orderBy:[{occurredAt:'desc'},{id:'desc'}],
-      select:{id:true,title:true,category:true,kind:true,amountMinor:true,sourceAccountId:true,occurredAt:true,updatedAt:true,debtId:true}})
+      select:{id:true,title:true,category:true,kind:true,amountMinor:true,sourceAccountId:true,occurredAt:true,updatedAt:true,debtId:true,loanId:true}})
   ],{isolationLevel:'RepeatableRead'});
   const records:SearchedEconomicRecord[]=rows.map(x=>({entity,id:x.id,title:x.title,category:x.category,kind:x.kind,
-    debtLinked:Boolean(x.debtId),amountMinor:x.amountMinor.toString(),accountId:x.sourceAccountId,
+    debtLinked:Boolean(x.debtId||x.loanId),amountMinor:x.amountMinor.toString(),accountId:x.sourceAccountId,
     occurredAt:x.occurredAt.toISOString(),updatedAt:x.updatedAt.toISOString()}));
   const hasMore=offset+records.length<total;
   return {records,total,hasMore,nextOffset:hasMore?offset+records.length:null};
