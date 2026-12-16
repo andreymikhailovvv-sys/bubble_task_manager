@@ -112,3 +112,21 @@ test('intro uses durable first actions, not starter tasks, and unlocks once',asy
    assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:{startsWith:'achievement:intro:'}}}),3);
  }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
 });
+
+test('a late manual habit completion fills a missed calendar day in the achievement series',async()=>{
+ const user=await prisma.user.create({data:{email:'late-habit-'+randomUUID()+'@example.test',timeZone:'UTC'}});
+ try{
+   const now=new Date(),date=(offset:number)=>new Date(now.getTime()-offset*86400000);
+   const key=(offset:number)=>date(offset).toISOString().slice(0,10);
+   await prisma.plannerAchievementProgress.create({data:{userId:user.id,level:2,startedAt:date(7)}});
+   const habit=await prisma.habit.create({data:{userId:user.id,name:'Late completion',targetCount:2,createdAt:date(5)}});
+   for(const offset of [3,1])await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:key(offset),amount:2,targetAtCompletion:2,createdAt:date(offset),completedAt:date(offset)}});
+   assert.equal((await getPlannerAchievements(user.id)).habitStreak,1);
+   // Yesterday's record is entered today; a partial target still does not count.
+   for(const amount of [1,1]){
+     await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:key(2),amount,targetAtCompletion:2,createdAt:now,completedAt:now}});
+     const count=await prisma.habitCompletion.count({where:{userId:user.id,habitId:habit.id,dateKey:key(2)}});
+     assert.equal((await getPlannerAchievements(user.id)).habitStreak,count===1?1:2);
+   }
+ }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
+});
