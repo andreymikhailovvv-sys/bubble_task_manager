@@ -60,6 +60,14 @@ export async function readEconomicEntity(tx:Tx,owner:string,entity:EconomicEntit
   if(entity==='debt'){const row=await tx.economicDebt.findFirst({where:{id,userId:owner}});return row?snapshot(entity,row):null;}
   const row=await tx.economicLoan.findFirst({where:{id,userId:owner}});return row?snapshot(entity,row):null;
 }
+// Deletions preserve the full ledger row, including its recurrence template.
+async function deletableOperationSnapshot(tx:Tx,owner:string,id:string):Promise<Snapshot>{
+  const row=await tx.economicOperation.findFirst({where:{id,userId:owner}});
+  if(!row||row.debtId||row.loanId||row.isAdjustment||!['INCOME','EXPENSE','TRANSFER'].includes(row.kind))
+    no('Удаление через ИИ доступно только для обычных операций без связанного обязательства или корректировки.');
+  return {...snapshot('operation',row),createdAt:iso(row.createdAt),
+    recurrenceJson:row.recurrenceJson==null?null:JSON.stringify(row.recurrenceJson),nextRepeatAt:iso(row.nextRepeatAt)};
+}
 const without=(data:Record<string,unknown>,keys:string[]):EconomicAction['payload'] =>
   Object.fromEntries(Object.entries(data).filter(([key])=>keys.includes(key))) as EconomicAction['payload'];
 const dates=(input:unknown)=>input===null||input===undefined?null:new Date(String(input));
@@ -311,11 +319,7 @@ export async function prepareEconomicProposals(owner:string,actions:EconomicActi
   }
   const result:PreparedEconomicProposal[]=[];
   for(const action of actions){
-    const before=action.action!=='create'?await readEconomicEntity(prisma,owner,action.entity,action.targetId!):null;
-    if(action.action==='delete'){
-      const op=await prisma.economicOperation.findFirst({where:{id:action.targetId!,userId:owner}});
-      if(!op||op.debtId||op.loanId||op.isAdjustment||op.recurrenceJson)no('Удаление через ИИ доступно только для обычных операций без повторения и связанного долга или кредита.');
-    }
+    const before=action.action==='delete'?await deletableOperationSnapshot(prisma,owner,action.targetId!):action.action==='update'?await readEconomicEntity(prisma,owner,action.entity,action.targetId!):null;
     if(action.action!=='create'&&!before)no('Запись не найдена или недоступна.');
     if(action.action==='update'&&action.entity==='operation'&&!before)no('Нельзя редактировать долговую операцию.');
     result.push({action,before});
@@ -379,7 +383,10 @@ export async function editEconomicProposal(owner:string,id:string,input:unknown)
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
     if(!['PENDING','APPLIED'].includes(row.status))no('Это предложение нельзя изменить.');
-    if(row.action==='delete')no('Предложение удаления не редактируется. Его можно подтвердить или отклонить.');
+    if(row.action==='delete'){
+      if(same(submitted.expectedPayload,row.payload)&&same(submitted.payload,row.payload))return economicProposalView(row,await economicAccountNames(owner,tx));
+      no('Предложение удаления не редактируется. Его можно подтвердить или отклонить.');
+    }
     if(!same(submitted.expectedPayload,row.payload))
       no('Карточка была изменена в другом окне. Обновите её перед редактированием.');
     const action=canonicalEconomicAction({
@@ -438,14 +445,12 @@ export async function applyEconomicProposal(owner:string,id:string,auto=false,ex
     const action=canonicalEconomicAction({
       entity:row.entity,action:row.action,targetId:row.targetId,payload:row.payload
     });
-    const before=action.action!=='create'
+    const before=action.action==='delete'?await deletableOperationSnapshot(tx,owner,action.targetId!):action.action==='update'
       ? await readEconomicEntity(tx,owner,action.entity,action.targetId!):null;
     if(action.action!=='create'&&(!before||!same(before,row.before)))
       no('Данные изменились после предложения. Обновите запрос, чтобы избежать перезаписи.');
     if(action.action==='delete'){
-      const op=await tx.economicOperation.findFirst({where:{id:action.targetId!,userId:owner}});
-      if(!op||op.debtId||op.loanId||op.isAdjustment||op.recurrenceJson)no('Эту операцию нельзя удалить через ИИ.');
-      await tx.economicOperation.delete({where:{id:op.id,userId:owner}});
+      const op=await tx.economicOperation.delete({where:{id:action.targetId!,userId:owner}});
       const updated=await tx.economicAiProposal.update({where:{id},data:{status:'APPLIED',after:Prisma.JsonNull,appliedEntityId:op.id,autoApplied:false,appliedAt:new Date(),error:null}});
       return economicProposalView(updated,await economicAccountNames(owner,tx));
     }
@@ -490,7 +495,7 @@ export async function undoEconomicProposal(owner:string,id:string,expectedCatego
       if(!old||typeof old.sourceAccountId!=='string'||typeof old.amountMinor!=='string'||typeof old.kind!=='string'||typeof old.title!=='string')no('Нет сохранённой версии операции.');
       const target=typeof old.targetAccountId==='string'?old.targetAccountId:null;
       await owned(tx,owner,[old.sourceAccountId,...(target?[target]:[])]);
-      await tx.economicOperation.create({data:{id:entityId,userId:owner,sourceAccountId:old.sourceAccountId,targetAccountId:target,kind:old.kind,amountMinor:BigInt(old.amountMinor),title:old.title,note:typeof old.note==='string'?old.note:null,category:typeof old.category==='string'?old.category:null,occurredAt:new Date(String(old.occurredAt)),positionsJson:normalizeEconomicPositions(old.positionsJson),calculation:typeof old.calculation==='string'?old.calculation:null}});
+      await tx.economicOperation.create({data:{id:entityId,userId:owner,sourceAccountId:old.sourceAccountId,targetAccountId:target,kind:old.kind,amountMinor:BigInt(old.amountMinor),title:old.title,note:typeof old.note==='string'?old.note:null,category:typeof old.category==='string'?old.category:null,occurredAt:new Date(String(old.occurredAt)),positionsJson:normalizeEconomicPositions(old.positionsJson),calculation:typeof old.calculation==='string'?old.calculation:null,createdAt:old.createdAt?new Date(String(old.createdAt)):undefined,recurrenceJson:typeof old.recurrenceJson==='string'?JSON.parse(old.recurrenceJson) as Prisma.InputJsonValue:Prisma.DbNull,nextRepeatAt:old.nextRepeatAt?new Date(String(old.nextRepeatAt)):null}});
       const updated=await tx.economicAiProposal.update({where:{id},data:{status:'UNDONE',undoneAt:new Date(),error:null}});
       return economicProposalView(updated,await economicAccountNames(owner,tx));
     }
