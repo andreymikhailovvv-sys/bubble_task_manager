@@ -23,7 +23,10 @@ test('desktop task references open above expanded general chat and notification 
     readFile(new URL('../../client/src/styles.css', import.meta.url), 'utf8'),
     readFile(new URL('../../client/src/components/FocusedTaskWindowFrame.tsx', import.meta.url), 'utf8')
   ]);
-  assert.ok(source.includes('<FocusedTaskWindowFrame aiChatOpen={isAiChatOpen} focusModeOpen={isFocusModeOpen}'));
+  const frameOpening=source.match(/<FocusedTaskWindowFrame\s[^>]*>/)?.[0]??'';
+  assert.ok(frameOpening.includes('aiChatOpen={isAiChatOpen}'));
+  assert.ok(frameOpening.includes('focusModeOpen={isFocusModeOpen}'));
+  assert.ok(frameOpening.includes("completed={focusedTask.status==='DONE'"));
   assert.ok(source.includes('embedded={embeddedFocusActive} inlineTarget={embeddedFocusActive ? fullscreenFocusTarget : null}'));
   assert.ok(frame.includes("aiChatOpen ? 'z-[180]' : focusModeOpen ? 'z-[150]' : 'z-40'"));
   assert.match(styles, /\.system-notification-task-button\s*\{[^}]*width:\s*auto;/s);
