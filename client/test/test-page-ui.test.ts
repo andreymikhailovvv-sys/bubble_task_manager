@@ -237,7 +237,7 @@ test('AI composer shares classic attachment tiles, clipboard paste and streaming
   assert.match(mascot, /isThinking/);
 });
 test('subtask completion bar is shared by overview and task listing and today includes subtasks', () => {
-  assert.match(testPage, /const todayTasks = useMemo\(\(\)=>\[\.\.\.rootTasks,\.\.\.subtasks\]\.filter\(task => task\.dueDate && keyOf\(task\.dueDate, timeZone\) === today\),\[rootTasks,subtasks,timeZone,today\]\)/);
+  assert.match(testPage, /const todayTasks = useMemo\(\(\)=>completionItems\(tasks,'today',timeZone,clock\),\[tasks,timeZone,today\]\)/);
   assert.match(testPage, /const subtaskProgress = useMemo/);
   assert.match(testPage, /tp-task-subtask-progress-bar/);
   assert.match(styles, /\.tp-root \.tp-task-subtask-progress-bar/);
@@ -1184,4 +1184,14 @@ test('provider consent is validated on click and linked marks do not alter cente
  assert.match(testPage,/tp-dialog tp-auth-dialog/);
  assert.match(styles,/\.tp-root \.tp-account-heading\{justify-content:flex-start/);
  assert.match(styles,/\.tp-account-heading>\.tp-account-edit\{[^}]*min-height:37px/);
+});
+
+test('completed simplified dialogs use a shared read-only control scope',()=>{
+ const frame=read('../src/components/FocusedTaskWindowFrame.tsx'),lock=read('../src/hooks/useCompletedTaskControls.ts'),sub=read('../src/TestPageSubtaskFocus.tsx');
+ assert.match(testPage,/FocusedTaskWindowFrame completed=\{isDone\(focusTask\)\}/);
+ assert.match(frame,/useCompletedTaskControls\(completed\)/);
+ assert.match(sub,/useCompletedTaskControls\(task.status==='DONE'\)/);
+ assert.match(lock,/node.inert=true/);
+ assert.match(lock,/data-completed-task-allow/);
+ assert.match(testPage,/completedOccurrence\?<div/);
 });
