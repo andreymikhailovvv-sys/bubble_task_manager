@@ -2537,7 +2537,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   }, [focusedTask]);
 
   useEffect(() => {
-    if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return;
+    if (!focusedTask || focusedTask.status==='DONE' || !focusedDraft || focusedDraft.id !== focusedTask.id) return;
     const normalized = {
       ...focusedDraft,
       importance: focusedDraft.importance ?? 3,
