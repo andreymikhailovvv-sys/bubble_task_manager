@@ -1,3 +1,4 @@
+import { timeZoneLabel } from './lib/timeZoneLabel';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { AttachmentStorageSettings, AttachmentStorageSummary, useAttachmentStorage } from './components/AttachmentStorageSettings';
 import { Paperclip } from 'lucide-react';
@@ -132,10 +133,10 @@ export function TestPageSettings({ user, initialProfileOpen=false, initialSectio
         </div>}
         {section==='timezone'&&<div className="tp-setting-row"><div><strong><CalendarClock size={16}/> Часовой пояс</strong><p>Используется в расписаниях, уведомлениях и прогрессе за день.</p></div>
           <CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" ariaLabel="Часовой пояс" value={user.timeZone || 'Europe/Moscow'}
-            options={[...new Set([user.timeZone || 'Europe/Moscow', ...ZONES])].map(value => ({ value, label:value }))}
+            options={[...new Set([user.timeZone || 'Europe/Moscow', ...ZONES])].map(value => ({ value, label:timeZoneLabel(value) }))}
             onChange={value => void saveSetting('timezone', { timeZone: value })}
             disabled={saving === 'timezone'}/>
-          <button className="tp-text-action" type="button" disabled={!!saving} onClick={() => void saveSetting('timezone', { timeZone: 'Europe/Moscow' })}>Сбросить на Москву</button>
+
         </div>}
         {section==='notifications'&&<div className="tp-setting-row"><div><strong><BellRing size={16}/> Уведомления браузера</strong><p>Показываются, только когда ни один из двух режимов Планировыча не виден в браузере. Браузер должен разрешить отправку.</p></div>
           <CustomSelect detachedPopup popupVariant="settings" menuClassName="tp-dropdown-menu" ariaLabel="Уведомления браузера" value={user.browserNotificationsEnabled === false ? 'disabled' : 'enabled'}
