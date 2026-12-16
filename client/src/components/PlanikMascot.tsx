@@ -359,6 +359,23 @@ export const PlanikMascot = memo(function PlanikMascot({
           <text x="130" y="101.5" textAnchor="middle" fill="#fff" fontFamily="Inter,Arial,sans-serif"
             fontWeight="800" fontSize={badgeNumber > 99 ? 15 : badgeNumber > 9 ? 19 : 22}>{badgeText}</text>
         </g>
+        {cinema==='jedi'&&mode==='clearing'&&<g className="jedi-notification-force" pointerEvents="none">
+          <g className="jedi-force-arm">
+            <path d="M301 194Q323 191 342 168" fill="none" stroke="#45301f" strokeWidth="23" strokeLinecap="round"/>
+            <path d="M301 194Q323 191 342 168" fill="none" stroke="#96724f" strokeWidth="17" strokeLinecap="round"/>
+            <g className="jedi-force-aura" fill="none" stroke="#8bdcff">
+              <circle cx="342" cy="168" r="15" strokeWidth="2" opacity=".8"/>
+              <circle cx="342" cy="168" r="23" strokeWidth="1.5" opacity=".4"/>
+              <path d="M327 147Q346 139 359 155M327 184Q347 194 361 175" strokeWidth="2" strokeLinecap="round"/>
+            </g>
+            <circle cx="342" cy="168" r="10" fill="#b2aaff" stroke="#7772b3" strokeWidth="1.3"/>
+            <path d="M339 162l-3 6m7-7-2 7m6-4-1 6" stroke="#e2deff" strokeWidth="1.6" strokeLinecap="round"/>
+          </g>
+          <g className="jedi-force-badge">
+            <circle cx="130" cy="94" r="21" fill="#f43f5e" stroke="#fff" strokeWidth="3.5"/>
+            <text x="130" y="101.5" textAnchor="middle" fill="#fff" fontWeight="800" fontSize={badgeNumber>99?15:badgeNumber>9?19:22}>{badgeText}</text>
+          </g>
+        </g>}
         {ninja && mode === 'clearing' && <g className="ninja-notification-throw" pointerEvents="none">
           {[{ color: '#9693d5', width: 20 }, { color: '#35394f', width: 16 }].map(({color, width}) =>
             <path key={width} d="M132 190 Q135 219 150 224" stroke={color} strokeWidth={width} strokeLinecap="round" fill="none">
