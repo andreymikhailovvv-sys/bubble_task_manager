@@ -329,6 +329,7 @@ export function TaskEditor({
   notesInlineTarget,
 }: Props) {
   const isEditing = Boolean(task?.id);
+  const completedTask=task?.status==='DONE'&&(task.taskType??'TASK')==='TASK';
   const isEventEditor = editorType === "event" || task?.taskType === "EVENT";
   const [form, setForm] = useState<Partial<Task>>({
     importance: 3,
@@ -518,7 +519,7 @@ export function TaskEditor({
   };
 
   useEffect(() => {
-    if (!isEditing || !task?.id || !onAutoSave || !autosaveSignatureRef.current) return;
+    if (completedTask || !isEditing || !task?.id || !onAutoSave || !autosaveSignatureRef.current) return;
     const baseline = JSON.parse(autosaveSignatureRef.current) as Partial<Task>;
     const patch = taskEditorChangedFields(baseline, form);
     if (autosaveTimeoutRef.current) {
@@ -799,6 +800,7 @@ export function TaskEditor({
   };
 
   const closeEditor = async () => {
+    if(completedTask){onCancel();return;}
     if (autosaveTimeoutRef.current) {
       clearTimeout(autosaveTimeoutRef.current);
       autosaveTimeoutRef.current = null;
@@ -829,6 +831,7 @@ export function TaskEditor({
   };
 
   const submitManualSave = async () => {
+    if(completedTask){onCancel();return;}
     if (autosaveTimeoutRef.current) { clearTimeout(autosaveTimeoutRef.current); autosaveTimeoutRef.current=null; }
     if (!(form.title ?? "").trim()) {
       setTitleError(
@@ -885,18 +888,18 @@ export function TaskEditor({
 
   return (
     <>
-    <TaskEditorFrame onClose={() => void closeEditor()} inlineTarget={inlineTarget} showPlanik={!task?.id && !externalSubtask}
+    <TaskEditorFrame completed={completedTask} onClose={() => void closeEditor()} inlineTarget={inlineTarget} showPlanik={!task?.id && !externalSubtask}
       className={`task-edit-shell focused-task-editor-shell relative ${externalSubtask ? "work-subtask-original-editor" : ""} ${externalReadOnly ? "work-subtask-readonly" : ""} ${isEventEditor ? "h-[min(590px,calc(100vh-24px))]" : isSubtask ? (titleRows === 3 ? "h-[min(630px,calc(100dvh-24px))]" : "h-[min(560px,calc(100dvh-24px))]") : "h-[min(760px,calc(100dvh-24px))]"} w-full max-w-3xl overflow-hidden rounded-[2.3rem] border bg-white p-5 shadow-2xl`}>
         <button
           type="button"
           className="focused-task-icon-button focused-task-calendar-like-button absolute right-5 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition"
           onClick={() => void closeEditor()}
-          aria-label="Закрыть окно"
+          aria-label="Закрыть окно" data-completed-task-allow
         >
           <X size={18} />
         </button>
         {isEditing && task?.id ? <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-14 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" onClick={() => setIsCalendarExportOpen(true)} title="Добавить в календарь" aria-label="Добавить задачу в календарь"><CalendarPlus size={17} /></button> : null}
-        {isEditing&&!externalReadOnly&&<button type="button" className="success-button absolute right-24 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" aria-label="Сохранить и закрыть" title="Сохранить и закрыть" onClick={()=>void submitManualSave()}><Check size={18}/></button>}
+        {isEditing&&!externalReadOnly&&<button type="button" className="success-button absolute right-24 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" aria-label="Сохранить и закрыть" title="Сохранить и закрыть" data-completed-task-allow onClick={()=>void submitManualSave()}><Check size={18}/></button>}
         <main className="focus-main-card task-edit-card flex h-full min-h-0 flex-col overflow-hidden rounded-[2rem] bg-white p-3">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-500">
             {isEventEditor
@@ -1447,7 +1450,7 @@ export function TaskEditor({
                   <button
                     type="button"
                     className="success-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
-                    onClick={() => onComplete?.()}
+                    data-completed-task-allow onClick={() => onComplete?.()}
                   >
                     <CheckCircle2 size={16} />
                     Выполнить
@@ -1503,7 +1506,7 @@ export function TaskEditor({
               </button>
             </div>
           ) : null}
-          {isEditing && isSubtask ? (
+          {isEditing && (isSubtask||completedTask) ? (
             <div className="task-edit-subtask-footer mt-2 flex shrink-0 gap-2 border-t border-violet-100 pt-3">
               <button
                 type="button"
@@ -1511,7 +1514,7 @@ export function TaskEditor({
                 onClick={() => onComplete?.()}
               >
                 <CheckCircle2 size={16} />
-                {task?.status === 'DONE' ? 'Вернуть' : 'Выполнить'}
+                {task?.status === 'DONE' ? 'Вернуть в работу' : 'Выполнить'}
               </button>
               <button
                 type="button"
