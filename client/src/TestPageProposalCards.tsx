@@ -199,7 +199,7 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
     <div className="tp-proposal-actions">
       {['PENDING','APPLIED'].includes(proposal.status)&&proposal.operations.some(x=>x.editable)&&
         <button type="button" className="tp-secondary tp-action-edit" disabled={busy} onClick={()=>setEditing(true)}><Pencil size={15}/> Изменить</button>}
-      {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy||(checkup&&!selected.length)} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
+      {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy||(checkup&&!selected.length)} onClick={()=>void act('approve')}><Check size={15}/>{proposal.action==='delete'?'Удалить':'Принять'}</button>
         <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
       {proposal.status==='APPLIED'&&!proposal.operations.some(item=>item.type.startsWith('goal_'))&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
     </div>
@@ -284,13 +284,13 @@ export function TestPageFinanceProposal({initial,onApplied}:{initial:EconomicAiP
   };
   return <div className="tp-proposal tp-finance-proposal" data-test-finance-proposal={proposal.id}>
     <div className="tp-proposal-head"><Coins size={19}/><div><strong>{proposal.entity==='operation'?'Финансовая операция':'Изменение финансов'}</strong><small>{statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
-    <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':'Редактирование'}</small><strong>{proposal.title}</strong>
+    <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':proposal.action==='delete'?'Удаление':'Редактирование'}</small><strong>{proposal.title}</strong>
       {proposal.description&&<span>{proposal.description}</span>}
       {(proposal.details||[]).slice(0,5).map((detail,i)=><span key={i}>{detail}</span>)}
     </div></div></div>
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}
     <div className="tp-proposal-actions">
-      {['PENDING','APPLIED'].includes(proposal.status)&&<button className="tp-secondary tp-action-edit" onClick={()=>setEditing(true)} disabled={busy}><Pencil size={15}/>Изменить</button>}
+      {proposal.action!=='delete'&&['PENDING','APPLIED'].includes(proposal.status)&&<button className="tp-secondary tp-action-edit" onClick={()=>setEditing(true)} disabled={busy}><Pencil size={15}/>Изменить</button>}
       {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
         <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
       {proposal.status==='APPLIED'&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
