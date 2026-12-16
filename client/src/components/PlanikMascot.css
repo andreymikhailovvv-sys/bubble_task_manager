@@ -802,3 +802,13 @@ body[data-theme='dark'] .planik-rating-gain-label{background-image:linear-gradie
 .planik-mascot .planik-rating-orb .planik-rating-complete-check{position:static;width:32px;height:32px;color:#20b99a;animation:planik-rating-check-in .25s ease-out both}
 @keyframes planik-rating-check-in{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.planik-mascot .planik-rating-orb .planik-rating-complete-check{animation:none}}
+
+/* Jedi clears the badge without touching it. Character's left arm = viewer's right. */
+.planik-mascot[data-skin="jedi"][data-mode="clearing"] :is(.planik-notif-static,.planik-notif-take-arm,.planik-notif-flying,.planik-notif-whoosh){display:none}
+.jedi-force-arm{transform-origin:301px 194px;animation:jedi-force-arm 1.66s ease-in-out both}
+.jedi-force-aura{transform-origin:342px 168px;animation:jedi-force-aura 1.66s ease-in-out both}
+.jedi-force-badge{transform-origin:130px 94px;animation:jedi-force-badge 1.66s cubic-bezier(.3,.1,.35,1) both}
+@keyframes jedi-force-arm{0%{transform:rotate(70deg);opacity:0}12%{opacity:1}32%{transform:rotate(-25deg)}53%{transform:rotate(5deg)}80%{opacity:1}100%{transform:rotate(70deg);opacity:0}}
+@keyframes jedi-force-aura{0%,18%{opacity:0;transform:scale(.6)}35%{opacity:.7;transform:scale(1)}55%{opacity:.85;transform:scale(1.2)}75%,100%{opacity:0;transform:scale(1.5)}}
+@keyframes jedi-force-badge{0%,33%{transform:translate(0,0) rotate(0);opacity:1}49%{transform:translate(-9px,-15px) rotate(-8deg);opacity:1}78%{transform:translate(-120px,-38px) rotate(-75deg);opacity:0}100%{transform:translate(-145px,-55px) rotate(-100deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.jedi-notification-force{display:none}}
