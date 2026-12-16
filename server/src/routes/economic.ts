@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { operationRecurrenceData } from '../services/economic-operation-recurrence.service.js';
 import { normalizeEconomicPositions, normalizeEconomicCalculation } from '../lib/economic-operation-details.js';
 import { Router, type Request, type Response } from 'express';
@@ -632,9 +631,12 @@ for(const type of ['debts','loans'] as const){
   economicRouter.post('/'+type+'/:id/payments',asyncHandler(async(req,res)=>{
     const owner=userId(req),amount=money(req.body?.amountMinor);
     const accountId=typeof req.body?.accountId==='string'?req.body.accountId:'';
-    if(!amount||!accountId){error(res,'Укажите сумму и счёт');return;}
+    const paymentId=typeof req.body?.paymentId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.body.paymentId)?'payment-'+req.body.paymentId:undefined;
+    if(!amount||!accountId||!paymentId){error(res,'Укажите сумму и счёт');return;}
     try{
       await prisma.$transaction(async tx=>{
+        const existing=await tx.economicOperation.findUnique({where:{id:paymentId}});
+        if(existing){if(existing.userId!==owner||existing.sourceAccountId!==accountId||existing.amountMinor!==amount||(type==='debts'?existing.debtId!==req.params.id:existing.loanId!==req.params.id))throw new EconomicActionError('Идентификатор платежа уже используется.');return;}
         const account=await tx.economicAccount.findFirst({where:{id:accountId,userId:owner}});
         if(!account)throw new EconomicActionError('Счёт не найден',404);
         if(type==='debts'){
@@ -643,8 +645,8 @@ for(const type of ['debts','loans'] as const){
           const paid=debt.paidMinor+amount;
           if(debt.isClosed||paid>debt.amountMinor)throw new EconomicActionError('Платёж превышает остаток долга.');
           const direction=debt.direction as EconomicDebtDirection;
-          await tx.economicOperation.create({data:{userId:owner,sourceAccountId:accountId,debtId:debt.id,
-            debtPhase:'PAYMENT:'+randomUUID(),amountMinor:amount,kind:debtOperationKind(direction,'SETTLEMENT'),
+          await tx.economicOperation.create({data:{id:paymentId,userId:owner,sourceAccountId:accountId,debtId:debt.id,
+            debtPhase:'PAYMENT:'+paymentId,amountMinor:amount,kind:debtOperationKind(direction,'SETTLEMENT'),
             title:debtOperationTitle(direction,'SETTLEMENT',debt.counterparty),category:'Долги'}});
           await tx.economicDebt.update({where:{id:debt.id},data:{paidMinor:paid,isClosed:paid===debt.amountMinor}});
         }else{
@@ -652,7 +654,7 @@ for(const type of ['debts','loans'] as const){
           if(!loan)throw new EconomicActionError('Кредит не найден',404);
           const total=loanTotalMinor(loan.principalMinor,loan.annualRateBps,loan.termMonths),paid=loan.paidMinor+amount;
           if(loan.isClosed||paid>total)throw new EconomicActionError('Платёж превышает расчётный остаток кредита.');
-          await tx.economicOperation.create({data:{userId:owner,sourceAccountId:accountId,loanId:loan.id,amountMinor:amount,
+          await tx.economicOperation.create({data:{id:paymentId,userId:owner,sourceAccountId:accountId,loanId:loan.id,amountMinor:amount,
             kind:'DEBT_REPAID',title:'Погашение кредита: '+loan.name,category:'Кредиты'}});
           await tx.economicLoan.update({where:{id:loan.id},data:{paidMinor:paid,isClosed:paid===total}});
         }
