@@ -41,7 +41,7 @@ import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
 import { findEconomicRecordsPage } from './economic-ai-record-search.service.js';
 import { EconomicActionError, parseEconomicToolActions } from './economic-ai-action-validation.service.js';
-import { applyEconomicProposal, prepareEconomicProposals, saveEconomicProposals, getEconomicProposalView, type PreparedEconomicProposal } from './economic-ai-proposals.service.js';
+import { applyEconomicProposal, prepareEconomicProposals, saveEconomicProposals, listEconomicProposalViews, getEconomicProposalView, type PreparedEconomicProposal } from './economic-ai-proposals.service.js';
 
 /**
  * A dedicated reply-preparation tool for owner-authenticated managed assistant
@@ -1288,8 +1288,7 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
       // The same Economic proposal views used by the dedicated financial chat
       // must travel with this exact general-chat reply, not as a link to Overview.
       // Read again after auto-apply so the inline chips have authoritative status.
-      economicProposals=await Promise.all(saved.map(item=>
-        getEconomicProposalView(input.userId,item.id)));
+      economicProposals=saved[0]?.messageId?await listEconomicProposalViews(input.userId,saved[0].messageId):[];
       financialResult=autoApply&&failed===0
         ? 'Финансовые изменения внесены: '+applied+'. Карточки доступны прямо под ответом.'
         : 'Подготовлено финансовых изменений: '+saved.length+
