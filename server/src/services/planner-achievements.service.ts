@@ -115,7 +115,8 @@ export async function getPlannerAchievements(userId:string){
    const rows=await tx.habitCompletion.findMany({where:{userId,source:'MANUAL',habitId:{in:[...activeHabitIds]},completedAt:{lte:now},dateKey:{lte:today}},select:{habitId:true,dateKey:true,amount:true,targetAtCompletion:true,createdAt:true,completedAt:true,habit:{select:{recurrenceType:true,weekdays:true,intervalDays:true,createdAt:true}}}});
    const historical=new Map<string,{day:Day;amount:number;target:number}>();
    for(const row of rows){
-     if(localKey(row.createdAt,tz)!==row.dateKey||localKey(row.completedAt,tz)!==row.dateKey)continue;
+     // A manual completion belongs to its selected calendar day, even when logged later.
+     if(row.dateKey<localKey(row.habit.createdAt,tz))continue;
      const key=row.habitId+':'+row.dateKey;
      const day:Day={habitId:row.habitId,dateKey:row.dateKey,recurrenceType:row.habit.recurrenceType,weekdays:row.habit.weekdays,intervalDays:row.habit.intervalDays,origin:localKey(row.habit.createdAt,tz)};
      if(!scheduled(dayNumber(day.dateKey),day))continue;
