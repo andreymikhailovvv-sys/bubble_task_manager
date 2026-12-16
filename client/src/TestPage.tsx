@@ -442,14 +442,14 @@ export default function TestPage() {
     return operation;
   }, []);
   useEffect(() => {
-    if (!focusTask || testTaskDialog?.task?.id === focusTask.id || focusDescription === (focusTask.description || '')) return;
+    if (!focusTask || isDone(focusTask) || testTaskDialog?.task?.id === focusTask.id || focusDescription === (focusTask.description || '')) return;
     const id = focusTask.id;
     focusSaveTimer.current = window.setTimeout(() => {
       focusSaveTimer.current = undefined;
       void persistFocusDescription(id, focusDescription).catch(cause => setError(errorText(cause)));
     }, 900);
     return () => window.clearTimeout(focusSaveTimer.current);
-  }, [focusDescription, focusId, focusTask?.description, testTaskDialog?.task?.id, persistFocusDescription]);
+  }, [focusDescription, focusId, focusTask?.status, focusTask?.description, testTaskDialog?.task?.id, persistFocusDescription]);
   const editFocusDescription = (next: string) => {focusDescriptionRef.current=next;setFocusDescription(next);};
   const saveFocusDescription = async () => {
     // The editor flushes buffered keystrokes on pointerdown. Read its
