@@ -59,14 +59,16 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
     return operation;
   };
   useEffect(()=>{
+    if(task.status==='DONE')return;
     saveTimer.current=window.setTimeout(()=>{
       saveTimer.current=undefined;
       void persist(description).catch(cause=>setError(cause instanceof Error?cause.message:'Не удалось сохранить описание.'));
     },900);
     return()=>window.clearTimeout(saveTimer.current);
-  },[description]);
+  },[description,task.status]);
   const flush=async()=>{
     window.clearTimeout(saveTimer.current);
+    if(task.status==='DONE')return;
     let snapshot=descriptionRef.current;
     do{
       snapshot=descriptionRef.current;
@@ -112,7 +114,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
           <Settings2 size={15}/> Редактировать описание
         </button><TestPageFocusAttachments key={task.id} taskId={task.id} readOnly={task.status==='DONE'}/></div>
       </div>
-      <TestPageWindowPresence>{notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
+      <TestPageWindowPresence>{notesOpen&&task.status!=='DONE'&&<NotesEditor heading="Описание подзадачи" value={description}
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
         showSaveAction onClose={()=>void navigate(()=>setNotesOpen(false))}/>}</TestPageWindowPresence>
       <div className="tp-focus-actions">
