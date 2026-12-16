@@ -84,6 +84,7 @@ test('Economic AI applies and reverses real PostgreSQL ledger changes without cr
     await prisma.economicOperation.delete({where:{id:deletionTarget.id}});
 
     // Independent payments preserve account history and cannot be duplicated.
+    {
     const paymentAccount=await prisma.economicAccount.create({data:{userId:a.id,name:'Для платежей',openingBalanceMinor:100000n}});
     const debt=await prisma.economicDebt.create({data:{userId:a.id,direction:'OWE',counterparty:'Тест',amountMinor:100000n,postedToAccount:false}});
     const paymentId='payment-'+randomUUID();
@@ -104,6 +105,7 @@ test('Economic AI applies and reverses real PostgreSQL ledger changes without cr
     await prisma.economicDebt.delete({where:{id:debt.id}});
     await prisma.economicLoan.delete({where:{id:loan.id}});
     await prisma.economicAccount.delete({where:{id:paymentAccount.id}});
+    }
 
     // Pending chip can be edited before first approval.
     const pending=await propose(a.id,action('operation','create',{
