@@ -16,8 +16,8 @@ test('website descriptions remain editable HTML without a preview-to-textarea sw
   assert.match(entry, /richInlineEditing\?: boolean/);
   assert.match(entry, /if \(richInlineEditing\) \{/);
   assert.match(entry, /return <InlineRichDescriptionEditor/);
-  assert.match(focus, /<TaskDescriptionInput\s+key=\{focusedTask\.id\}\s+richInlineEditing/);
-  assert.match(editor, /<TaskDescriptionInput\s+key=\{task\?\.id \?\? 'new-task'\}\s+richInlineEditing\s+readOnly=\{externalReadOnly\}/);
+  assert.match(focus, /<TaskDescriptionInput\s+key=\{focusedTask\.id\}\s+readOnly=\{focusedTask\.status==='DONE'\}\s+richInlineEditing/);
+  assert.match(editor, /<TaskDescriptionInput\s+key=\{task\?\.id \?\? 'new-task'\}\s+richInlineEditing\s+readOnly=\{externalReadOnly\|\|completedTask\}/);
   assert.doesNotMatch(mini, /richInlineEditing/);
 
   // Native contentEditable keeps the DOM selection at the user's actual click.
