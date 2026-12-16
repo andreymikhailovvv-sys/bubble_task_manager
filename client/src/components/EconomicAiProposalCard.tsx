@@ -55,6 +55,7 @@ async function read<T>(path:string,method:'GET'|'POST'|'PUT'='GET',body?:unknown
   return json;
 }
 function editable(proposal:EconomicAiProposal):Payload{
+  if(proposal.action==='delete')return {};
   const incoming=proposal.payload??{};
   // Show the full operation so account/category can be corrected even when
   // the AI originally proposed changing just one field.
@@ -123,7 +124,7 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     try{
       const path='/proposals/'+encodeURIComponent(proposal.id);
       let updated=proposal;
-      if(action==='approve'||action==='revise'){
+      if((action==='approve'||action==='revise')&&proposal.action!=='delete'){
         const payload=normalizedDraft(draft,editable(proposal));
         // Never alter the original object in place: the server checks the
         // previous payload to reject edits from an outdated tab.
@@ -162,7 +163,7 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
   // Shared with the native card: the action heading stays above, while the
   // operation description belongs INSIDE the single editable detail tile.
   const innerLabel=proposal.entity==='operation'
-    ? (proposal.action==='create'?'Новая операция':'Изменение операции')
+    ? (proposal.action==='create'?'Новая операция':proposal.action==='delete'?'Удаление операции':'Изменение операции')
     : proposal.entity==='account'?(proposal.action==='create'?'Новый счёт':'Изменение счёта')
     : proposal.entity==='category'?(proposal.action==='create'?'Новая категория':'Изменение категории')
     : proposal.entity==='loan'?(proposal.action==='create'?'Новый кредит':'Изменение кредита')
@@ -258,16 +259,16 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     {proposal.status==='PENDING'&&entries.length>0?<button type="button" className="econ-finance-edit-link" disabled={busy} onClick={openEditor}><Pencil size={13}/>Изменить поля</button>:null}
     {proposal.status==='PENDING'&&<div className="econ-finance-proposal-actions">
       <button type="button" className="econ-finance-primary" disabled={busy} onClick={()=>void act('approve')}>
-        {busy?<Loader2 className="econ-spin" size={15}/>:<Check size={15}/>}Применить
+        {busy?<Loader2 className="econ-spin" size={15}/>:<Check size={15}/>}{proposal.action==='delete'?'Удалить':'Применить'}
       </button>
       <button type="button" className="econ-finance-secondary" disabled={busy} onClick={()=>void act('reject')}>
         <X size={14}/>Отклонить
       </button>
     </div>}
     {applied&&<div className="econ-finance-proposal-actions">
-      <button type="button" className="econ-finance-primary" disabled={busy} onClick={openEditor}>
+      {proposal.action!=='delete'&&<button type="button" className="econ-finance-primary" disabled={busy} onClick={openEditor}>
         {busy?<Loader2 className="econ-spin" size={15}/>:<Pencil size={15}/>}Изменить
-      </button>
+      </button>}
       <button type="button" className="econ-finance-secondary econ-finance-undo" disabled={busy} onClick={()=>void act('undo')}>
         {busy?<Loader2 className="econ-spin" size={14}/>:<RotateCcw size={14}/>}Отменить
       </button>
