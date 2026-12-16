@@ -199,7 +199,7 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
     <div className="tp-proposal-actions">
       {['PENDING','APPLIED'].includes(proposal.status)&&proposal.operations.some(x=>x.editable)&&
         <button type="button" className="tp-secondary tp-action-edit" disabled={busy} onClick={()=>setEditing(true)}><Pencil size={15}/> Изменить</button>}
-      {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy||(checkup&&!selected.length)} onClick={()=>void act('approve')}><Check size={15}/>{proposal.action==='delete'?'Удалить':'Принять'}</button>
+      {proposal.status==='PENDING'&&<><button className="tp-primary tp-action-complete" disabled={busy||(checkup&&!selected.length)} onClick={()=>void act('approve')}><Check size={15}/>Принять</button>
         <button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></>}
       {proposal.status==='APPLIED'&&!proposal.operations.some(item=>item.type.startsWith('goal_'))&&<button className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><RotateCcw size={15}/>Отменить</button>}
     </div>
