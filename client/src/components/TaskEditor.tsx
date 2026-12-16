@@ -1447,7 +1447,7 @@ export function TaskEditor({
                     data-completed-task-allow onClick={() => onComplete?.()}
                   >
                     <CheckCircle2 size={16} />
-                    Выполнить
+                    {completedTask?'Вернуть в работу':'Выполнить'}
                   </button>
                   <button
                     className="danger-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
@@ -1500,12 +1500,12 @@ export function TaskEditor({
               </button>
             </div>
           ) : null}
-          {isEditing && (isSubtask||completedTask) ? (
+          {isEditing && isSubtask ? (
             <div className="task-edit-subtask-footer mt-2 flex shrink-0 gap-2 border-t border-violet-100 pt-3">
               <button
                 type="button"
                 className="success-button inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
-                onClick={() => onComplete?.()}
+                data-completed-task-allow onClick={() => onComplete?.()}
               >
                 <CheckCircle2 size={16} />
                 {task?.status === 'DONE' ? 'Вернуть в работу' : 'Выполнить'}
@@ -1523,7 +1523,7 @@ export function TaskEditor({
           ) : null}
         </main>
     </TaskEditorFrame>
-    {!externalSubtask && isEditing && task?.id ? <CalendarExportDialog item={{ id: task.id, title: form.title ?? task.title, description: form.description, location: form.location, dueDate: form.dueDate }} isOpen={isCalendarExportOpen} onClose={() => setIsCalendarExportOpen(false)} onSaveBeforeExport={flushEditorAutosave} openExternalUrl={(url) => window.open(url, '_blank', 'noopener,noreferrer')} timeZone={timeZone} timelineTasks={timelineTasks} /> : null}
+    {!externalSubtask && !completedTask && isEditing && task?.id ? <CalendarExportDialog item={{ id: task.id, title: form.title ?? task.title, description: form.description, location: form.location, dueDate: form.dueDate }} isOpen={isCalendarExportOpen} onClose={() => setIsCalendarExportOpen(false)} onSaveBeforeExport={flushEditorAutosave} openExternalUrl={(url) => window.open(url, '_blank', 'noopener,noreferrer')} timeZone={timeZone} timelineTasks={timelineTasks} /> : null}
     </>
   );
 }
