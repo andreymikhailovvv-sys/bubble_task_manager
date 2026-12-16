@@ -35,7 +35,7 @@ export const FINANCE_TOOL = {
   type: 'function', name: 'propose_economic_changes',
   description: 'Предложить создание или изменение счетов, операций, категорий, долгов и банковских кредитов. Действия только подготавливаются в чипах и по умолчанию НЕ выполняются, пользователь подтверждает. Обычно максимум 5 действий; до 100 при обновлении только категории разных операций.',
   parameters: { type: 'object', properties: {
-    actions_json: { type: 'string', description: 'JSON-массив из 1–5 объектов (до 100 для update operation с payload только category и уникальными targetId): entity (account|operation|category|debt|loan), action (create|update), targetId (null для create, id из контекста для update), payload с разрешёнными полями. Все суммы задаются в КОПЕЙКАХ десятичной строкой. Поля для account: name, balanceMinor (текущий баланс); старый openingBalanceMinor допустим только для совместимости. operation: kind, amountMinor, sourceAccountId, targetAccountId, title, category, note, occurredAt, positionsJson (JSON-массив объектов name и amountMinor, строка или массив), calculation (исходное арифметическое выражение). Явно названную пользователем новую категорию передавай в category (до 60 символов); при применении она создаётся вместе с операцией. category: kind, name (для update только name). debt: direction, counterparty, amountMinor, paidMinor, note, dueAt, postedToAccount, accountId. loan: name, lender, principalMinor, paidMinor, annualRateBps (базисные пункты, например 15% = 1500), termMonths, startDate, monthlyPaymentOverrideMinor, paymentDate, remindersEnabled, isClosed. Не придумывать ID и обязательные сведения.' }
+    actions_json: { type: 'string', description: 'JSON-массив из 1–5 объектов (до 100 для update operation с payload только category и уникальными targetId): entity (account|operation|category|debt|loan), action (create|update|delete), targetId (null для create, id из контекста для update/delete); delete только для обычной operation с пустым payload, всегда ручное подтверждение, payload с разрешёнными полями. Все суммы задаются в КОПЕЙКАХ десятичной строкой. Поля для account: name, balanceMinor (текущий баланс); старый openingBalanceMinor допустим только для совместимости. operation: kind, amountMinor, sourceAccountId, targetAccountId, title, category, note, occurredAt, positionsJson (JSON-массив объектов name и amountMinor, строка или массив), calculation (исходное арифметическое выражение). Явно названную пользователем новую категорию передавай в category (до 60 символов); при применении она создаётся вместе с операцией. category: kind, name (для update только name). debt: direction, counterparty, amountMinor, paidMinor, note, dueAt, postedToAccount, accountId. loan: name, lender, principalMinor, paidMinor, annualRateBps (базисные пункты, например 15% = 1500), termMonths, startDate, monthlyPaymentOverrideMinor, paymentDate, remindersEnabled, isClosed. Не придумывать ID и обязательные сведения.' }
   }, required: ['actions_json'], additionalProperties: false }, strict: true
 };
 export const FINANCE_LOOKUP_TOOL = {
@@ -131,7 +131,7 @@ export async function answerEconomicAssistant(input: {
     'Для CREDIT_CARD currentBalanceMinor означает доступный кредитный лимит, а не собственные деньги. Операции isAdjustment=true отражают исправление остатка и не являются обычными доходами или расходами.',
     'При изменении баланса счёта используй поле balanceMinor, которое означает текущий баланс с учётом уже записанных операций. Не используй openingBalanceMinor для нового действия.',
     'Если пользователь создаёт кредитную карту, укажи accountType=CREDIT_CARD, creditLimitMinor (общий лимит), balanceMinor (доступный остаток). Не путай остаток лимита с задолженностью. Для обычного счёта accountType=STANDARD.',
-    'Если пользователь просит создать или изменить финансовую запись и все обязательные сведения известны, вызови propose_economic_changes.',
+    'Если пользователь просит создать, изменить или удалить обычную финансовую запись и все обязательные сведения известны, вызови propose_economic_changes.',
     'Для операций допустимы INCOME, EXPENSE и TRANSFER. Для долгов direction OWE (я должен) и OWED_TO_ME (мне должны).',
     'При записи покупки или расхода ОБЯЗАТЕЛЬНО подбирай наиболее подходящую категорию из категорий пользователя в финансовом контексте, передавай её точное имя в поле category. Если пользователь явно назвал категорию, используй именно её название в поле category, даже когда её ещё нет. При подтверждении операции сервер создаст отсутствующую категорию соответствующего типа и запишет операцию в неё атомарно; отдельный чип категории не нужен. Не заменяй явно названную категорию похожей. Если пользователь категорию не указал, выбирай существующую подходящую; если такой нет, оставь category=null.',
     'Если пользователь отправил фото чека, квитанции, подтверждения оплаты или скриншот покупки, самостоятельно распознай товар/услугу, сумму, валюту и дату и предложи карточку записи финансовой операции через propose_economic_changes (расход или другой вид по смыслу). Если на чеке несколько покупок, предложи одну операцию на итоговую сумму чека и передай распознанные строки в positionsJson: [{"name":"Название товара","amountMinor":"12345"}]. Указывай фактическую сумму каждой строки, скидки отдельной отрицательной позицией при наличии. Не придумывай неразборчивые позиции и не создавай на них отдельные операции. Подбери существующую категорию и счёт из контекста; если нельзя надёжно определить сумму, владельца счёта или факт оплаты, уточни, ничего не придумывай. Не путай сумму сдачи, скидки и итог оплаты. Не утверждай, что запись уже сделана до применения чипа.',
@@ -190,7 +190,7 @@ export async function answerEconomicAssistant(input: {
         const args = JSON.parse(financeCall.arguments || '{}') as { actions_json?: unknown };
         proposed = await prepareEconomicProposals(input.owner,parseEconomicToolActions(args.actions_json));
         const stale=proposed.find(item=>{
-          if(item.action.action!=='update')return false;
+          if(item.action.action==='create')return false;
           const old=item.before;
           if(!old)return true;
           const key=item.action.entity+':'+item.action.targetId;
@@ -295,6 +295,7 @@ export async function answerEconomicAssistant(input: {
     inform('applying_finances');
     const initial=await listEconomicProposalViews(input.owner,saved.id);
     for(const item of initial) {
+      if(item.action==='delete')continue;
       try { await applyEconomicProposal(input.owner,item.id,true); }
       catch (cause) {
         const message=cause instanceof Error?cause.message:'Неизвестная ошибка';
