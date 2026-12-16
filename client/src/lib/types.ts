@@ -29,6 +29,8 @@ export type Task = {
   location?: string | null;
   notifyBeforeMinutes?: number | null;
   isRecurring?: boolean;
+  /** Original due dates of completed recurring slots, not the next active slot. */
+  completedRecurringDueDates?: string[];
   recurrenceText?: string | null;
   recurrenceJson?: Record<string, unknown> | null;
   recurrenceSummary?: string | null;
