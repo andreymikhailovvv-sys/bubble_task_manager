@@ -48,7 +48,7 @@ jobs:
         run: node --import tsx --test server/test/mascot-wardrobe.test.ts server/test/mascot-accessories.test.ts
       - name: Verify experimental Test Page routing and shared planner components
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test client/test/test-page-ui.test.ts client/src/lib/simpleTaskFilters.test.ts client/src/lib/simpleQuickHistory.test.ts client/src/lib/testPageCalendar.test.ts client/src/lib/testPageDeadlines.test.ts client/src/lib/plannerWorkspaceMode.test.ts server/test/planner-achievements.test.ts server/test/planner-achievements-v2.test.ts server/test/planner-achievement-metrics.test.ts server/test/planner-strike.test.ts client/src/lib/achievementChanges.test.ts
+        run: node --import tsx --test client/test/test-page-ui.test.ts client/src/lib/completionStatistics.test.ts client/src/lib/timeZoneLabel.test.ts client/src/lib/simpleTaskFilters.test.ts client/src/lib/simpleQuickHistory.test.ts client/src/lib/testPageCalendar.test.ts client/src/lib/testPageDeadlines.test.ts client/src/lib/plannerWorkspaceMode.test.ts server/test/planner-achievements.test.ts server/test/planner-achievements-v2.test.ts server/test/planner-achievement-metrics.test.ts server/test/planner-strike.test.ts client/src/lib/achievementChanges.test.ts
       - name: Verify modular Test Main Page and responsive grid geometry
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test client/test/test-main-page-ui.test.ts client/src/lib/testMainGrid.test.ts
@@ -97,7 +97,7 @@ jobs:
             sleep 1
           done
           cd server && ../node_modules/.bin/prisma migrate deploy && cd ..
-          node --import tsx --test server/test/economic-ai-proposals.integration.test.ts server/test/ai-task-chip-edit.integration.test.ts server/test/admin-subscription.integration.test.ts server/test/planner-achievements.integration.test.ts server/test/personal-task-s3.integration.test.ts
+          node --import tsx --test server/test/economic-ai-proposals.integration.test.ts server/test/ai-task-chip-edit.integration.test.ts server/test/admin-subscription.integration.test.ts server/test/planner-achievements.integration.test.ts server/test/recurring-daily-progress.integration.test.ts server/test/personal-task-s3.integration.test.ts
           node --import tsx --test server/test/russian-id-guest-limits.integration.test.ts
           node --import tsx --test server/test/planner-database-protection.integration.test.ts
           node --import tsx --test server/test/marketing-links.integration.test.ts
