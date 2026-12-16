@@ -4,7 +4,7 @@ import { ECONOMIC_BASE_CATEGORIES } from '../lib/economic-category-presets.js';
 import { prisma } from '../db/prisma.js';
 import { economicAccountMovementMinor, recordEconomicBalanceAdjustment } from './economic-account-balance.service.js';
 import { debtOperationKind, debtOperationTitle, type EconomicDebtDirection } from '../lib/economic-debt.js';
-import { canonicalEconomicAction, EconomicActionError, type EconomicAction, type EconomicEntity } from './economic-ai-action-validation.service.js';
+import { assertEconomicActionBatch, isEconomicCategoryOnlyUpdate, canonicalEconomicAction, EconomicActionError, type EconomicAction, type EconomicEntity } from './economic-ai-action-validation.service.js';
 
 type Tx = Prisma.TransactionClient;
 type Snapshot = Record<string,string|number|boolean|null>;
@@ -199,6 +199,12 @@ async function mutate(tx:Tx,owner:string,action:EconomicAction,record:Snapshot|n
         }
       }
     }
+    // Category-only edits must not rewrite financial amounts, positions or dates.
+    if(isEconomicCategoryOnlyUpdate(action)){
+      if(transferred)no('У перевода между счетами нет категории.');
+      await tx.economicOperation.update({where:{id:action.targetId!,userId:owner},data:{category}});
+      return action.targetId!;
+    }
     const values={
       kind:String(d.kind),sourceAccountId,targetAccountId:target,
       amountMinor:BigInt(String(d.amountMinor)),title:String(d.title),
@@ -290,7 +296,17 @@ export async function economicAccountNames(owner:string,db:Tx=prisma){
 }
 export type PreparedEconomicProposal={action:EconomicAction;before:Snapshot|null};
 export async function prepareEconomicProposals(owner:string,actions:EconomicAction[]):Promise<PreparedEconomicProposal[]>{
-  if(actions.length>5)no('Не больше пяти действий за один запрос.');
+  assertEconomicActionBatch(actions);
+  // Bulk recategorization reads snapshots in one owner-scoped query, not N queries.
+  if(actions.length>5){
+    const rows=await prisma.economicOperation.findMany({where:{userId:owner,id:{in:actions.map(a=>a.targetId!)},debtId:null,kind:{in:['EXPENSE','INCOME']}}});
+    const byId=new Map(rows.map(row=>[row.id,row]));
+    return actions.map(action=>{
+      const row=byId.get(action.targetId!);
+      if(!row)no('Операция недоступна или её категория не может быть изменена.');
+      return {action,before:snapshot('operation',row)};
+    });
+  }
   const result:PreparedEconomicProposal[]=[];
   for(const action of actions){
     const before=action.action==='update'?await readEconomicEntity(prisma,owner,action.entity,action.targetId!):null;
