@@ -29,9 +29,9 @@ import { useScrollFade } from './hooks/useScrollFade';
 
 type Kind = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_BORROWED' | 'DEBT_LENT' | 'DEBT_REPAID' | 'DEBT_RETURNED';
 type Section = 'overview' | 'accounts' | 'operations' | 'debts' | 'categories' | 'report';
-type Dialog = { kind: 'account' | 'operation' | 'debt' | 'loan' | 'category'; id?: string } | null;
+type Dialog = { kind: 'account' | 'operation' | 'debt' | 'loan' | 'category' | 'payment'; id?: string } | null;
 type Account = { id: string; name: string; isPrimary: boolean; currency: string; openingBalanceMinor: string; balanceMinor: string; accountType: 'STANDARD' | 'CREDIT_CARD'; creditLimitMinor: string | null };
-type Operation = { id: string; kind: Kind; amountMinor: string; title: string; note: string | null; category: string | null; sourceAccountId: string; targetAccountId: string | null; occurredAt: string; debtId: string | null; debtPhase: string | null; isAdjustment: boolean; positionsJson?: string; calculation?: string | null; recurrenceJson?: Record<string, unknown> | null };
+type Operation = { id: string; kind: Kind; amountMinor: string; title: string; note: string | null; category: string | null; sourceAccountId: string; targetAccountId: string | null; occurredAt: string; debtId: string | null; loanId?: string | null; debtPhase: string | null; isAdjustment: boolean; positionsJson?: string; calculation?: string | null; recurrenceJson?: Record<string, unknown> | null };
 type Debt = { id: string; direction: 'OWE' | 'OWED_TO_ME'; counterparty: string; amountMinor: string; paidMinor: string; postedToAccount: boolean; accountId: string | null; dueAt: string | null; note: string | null; isClosed: boolean };
 type Loan = { id: string; name: string; lender: string | null; principalMinor: string; paidMinor: string; monthlyPaymentOverrideMinor: string | null; paymentDate: string | null; remindersEnabled: boolean; annualRateBps: number; termMonths: number; startDate: string; isClosed: boolean };
 type EconomicUser = { id: string; name: string | null; username: string | null; timeZone: string | null; telegramLinked: boolean };
@@ -293,8 +293,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       document.removeEventListener('keydown',closeOnEscape);
     };
   }, [filtersOpen]);
+  const snapshotRequestRef=useRef(0);
   const refresh = useCallback(async () => {
-    setSnapshot(await economicRequest<Snapshot>('/snapshot'));
+    const requestId=++snapshotRequestRef.current;
+    const fresh=await economicRequest<Snapshot>('/snapshot');
+    if(requestId!==snapshotRequestRef.current)return;
+    setSnapshot(fresh);
     setReportRevision(value => value+1);
   }, []);
   useEffect(() => {
@@ -433,6 +437,15 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     setForm(fields);
     setDialog({ kind, id: item?.id });
   };
+  const openPayment=(type:'debts'|'loans',item:Debt|Loan)=>{
+    const debt=type==='debts'?item as Debt:null;
+    const loan=type==='loans'?item as Loan:null;
+    const remaining=BigInt(debt?.amountMinor??loanFigures(loan!).total)-BigInt(item.paidMinor);
+    setError('');setForm({paymentType:type,name:debt?.counterparty??loan!.name,amount:'',
+      accountId:debt?.accountId??snapshot?.accounts.find(a=>a.isPrimary)?.id??snapshot?.accounts[0]?.id??'',
+      direction:debt?.direction??'OWE',remaining:remaining.toString(),paymentId:crypto.randomUUID()});
+    setDialog({kind:'payment',id:item.id});
+  };
   const submitDialog = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dialog || saving) return;
@@ -441,7 +454,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     try {
       const idPath = dialog.id ? '/' + encodeURIComponent(dialog.id) : '';
       let path = '', payload: Record<string, unknown> = {};
-      if (dialog.kind === 'account') {
+      if(dialog.kind==='payment'){
+        const amountMinor=parseMoney(form.amount);
+        if(BigInt(amountMinor)<=0n||BigInt(amountMinor)>BigInt(form.remaining)||!form.accountId)throw new Error('Проверьте сумму платежа и счёт');
+        await economicRequest('/'+form.paymentType+idPath+'/payments','POST',{amountMinor,accountId:form.accountId,paymentId:form.paymentId});
+        setDialog(null);await refresh();return;
+      } else if (dialog.kind === 'account') {
         path = '/accounts';
         payload = { name: form.name, balanceMinor: parseMoney(form.balance, true),
           accountType: form.accountType || 'STANDARD',
@@ -511,7 +529,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     if (event.key === 'Enter') { event.preventDefault(); void createInlineCategory(); }
   };
   const remove = async (type: 'accounts' | 'operations' | 'debts' | 'loans' | 'categories', id: string, operation?:Operation) => {
-    const message=operation?.debtPhase==='FUNDING'?'Отменить получение или выдачу долга? Связанный долг будет удалён.':operation?.debtPhase==='SETTLEMENT'?'Отменить погашение? Долг снова станет непогашенным.':operation?.isAdjustment?'Отменить корректировку баланса?':'Удалить запись? Это действие нельзя отменить.';
+    const message=operation?.debtPhase==='FUNDING'?'Отменить получение или выдачу долга? Связанный долг будет удалён.':(operation?.debtPhase==='SETTLEMENT'||operation?.debtPhase?.startsWith('PAYMENT:')||operation?.loanId)?'Отменить платёж? Баланс счёта и остаток обязательства будут пересчитаны.':operation?.isAdjustment?'Отменить корректировку баланса?':'Удалить запись? Это действие нельзя отменить.';
     if (!window.confirm(message)) return;
     setError('');
     try {
@@ -638,12 +656,14 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   </div>;
   const operationRow = (op: Operation) => {
     const linkedDebt = op.debtId ? snapshot?.debts.find(d => d.id === op.debtId) : undefined;
+    const linkedLoan=op.loanId?snapshot?.loans.find(l=>l.id===op.loanId):undefined;
     const isCredit = creditKinds.has(op.kind);
     const isDebit = debitKinds.has(op.kind);
     const operationTone = isCredit ? 'INCOME' : isDebit ? 'EXPENSE' : 'TRANSFER';
     const openOperation = () => {
       if (linkedDebt) openDialog('debt', linkedDebt);
-      else if (op.debtId) setSection('debts');
+      else if(linkedLoan)openDialog('loan',linkedLoan);
+      else if (op.debtId||op.loanId) setSection('debts');
       else if (!op.isAdjustment) openDialog('operation', op);
     };
     return <div className="econ-operation-row" key={op.id} role="button" tabIndex={0}
@@ -663,8 +683,8 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       <strong className={'econ-operation-amount ' + operationTone}>
         {isCredit ? '+' : isDebit ? '−' : ''}{money(op.amountMinor)}
       </strong>
-      {op.debtId
-        ? <button className="econ-icon-button" type="button" title="Открыть связанный долг" aria-label={'Открыть долг: ' + op.title}
+      {op.debtId||op.loanId
+        ? <button className="econ-icon-button" type="button" title="Открыть обязательство" aria-label={'Открыть обязательство: ' + op.title}
             onClick={event => { event.stopPropagation(); openOperation(); }}>
             <BookOpen size={16}/></button>
         : <>
@@ -682,6 +702,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     {d.note && <p>{d.note}</p>}
     <RepaymentProgress paid={d.paidMinor} total={d.amountMinor}/>
     <div className="econ-row-actions">
+      {!d.isClosed&&<button type="button" className="econ-payment-button" onClick={()=>openPayment('debts',d)}><Plus size={15}/> {d.direction==='OWED_TO_ME'?'Получить':'Внести'}</button>}
       <button type="button" onClick={() => openDialog('debt', d)}><Pencil size={15}/> Изменить</button>
       <button type="button" onClick={() => void remove('debts', d.id)}><Trash2 size={15}/></button>
     </div>
@@ -711,6 +732,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       </p>
       <RepaymentProgress paid={l.paidMinor} total={figures.total}/>
       <div className="econ-row-actions">
+        {!l.isClosed&&<button type="button" className="econ-payment-button" onClick={()=>openPayment('loans',l)}><Plus size={15}/> Внести</button>}
         <button type="button" onClick={() => openDialog('loan', l)}><Pencil size={15}/> Изменить</button>
         <button type="button" onClick={() => void remove('loans', l.id)}><Trash2 size={15}/></button>
       </div>
@@ -1005,7 +1027,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     {dialog && createPortal(<div
       className={'econ-root econ-dialog-layer ' + (effectiveAppearance === 'light' ? 'econ-light ' : '') + (mobile ? 'econ-mobile-dialog-layer ' : '') + (embeddedInMiniApp ? 'econ-miniapp-dialog-layer' : '')}
       style={embeddedInMiniApp ? { '--econ-mobile-safe-top': mobileSafeTop + 'px', '--econ-mobile-safe-bottom': mobileSafeBottom + 'px', ...(miniappNavHeight !== null ? { '--econ-miniapp-nav-height': miniappNavHeight + 'px' } : {}) } as CSSProperties : undefined}>
-      <div className="econ-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setDialog(null); }}><section className={'econ-modal' + (dialog.kind === 'operation' ? ' econ-operation-modal' : dialog.kind === 'loan' ? ' econ-loan-modal econ-obligation-modal' : dialog.kind === 'debt' ? ' econ-obligation-modal' : '')} role="dialog" aria-modal="true" aria-label="Редактирование Economic"><header><div><span className="econ-eyebrow">{dialog.id ? 'РЕДАКТИРОВАНИЕ' : 'НОВАЯ ЗАПИСЬ'}</span><h2>{dialog.kind === 'operation' ? 'Операция' : dialog.kind === 'account' ? 'Счёт' : dialog.kind === 'debt' ? 'Долг' : dialog.kind === 'loan' ? 'Кредит' : 'Категория'}</h2></div><button type="button" onClick={() => setDialog(null)} aria-label="Закрыть"><X size={19}/></button></header>
+      <div className="econ-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setDialog(null); }}><section className={'econ-modal' + (dialog.kind === 'operation' ? ' econ-operation-modal' : dialog.kind === 'loan' ? ' econ-loan-modal econ-obligation-modal' : dialog.kind === 'debt' ? ' econ-obligation-modal' : '')} role="dialog" aria-modal="true" aria-label="Редактирование Economic"><header><div><span className="econ-eyebrow">{dialog.id ? 'РЕДАКТИРОВАНИЕ' : 'НОВАЯ ЗАПИСЬ'}</span><h2>{dialog.kind === 'operation' ? 'Операция' : dialog.kind === 'account' ? 'Счёт' : dialog.kind === 'debt' ? 'Долг' : dialog.kind === 'loan' ? 'Кредит' : dialog.kind==='payment'?'Внести платёж':'Категория'}</h2></div><button type="button" onClick={() => setDialog(null)} aria-label="Закрыть"><X size={19}/></button></header>
       <form className="econ-form" onSubmit={submitDialog}>
         <div className="econ-form-viewport">
         <div ref={formScrollRef} className="econ-form-scroll overflow-y-auto">
@@ -1155,11 +1177,17 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
             Расчёт аннуитетный, ориентировочный, без комиссий, страховок и досрочного погашения.
           </p>
         </>}
+        {dialog.kind==='payment'&&<>
+          <div className="econ-payment-summary"><strong>{form.name}</strong><p>Осталось {money(form.remaining||'0')}</p></div>
+          <label>Сумма, ₽<input required inputMode="decimal" value={form.amount} onChange={e=>formSet('amount',e.target.value)} placeholder="0,00"/></label>
+          <label>{form.direction==='OWED_TO_ME'?'На какой счёт поступят деньги':'С какого счёта списать'}<select required value={form.accountId} onChange={e=>formSet('accountId',e.target.value)}><option value="">Выберите счёт</option>{snapshot.accounts.map(a=><option key={a.id} value={a.id}>{a.name} · {money(a.balanceMinor)}</option>)}</select></label>
+          <p className="econ-form-hint">Платёж будет записан в журнал операций и уменьшит остаток обязательства. {form.direction==='OWED_TO_ME'?'Баланс выбранного счёта увеличится.':'Баланс выбранного счёта уменьшится.'}</p>
+        </>}
         {dialog.kind === 'category' && <><label>Тип<select value={form.kind} onChange={e => formSet('kind',e.target.value)}><option value="EXPENSE">Расходы</option><option value="INCOME">Доходы</option></select></label><label>Название<input required maxLength={60} value={form.name} onChange={e => formSet('name',e.target.value)} placeholder="Например, питомцы"/></label></>}
         {error && <div className="econ-error" role="alert">{error}</div>}
         </div>
         </div>
-        <div className="econ-form-actions"><button type="button" disabled={saving} onClick={() => setDialog(null)}>Отмена</button>{dialog.id && (dialog.kind === 'debt' || dialog.kind === 'loan') && form.isClosed !== 'yes' && <button type="submit" data-complete="true" disabled={saving}>Завершить</button>}<button type="submit" disabled={saving}>{saving ? <Loader2 className="econ-spin" size={17}/> : <Check size={17}/>} Сохранить</button></div>
+        <div className="econ-form-actions"><button type="button" disabled={saving} onClick={() => setDialog(null)}>Отмена</button>{dialog.id && (dialog.kind === 'debt' || dialog.kind === 'loan') && form.isClosed !== 'yes' && <button type="submit" data-complete="true" disabled={saving}>Завершить</button>}<button type="submit" disabled={saving}>{saving ? <Loader2 className="econ-spin" size={17}/> : <Check size={17}/>} {dialog.kind==='payment'?'Внести':'Сохранить'}</button></div>
       </form></section></div></div>, document.body)}
   </div></MascotIdentityContext.Provider>;
 }
