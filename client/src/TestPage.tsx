@@ -744,6 +744,15 @@ export default function TestPage() {
     finally { setCreditsBusy(false); }
   };
 
+  useEffect(()=>{
+    if(!user?.id)return;
+    const url=new URL(window.location.href);
+    if(url.searchParams.get('openCredits')!=='1')return;
+    url.searchParams.delete('openCredits');
+    window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+    void openCredits();
+  },[user?.id]);
+
   const deadlineLabel=(task:Task,inherit=true)=>{
     const info=!task.parentTaskId&&!isDone(task)&&inherit?inheritedOverdue.get(task.id):undefined;
     if(info)return inheritedOverdueLabel(info,clock);
