@@ -78,11 +78,11 @@ export function SectorEditor({ sphere, onCancel, onSave, testPage=false }: Props
         </div>
         <div>
           <label htmlFor="sector-general-prompt" className="mb-2 block text-sm font-medium text-primary">Общий промпт</label>
-          <p className="mb-2 text-xs leading-5 text-muted">Общая установка для общения с ИИ по всем задачам в этом секторе.</p>
+          <p className="mb-2 text-xs leading-5 text-muted">Установка для ИИ во всех задачах этого сектора.</p>
           <textarea
             id="sector-general-prompt"
             className="form-field min-h-28 w-full resize-y rounded border p-2 text-sm"
-            placeholder="Например: отвечай сжато, кратко и по делу."
+            placeholder="Например: отвечай кратко и по делу."
             value={generalPrompt}
             maxLength={4000}
             onChange={(e) => setGeneralPrompt(e.target.value)}
