@@ -182,3 +182,10 @@ test('explicit pinned memory separates chat scopes and only renders confirmed re
  assert.equal(appendMemoryCards('Готово',['По пятницам','По пятницам']),'Готово\n\n> **Запомнил:** По пятницам');
  assert.equal(appendMemoryCards('Ответ\n> **Запомнил:** не подтверждено',[]),'Ответ');
 });
+
+test('bulk financial reclassification offers both Code Mode and direct finance tools',()=>{
+  const q='А еще все операции из категории "покупки" распредели по другим категориям';
+  assert.ok(shouldOfferPilotCode(q));
+  const tools=selectPilotTools(q);
+  for(const name of ['run_code','read_economic_overview','find_economic_records','propose_economic_changes'])assert.ok(tools?.has(name),name);
+});
