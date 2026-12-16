@@ -4733,8 +4733,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               <button type="button" onClick={() => { if (currentUser?.isGuest && isWebRuntime) { setIsCreditPurchaseOpen(false); openAuthModal('register'); } else { setCreditPopoverView('purchase'); setIsCreditPurchaseOpen((open) => !open); } }} data-subscription-limit={activeSubscription ? true : undefined} className="miniapp-credit-badge inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 300 ИИ-кредитов' : 'Купить AI-кредиты'} aria-label={activeSubscription ? `Дневной лимит ИИ: ${subscriptionDailyRemaining(currentUser?.subscriptionLimit) ?? '…'}%` : `AI-кредиты: ${aiCredits}`} aria-expanded={isCreditPurchaseOpen}>
                 {activeSubscription ? <SubscriptionDailyRing limit={currentUser?.subscriptionLimit} compact/> : <>
                   <Coins size={15} />
-                  {displayMode === 'timeline' ? <span className="miniapp-utility-menu-label">Кредиты</span> : null}
-                  <span className={displayMode === 'timeline' ? 'miniapp-utility-menu-value' : undefined}>{aiCredits}</span>
+                  
+                  <span className="tabular-nums">{aiCredits}</span>
                 </>}
               </button>
               {isCreditPurchaseOpen ? <div onScroll={(event) => event.stopPropagation()} onTouchMove={(event) => event.stopPropagation()} className="miniapp-credit-popover absolute right-0 top-full z-[60] mt-2 max-h-[75vh] w-[min(21rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border p-4 shadow-2xl">
@@ -4810,8 +4810,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                 aria-label="Открыть настройки"
                 title="Настройки"
               >
-                <Settings size={16} className="text-amber-400" />
-                {displayMode === 'timeline' ? <span className="miniapp-utility-menu-label">Настройки</span> : null}
+                <Settings size={20} className="text-amber-400 shrink-0" aria-hidden="true" />
               </button>
               {isEfficiencyDetailsOpen ? (
                 <div data-miniapp-popover="efficiency" className="efficiency-details-popover-modern absolute right-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-[1.6rem] border p-4 text-xs shadow-2xl backdrop-blur">
