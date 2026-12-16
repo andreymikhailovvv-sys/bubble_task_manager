@@ -17574,3 +17574,11 @@ body[data-theme='light'] .miniapp-shell .miniapp-unified-topbar-row button.minia
 /* Raised cards inside attachment settings, matching focus subtask surfaces. */
 .personal-storage-manager :is(.personal-storage-category,.personal-storage-file){background:var(--tp-list-card,var(--panel-bg,var(--surface-bg,#252b39)));border:1px solid var(--tp-depth-edge,var(--tp-list-card-border,var(--panel-border,rgba(128,128,160,.28))));box-shadow:var(--tp-depth-raised,0 3px 9px rgba(0,0,0,.12));}
 :where(body[data-theme='light'],.app-light,.miniapp-light,.tp-light) .personal-storage-manager :is(.personal-storage-category,.personal-storage-file){background:var(--tp-list-card,#fff);box-shadow:var(--tp-depth-raised,0 2px 7px rgba(32,42,66,.09));}
+
+/* Shared five-step priority palette; selected state is also outlined. */
+.planner-priority-1{--planner-priority:#b5a56a}.planner-priority-2{--planner-priority:#d1a13d}.planner-priority-3{--planner-priority:#e58432}.planner-priority-4{--planner-priority:#e75942}.planner-priority-5{--planner-priority:#ed343d}
+:is(.importance-choice-button,.list-task-importance-badge)[class*="planner-priority-"]{background:color-mix(in srgb,var(--planner-priority) 20%,var(--panel-bg,#242936));border-color:color-mix(in srgb,var(--planner-priority) 65%,var(--panel-border,#4a5060));color:var(--text-primary,#eee);}
+:is(.importance-choice-button-active)[class*="planner-priority-"]{background:color-mix(in srgb,var(--planner-priority) 38%,var(--panel-bg,#242936));border-color:var(--planner-priority);box-shadow:inset 0 0 0 2px var(--planner-priority);opacity:1;}
+body[data-theme='light'] :is(.importance-choice-button,.list-task-importance-badge)[class*="planner-priority-"]{background:color-mix(in srgb,var(--planner-priority) 20%,#fff);color:#25212a;}
+body[data-theme='light'] .importance-choice-button-active[class*="planner-priority-"]{background:color-mix(in srgb,var(--planner-priority) 82%,#fff);}
+[data-completed-control-disabled=true]:is(button,a,[role=button],input,select){opacity:.48!important;cursor:default!important;filter:none!important;}
