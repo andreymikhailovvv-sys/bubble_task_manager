@@ -131,7 +131,7 @@ test('focus help header is one compact row with matching teal bot and task monit
 test('fullscreen task and focus dialogs share spaced header, red clear pill and aligned composer', async () => {
   const [app, css] = await Promise.all([read('../../client/src/App.tsx'), read('../../client/src/styles.css')]);
   const focusFull = app.slice(app.indexOf('      {isFocusModeOpen && isFocusAiExpanded'), app.indexOf('      {focusRemainingSeconds > 0'));
-  const taskFull = app.slice(app.indexOf('      {focusedTask && isAiExpanded'), app.indexOf('      {isCollaborationSettingsOpen'));
+  const taskFull = app.slice(app.indexOf('      {focusedTask && focusedTask.status!=='DONE' && isAiExpanded'), app.indexOf('      {isCollaborationSettingsOpen'));
   for (const panel of [focusFull, taskFull]) {
     assert.match(panel, /task-ai-fullscreen-header mb-3 flex/);
     assert.match(panel, /task-ai-fullscreen-monitor shrink-0/);
@@ -160,8 +160,8 @@ test('all four task Help AI views preserve draggable scrolling beneath a translu
   const sections = [
     app.slice(app.indexOf('<aside data-tour="feature-focus-ai"'), app.indexOf('      {isFocusModeOpen && isFocusAiExpanded')),
     app.slice(app.indexOf('      {isFocusModeOpen && isFocusAiExpanded'), app.indexOf('      {focusRemainingSeconds > 0')),
-    app.slice(app.indexOf('data-tour="ai-task-help"'), app.indexOf('      {focusedTask && isAiExpanded')),
-    app.slice(app.indexOf('      {focusedTask && isAiExpanded'), app.indexOf('      {isCollaborationSettingsOpen'))
+    app.slice(app.indexOf('data-tour="ai-task-help"'), app.indexOf('      {focusedTask && focusedTask.status!=='DONE' && isAiExpanded')),
+    app.slice(app.indexOf('      {focusedTask && focusedTask.status!=='DONE' && isAiExpanded'), app.indexOf('      {isCollaborationSettingsOpen'))
   ];
   for (const section of sections) {
     assert.match(section, /className="chat-thread focused-task-ai-thread-through[^"]*overflow-y-auto/);
