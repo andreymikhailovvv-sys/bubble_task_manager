@@ -59,7 +59,7 @@ import { TestPageSettings } from './TestPageSettings';
 import { CreditUsageStats } from './components/CreditUsageStats';
 import { loadThemePreference, resolveThemeMode, type ThemePreference } from './lib/autoTheme';
 import { dueDateTimestamp, newestFocusSubtaskFirst, urgentFocusSubtaskFirst } from './lib/focusSubtaskSort';
-import { completionProgress, type CompletionProgress } from './lib/completionStatistics';
+import { completionItems, completionProgress, type CompletionProgress } from './lib/completionStatistics';
 import { parentCompletionCandidate } from './lib/testPageCompletion';
 import './TestPage.css';
 
@@ -356,7 +356,7 @@ export default function TestPage() {
   const subtasks = useMemo(() => tasks.filter(task => !!task.parentTaskId && isTask(task)), [tasks]);
   const taskLookup = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
   const today = keyOf(clock.toISOString(), timeZone);
-  const todayTasks = useMemo(()=>[...rootTasks,...subtasks].filter(task => task.dueDate && keyOf(task.dueDate, timeZone) === today),[rootTasks,subtasks,timeZone,today]);
+  const todayTasks = useMemo(()=>completionItems(tasks,'today',timeZone,new Date(clock)),[tasks,timeZone,today]);
   const todayDone = todayTasks.filter(isDone).length;
   const totalDone = rootTasks.filter(isDone).length;
   const searchRootTasks=useMemo(()=>tasks.filter(task=>!task.parentTaskId),[tasks]);
@@ -1014,7 +1014,7 @@ export default function TestPage() {
       <section className="tp-dialog tp-progress-dialog" role="dialog" aria-modal="true" aria-label={progressOpen==='today'?'План на сегодня':'Общий прогресс'}>
         <header><div><h2>{progressOpen==='today'?'План на сегодня':'Общий прогресс'}</h2><p>{progressOpen==='today'?todayDone+' из '+todayTasks.length+' выполнено':totalDone+' из '+rootTasks.length+' задач выполнено'}</p></div><button type="button" autoFocus aria-label="Закрыть" onClick={()=>setProgressOpen(null)}><X size={19}/></button></header>
         <div className="tp-dialog-content tp-progress-dialog-content">
-          {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=>taskRow(t,true,false,true)):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
+          {progressOpen==='today'?<>{([['Выполнено',todayTasks.filter(isDone)],['Осталось',todayTasks.filter(t=>!isDone(t))]] as const).map(([label,rows])=><section className="tp-progress-task-group" key={label}><h3>{label} <small>{rows.length}</small></h3>{rows.length?rows.map(t=>t.completedOccurrence?<div key={t.id} className="tp-task-row is-done" aria-label="Выполненная постоянная задача"><Check size={16}/><span className="tp-task-open">{t.title}</span><Repeat size={14}/></div>:taskRow(t,true,false,true)):<p className="tp-progress-empty">Нет задач</p>}</section>)}</>:<>
           <div className="tp-progress-total"><div className="tp-progress-head"><strong>{totalDone}<span> / {rootTasks.length}</span></strong><b>{percent(totalDone,rootTasks.length)}%</b></div><div className="tp-progress-track" role="progressbar" aria-label="Выполнение основных задач" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(totalDone,rootTasks.length)}><span style={{width:percent(totalDone,rootTasks.length)+'%'}}/></div><p>Осталось основных задач: <b>{remainingCount}</b></p><p>Подзадачи: <b>{subtasks.filter(isDone).length} / {subtasks.length}</b> выполнено</p></div>
           <section className="tp-progress-sector-list"><h3>Осталось по секторам</h3>{sectorStats.length?sectorStats.map(s=><div key={s.id} className="tp-progress-sector"><div><span className="tp-progress-sector-dot" style={{background:s.color}}/><strong>{s.name}</strong><b>{s.remaining} / {s.total}</b></div><div className="tp-progress-sector-track" role="progressbar" aria-label={'Осталось в секторе '+s.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(s.remaining,s.total)}><span style={{width:percent(s.remaining,s.total)+'%',background:s.color}}/></div><small>{percent(s.remaining,s.total)}% задач сектора осталось · {percent(s.remaining,remainingCount)}% всех активных</small></div>):<p className="tp-progress-empty">Пока нет задач</p>}</section>
           <button type="button" className="tp-primary tp-progress-active-link" onClick={()=>{setProgressOpen(null);resetAllFilters();setSection('tasks');}}>Посмотреть невыполненные задачи <ChevronRight size={16}/></button>
