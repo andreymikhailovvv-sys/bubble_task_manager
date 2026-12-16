@@ -1047,6 +1047,12 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     [miniThemeMode, userTimeZone, autoThemeTick]
   );
   const [isCreditPurchaseOpen, setIsCreditPurchaseOpen] = useState(false);
+  useEffect(()=>{
+    const params=new URLSearchParams(window.location.search);
+    if(params.get('openCredits')!=='1')return;
+    params.delete('openCredits');window.history.replaceState({},'',window.location.pathname+(params.size?'?'+params.toString():'')+window.location.hash);
+    setIsCreditPurchaseOpen(true);
+  },[]);
   const [creditPopoverView, setCreditPopoverView] = useState<'purchase' | 'statistics'>('purchase');
   const [creditUsageStatistics, setCreditUsageStatistics] = useState<CreditUsageStatistics | null>(null);
   const [creditUsageStatisticsLoading, setCreditUsageStatisticsLoading] = useState(false);

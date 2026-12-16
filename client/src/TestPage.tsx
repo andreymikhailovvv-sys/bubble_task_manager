@@ -99,7 +99,6 @@ const percent = (completed: number, total: number) => total ? Math.round(complet
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить операцию.';
 const sortByDate = (a: Task, b: Task) => (a.dueDate ? Date.parse(a.dueDate) : Infinity) - (b.dueDate ? Date.parse(b.dueDate) : Infinity);
 const isOverdue = (task: Task) => !isDone(task) && !!task.dueDate && Number.isFinite(Date.parse(task.dueDate)) && Date.parse(task.dueDate) < Date.now();
-const FOCUS_IMPORTANCE_COLORS:Record<number,string>={1:'#b5a56a',2:'#d1a13d',3:'#e58432',4:'#e75942',5:'#ed343d'};
 const focusSubtaskSort = (a: Task, b: Task) =>
   Number(isDone(a)) - Number(isDone(b)) || urgentFocusSubtaskFirst(a, b);
 const formatCredits = (credits: number) => credits.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
@@ -744,6 +743,13 @@ export default function TestPage() {
     } catch (cause) { setCreditError(errorText(cause)); }
     finally { setCreditsBusy(false); }
   };
+  useEffect(()=>{
+    if(!user?.id)return;
+    const params=new URLSearchParams(window.location.search);
+    if(params.get('openCredits')!=='1')return;
+    params.delete('openCredits');window.history.replaceState({},'',window.location.pathname+(params.size?'?'+params.toString():'')+window.location.hash);
+    void openCredits();
+  },[user?.id]);
 
   const deadlineLabel=(task:Task,inherit=true)=>{
     const info=!task.parentTaskId&&!isDone(task)&&inherit?inheritedOverdue.get(task.id):undefined;
@@ -752,7 +758,7 @@ export default function TestPage() {
   };
   const openTaskRow=(task:Task,fromToday=false,beforeOpen?:()=>void)=>{beforeOpen?.();if(fromToday)setProgressOpen(null);setOverdueOpen(false);setUpcomingOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);};
   const taskRow = (task: Task, compact = false, insideParent=false, fromToday=false, beforeOpen?:()=>void) => (
-    <div key={task.id} onClick={event=>{const target=event.target;if(!(target instanceof Element)||!event.currentTarget.contains(target)||target.closest('button,a,input,select,textarea,[role="button"],.tp-sector-chip,.tp-parent-chip'))return;openTaskRow(task,fromToday,beforeOpen);}} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')+(insideParent&&subtaskFilterMode==='importance'?' tp-importance-filtered':'')} style={insideParent&&subtaskFilterMode==='importance'?{'--tp-importance-color':FOCUS_IMPORTANCE_COLORS[task.importance??3]||FOCUS_IMPORTANCE_COLORS[3]} as CSSProperties:undefined}>
+    <div key={task.id} onClick={event=>{const target=event.target;if(!(target instanceof Element)||!event.currentTarget.contains(target)||target.closest('button,a,input,select,textarea,[role="button"],.tp-sector-chip,.tp-parent-chip'))return;openTaskRow(task,fromToday,beforeOpen);}} className={'tp-task-row' + (isDone(task) ? ' is-done' : '') + (taskIsOverdue(task) ? ' is-overdue' : '') + (completingTaskId===task.id?' is-completing':'')+(reopeningTaskId===task.id?' is-reopening':'')+(task.parentTaskId?' tp-task-row-subtask':'')}>
       <button type="button" className="tp-task-check" onClick={() => void setComplete(task)}
         title={isDone(task) ? 'Вернуть в работу' : 'Отметить выполненной'}
         aria-label={isDone(task) ? 'Вернуть задачу в работу' : 'Выполнить задачу'}>

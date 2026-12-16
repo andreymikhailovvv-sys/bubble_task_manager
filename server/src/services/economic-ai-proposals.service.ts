@@ -54,11 +54,19 @@ export async function readEconomicEntity(tx:Tx,owner:string,entity:EconomicEntit
       (row.openingBalanceMinor + await economicAccountMovementMinor(tx,owner,row.id)).toString()};
   }
   if(entity==='operation'){const row=await tx.economicOperation.findFirst({where:{id,userId:owner}});
-    if(row?.debtId)no('Связанную с долгом операцию меняйте через сам долг.');
+    if(row?.debtId||row?.loanId||row?.isAdjustment)no('Связанную с обязательством или корректирующую операцию меняйте вручную.');
     return row?snapshot(entity,row):null;}
   if(entity==='category'){const row=await tx.economicCategory.findFirst({where:{id,userId:owner}});return row?snapshot(entity,row):null;}
   if(entity==='debt'){const row=await tx.economicDebt.findFirst({where:{id,userId:owner}});return row?snapshot(entity,row):null;}
   const row=await tx.economicLoan.findFirst({where:{id,userId:owner}});return row?snapshot(entity,row):null;
+}
+// Deletions preserve the full ledger row, including its recurrence template.
+async function deletableOperationSnapshot(tx:Tx,owner:string,id:string):Promise<Snapshot>{
+  const row=await tx.economicOperation.findFirst({where:{id,userId:owner}});
+  if(!row||row.debtId||row.loanId||row.isAdjustment||!['INCOME','EXPENSE','TRANSFER'].includes(row.kind))
+    no('Удаление через ИИ доступно только для обычных операций без связанного обязательства или корректировки.');
+  return {...snapshot('operation',row),createdAt:iso(row.createdAt),
+    recurrenceJson:row.recurrenceJson==null?null:JSON.stringify(row.recurrenceJson),nextRepeatAt:iso(row.nextRepeatAt)};
 }
 const without=(data:Record<string,unknown>,keys:string[]):EconomicAction['payload'] =>
   Object.fromEntries(Object.entries(data).filter(([key])=>keys.includes(key))) as EconomicAction['payload'];
@@ -84,6 +92,7 @@ const primary=async(tx:Tx,owner:string)=>{
 };
 async function mutateDebt(tx:Tx,owner:string,targetId:string|null,body:Record<string,unknown>):Promise<string>{
   const posted=body.postedToAccount===true;
+  if(targetId&&await tx.economicOperation.count({where:{userId:owner,debtId:targetId,debtPhase:{startsWith:'PAYMENT:'}}}))no('Долг с отдельными платежами редактируйте вручную, чтобы сохранить историю.');
   const account=posted ? (typeof body.accountId==='string'?body.accountId:await primary(tx,owner)) : null;
   if(account)await owned(tx,owner,[account]);
   const amountMinor=BigInt(String(body.amountMinor));
@@ -236,6 +245,7 @@ async function mutate(tx:Tx,owner:string,action:EconomicAction,record:Snapshot|n
     isClosed:d.isClosed===true
   };
   if(action.action==='create')return (await tx.economicLoan.create({data:{userId:owner,...values}})).id;
+  if(record?.paidMinor!==values.paidMinor.toString()&&await tx.economicOperation.count({where:{userId:owner,loanId:action.targetId!}}))no('Сумму погашения исправляйте через отдельные платежи.');
   await tx.economicLoan.update({where:{id:action.targetId!,userId:owner},data:values});
   return action.targetId!;
 }
@@ -250,7 +260,7 @@ export function economicProposalView(row:{
   const d=(row.payload&&typeof row.payload==='object'?row.payload:{}) as Record<string,unknown>;
   const old=(row.before&&typeof row.before==='object'?row.before:{}) as Record<string,unknown>;
   const name=String(d.name??d.title??d.counterparty??old.name??old.title??old.counterparty??'');
-  const value=d.amountMinor??d.principalMinor??d.balanceMinor??d.openingBalanceMinor??d.paidMinor;
+  const value=d.amountMinor??d.principalMinor??d.balanceMinor??d.openingBalanceMinor??d.paidMinor??(row.action==='delete'?old.amountMinor:undefined);
   const amount=typeof value==='string'&&/^-?\d+$/.test(value)
     ? (Number(BigInt(value))/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽' : null;
   const description=[name,amount].filter(Boolean).join(' · ');
@@ -279,7 +289,7 @@ export function economicProposalView(row:{
       return (Number(BigInt(value))/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽';
     return String(value);
   };
-  const details=Object.entries(d).filter(([k])=>fieldNames[k]).map(([key,value])=>
+  const details=Object.entries(row.action==='delete'?old:d).filter(([k])=>fieldNames[k]).map(([key,value])=>
     (fieldNames[key]??key)+': '+
       (row.action==='update'&&old[key]!==undefined?display(key,old[key])+' → ':'')+
       display(key,value)
@@ -287,7 +297,7 @@ export function economicProposalView(row:{
   return {id:row.id,messageId:row.messageId,entity:row.entity,action:row.action,
     status:row.status,autoApplied:row.autoApplied,error:row.error,description,
     payload:d,before:old,
-    title:(row.action==='create'?'Создание ':'Изменение ')+(TITLES[row.entity as EconomicEntity]??'данных'),details,
+    title:(row.action==='create'?'Создание ':row.action==='delete'?'Удаление ':'Изменение ')+(TITLES[row.entity as EconomicEntity]??'данных'),details,
     createdAt:row.createdAt.toISOString(),appliedEntityId:row.appliedEntityId};
 }
 export async function economicAccountNames(owner:string,db:Tx=prisma){
@@ -299,7 +309,7 @@ export async function prepareEconomicProposals(owner:string,actions:EconomicActi
   assertEconomicActionBatch(actions);
   // Bulk recategorization reads snapshots in one owner-scoped query, not N queries.
   if(actions.length>5){
-    const rows=await prisma.economicOperation.findMany({where:{userId:owner,id:{in:actions.map(a=>a.targetId!)},debtId:null,isAdjustment:false,kind:{in:['EXPENSE','INCOME']}}});
+    const rows=await prisma.economicOperation.findMany({where:{userId:owner,id:{in:actions.map(a=>a.targetId!)},debtId:null,loanId:null,isAdjustment:false,kind:{in:['EXPENSE','INCOME']}}});
     const byId=new Map(rows.map(row=>[row.id,row]));
     return actions.map(action=>{
       const row=byId.get(action.targetId!);
@@ -309,8 +319,8 @@ export async function prepareEconomicProposals(owner:string,actions:EconomicActi
   }
   const result:PreparedEconomicProposal[]=[];
   for(const action of actions){
-    const before=action.action==='update'?await readEconomicEntity(prisma,owner,action.entity,action.targetId!):null;
-    if(action.action==='update'&&!before)no('Запись не найдена или недоступна.');
+    const before=action.action==='delete'?await deletableOperationSnapshot(prisma,owner,action.targetId!):action.action==='update'?await readEconomicEntity(prisma,owner,action.entity,action.targetId!):null;
+    if(action.action!=='create'&&!before)no('Запись не найдена или недоступна.');
     if(action.action==='update'&&action.entity==='operation'&&!before)no('Нельзя редактировать долговую операцию.');
     result.push({action,before});
   }
@@ -373,6 +383,10 @@ export async function editEconomicProposal(owner:string,id:string,input:unknown)
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
     if(!['PENDING','APPLIED'].includes(row.status))no('Это предложение нельзя изменить.');
+    if(row.action==='delete'){
+      if(same(submitted.expectedPayload,row.payload)&&same(submitted.payload,row.payload))return economicProposalView(row,await economicAccountNames(owner,tx));
+      no('Предложение удаления не редактируется. Его можно подтвердить или отклонить.');
+    }
     if(!same(submitted.expectedPayload,row.payload))
       no('Карточка была изменена в другом окне. Обновите её перед редактированием.');
     const action=canonicalEconomicAction({
@@ -423,7 +437,7 @@ export async function applyEconomicProposal(owner:string,id:string,auto=false,ex
     const row=await tx.economicAiProposal.findFirst({where:{id,userId:owner}});
     if(!row)no('Предложение не найдено.',404);
     requireExpectedCategory(row,expectedCategory);
-    if(row.status!=='PENDING')return economicProposalView(row,await economicAccountNames(owner,tx));
+    if(row.status!=='PENDING'||(auto&&row.action==='delete'))return economicProposalView(row,await economicAccountNames(owner,tx));
     const claim=await tx.economicAiProposal.updateMany({
       where:{id,userId:owner,status:'PENDING'},data:{status:'APPLYING'}
     });
@@ -431,10 +445,15 @@ export async function applyEconomicProposal(owner:string,id:string,auto=false,ex
     const action=canonicalEconomicAction({
       entity:row.entity,action:row.action,targetId:row.targetId,payload:row.payload
     });
-    const before=action.action==='update'
+    const before=action.action==='delete'?await deletableOperationSnapshot(tx,owner,action.targetId!):action.action==='update'
       ? await readEconomicEntity(tx,owner,action.entity,action.targetId!):null;
-    if(action.action==='update'&&(!before||!same(before,row.before)))
+    if(action.action!=='create'&&(!before||!same(before,row.before)))
       no('Данные изменились после предложения. Обновите запрос, чтобы избежать перезаписи.');
+    if(action.action==='delete'){
+      const op=await tx.economicOperation.delete({where:{id:action.targetId!,userId:owner}});
+      const updated=await tx.economicAiProposal.update({where:{id},data:{status:'APPLIED',after:Prisma.JsonNull,appliedEntityId:op.id,autoApplied:false,appliedAt:new Date(),error:null}});
+      return economicProposalView(updated,await economicAccountNames(owner,tx));
+    }
     const entityId=await mutate(tx,owner,action,before);
     const after=await readEconomicEntity(tx,owner,action.entity,entityId);
     if(!after)no('Не удалось проверить результат применения.');
@@ -470,6 +489,16 @@ export async function undoEconomicProposal(owner:string,id:string,expectedCatego
     });
     const entityId=row.appliedEntityId;
     if(!entityId)no('Нельзя восстановить запись: нет ID результата.');
+    if(action.action==='delete'){
+      if(await tx.economicOperation.findUnique({where:{id:entityId}}))no('Запись уже существует.');
+      const old=row.before as Snapshot|null;
+      if(!old||typeof old.sourceAccountId!=='string'||typeof old.amountMinor!=='string'||typeof old.kind!=='string'||typeof old.title!=='string')no('Нет сохранённой версии операции.');
+      const target=typeof old.targetAccountId==='string'?old.targetAccountId:null;
+      await owned(tx,owner,[old.sourceAccountId,...(target?[target]:[])]);
+      await tx.economicOperation.create({data:{id:entityId,userId:owner,sourceAccountId:old.sourceAccountId,targetAccountId:target,kind:old.kind,amountMinor:BigInt(old.amountMinor),title:old.title,note:typeof old.note==='string'?old.note:null,category:typeof old.category==='string'?old.category:null,occurredAt:new Date(String(old.occurredAt)),positionsJson:normalizeEconomicPositions(old.positionsJson),calculation:typeof old.calculation==='string'?old.calculation:null,createdAt:old.createdAt?new Date(String(old.createdAt)):undefined,recurrenceJson:typeof old.recurrenceJson==='string'?JSON.parse(old.recurrenceJson) as Prisma.InputJsonValue:Prisma.DbNull,nextRepeatAt:old.nextRepeatAt?new Date(String(old.nextRepeatAt)):null}});
+      const updated=await tx.economicAiProposal.update({where:{id},data:{status:'UNDONE',undoneAt:new Date(),error:null}});
+      return economicProposalView(updated,await economicAccountNames(owner,tx));
+    }
     const current=await readEconomicEntity(tx,owner,action.entity,entityId);
     if(!current||!same(current,row.after))
       no('Запись уже изменена после действия ИИ. Отмена перезаписала бы новые изменения.');

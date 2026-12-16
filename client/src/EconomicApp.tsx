@@ -1,3 +1,4 @@
+import { calendarInstant } from './lib/testPageCalendar';
 import { renderAiContentBlocks } from './components/AiCodeBlocks';
 import { ModuleSwitcher } from './components/PlannerNavigation';
 import { plannerModuleHref } from './lib/plannerWorkspaceMode';
@@ -28,9 +29,9 @@ import { useScrollFade } from './hooks/useScrollFade';
 
 type Kind = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'DEBT_BORROWED' | 'DEBT_LENT' | 'DEBT_REPAID' | 'DEBT_RETURNED';
 type Section = 'overview' | 'accounts' | 'operations' | 'debts' | 'categories' | 'report';
-type Dialog = { kind: 'account' | 'operation' | 'debt' | 'loan' | 'category'; id?: string } | null;
+type Dialog = { kind: 'account' | 'operation' | 'debt' | 'loan' | 'category' | 'payment'; id?: string } | null;
 type Account = { id: string; name: string; isPrimary: boolean; currency: string; openingBalanceMinor: string; balanceMinor: string; accountType: 'STANDARD' | 'CREDIT_CARD'; creditLimitMinor: string | null };
-type Operation = { id: string; kind: Kind; amountMinor: string; title: string; note: string | null; category: string | null; sourceAccountId: string; targetAccountId: string | null; occurredAt: string; debtId: string | null; debtPhase: string | null; isAdjustment: boolean; positionsJson?: string; calculation?: string | null; recurrenceJson?: Record<string, unknown> | null };
+type Operation = { id: string; kind: Kind; amountMinor: string; title: string; note: string | null; category: string | null; sourceAccountId: string; targetAccountId: string | null; occurredAt: string; debtId: string | null; loanId?: string | null; debtPhase: string | null; isAdjustment: boolean; positionsJson?: string; calculation?: string | null; recurrenceJson?: Record<string, unknown> | null };
 type Debt = { id: string; direction: 'OWE' | 'OWED_TO_ME'; counterparty: string; amountMinor: string; paidMinor: string; postedToAccount: boolean; accountId: string | null; dueAt: string | null; note: string | null; isClosed: boolean };
 type Loan = { id: string; name: string; lender: string | null; principalMinor: string; paidMinor: string; monthlyPaymentOverrideMinor: string | null; paymentDate: string | null; remindersEnabled: boolean; annualRateBps: number; termMonths: number; startDate: string; isClosed: boolean };
 type EconomicUser = { id: string; name: string | null; username: string | null; timeZone: string | null; telegramLinked: boolean };
@@ -164,6 +165,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [capabilitiesOpen,setCapabilitiesOpen]=useState(false);
   // A short grace period bridges the space between the floating mascot and
   // the chat. Entering either cancels the same pending close.
   const assistantCloseTimer = useRef<number | null>(null);
@@ -181,11 +183,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   }, [cancelAssistantClose]);
   const scheduleAssistantClose = useCallback(() => {
     cancelAssistantClose();
+    if(capabilitiesOpen)return;
     assistantCloseTimer.current = window.setTimeout(() => {
       assistantCloseTimer.current = null;
       setAssistantOpen(false);
     }, 220);
-  }, [cancelAssistantClose]);
+  }, [cancelAssistantClose,capabilitiesOpen]);
   useEffect(() => cancelAssistantClose, [cancelAssistantClose]);
   const toggleAssistant = useCallback(() => {
     cancelAssistantClose();
@@ -252,7 +255,9 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   const [kindFilter, setKindFilter] = useState('');
   const [accountFilter, setAccountFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const activeFilterCount=[kindFilter,accountFilter,categoryFilter].filter(Boolean).length;
+  const [dateFrom,setDateFrom]=useState('');
+  const [dateTo,setDateTo]=useState('');
+  const activeFilterCount=[kindFilter,accountFilter,categoryFilter,dateFrom||dateTo].filter(Boolean).length;
   const [newCategoryOpen, setNewCategoryOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategorySaving, setNewCategorySaving] = useState(false);
@@ -289,8 +294,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       document.removeEventListener('keydown',closeOnEscape);
     };
   }, [filtersOpen]);
+  const snapshotRequestRef=useRef(0);
   const refresh = useCallback(async () => {
-    setSnapshot(await economicRequest<Snapshot>('/snapshot'));
+    const requestId=++snapshotRequestRef.current;
+    const fresh=await economicRequest<Snapshot>('/snapshot');
+    if(requestId!==snapshotRequestRef.current)return;
+    setSnapshot(fresh);
     setReportRevision(value => value+1);
   }, []);
   useEffect(() => {
@@ -364,6 +373,10 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       if (kindFilter) params.set('kind', kindFilter);
       if (accountFilter) params.set('accountId', accountFilter);
       if (categoryFilter) params.set('category', categoryFilter);
+      if(dateFrom&&dateTo&&dateFrom>dateTo)throw new Error('Дата начала позже даты окончания');
+      const zone=user?.timeZone||'Europe/Moscow';
+      if(dateFrom)params.set('from',calendarInstant(dateFrom+'T00:00',zone));
+      if(dateTo){const day=new Date(dateTo+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+1);params.set('until',calendarInstant(day.toISOString().slice(0,10)+'T00:00',zone));}
       if (append && cursor) params.set('cursor', cursor);
       const response = await economicRequest<{ operations: Operation[]; nextCursor: string | null; totals:{receivedMinor:string;spentMinor:string;netMinor:string} }>('/operations?' + params.toString());
       if(requestId!==operationRequestRef.current)return;
@@ -372,8 +385,8 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       setNextCursor(response.nextCursor);
     } catch (cause) { if(requestId===operationRequestRef.current)setError(cause instanceof Error ? cause.message : 'Не удалось загрузить операции'); }
     finally { if(requestId===operationRequestRef.current)setOperationsBusy(false); }
-  }, [kindFilter, accountFilter, categoryFilter]);
-  useEffect(() => { if ((section === 'operations'||section==='overview') && snapshot) void loadOperations(); }, [section, reportRevision, snapshot?.totals.operationCount, kindFilter, accountFilter, categoryFilter]);
+  }, [kindFilter, accountFilter, categoryFilter,dateFrom,dateTo,user?.timeZone]);
+  useEffect(() => { if ((section === 'operations'||section==='overview') && snapshot) void loadOperations(); }, [section, reportRevision, snapshot?.totals.operationCount, loadOperations]);
 
   const formSet = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: ['amount','balance','paid','creditLimit','monthlyOverride'].includes(key) ? groupMoneyInput(value) : value }));
   const openDialog = (kind: NonNullable<Dialog>['kind'], item?: Account | Operation | Debt | Loan | Category) => {
@@ -425,6 +438,15 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     setForm(fields);
     setDialog({ kind, id: item?.id });
   };
+  const openPayment=(type:'debts'|'loans',item:Debt|Loan)=>{
+    const debt=type==='debts'?item as Debt:null;
+    const loan=type==='loans'?item as Loan:null;
+    const remaining=BigInt(debt?.amountMinor??loanFigures(loan!).total)-BigInt(item.paidMinor);
+    setError('');setForm({paymentType:type,name:debt?.counterparty??loan!.name,amount:'',
+      accountId:debt?.accountId??snapshot?.accounts.find(a=>a.isPrimary)?.id??snapshot?.accounts[0]?.id??'',
+      direction:debt?.direction??'OWE',remaining:remaining.toString(),paymentId:crypto.randomUUID()});
+    setDialog({kind:'payment',id:item.id});
+  };
   const submitDialog = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dialog || saving) return;
@@ -433,7 +455,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     try {
       const idPath = dialog.id ? '/' + encodeURIComponent(dialog.id) : '';
       let path = '', payload: Record<string, unknown> = {};
-      if (dialog.kind === 'account') {
+      if(dialog.kind==='payment'){
+        const amountMinor=parseMoney(form.amount);
+        if(BigInt(amountMinor)<=0n||BigInt(amountMinor)>BigInt(form.remaining)||!form.accountId)throw new Error('Проверьте сумму платежа и счёт');
+        await economicRequest('/'+form.paymentType+idPath+'/payments','POST',{amountMinor,accountId:form.accountId,paymentId:form.paymentId});
+        setDialog(null);await refresh();return;
+      } else if (dialog.kind === 'account') {
         path = '/accounts';
         payload = { name: form.name, balanceMinor: parseMoney(form.balance, true),
           accountType: form.accountType || 'STANDARD',
@@ -503,7 +530,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     if (event.key === 'Enter') { event.preventDefault(); void createInlineCategory(); }
   };
   const remove = async (type: 'accounts' | 'operations' | 'debts' | 'loans' | 'categories', id: string, operation?:Operation) => {
-    const message=operation?.debtPhase==='FUNDING'?'Отменить получение или выдачу долга? Связанный долг будет удалён.':operation?.debtPhase==='SETTLEMENT'?'Отменить погашение? Долг снова станет непогашенным.':operation?.isAdjustment?'Отменить корректировку баланса?':'Удалить запись? Это действие нельзя отменить.';
+    const message=operation?.debtPhase==='FUNDING'?'Отменить получение или выдачу долга? Связанный долг будет удалён.':(operation?.debtPhase==='SETTLEMENT'||operation?.debtPhase?.startsWith('PAYMENT:')||operation?.loanId)?'Отменить платёж? Баланс счёта и остаток обязательства будут пересчитаны.':operation?.isAdjustment?'Отменить корректировку баланса?':'Удалить запись? Это действие нельзя отменить.';
     if (!window.confirm(message)) return;
     setError('');
     try {
@@ -584,7 +611,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   const resetOperationFilters=()=>{
     setKindFilter('');
     setAccountFilter('');
-    setCategoryFilter('');
+    setCategoryFilter('');setDateFrom('');setDateTo('');
   };
   const operationFilters=()=> <div className="econ-filters-control">
     <button type="button"
@@ -613,6 +640,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
         <option value="">Все категории</option>
         {[...new Set([...categories('EXPENSE'),...categories('INCOME'),'Долги','Корректировка'])].map(c=><option value={c} key={c}>{c}</option>)}
       </select></label>
+      <div className="econ-filter-dates"><label>Срок с<input type="date" aria-label="Начало периода" value={dateFrom} max={dateTo||undefined} onChange={e=>setDateFrom(e.target.value)}/></label><label>По<input type="date" aria-label="Конец периода" value={dateTo} min={dateFrom||undefined} onChange={e=>setDateTo(e.target.value)}/></label></div>
       <button type="button" className="econ-filters-reset" onClick={resetOperationFilters}
         disabled={!activeFilterCount}>Сбросить фильтры</button>
     </div>}
@@ -629,12 +657,14 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   </div>;
   const operationRow = (op: Operation) => {
     const linkedDebt = op.debtId ? snapshot?.debts.find(d => d.id === op.debtId) : undefined;
+    const linkedLoan=op.loanId?snapshot?.loans.find(l=>l.id===op.loanId):undefined;
     const isCredit = creditKinds.has(op.kind);
     const isDebit = debitKinds.has(op.kind);
     const operationTone = isCredit ? 'INCOME' : isDebit ? 'EXPENSE' : 'TRANSFER';
     const openOperation = () => {
       if (linkedDebt) openDialog('debt', linkedDebt);
-      else if (op.debtId) setSection('debts');
+      else if(linkedLoan)openDialog('loan',linkedLoan);
+      else if (op.debtId||op.loanId) setSection('debts');
       else if (!op.isAdjustment) openDialog('operation', op);
     };
     return <div className="econ-operation-row" key={op.id} role="button" tabIndex={0}
@@ -654,8 +684,8 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       <strong className={'econ-operation-amount ' + operationTone}>
         {isCredit ? '+' : isDebit ? '−' : ''}{money(op.amountMinor)}
       </strong>
-      {op.debtId
-        ? <button className="econ-icon-button" type="button" title="Открыть связанный долг" aria-label={'Открыть долг: ' + op.title}
+      {op.debtId||op.loanId
+        ? <button className="econ-icon-button" type="button" title="Открыть обязательство" aria-label={'Открыть обязательство: ' + op.title}
             onClick={event => { event.stopPropagation(); openOperation(); }}>
             <BookOpen size={16}/></button>
         : <>
@@ -673,6 +703,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     {d.note && <p>{d.note}</p>}
     <RepaymentProgress paid={d.paidMinor} total={d.amountMinor}/>
     <div className="econ-row-actions">
+      {!d.isClosed&&<button type="button" className="econ-payment-button" onClick={()=>openPayment('debts',d)}><Plus size={15}/> {d.direction==='OWED_TO_ME'?'Получить':'Внести'}</button>}
       <button type="button" onClick={() => openDialog('debt', d)}><Pencil size={15}/> Изменить</button>
       <button type="button" onClick={() => void remove('debts', d.id)}><Trash2 size={15}/></button>
     </div>
@@ -702,6 +733,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       </p>
       <RepaymentProgress paid={l.paidMinor} total={figures.total}/>
       <div className="econ-row-actions">
+        {!l.isClosed&&<button type="button" className="econ-payment-button" onClick={()=>openPayment('loans',l)}><Plus size={15}/> Внести</button>}
         <button type="button" onClick={() => openDialog('loan', l)}><Pencil size={15}/> Изменить</button>
         <button type="button" onClick={() => void remove('loans', l.id)}><Trash2 size={15}/></button>
       </div>
@@ -759,7 +791,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
         <div className="econ-nav-foot"><span className="econ-avatar">{(user.name || user.username || 'П')[0].toUpperCase()}</span><div><strong>{user.name || user.username || 'Пользователь'}</strong><small>Личный бюджет · RUB</small></div></div>
       </aside>}
       <main className="econ-main">
-        <header className="econ-topbar"><div><div className="econ-eyebrow">{embeddedInMiniApp ? 'ЭКОНОМЫЧ AI' : <ModuleSwitcher active="economic"/>}</div><h1>{mobile || section === 'overview' ? 'Экономыч AI' : sectionTitles[section]}</h1></div><div className="econ-top-actions">{!mobile && <a href="/?openCredits=1" className="econ-limit-badge" aria-label="Лимиты и подписки">{dailyRemaining !== null ? <><span className="econ-limit-ring" style={{background:`conic-gradient(var(--ec-orange2) ${dailyRemaining}%, var(--ec-border) 0)`}} aria-hidden="true"/><span>Лимит {dailyRemaining}%</span></> : <><Sparkles size={16}/><span>{creditProfile?.id === creditOwner && creditProfile?.aiCredits != null ? `${creditProfile.aiCredits} кр.` : 'Лимиты'}</span></>}</a>}<button className="econ-add-global" data-economic-create-operation type="button"
+        <header className="econ-topbar"><div><div className="econ-eyebrow">{embeddedInMiniApp ? 'ЭКОНОМЫЧ AI' : <ModuleSwitcher active="economic"/>}</div><h1>{mobile || section === 'overview' ? 'Экономыч AI' : sectionTitles[section]}</h1></div><div className="econ-top-actions">{!mobile && <a href="/?enter=1&openCredits=1" className="econ-limit-badge" aria-label="Лимиты и подписки">{dailyRemaining !== null ? <><span className="econ-limit-ring" style={{background:`conic-gradient(var(--ec-orange2) ${dailyRemaining}%, var(--ec-border) 0)`}} aria-hidden="true"/><span>Лимит {dailyRemaining}%</span></> : <><Sparkles size={16}/><span>{creditProfile?.id === creditOwner && creditProfile?.aiCredits != null ? `${creditProfile.aiCredits} кр.` : 'Лимиты'}</span></>}</a>}<button className="econ-add-global" data-economic-create-operation type="button"
   aria-label="Добавить финансовую запись" aria-expanded={addMenuOpen}
   onClick={() => setAddMenuOpen(v => !v)}><Plus size={18}/> Добавить</button>
   {addMenuOpen && !embeddedInMiniApp && createMenu}</div></header>
@@ -887,6 +919,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
         <div><span className="econ-assistant-avatar">₽</span>
           <div><strong>Экономыч AI</strong><small>Финансовый помощник</small></div>
         </div>
+        <button type="button" className="econ-capabilities-trigger" onClick={()=>{cancelAssistantClose();setCapabilitiesOpen(true);}}><Sparkles size={15}/> Возможности чата</button>
         <button type="button" onClick={closeAssistant} aria-label="Закрыть"><X size={18}/></button>
       </div>
       <div className="econ-assistant-body" ref={assistantScrollRef}>
@@ -982,10 +1015,20 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
           <Plus size={27}/>
         </button>
       </div>, document.body)}
+    {capabilitiesOpen&&createPortal(<div className={'econ-root econ-dialog-layer '+(effectiveAppearance==='light'?'econ-light':'')}><div className="econ-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setCapabilitiesOpen(false);}}><section className="econ-modal econ-capabilities-modal" role="dialog" aria-modal="true" aria-label="Возможности чата Экономыча"><header><div><span className="econ-eyebrow">ЭКОНОМЫЧ AI</span><h2>Возможности чата</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setCapabilitiesOpen(false)}><X size={19}/></button></header><div className="econ-capabilities-grid">
+    {[
+      [WalletCards,'Счета и баланс','Показывает остатки, анализирует движение денег, создаёт и изменяет счета, учитывает кредитные карты.'],
+      [ArrowRightLeft,'Операции','Записывает доходы, расходы и переводы, находит и изменяет существующие записи, предлагает удаление с подтверждением.'],
+      [Paperclip,'Чеки и документы','Извлекает сумму, дату и позиции из чеков и скриншотов, предлагает финансовую операцию.'],
+      [Settings2,'Категории','Создаёт категории и распределяет расходы, в том числе пакетно.'],
+      [CircleDollarSign,'Аналитика','Отвечает на вопросы о доходах, расходах и остатках, сравнивает категории и периоды по доступным данным.'],
+      [BookOpen,'Долги и кредиты','Показывает задолженность, создаёт и корректирует записи, учитывает погашение и параметры кредита.'],
+    ].map(([Icon,title,desc])=>{const Glyph=Icon as typeof WalletCards;return <article key={String(title)}><Glyph size={21}/><div><strong>{String(title)}</strong><p>{String(desc)}</p></div></article>})}
+    <p className="econ-form-hint">ИИ работает с записями Экономыча, а не с банковскими счетами напрямую. Проверяйте суммы и подтверждайте изменения.</p></div></section></div></div>,document.body)}
     {dialog && createPortal(<div
       className={'econ-root econ-dialog-layer ' + (effectiveAppearance === 'light' ? 'econ-light ' : '') + (mobile ? 'econ-mobile-dialog-layer ' : '') + (embeddedInMiniApp ? 'econ-miniapp-dialog-layer' : '')}
       style={embeddedInMiniApp ? { '--econ-mobile-safe-top': mobileSafeTop + 'px', '--econ-mobile-safe-bottom': mobileSafeBottom + 'px', ...(miniappNavHeight !== null ? { '--econ-miniapp-nav-height': miniappNavHeight + 'px' } : {}) } as CSSProperties : undefined}>
-      <div className="econ-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setDialog(null); }}><section className={'econ-modal' + (dialog.kind === 'operation' ? ' econ-operation-modal' : dialog.kind === 'loan' ? ' econ-loan-modal econ-obligation-modal' : dialog.kind === 'debt' ? ' econ-obligation-modal' : '')} role="dialog" aria-modal="true" aria-label="Редактирование Economic"><header><div><span className="econ-eyebrow">{dialog.id ? 'РЕДАКТИРОВАНИЕ' : 'НОВАЯ ЗАПИСЬ'}</span><h2>{dialog.kind === 'operation' ? 'Операция' : dialog.kind === 'account' ? 'Счёт' : dialog.kind === 'debt' ? 'Долг' : dialog.kind === 'loan' ? 'Кредит' : 'Категория'}</h2></div><button type="button" onClick={() => setDialog(null)} aria-label="Закрыть"><X size={19}/></button></header>
+      <div className="econ-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setDialog(null); }}><section className={'econ-modal' + (dialog.kind === 'operation' ? ' econ-operation-modal' : dialog.kind === 'loan' ? ' econ-loan-modal econ-obligation-modal' : dialog.kind === 'debt' ? ' econ-obligation-modal' : '')} role="dialog" aria-modal="true" aria-label="Редактирование Economic"><header><div><span className="econ-eyebrow">{dialog.id ? 'РЕДАКТИРОВАНИЕ' : 'НОВАЯ ЗАПИСЬ'}</span><h2>{dialog.kind === 'operation' ? 'Операция' : dialog.kind === 'account' ? 'Счёт' : dialog.kind === 'debt' ? 'Долг' : dialog.kind === 'loan' ? 'Кредит' : dialog.kind==='payment'?'Внести платёж':'Категория'}</h2></div><button type="button" onClick={() => setDialog(null)} aria-label="Закрыть"><X size={19}/></button></header>
       <form className="econ-form" onSubmit={submitDialog}>
         <div className="econ-form-viewport">
         <div ref={formScrollRef} className="econ-form-scroll overflow-y-auto">
@@ -1135,11 +1178,17 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
             Расчёт аннуитетный, ориентировочный, без комиссий, страховок и досрочного погашения.
           </p>
         </>}
+        {dialog.kind==='payment'&&<>
+          <div className="econ-payment-summary"><strong>{form.name}</strong><p>Осталось {money(form.remaining||'0')}</p></div>
+          <label>Сумма, ₽<input required inputMode="decimal" value={form.amount} onChange={e=>formSet('amount',e.target.value)} placeholder="0,00"/></label>
+          <label>{form.direction==='OWED_TO_ME'?'На какой счёт поступят деньги':'С какого счёта списать'}<select required value={form.accountId} onChange={e=>formSet('accountId',e.target.value)}><option value="">Выберите счёт</option>{snapshot.accounts.map(a=><option key={a.id} value={a.id}>{a.name} · {money(a.balanceMinor)}</option>)}</select></label>
+          <p className="econ-form-hint">Платёж будет записан в журнал операций и уменьшит остаток обязательства. {form.direction==='OWED_TO_ME'?'Баланс выбранного счёта увеличится.':'Баланс выбранного счёта уменьшится.'}</p>
+        </>}
         {dialog.kind === 'category' && <><label>Тип<select value={form.kind} onChange={e => formSet('kind',e.target.value)}><option value="EXPENSE">Расходы</option><option value="INCOME">Доходы</option></select></label><label>Название<input required maxLength={60} value={form.name} onChange={e => formSet('name',e.target.value)} placeholder="Например, питомцы"/></label></>}
         {error && <div className="econ-error" role="alert">{error}</div>}
         </div>
         </div>
-        <div className="econ-form-actions"><button type="button" disabled={saving} onClick={() => setDialog(null)}>Отмена</button>{dialog.id && (dialog.kind === 'debt' || dialog.kind === 'loan') && form.isClosed !== 'yes' && <button type="submit" data-complete="true" disabled={saving}>Завершить</button>}<button type="submit" disabled={saving}>{saving ? <Loader2 className="econ-spin" size={17}/> : <Check size={17}/>} Сохранить</button></div>
+        <div className="econ-form-actions"><button type="button" disabled={saving} onClick={() => setDialog(null)}>Отмена</button>{dialog.id && (dialog.kind === 'debt' || dialog.kind === 'loan') && form.isClosed !== 'yes' && <button type="submit" data-complete="true" disabled={saving}>Завершить</button>}<button type="submit" disabled={saving}>{saving ? <Loader2 className="econ-spin" size={17}/> : <Check size={17}/>} {dialog.kind==='payment'?'Внести':'Сохранить'}</button></div>
       </form></section></div></div>, document.body)}
   </div></MascotIdentityContext.Provider>;
 }

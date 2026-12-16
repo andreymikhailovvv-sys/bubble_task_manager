@@ -1720,6 +1720,8 @@ model EconomicOperation {
   targetAccount     EconomicAccount? @relation("EconomicTargetAccount", fields: [targetAccountId], references: [id], onDelete: Restrict)
   debtId            String?
   debtPhase         String?
+  loanId            String?
+  loan              EconomicLoan? @relation(fields: [loanId], references: [id], onDelete: SetNull)
   isAdjustment      Boolean @default(false)
   debt              EconomicDebt? @relation(fields: [debtId], references: [id], onDelete: Cascade)
   category          String?
@@ -1739,6 +1741,7 @@ model EconomicOperation {
   @@index([targetAccountId, kind])
   @@unique([debtId, debtPhase])
   @@index([userId, debtId])
+  @@index([userId, loanId])
 }
 
 model EconomicCategory {
@@ -1787,6 +1790,7 @@ model EconomicLoan {
   paymentDate    DateTime?
   remindersEnabled Boolean @default(false)
   lastReminderPeriod String?
+  operations     EconomicOperation[]
   isClosed       Boolean @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

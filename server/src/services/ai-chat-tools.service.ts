@@ -809,7 +809,7 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
           try {
             const actions=parseEconomicToolActions((value as {actions_json?:unknown}).actions_json);
             for(const action of actions) {
-              if(action.action==='update'&&!observedFinancialVersions.has(action.entity+':'+action.targetId))
+              if(action.action!=='create'&&!observedFinancialVersions.has(action.entity+':'+action.targetId))
                 throw new EconomicActionError('Сначала найди запись через read_economic_overview или find_economic_records.');
               if(action.entity==='operation'){
                 for(const field of ['sourceAccountId','targetAccountId'] as const){
@@ -824,7 +824,7 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
             }
             const prepared=await prepareEconomicProposals(input.userId,actions);
             for(const row of prepared){
-              if(row.action.action!=='update')continue;
+              if(row.action.action==='create')continue;
               const version=observedFinancialVersions.get(row.action.entity+':'+row.action.targetId);
               const before=row.before;
               const current=row.action.entity==='category'
@@ -1272,6 +1272,7 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
       let applied=0,failed=0;
       if(autoApply){
         for(const proposal of saved){
+          if(proposal.action==='delete'){failed++;continue;}
           try{
             const row=await applyEconomicProposal(input.userId,proposal.id,true);
             if(row.status==='APPLIED')applied++;else failed++;

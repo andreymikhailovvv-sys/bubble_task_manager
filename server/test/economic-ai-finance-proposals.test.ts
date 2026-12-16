@@ -21,11 +21,17 @@ test('only allowlisted finance entities and safe user-intended fields are accept
   assert.throws(()=>canonicalEconomicAction({entity:'category',action:'update',targetId:'c123456789',payload:{kind:'EXPENSE'}}),/Тип категории/i);
 });
 
-test('up to five actions can be planned; model cannot directly delete records',()=>{
+test('up to five actions can be planned; deletion is restricted to operation proposals',()=>{
   const action={entity:'category',action:'create',targetId:null,payload:{name:'Командировки',kind:'EXPENSE'}};
   assert.equal(parseEconomicToolActions(JSON.stringify([action])).length,1);
   assert.throws(()=>parseEconomicToolActions(JSON.stringify(Array(6).fill(action))),/1 до 5/);
-  assert.throws(()=>canonicalEconomicAction({...action,action:'delete'}),/Неизвестный/);
+  const deletion={entity:'operation',action:'delete',targetId:'c123456789',payload:{}};
+  assert.equal(canonicalEconomicAction(deletion).action,'delete');
+  assert.throws(()=>canonicalEconomicAction({...deletion,entity:'category'}),/только для обычной операции/);
+  assert.throws(()=>canonicalEconomicAction({...deletion,payload:{amountMinor:'500'}}),/пустым payload/);
+  assert.throws(()=>canonicalEconomicAction({...deletion,targetId:null}),/ID/);
+  assert.match(service,/auto&&row.action==='delete'/);
+  assert.match(service,/deletableOperationSnapshot\(tx,owner,action.targetId!/);
   assert.equal(canonicalEconomicAction({entity:'loan',action:'update',targetId:'c123456789',
     payload:{monthlyPaymentOverrideMinor:null,paidMinor:'2000'}}).payload.paidMinor,'2000');
 });

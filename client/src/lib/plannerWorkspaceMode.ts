@@ -10,7 +10,7 @@ export function resolvePlannerWorkspaceMode(value: unknown): PlannerWorkspaceMod
 export function isDefaultPlannerLocation(pathname: string, search: string, hash: string): boolean {
   if (pathname !== '/' || hash) return false;
   return Array.from(new URLSearchParams(search).keys()).every(key =>
-    key === 'enter' || key === 'externalAuth' || key === 'yclid' || key === 'gclid' || key === 'fbclid' ||
+    key === 'enter' || key === 'openCredits' || key === 'externalAuth' || key === 'yclid' || key === 'gclid' || key === 'fbclid' ||
     key === '_openstat' || key.startsWith('utm_'));
 }
 
