@@ -1,3 +1,4 @@
+import {useCompletedTaskControls} from './hooks/useCompletedTaskControls';
 import { SharedTaskIcon } from './TestPageCollaboration';
 import { TestPageFocusAttachments } from './TestPageFocusAttachments';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
@@ -43,6 +44,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
   const saveQueue=useRef<Promise<void>>(Promise.resolve());
   const saveTimer=useRef<number|undefined>(undefined);
   const savingAction=useRef(false);
+  const completedRef=useCompletedTaskControls(task.status==='DONE');
   const saveHandler=useRef(onSaveDescription);
   saveHandler.current=onSaveDescription;
   // The focus is keyed by task ID and unmounted while its settings are open.
@@ -83,7 +85,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
   return <div className="tp-overlay tp-subtask-focus-overlay" onMouseDown={event=>{
     if(event.target===event.currentTarget)void navigate(onClose);
   }}>
-    <section className={'tp-dialog tp-subtask-focus-dialog'+(completing?' is-completing':'')+(reopening?' is-reopening':'')}
+    <section ref={completedRef} className={'tp-dialog tp-subtask-focus-dialog'+(completing?' is-completing':'')+(reopening?' is-reopening':'')}
       role="dialog" aria-modal="true" aria-label="Подзадача">
       <header><div className="tp-subtask-focus-heading">
         <span className="tp-eyebrow">ПОДЗАДАЧА</span>
@@ -92,23 +94,23 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
       </div><div className="tp-subtask-header-actions">
         <button type="button" className={'tp-subtask-complete'+(task.status==='DONE'?' is-complete':'')}
           disabled={saving||completing} onClick={()=>void navigate(onToggleComplete)}
-          aria-label={task.status==='DONE'?'Вернуть подзадачу в работу':'Выполнить подзадачу'}>
+          data-completed-task-allow aria-label={task.status==='DONE'?'Вернуть подзадачу в работу':'Выполнить подзадачу'}>
           <Check size={16}/>{task.status==='DONE'?'Вернуть в работу':'Выполнить'}
         </button>
-        <button type="button" className="tp-save-close" title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={()=>void navigate(onClose)} disabled={saving||completing}><Check size={19}/></button>
-        <button type="button" onClick={()=>void navigate(onClose)} aria-label="Закрыть" disabled={saving||completing}><X size={19}/></button>
+        <button type="button" className="tp-save-close" data-completed-task-allow title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={()=>void navigate(onClose)} disabled={saving||completing}><Check size={19}/></button>
+        <button type="button" data-completed-task-allow onClick={()=>void navigate(onClose)} aria-label="Закрыть" disabled={saving||completing}><X size={19}/></button>
       </div></header>
       {error&&<p className="tp-alert" role="alert">{error}</p>}
       <div className="tp-subtask-focus-body">
         <label className="tp-focus-description-label">Описание подзадачи</label>
         <ResizableDescriptionSurface storageKey={'btm:'+userId+':test-page:subtask-description-height'}
           initialHeight={160} minHeight={100} maxHeight={300} className="tp-focus-description-resizable tp-subtask-description-resizable">
-          <TaskDescriptionInput className="tp-focus-description-editor" value={description} onChange={next=>{descriptionRef.current=next;setDescription(next);}}
+          <TaskDescriptionInput readOnly={task.status==='DONE'} className="tp-focus-description-editor" value={description} onChange={next=>{descriptionRef.current=next;setDescription(next);}}
             richInlineEditing enterCreatesLineBreak placeholder="Нажмите, чтобы добавить описание…"/>
         </ResizableDescriptionSurface>
         <div className="tp-focus-attachment-tools"><button type="button" className="tp-description-notes-button" onClick={()=>setNotesOpen(true)}>
           <Settings2 size={15}/> Редактировать описание
-        </button><TestPageFocusAttachments key={task.id} taskId={task.id}/></div>
+        </button><TestPageFocusAttachments key={task.id} taskId={task.id} readOnly={task.status==='DONE'}/></div>
       </div>
       <TestPageWindowPresence>{notesOpen&&<NotesEditor heading="Описание подзадачи" value={description}
         onChange={next=>{descriptionRef.current=next;setDescription(next);}}
