@@ -9,7 +9,10 @@ test('1.0.27 keeps navigation identifiers stable and persists optional tabs',asy
   assert.match(home,/putString\(navKey,order.joinToString/);
   assert.match(workspace,/4 -> \{[\s\S]*?NativeNotesPage/);
   assert.match(workspace,/val planned=state.tasks.filter/);
-  assert.match(mini,/const plannedTodayTasks = tasks.filter/);
+  assert.match(mini,/const plannedTodayTasks = completionItems\(tasks,'today',currentUser\?\.timeZone\|\|'Europe\/Moscow',new Date\(\)\)/);
+  assert.match(mini,/const completedTodayTasks = plannedTodayTasks\.filter\(task => task\.status === 'DONE'\)\.length/);
+  const statistics=await read('../../client/src/lib/completionStatistics.ts');
+  assert.match(statistics,/scope==='today'\?\[\.\.\.live,\.\.\.completedRecurringItems\(tasks,timeZone,now\)\]:live/);
   assert.match(workspace,/IconButton\(onClick=onAdd/);
 });
 test('message cards require explicit action and financial rendering keeps the shared artwork',async()=>{

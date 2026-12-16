@@ -250,6 +250,25 @@ export const taskService = {
       triggersByRoot.set(trigger.taskId, entries);
     }
 
+    // Completed recurring slots retain their original due date even after the
+    // same task row advances. Query a UTC envelope covering today's local date
+    // in any supported time zone; the client selects the exact calendar day.
+    const occurrenceIds=visibleItems.filter(task=>task.taskType==='TASK'&&task.userId===userId&&!task.parentTaskId).map(task=>task.id);
+    const midnight=new Date();midnight.setUTCHours(0,0,0,0);
+    const occurrenceFrom=new Date(midnight.getTime()-86400000).toISOString();
+    const occurrenceTo=new Date(midnight.getTime()+2*86400000).toISOString();
+    const occurrenceEvents=occurrenceIds.length?await prisma.taskActivityEvent.findMany({
+      where:{actorId:userId,taskId:{in:occurrenceIds},type:'recurring_occurrence_completed',
+        AND:[{details:{path:['dueDate'],gte:occurrenceFrom}},{details:{path:['dueDate'],lt:occurrenceTo}}]},
+      select:{taskId:true,details:true}
+    }):[];
+    const completedOccurrences=new Map<string,Set<string>>();
+    for(const event of occurrenceEvents){
+      const details=event.details as {dueDate?:unknown}|null;
+      if(typeof details?.dueDate!=='string')continue;
+      const dates=completedOccurrences.get(event.taskId)??new Set<string>();
+      dates.add(details.dueDate);completedOccurrences.set(event.taskId,dates);
+    }
     return visibleItems.map(({ user, collaboration, ...task }) => {
       const ownMembership = collaboration?.members.find((member) => member.userId === userId);
       const creatorMembership = collaboration?.members.find((member) => member.userId === task.userId);
@@ -258,6 +277,7 @@ export const taskService = {
         : (rootCommentStats.get(task.id) ?? { total: 0, unread: 0 });
       return ({
       ...task,
+      completedRecurringDueDates:[...(completedOccurrences.get(task.id)??[])],
       monitoringTriggers: task.aiMonitoringEnabled ? (triggersByRoot.get(task.id) ?? []) : [],
       linkedTaskIds: bubbleLinkByTaskId.get(task.id) ?? [],
       bubbleLinkAnchorId: bubbleAnchorByTaskId.get(task.id) ?? null,
@@ -687,6 +707,10 @@ export const taskService = {
         const baseline = updatedTask.dueDate ?? new Date();
         const nextDue = computeNextRecurringDueDate(schedule ?? {}, baseline);
         if (nextDue) {
+          if(statusBefore!=='DONE'&&updatedTask.taskType==='TASK'&&currentTask.dueDate){
+            await tx.taskActivityEvent.create({data:{taskId:id,actorId:userId,type:'recurring_occurrence_completed',
+              details:{dueDate:currentTask.dueDate.toISOString()}}});
+          }
           finalTask = await tx.task.update({
             where: { id },
             data: { status: 'TODO', dueDate: nextDue, telegramNotifiedAt: null }

@@ -20,7 +20,7 @@ export async function focusAttachmentPayload(file:File):Promise<ChatAttachmentPa
  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
  return {name:file.name,mimeType,size:file.size,contentBase64:btoa(binary)};
 }
-export function TestPageFocusAttachments({taskId}:{taskId:string}){
+export function TestPageFocusAttachments({taskId,readOnly=false}:{taskId:string;readOnly?:boolean}){
  const input=useRef<HTMLInputElement>(null),inFlight=useRef(false),mounted=useRef(false);
  const [dropHost,setDropHost]=useState<HTMLElement|null>(null);
  const dragDepth=useRef(0);
@@ -28,7 +28,7 @@ export function TestPageFocusAttachments({taskId}:{taskId:string}){
  const load=async()=>{const next=await api.getTaskAttachments(taskId);if(mounted.current)setItems(next);};
  useEffect(()=>{mounted.current=true;setLoading(true);void load().catch(e=>{if(mounted.current)setError(e instanceof Error?e.message:'Не удалось получить вложения');}).finally(()=>{if(mounted.current)setLoading(false);});return()=>{mounted.current=false;};},[taskId]);
  const run=async(action:()=>Promise<void>)=>{
-  if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
+  if(readOnly||inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
   try{await action();}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Не удалось изменить вложения');}
   finally{try{const next=await api.getTaskAttachments(taskId);if(mounted.current)setItems(next);window.dispatchEvent(new CustomEvent('btm:task-attachment-count',{detail:{taskId,count:next.length}}));}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Не удалось обновить список');}inFlight.current=false;if(mounted.current){setBusy(false);setDrag(false);}}
  };
@@ -39,7 +39,7 @@ export function TestPageFocusAttachments({taskId}:{taskId:string}){
   setDropHost(host);
  },[taskId]);
  useEffect(()=>{
-  if(!dropHost)return;
+  if(!dropHost||readOnly)return;
   const isFileDrag=(event:DragEvent)=>Array.from(event.dataTransfer?.types??[]).includes('Files');
   const owns=(event:DragEvent)=>event.target instanceof Element&&event.target.closest('[role="dialog"]')===dropHost;
   const enter=(event:DragEvent)=>{
@@ -70,12 +70,12 @@ export function TestPageFocusAttachments({taskId}:{taskId:string}){
   dropHost.addEventListener('dragleave',leave);dropHost.addEventListener('drop',drop);
   window.addEventListener('dragend',reset);window.addEventListener('blur',reset);
   return()=>{dropHost.removeEventListener('dragenter',enter);dropHost.removeEventListener('dragover',over);dropHost.removeEventListener('dragleave',leave);dropHost.removeEventListener('drop',drop);window.removeEventListener('dragend',reset);window.removeEventListener('blur',reset);dragDepth.current=0;};
- },[dropHost,busy,loading,taskId]);
+ },[dropHost,busy,loading,taskId,readOnly]);
  return <div className="tp-focus-attachments">
   {drag&&dropHost&&!busy&&!loading&&createPortal(<div className="tp-focus-file-drop-overlay" role="status"><div><UploadCloud size={38}/><strong>Перетащите файлы сюда</strong><span>Отпустите, чтобы прикрепить к задаче</span></div></div>,dropHost)}
   <input ref={input} type="file" accept=".pdf,.docx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp,.gif" multiple hidden onChange={event=>{const files=Array.from(event.currentTarget.files||[]);event.currentTarget.value='';upload(files);}}/>
-  <button type="button" className={'tp-focus-attach-button'+(drag?' is-dragging':'')} disabled={busy||loading} aria-label="Прикрепить файлы" title="Прикрепить файлы" onClick={()=>input.current?.click()}>{busy||loading?<Loader2 size={19} className="tp-spin"/>:<Paperclip size={19}/>}</button>
-  {items.map(item=>{const kind=getAiAttachmentKind(item.name,item.mimeType),Icon=kind==='image'?FileImage:kind==='excel'?FileSpreadsheet:kind==='pdf'?FileType2:FileText;return <span key={item.id} data-personal-attachment={item.id} className={'tp-focus-file tp-focus-file-'+kind}><a href={api.getTaskAttachmentDownloadUrl(taskId,item.id)} download={item.name} title={item.name+' · Скачать'}><Icon size={14}/><span>{item.name}</span></a><button type="button" disabled={busy} title="Удалить вложение" aria-label={'Удалить '+item.name} onClick={()=>{if(window.confirm('Удалить вложение «'+item.name+'»?'))void run(()=>api.deleteTaskAttachment(taskId,item.id).then(()=>undefined));}}><X size={12}/></button></span>;})}
+  <button type="button" className={'tp-focus-attach-button'+(drag?' is-dragging':'')} disabled={readOnly||busy||loading} aria-label="Прикрепить файлы" title="Прикрепить файлы" onClick={()=>input.current?.click()}>{busy||loading?<Loader2 size={19} className="tp-spin"/>:<Paperclip size={19}/>}</button>
+  {items.map(item=>{const kind=getAiAttachmentKind(item.name,item.mimeType),Icon=kind==='image'?FileImage:kind==='excel'?FileSpreadsheet:kind==='pdf'?FileType2:FileText;return <span key={item.id} data-personal-attachment={item.id} className={'tp-focus-file tp-focus-file-'+kind}><a href={api.getTaskAttachmentDownloadUrl(taskId,item.id)} download={item.name} title={item.name+' · Скачать'}><Icon size={14}/><span>{item.name}</span></a><button type="button" disabled={readOnly||busy} title="Удалить вложение" aria-label={'Удалить '+item.name} onClick={()=>{if(window.confirm('Удалить вложение «'+item.name+'»?'))void run(()=>api.deleteTaskAttachment(taskId,item.id).then(()=>undefined));}}><X size={12}/></button></span>;})}
   {error&&<span className="tp-focus-file-error" role="alert">{error}<button type="button" onClick={()=>setError('')} aria-label="Скрыть ошибку"><X size={12}/></button></span>}
  </div>;
 }

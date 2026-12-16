@@ -1,3 +1,5 @@
+import {useCompletedTaskControls} from './hooks/useCompletedTaskControls';
+import { completionItems } from './lib/completionStatistics';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { registerVisiblePlannerWorkspace } from './lib/browser-system-notifications';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
@@ -2289,6 +2291,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   };
 
   const saveTask = async (taskId: string) => {
+    if(tasks.find(task=>task.id===taskId)?.status==='DONE')return true;
     const draft = draftByTaskId[taskId];
     if (!draft) return false;
     const savedTask = tasks.find((item) => item.id === taskId);
@@ -2330,7 +2333,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
 
   const saveAndCloseTaskEditor = async (taskId: string, editor: 'task' | 'subtask') => {
     if (savingId === taskId) return;
-    const saved = await saveTask(taskId);
+    const saved = tasks.find(item=>item.id===taskId)?.status==='DONE'||await saveTask(taskId);
     if (!saved) return;
     closeMiniWindowWithMotion(editor, editor === 'task' ? closeTaskModal : () => setOpenedSubtaskId(null));
   };
@@ -3143,7 +3146,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   );
 
   const openedTask = openedTaskId
-    ? tasks.find((task) => task.id === openedTaskId && !task.parentTaskId && task.status !== 'DONE') ?? null
+    ? tasks.find((task) => task.id === openedTaskId && !task.parentTaskId) ?? null
     : null;
   const openedTaskDraft = openedTask
     ? (draftByTaskId[openedTask.id] ?? {
@@ -3211,6 +3214,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const openedSubtask = openedSubtaskId
     ? tasks.find((task) => task.id === openedSubtaskId) ?? null
     : null;
+  const completedTaskRef=useCompletedTaskControls(openedTask?.status==='DONE'&&(openedTask.taskType??'TASK')==='TASK');
+  const completedSubtaskRef=useCompletedTaskControls(openedSubtask?.status==='DONE');
   const openedSubtaskParent = openedSubtask?.parentTaskId
     ? tasks.find((task) => task.id === openedSubtask.parentTaskId && !task.parentTaskId && task.status !== 'DONE') ?? null
     : null;
@@ -4346,13 +4351,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const activeBottomNavigationTab = isEconomicOpen ? 'economic' : isAiChatOpen ? 'ai' : displayMode === 'timeline' ? 'timeline' : 'list';
   const overviewTasks = tasks.filter(task => (task.taskType ?? 'TASK') === 'TASK' && !task.parentTaskId);
   const completedOverviewTasks = overviewTasks.filter(task => task.status === 'DONE').length;
-  const todayTaskKey = toDateKey(new Date());
-  const plannedTodayTasks = tasks.filter(task => {
-    if ((task.taskType ?? 'TASK') !== 'TASK') return false;
-    if (!task.dueDate) return false;
-    const due = new Date(task.dueDate);
-    return !Number.isNaN(due.getTime()) && toDateKey(due) === todayTaskKey;
-  });
+  const plannedTodayTasks = completionItems(tasks,'today',currentUser?.timeZone||'Europe/Moscow',new Date());
   const completedTodayTasks = plannedTodayTasks.filter(task => task.status === 'DONE').length;
   const overviewProgress = (done: number, total: number) =>
     total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
@@ -5256,7 +5255,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
           style={isWebRuntime ? { top: webVisualViewport.top, bottom: 'auto', height: webVisualViewport.height } : undefined}
         >
           {useTelegramCompactChatHeader ? <div className="miniapp-telegram-service-title miniapp-telegram-overlay-brand" aria-label="Планировыч AI">✦ Планировыч AI</div> : null}
-          <div className={`miniapp-slide-panel miniapp-focus-panel miniapp-focus-task-panel miniapp-focus-task-panel--sectioned relative max-h-[94vh] w-full overflow-hidden rounded-t-[2rem] border p-4 shadow-2xl sm:max-h-[88vh] sm:max-w-2xl sm:rounded-[2rem] ${isTaskSettingsOpen ? 'miniapp-focus-task-panel--settings-open' : ''}`}>
+          <div ref={completedTaskRef} className={`miniapp-slide-panel miniapp-focus-panel miniapp-focus-task-panel miniapp-focus-task-panel--sectioned relative max-h-[94vh] w-full overflow-hidden rounded-t-[2rem] border p-4 shadow-2xl sm:max-h-[88vh] sm:max-w-2xl sm:rounded-[2rem] ${isTaskSettingsOpen ? 'miniapp-focus-task-panel--settings-open' : ''}`}>
             <div className="miniapp-focus-task-scroll-layout flex max-h-[calc(94vh-2rem)] min-h-0 flex-col sm:max-h-[calc(88vh-2rem)]">
               {isTaskSettingsOpen ? (
                 <div className="miniapp-task-settings-panel miniapp-settings-scroll-area invisible-scrollbar absolute left-4 right-4 top-14 z-50 space-y-4 overflow-y-auto rounded-3xl border p-4 shadow-2xl sm:left-auto sm:w-[360px]">
@@ -5362,7 +5361,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                   <button type="button" onClick={() => setIsTaskSettingsOpen((prev) => !prev)} className="miniapp-focus-icon-button" title="Настройки задачи" aria-label="Открыть настройки задачи">
                     <Settings size={16} />
                   </button>
-                  <button type="button" onClick={() => void saveAndCloseTaskEditor(openedTask.id, 'task')} disabled={savingId === openedTask.id} className="miniapp-focus-icon-button" aria-label="Сохранить и закрыть окно">
+                  <button type="button" onClick={() => void saveAndCloseTaskEditor(openedTask.id, 'task')} disabled={savingId === openedTask.id} className="miniapp-focus-icon-button" data-completed-task-allow aria-label="Сохранить и закрыть окно">
                     {savingId === openedTask.id ? <Loader2 size={16} className="animate-spin" /> : <X size={16} />}
                   </button>
                 </div>
@@ -5431,11 +5430,11 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                     ))}
                   </div>
                 ) : null}
-                {isTaskNotesEditorOpen ? <NotesEditor miniAppSheet telegramSafeTop={isTelegramRuntime ? telegramViewport.top : undefined} value={openedTaskDraft.description} onChange={(description) => onChangeDraft(openedTask.id, { description })} onClose={() => setIsTaskNotesEditorOpen(false)} /> : null}
+                {isTaskNotesEditorOpen && openedTask.status!=='DONE' ? <NotesEditor miniAppSheet telegramSafeTop={isTelegramRuntime ? telegramViewport.top : undefined} value={openedTaskDraft.description} onChange={(description) => onChangeDraft(openedTask.id, { description })} onClose={() => setIsTaskNotesEditorOpen(false)} /> : null}
 
                 <div className="miniapp-focus-primary-actions mt-4 grid gap-2">
-                  <button type="button" onClick={() => void completeTask(openedTask.id)} disabled={completingId === openedTask.id} className="miniapp-focus-success-button">
-                    <CheckCircle2 size={14} /> {completingId === openedTask.id ? '...' : openedTask.taskType === 'EVENT' ? 'Завершить' : 'Выполнить'}
+                  <button type="button" data-completed-task-allow onClick={() => void (openedTask.status==='DONE'?restoreOpenedSubtask(openedTask):completeTask(openedTask.id))} disabled={completingId === openedTask.id} className="miniapp-focus-success-button">
+                    <CheckCircle2 size={14} /> {completingId === openedTask.id ? '...' : openedTask.status==='DONE'?'Вернуть в работу':openedTask.taskType === 'EVENT' ? 'Завершить' : 'Выполнить'}
                   </button>
                   <button type="button" onClick={() => void deleteTask(openedTask.id)} disabled={deletingId === openedTask.id} className="miniapp-focus-danger-button">
                     <Trash2 size={14} /> {deletingId === openedTask.id ? '...' : 'Удалить'}
@@ -5613,7 +5612,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
       /> : null}
       {(openedSubtask || isCreatingNewSubtask) && openedSubtaskDraft ? (
         <div className={`miniapp-slide-backdrop fixed inset-0 ${isAiChatOpen ? 'z-[120]' : 'z-[100]'} flex items-end bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:justify-center sm:p-4 ${getMiniWindowMotionClass('subtask')}`} onClick={() => isCreatingNewSubtask ? closeMiniWindowWithMotion('subtask', cancelCreateSubtask) : void saveAndCloseTaskEditor(subtaskEditorId, 'subtask')}>
-          <div className="miniapp-slide-panel miniapp-focus-panel miniapp-subtask-editor-panel max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] border p-4 shadow-2xl sm:max-w-xl sm:rounded-[2rem]" onClick={(event) => event.stopPropagation()}>
+          <div ref={completedSubtaskRef} className="miniapp-slide-panel miniapp-focus-panel miniapp-subtask-editor-panel max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] border p-4 shadow-2xl sm:max-w-xl sm:rounded-[2rem]" onClick={(event) => event.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-2">
               <textarea
                 ref={subtaskTitleInputRef}
@@ -5626,7 +5625,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               />
               <div className="flex shrink-0 items-center gap-2">
                 {openedSubtask ? <button type="button" onClick={() => openCalendarExport(openedSubtask.id)} className="miniapp-focus-icon-button" title="Добавить в календарь" aria-label="Добавить подзадачу в календарь"><CalendarPlus size={16} /></button> : null}
-                <button type="button" onClick={() => isCreatingNewSubtask ? closeMiniWindowWithMotion('subtask', cancelCreateSubtask) : void saveAndCloseTaskEditor(subtaskEditorId, 'subtask')} disabled={!isCreatingNewSubtask && savingId === subtaskEditorId} className="miniapp-focus-icon-button" aria-label={isCreatingNewSubtask ? 'Отменить создание подзадачи' : 'Сохранить и закрыть окно подзадачи'}>
+                <button type="button" onClick={() => isCreatingNewSubtask ? closeMiniWindowWithMotion('subtask', cancelCreateSubtask) : void saveAndCloseTaskEditor(subtaskEditorId, 'subtask')} disabled={!isCreatingNewSubtask && savingId === subtaskEditorId} className="miniapp-focus-icon-button" data-completed-task-allow aria-label={isCreatingNewSubtask ? 'Отменить создание подзадачи' : 'Сохранить и закрыть окно подзадачи'}>
                   {!isCreatingNewSubtask && savingId === subtaskEditorId ? <Loader2 size={16} className="animate-spin" /> : <X size={16} />}
                 </button>
               </div>
@@ -5690,8 +5689,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               </button>
             ) : openedSubtask ? (
               <div className="miniapp-subtask-actions sticky bottom-0 z-10 -mx-4 mt-4 grid grid-cols-2 gap-2 px-4 pt-3">
-                <button type="button" onClick={() => void (openedSubtask.status === 'DONE' ? restoreOpenedSubtask(openedSubtask) : completeTask(openedSubtask.id))} disabled={completingId === openedSubtask.id} className="miniapp-focus-success-button">
-                  <CheckCircle2 size={14} /> {completingId === openedSubtask.id ? '...' : openedSubtask.status === 'DONE' ? 'Вернуть' : 'Выполнить'}
+                <button type="button" data-completed-task-allow onClick={() => void (openedSubtask.status === 'DONE' ? restoreOpenedSubtask(openedSubtask) : completeTask(openedSubtask.id))} disabled={completingId === openedSubtask.id} className="miniapp-focus-success-button">
+                  <CheckCircle2 size={14} /> {completingId === openedSubtask.id ? '...' : openedSubtask.status === 'DONE' ? 'Вернуть в работу' : 'Выполнить'}
                 </button>
                 <button type="button" onClick={() => void deleteTask(openedSubtask.id)} disabled={deletingId === openedSubtask.id} className="miniapp-focus-danger-button">
                   <Trash2 size={14} /> {deletingId === openedSubtask.id ? '...' : 'Удалить'}

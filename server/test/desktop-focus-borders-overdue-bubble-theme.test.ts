@@ -47,7 +47,14 @@ test('focus task and subtask editor dark outlines are muted without recoloring a
   assert.match(app, /className="focus-mode-shell/);
   const darkFocus = rule(css, "body[data-theme='dark'] .focus-setup-modal,");
   assert.match(darkFocus, /border-color: rgba\(100, 116, 139, 0\.42\)/);
-  const shared = css.slice(css.lastIndexOf('/* Dark focus surfaces:'));
+  const start = css.lastIndexOf('/* Dark focus surfaces:');
+  const end = css.indexOf('/* Raised cards inside attachment settings', start);
+  assert.ok(start >= 0 && end > start);
+  const shared = css.slice(start,end);
+  // The separate, intentionally recolored priority palette is not part of the neutral outline rules.
+  const priority=css.slice(css.indexOf('/* Shared five-step priority palette;'));
+  assert.match(priority,/\.planner-priority-1\{--planner-priority:#b5a56a\}/);
+  assert.match(priority,/\.planner-priority-5\{--planner-priority:#ed343d\}/);
   assert.match(shared, /--focus-utility-border: rgba\(100, 116, 139, \.44\)/);
   assert.match(shared, /\.focused-task-title-edit-button/);
   assert.match(shared, /\.focused-task-inline-subtask-button/);

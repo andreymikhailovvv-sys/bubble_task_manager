@@ -117,13 +117,7 @@ const NOTIFY_PRESETS = [
   { value: "180", label: "За 3 часа" },
 ] as const;
 
-const IMPORTANCE_STYLES: Record<number, string> = {
-  1: "bg-sky-500/70 border-sky-300",
-  2: "bg-cyan-500/70 border-cyan-300",
-  3: "bg-violet-500/70 border-violet-300",
-  4: "bg-orange-500/70 border-orange-300",
-  5: "bg-rose-500/75 border-rose-300",
-};
+const IMPORTANCE_STYLES: Record<number, string> = {1:"planner-priority-1",2:"planner-priority-2",3:"planner-priority-3",4:"planner-priority-4",5:"planner-priority-5"};
 const SUBTASK_IMPORTANCE_OPTIONS = [
   { level: 1, color: "#38bdf8", label: "Низкая важность" },
   { level: 2, color: "#facc15", label: "Средняя важность" },
@@ -329,6 +323,7 @@ export function TaskEditor({
   notesInlineTarget,
 }: Props) {
   const isEditing = Boolean(task?.id);
+  const completedTask=task?.status==='DONE'&&(task.taskType??'TASK')==='TASK';
   const isEventEditor = editorType === "event" || task?.taskType === "EVENT";
   const [form, setForm] = useState<Partial<Task>>({
     importance: 3,
@@ -518,7 +513,7 @@ export function TaskEditor({
   };
 
   useEffect(() => {
-    if (!isEditing || !task?.id || !onAutoSave || !autosaveSignatureRef.current) return;
+    if (completedTask || !isEditing || !task?.id || !onAutoSave || !autosaveSignatureRef.current) return;
     const baseline = JSON.parse(autosaveSignatureRef.current) as Partial<Task>;
     const patch = taskEditorChangedFields(baseline, form);
     if (autosaveTimeoutRef.current) {
@@ -535,7 +530,7 @@ export function TaskEditor({
     return () => {
       if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
     };
-  }, [form, isEditing, onAutoSave, task?.id]);
+  }, [form, isEditing, onAutoSave, task?.id,completedTask]);
 
   const selectedImportance = form.importance ?? 3;
   const isSubtask = Boolean(form.parentTaskId);
@@ -623,7 +618,7 @@ export function TaskEditor({
   const uploadEditorAttachments = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (files.length === 0 || (!isSubtask && !isEventEditor)) return;
+    if (completedTask || files.length === 0 || (!isSubtask && !isEventEditor)) return;
     const normalized = files.filter((file) => SUPPORTED_AI_FILE_TYPES.has(file.type) || /\.(pdf|docx|xlsx?|png|jpe?g|webp|gif|txt)$/i.test(file.name));
     if (normalized.length !== files.length) { setAiError("Для события или подзадачи можно прикреплять PDF, DOCX, XLS/XLSX, TXT и изображения."); return; }
     const oversized = normalized.find((file) => file.size > MAX_AI_ATTACHMENT_SIZE);
@@ -799,6 +794,7 @@ export function TaskEditor({
   };
 
   const closeEditor = async () => {
+    if(completedTask){onCancel();return;}
     if (autosaveTimeoutRef.current) {
       clearTimeout(autosaveTimeoutRef.current);
       autosaveTimeoutRef.current = null;
@@ -829,6 +825,7 @@ export function TaskEditor({
   };
 
   const submitManualSave = async () => {
+    if(completedTask){onCancel();return;}
     if (autosaveTimeoutRef.current) { clearTimeout(autosaveTimeoutRef.current); autosaveTimeoutRef.current=null; }
     if (!(form.title ?? "").trim()) {
       setTitleError(
@@ -885,18 +882,18 @@ export function TaskEditor({
 
   return (
     <>
-    <TaskEditorFrame onClose={() => void closeEditor()} inlineTarget={inlineTarget} showPlanik={!task?.id && !externalSubtask}
+    <TaskEditorFrame completed={completedTask} onClose={() => void closeEditor()} inlineTarget={inlineTarget} showPlanik={!task?.id && !externalSubtask}
       className={`task-edit-shell focused-task-editor-shell relative ${externalSubtask ? "work-subtask-original-editor" : ""} ${externalReadOnly ? "work-subtask-readonly" : ""} ${isEventEditor ? "h-[min(590px,calc(100vh-24px))]" : isSubtask ? (titleRows === 3 ? "h-[min(630px,calc(100dvh-24px))]" : "h-[min(560px,calc(100dvh-24px))]") : "h-[min(760px,calc(100dvh-24px))]"} w-full max-w-3xl overflow-hidden rounded-[2.3rem] border bg-white p-5 shadow-2xl`}>
         <button
           type="button"
           className="focused-task-icon-button focused-task-calendar-like-button absolute right-5 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition"
           onClick={() => void closeEditor()}
-          aria-label="Закрыть окно"
+          aria-label="Закрыть окно" data-completed-task-allow
         >
           <X size={18} />
         </button>
         {isEditing && task?.id ? <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-14 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" onClick={() => setIsCalendarExportOpen(true)} title="Добавить в календарь" aria-label="Добавить задачу в календарь"><CalendarPlus size={17} /></button> : null}
-        {isEditing&&!externalReadOnly&&<button type="button" className="success-button absolute right-24 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" aria-label="Сохранить и закрыть" title="Сохранить и закрыть" onClick={()=>void submitManualSave()}><Check size={18}/></button>}
+        {isEditing&&!externalReadOnly&&<button type="button" className="success-button absolute right-24 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full transition" aria-label="Сохранить и закрыть" title="Сохранить и закрыть" data-completed-task-allow onClick={()=>void submitManualSave()}><Check size={18}/></button>}
         <main className="focus-main-card task-edit-card flex h-full min-h-0 flex-col overflow-hidden rounded-[2rem] bg-white p-3">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-500">
             {isEventEditor
@@ -1068,11 +1065,11 @@ export function TaskEditor({
                   <TaskDescriptionInput
                     key={task?.id ?? 'new-task'}
                     richInlineEditing
-                    readOnly={externalReadOnly}
+                    readOnly={externalReadOnly||completedTask}
                     className="subtask-description-inline invisible-scrollbar h-full min-h-0 w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent text-sm leading-6 text-muted outline-none placeholder:text-slate-400"
                     placeholder="Введите описание"
                     value={descriptionValue}
-                    onChange={externalReadOnly ? () => undefined : updateDescription}
+                    onChange={externalReadOnly||completedTask ? () => undefined : updateDescription}
                   />
                 )}
               </ResizableDescriptionSurface>
@@ -1129,7 +1126,7 @@ export function TaskEditor({
                   </span>
                 </button>
               ) : null}
-              {isNotesEditorOpen && !externalReadOnly ? (
+              {isNotesEditorOpen && !externalReadOnly && !completedTask ? (
                 <TaskNotesEditor
                   value={descriptionValue}
                   inlineTarget={notesInlineTarget}
@@ -1190,7 +1187,7 @@ export function TaskEditor({
                         key={level}
                         type="button"
                         title={label}
-                        className={`importance-choice-button task-edit-importance rounded-xl border px-2 py-2 text-sm font-semibold transition ${IMPORTANCE_STYLES[level]} ${selectedImportance === level ? "importance-choice-button-active ring-2" : "opacity-80 hover:opacity-100"}`}
+                        className={`importance-choice-button task-edit-importance rounded-xl border px-2 py-2 text-sm font-semibold transition ${IMPORTANCE_STYLES[level===1?1:level===2?3:5]} ${selectedImportance === level ? "importance-choice-button-active ring-2" : "opacity-80 hover:opacity-100"}`}
                         onClick={() =>
                           setForm((p) => ({ ...p, importance: level }))
                         }
@@ -1447,10 +1444,10 @@ export function TaskEditor({
                   <button
                     type="button"
                     className="success-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
-                    onClick={() => onComplete?.()}
+                    data-completed-task-allow onClick={() => onComplete?.()}
                   >
                     <CheckCircle2 size={16} />
-                    Выполнить
+                    {completedTask?'Вернуть в работу':'Выполнить'}
                   </button>
                   <button
                     className="danger-button inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
@@ -1508,10 +1505,10 @@ export function TaskEditor({
               <button
                 type="button"
                 className="success-button inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
-                onClick={() => onComplete?.()}
+                data-completed-task-allow onClick={() => onComplete?.()}
               >
                 <CheckCircle2 size={16} />
-                {task?.status === 'DONE' ? 'Вернуть' : 'Выполнить'}
+                {task?.status === 'DONE' ? 'Вернуть в работу' : 'Выполнить'}
               </button>
               <button
                 type="button"
@@ -1526,7 +1523,7 @@ export function TaskEditor({
           ) : null}
         </main>
     </TaskEditorFrame>
-    {!externalSubtask && isEditing && task?.id ? <CalendarExportDialog item={{ id: task.id, title: form.title ?? task.title, description: form.description, location: form.location, dueDate: form.dueDate }} isOpen={isCalendarExportOpen} onClose={() => setIsCalendarExportOpen(false)} onSaveBeforeExport={flushEditorAutosave} openExternalUrl={(url) => window.open(url, '_blank', 'noopener,noreferrer')} timeZone={timeZone} timelineTasks={timelineTasks} /> : null}
+    {!externalSubtask && !completedTask && isEditing && task?.id ? <CalendarExportDialog item={{ id: task.id, title: form.title ?? task.title, description: form.description, location: form.location, dueDate: form.dueDate }} isOpen={isCalendarExportOpen} onClose={() => setIsCalendarExportOpen(false)} onSaveBeforeExport={flushEditorAutosave} openExternalUrl={(url) => window.open(url, '_blank', 'noopener,noreferrer')} timeZone={timeZone} timelineTasks={timelineTasks} /> : null}
     </>
   );
 }

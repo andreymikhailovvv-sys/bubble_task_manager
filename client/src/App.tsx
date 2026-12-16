@@ -1,3 +1,4 @@
+import { timeZoneLabel } from './lib/timeZoneLabel';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { useRatingCelebration } from './hooks/useRatingCelebration';
 import {usePlannerAchievementProgress} from './TestPageAchievements';
@@ -79,7 +80,7 @@ import { QuickAiLauncherFrame } from './components/QuickAiLauncherFrame';
 import { PlanikMascot } from './components/PlanikMascot';
 import { PlanikReplySpeech } from './components/PlanikReplySpeech';
 import { RatingStrikeSummary } from './components/RatingStrikeSummary';
-import { completionProgress, type CompletionProgress } from './lib/completionStatistics';
+import { completedRecurringItems, completionProgress, type CompletionProgress } from './lib/completionStatistics';
 import { BasicPlanikTraining } from './components/BasicPlanikTraining';
 import { TelegramAiAssistantSettings } from './components/TelegramAiAssistantSettings';
 import { MailAssistantSettings } from './components/MailAssistantSettings';
@@ -186,20 +187,8 @@ const NOTIFY_PRESETS = [
   { value: '60', label: 'За час' },
   { value: '180', label: 'За 3 часа' }
 ] as const;
-const IMPORTANCE_STYLES: Record<number, string> = {
-  1: 'bg-cyan-400/70 border-cyan-200',
-  2: 'bg-sky-700/75 border-sky-500',
-  3: 'bg-violet-500/70 border-violet-300',
-  4: 'bg-orange-500/70 border-orange-300',
-  5: 'bg-rose-500/75 border-rose-300'
-};
-const IMPORTANCE_ACCENT_COLORS: Record<number, string> = {
-  1: '#67e8f9',
-  2: '#0369a1',
-  3: '#8b5cf6',
-  4: '#f97316',
-  5: '#f43f5e'
-};
+const IMPORTANCE_STYLES: Record<number, string> = {1:'planner-priority-1',2:'planner-priority-2',3:'planner-priority-3',4:'planner-priority-4',5:'planner-priority-5'};
+const IMPORTANCE_ACCENT_COLORS: Record<number, string> = {1:'#b5a56a',2:'#d1a13d',3:'#e58432',4:'#e75942',5:'#ed343d'};
 type SubtaskFilterMode = 'none' | 'urgency' | 'importance';
 const SUBTASK_FILTER_OPTIONS: Array<{ mode: SubtaskFilterMode; label: string }> = [
   { mode: 'urgency', label: 'По срочности' },
@@ -2387,17 +2376,17 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     [focusBonusEvents]
   );
   const completedTasks = useMemo(() => rootTasks.filter((task) => task.status === 'DONE' && task.taskType !== 'REMINDER'), [rootTasks]);
-  const completedTasksForPanel = useMemo(() => {
+  const completedTasksForPanel = useMemo<(Task & {completedOccurrence?:true})[]>(() => {
     if (completedFilter === 'all') return completedTasks;
     const now = new Date();
-    return completedTasks.filter((task) => {
+    return [...completedTasks.filter((task) => {
       const updatedAt = task.updatedAt ? new Date(task.updatedAt) : null;
       if (!updatedAt || Number.isNaN(updatedAt.getTime())) return false;
       return updatedAt.getDate() === now.getDate()
         && updatedAt.getMonth() === now.getMonth()
         && updatedAt.getFullYear() === now.getFullYear();
-    });
-  }, [completedFilter, completedTasks]);
+    }),...completedRecurringItems(rootTasks,userTimeZone,now)];
+  }, [completedFilter, completedTasks,rootTasks,userTimeZone]);
   const completedTasksVisible = useMemo(
     () => completedTasksForPanel.slice(0, completedVisibleCount),
     [completedTasksForPanel, completedVisibleCount]
@@ -2548,7 +2537,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   }, [focusedTask]);
 
   useEffect(() => {
-    if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return;
+    if (!focusedTask || focusedTask.status==='DONE' || !focusedDraft || focusedDraft.id !== focusedTask.id) return;
     const normalized = {
       ...focusedDraft,
       importance: focusedDraft.importance ?? 3,
@@ -2588,10 +2577,11 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         clearTimeout(focusedAutosaveTimeoutRef.current);
       }
     };
-  }, [focusedTask?.id, focusedDraft, isAiNotificationsDefaultEnabled]);
+  }, [focusedTask?.id, focusedTask?.status, focusedDraft, isAiNotificationsDefaultEnabled]);
 
   const flushFocusedTaskSave = async () => {
     if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return false;
+    if(focusedTask.status==='DONE')return true;
     if (focusedAutosaveTimeoutRef.current) {
       clearTimeout(focusedAutosaveTimeoutRef.current);
       focusedAutosaveTimeoutRef.current = null;
@@ -2960,7 +2950,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const uploadFocusedTaskFiles = async (files: File[]) => {
-    if (!focusedTask || files.length === 0) return;
+    if (!focusedTask || focusedTask.status==='DONE' || files.length === 0) return;
     const normalized = files.filter((file) => SUPPORTED_AI_FILE_TYPES.has(file.type) || /\.(pdf|docx|xlsx?|png|jpe?g|webp|gif|txt)$/i.test(file.name));
     if (normalized.length !== files.length) {
       setAiError('Для задачи можно прикреплять только PDF, DOCX, XLS/XLSX, TXT и изображения.');
@@ -7080,22 +7070,12 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   setUserTimeZone(nextTimeZone);
                   void updateUserSettings({ timeZone: nextTimeZone }, 'timeZone');
                 }}
-                options={[...new Set([userTimeZone, ...TIMEZONE_OPTIONS])].map((timeZone) => ({ value: timeZone, label: timeZone }))}
+                options={[...new Set([userTimeZone, ...TIMEZONE_OPTIONS])].map((timeZone) => ({ value: timeZone, label: timeZoneLabel(timeZone) }))}
                 buttonClassName={settingsSavingKey === 'timeZone' ? 'cursor-not-allowed opacity-60' : ''}
                 disabled={settingsSavingKey === 'timeZone'}
                 ariaLabel="Часовой пояс пользователя"
               />
-              <button
-                type="button"
-                className="surface-muted light-dropdown-item mt-2 rounded px-2 py-1 text-xs hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={settingsSavingKey === 'timeZone'}
-                onClick={() => {
-                  setUserTimeZone(DEFAULT_TIMEZONE);
-                  void updateUserSettings({ timeZone: DEFAULT_TIMEZONE }, 'timeZone');
-                }}
-              >
-                Сбросить на Москву
-              </button></>}
+              </>}
 
               {(settingsSection==='notifications'||!!activeTourStep||!!advancedTraining)&&<div className="mt-3 border-t border-[color:var(--panel-border)] pt-3" data-tour="browser-notification-settings">
                 <div className="mb-1 flex items-center justify-between gap-2 text-xs text-primary">
@@ -8486,7 +8466,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   <input
                     type="checkbox"
                     checked
+                    disabled={task.completedOccurrence===true}
                     onChange={async () => {
+                      if(task.completedOccurrence)return;
                       await api.updateTask(task.id, { status: 'TODO' });
                       await load();
                     }}
@@ -8603,6 +8585,8 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
             if (selected.parentTaskId) {
               await toggleSubtaskDone(selected);
               setEditorState(null);
+            } else if(selected.status==='DONE') {
+              await api.updateTask(selected.id,{status:'TODO'});setEditorState(null);await load();
             } else {
               await completeTask(selected);
             }
@@ -8631,7 +8615,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       /> : null}
 
       {focusedTask && focusedDraft && focusedDraft.id === focusedTask.id && !(isFocusModeOpen && isFocusedNotesEditorOpen) ? (
-        <FocusedTaskWindowFrame aiChatOpen={isAiChatOpen} focusModeOpen={isFocusModeOpen}
+        <FocusedTaskWindowFrame completed={focusedTask.status==='DONE'&&(focusedTask.taskType??'TASK')==='TASK'} aiChatOpen={isAiChatOpen} focusModeOpen={isFocusModeOpen}
           embedded={embeddedFocusActive} inlineTarget={embeddedFocusActive ? fullscreenFocusTarget : null}>
 
         {timelineCreateMenu ? (
@@ -8775,7 +8759,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     if (index >= 0) closeFullscreenPanel(index as 0 | 1);
                     await load();
                   })();
-                }} aria-label="Закрыть окно"><X size={16} /></button>
+                }} data-completed-task-allow aria-label="Закрыть окно"><X size={16} /></button>
               </div>
               <div className="focused-task-ai-toolbar mb-3 flex shrink-0 items-start justify-between gap-3 pr-32">
                 <div>
@@ -9001,7 +8985,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         ) : null}
 
         <aside className="focused-task-editor-shell focus-mode-shell focused-task-modal-panel-height order-1 relative min-h-0 w-full max-w-3xl overflow-hidden rounded-[2.3rem] border p-5">
-            <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-36 top-3 z-20 lg:hidden" onClick={() => void closeFocusedTask()} aria-label="Закрыть окно"><X size={16} /></button>
+            <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-36 top-3 z-20 lg:hidden" data-completed-task-allow onClick={() => void closeFocusedTask()} aria-label="Закрыть окно"><X size={16} /></button>
             <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-24 top-3 z-20" onClick={async () => { setTaskShareDialog({ mode: 'create', loading: true }); try { const { token } = await api.createTaskShare(focusedTask.id); setTaskShareDialog({ mode: 'create', url: `${window.location.origin}${window.location.pathname}?joinTask=${encodeURIComponent(token)}` }); await load(); } catch (error) { setTaskShareDialog({ mode: 'create', error: error instanceof Error ? error.message : 'Не удалось создать ссылку' }); } }} aria-label="Поделиться задачей" title="Поделиться задачей"><SendHorizontal size={16} /></button>
             <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-14 top-3 z-20" onClick={() => setIsFocusedCalendarExportOpen(true)} aria-label="Добавить задачу в календарь" title="Добавить в календарь"><CalendarPlus size={16} /></button>
             <button type="button" className="focused-task-icon-button focused-task-calendar-like-button absolute right-5 top-3 z-20" onClick={() => { if (guidedStep === 'window-task-settings-open') { setIsFocusedSettingsOpen(true); advanceAdvancedTraining(); } else setIsFocusedSettingsOpen(prev => !prev); }} aria-label="Открыть настройки задачи" title="Настройки задачи"><Settings size={16} /></button>
@@ -9048,7 +9032,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     </div>
                     <div className="ml-auto flex shrink-0 items-center gap-2">
                       <button className="danger-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={async () => { if (focusedTask.isCollaborative && focusedTask.collaborationOwner) { setCollaborationAction({ task: focusedTask, action: 'delete' }); return; } await api.deleteTask(focusedTask.id, 'me'); returnToPinnedFocus(focusedTask.id); await load(); }}>Удалить</button>
-                      <button className="success-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={() => completeTask(focusedTask)}>Выполнить</button>
+                      <button data-completed-task-allow className="success-button rounded-xl px-3 py-2 text-sm font-semibold" onClick={async()=>{if(focusedTask.status==='DONE'){await api.updateTask(focusedTask.id,{status:'TODO'});await load();}else await completeTask(focusedTask);}}>{focusedTask.status==='DONE'?'Вернуть в работу':'Выполнить'}</button>
                     </div>
                   </div>
                   <div className="focused-task-deadline-row mt-3 flex items-center gap-2 text-sm font-medium text-violet-500">
@@ -9067,6 +9051,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     storageKey={currentUser?.id ? `planirovych:focus-description-height:v1:${currentUser.id}` : undefined}>
                     <TaskDescriptionInput
                       key={focusedTask.id}
+                      readOnly={focusedTask.status==='DONE'}
                       richInlineEditing
                       className="focused-task-description-input subtask-description-inline invisible-scrollbar h-full min-h-0 w-full resize-none overflow-y-auto border-0 bg-transparent text-sm leading-6 text-muted outline-none placeholder:text-slate-400"
                       placeholder="Введите описание"
@@ -9374,6 +9359,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   axis="y"
                   values={hideClosedFocusedSubtasks ? getFocusedSubtaskItems(focusedTask.id).filter((task) => task.status !== 'DONE' || (task.unreadCommentCount ?? 0) > 0) : getFocusedSubtaskItems(focusedTask.id)}
                   onReorder={(nextOrder) => {
+                    if(focusedTask.status==='DONE')return;
                     reorderVisibleSubtasks(focusedTask.id, nextOrder.map((task) => task.id));
                   }}
                   className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 text-sm"
@@ -9384,6 +9370,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     <Reorder.Item
                       key={subtask.id}
                       value={subtask}
+                      dragListener={focusedTask.status!=='DONE'}
                       whileDrag={{ scale: 1.02, boxShadow: '0 14px 30px rgba(15,23,42,0.14)', zIndex: 90 }}
                       className={`focused-subtask-row relative flex items-center gap-2 overflow-hidden rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 ${closingTaskIds.includes(subtask.id) ? 'focused-subtask-row-completing ring-1 ring-emerald-300/70' : ''} ${subtaskFilterMode === 'importance' ? 'focused-subtask-row-importance' : ''} ${subtask.status !== 'DONE' && isOverdue(subtask) ? 'subtask-compact-overdue-static' : subtask.status !== 'DONE' && shouldTaskGlow(subtask) ? 'subtask-compact-reminder-static' : ''}`}
                       style={subtaskFilterMode === 'importance' ? ({ '--subtask-importance-accent': IMPORTANCE_ACCENT_COLORS[subtask.importance ?? 3] ?? IMPORTANCE_ACCENT_COLORS[3] } as CSSProperties) : undefined}
@@ -9585,7 +9572,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         </FocusedTaskWindowFrame>
       ) : null}
 
-      {focusedTask && isAiExpanded ? (
+      {focusedTask && focusedTask.status!=='DONE' && isAiExpanded ? (
         <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setIsAiExpanded(false)}>
           <div
             className="ai-chat-lightweight ai-chat-lightweight-panel app-card focused-task-ai-expanded-panel relative flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border p-5"

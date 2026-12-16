@@ -27,3 +27,26 @@ describe('completion spotlight', () => {
     assert.equal(completionProgress(tasks, event, tz, now, 5), null);
   });
 });
+
+describe('recurring slots in daily statistics',()=>{
+ it('keeps 3/10 after a daily task advances to tomorrow and after refresh',()=>{
+  const due='2026-11-27T12:00:00Z';
+  const base=Array.from({length:9},(_,i)=>task('t'+i,{dueDate:due,status:i<2?'DONE':'TODO'}));
+  const recurring=task('repeat',{isRecurring:true,dueDate:due});
+  assert.equal(completionItems([...base,recurring],'today',tz,now).length,10);
+  const updated=task('repeat',{isRecurring:true,dueDate:'2026-11-28T12:00:00Z',completedRecurringDueDates:[due,due]});
+  const rows=completionItems([...base,updated],'today',tz,now);
+  assert.equal(rows.length,10);
+  assert.equal(rows.filter(t=>t.status==='DONE').length,3);
+  assert.equal(rows.filter(t=>t.completedOccurrence).length,1);
+  assert.equal(updated.status,'TODO');
+  assert.equal(completionItems([...base,updated],'tasks',tz,now).filter(t=>t.status==='DONE').length,2);
+ });
+ it('keeps completed slots distinct when the next slot is still today',()=>{
+  const repeated=task('repeat',{isRecurring:true,dueDate:'2026-11-27T18:00:00Z',completedRecurringDueDates:['2026-11-27T07:00:00Z','2026-11-27T12:00:00Z','2026-11-26T12:00:00Z']});
+  const rows=completionItems([repeated],'today',tz,now);
+  assert.equal(rows.length,3);assert.equal(rows.filter(t=>t.status==='DONE').length,2);
+  assert.equal(new Set(rows.map(t=>t.id)).size,3);
+  assert.equal(completionProgress([repeated],repeated,tz,now,1)?.before,2);
+ });
+});

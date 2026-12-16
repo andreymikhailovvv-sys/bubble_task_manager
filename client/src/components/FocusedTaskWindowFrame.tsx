@@ -1,4 +1,5 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import {useCompletedTaskControls} from '../hooks/useCompletedTaskControls';
+import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GripVertical } from 'lucide-react';
 
@@ -10,15 +11,18 @@ const clampFocusRatio = (value: number) => Math.max(25, Math.min(75, Math.round(
  * During dragging, update a CSS variable instead of rerendering expensive
  * task/AI children on every pointermove.
  */
-export function FocusedTaskWindowFrame({ children, aiChatOpen = false, focusModeOpen = false, inlineTarget, embedded = false }: {
+export function FocusedTaskWindowFrame({ children, aiChatOpen = false, focusModeOpen = false, inlineTarget, embedded = false, completed = false }: {
   children: ReactNode;
   aiChatOpen?: boolean;
   focusModeOpen?: boolean;
   inlineTarget?: HTMLElement | null;
   embedded?: boolean;
+  completed?: boolean;
 }) {
   const [ratio, setRatio] = useState(58);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const completedRef=useCompletedTaskControls(completed);
+  const rootRef = useRef<HTMLDivElement|null>(null);
+  const setRoot=useCallback((node:HTMLDivElement|null)=>{rootRef.current=node;completedRef(node);},[completedRef]);
   const draggingIdRef = useRef<number | null>(null);
   const pendingRatioRef = useRef(ratio);
 
@@ -62,7 +66,7 @@ export function FocusedTaskWindowFrame({ children, aiChatOpen = false, focusMode
   if (embedded && !inlineTarget) return null;
   const surface = (
     <div className={`focused-task-modal-backdrop fixed inset-0 ${aiChatOpen ? 'z-[180]' : focusModeOpen ? 'z-[150]' : 'z-40'} flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm ${embedded ? 'fullscreen-task-embedded' : ''}`}>
-      <div ref={rootRef} className="focused-task-modal-layout flex w-full max-w-[1380px] items-stretch justify-center gap-3"
+      <div ref={setRoot} className="focused-task-modal-layout flex w-full max-w-[1380px] items-stretch justify-center gap-3"
         style={embedded ? { '--focus-inner-ratio': `${ratio}%` } as CSSProperties : undefined}>
         {children}
         {embedded ? (

@@ -10,7 +10,7 @@ test('Mini App opens completed subtasks rather than silently ignoring the tap', 
   assert.match(source, /const openedSubtask = openedSubtaskId\s*\? tasks\.find\(\(task\) => task\.id === openedSubtaskId\)/);
   assert.doesNotMatch(source, /task\.id === openedSubtaskId && task\.status !== 'DONE'/);
   assert.match(source, /onClick=\{\(\) => openSubtaskModal\(subtask\)\}/);
-  assert.match(source, /openedSubtask\.status === 'DONE' \? 'Вернуть' : 'Выполнить'/);
+  assert.match(source, /openedSubtask\.status === 'DONE' \? 'Вернуть в работу' : 'Выполнить'/);
   assert.match(source, /restoreOpenedSubtask\(openedSubtask\)/);
 });
 
@@ -37,7 +37,7 @@ test('web restores finished subtasks, shows Return and keeps scrolled lists in p
   const [app, editor] = await Promise.all([readClient('App.tsx'), readClient('components/TaskEditor.tsx')]);
   assert.match(app, /onComplete=\{editorState\.task\?\.id \? async \(\) => \{/);
   assert.match(app, /if \(selected\.parentTaskId\) \{\s*await toggleSubtaskDone\(selected\)/);
-  assert.match(editor, /task\?\.status === 'DONE' \? 'Вернуть' : 'Выполнить'/);
+  assert.match(editor, /task\?\.status === 'DONE' \? 'Вернуть в работу' : 'Выполнить'/);
   assert.match(app, /ref=\{focusedSubtaskListScrollRef\}/);
   assert.match(app, /ref=\{focusModeSubtaskListScrollRef\}/);
   assert.match(app, /pendingSubtaskScrollRef\.current = \{/);
