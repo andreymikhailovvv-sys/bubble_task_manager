@@ -17570,3 +17570,7 @@ body[data-theme='dark'] .personal-storage-warning,.tp-dark .personal-storage-war
 .miniapp-shell .miniapp-unified-topbar-row button.miniapp-header-settings{display:flex;align-items:center;justify-content:center;flex:none;padding:0;gap:0;overflow:hidden}
 .miniapp-shell .miniapp-unified-topbar-row button.miniapp-header-settings>svg{display:block;width:1.2rem;height:1.2rem;flex:none;visibility:visible;opacity:1;color:#f5ca7a}
 body[data-theme='light'] .miniapp-shell .miniapp-unified-topbar-row button.miniapp-header-settings>svg,.miniapp-shell.miniapp-light .miniapp-unified-topbar-row button.miniapp-header-settings>svg{color:#a96012}
+
+/* Raised cards inside attachment settings, matching focus subtask surfaces. */
+.personal-storage-manager :is(.personal-storage-category,.personal-storage-file){background:var(--tp-list-card,var(--panel-bg,var(--surface-bg,#252b39)));border:1px solid var(--tp-depth-edge,var(--tp-list-card-border,var(--panel-border,rgba(128,128,160,.28))));box-shadow:var(--tp-depth-raised,0 3px 9px rgba(0,0,0,.12));}
+:where(body[data-theme='light'],.app-light,.miniapp-light,.tp-light) .personal-storage-manager :is(.personal-storage-category,.personal-storage-file){background:var(--tp-list-card,#fff);box-shadow:var(--tp-depth-raised,0 2px 7px rgba(32,42,66,.09));}
