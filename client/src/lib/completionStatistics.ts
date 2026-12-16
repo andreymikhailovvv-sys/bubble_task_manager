@@ -23,10 +23,25 @@ export function isTodayTask(task: Task, timeZone: string, now: Date): boolean {
   return isTaskDueOn(task, timeZone, completionDateKey(now, timeZone));
 }
 
-export function completionItems(tasks: readonly Task[], scope: CompletionScope, timeZone: string, now: Date): Task[] {
+export type CompletionItem = Task & { completedOccurrence?: true };
+/** Historical rows are read-only view data: never use their IDs for mutations. */
+export function completedRecurringItems(tasks:readonly Task[],timeZone:string,now:Date):CompletionItem[]{
+  const day=completionDateKey(now,timeZone);
+  return tasks.flatMap(task=>{
+    if((task.taskType??'TASK')!=='TASK')return [];
+    return [...new Set(task.completedRecurringDueDates??[])].flatMap(dueDate=>{
+      const date=new Date(dueDate);
+      if(!Number.isFinite(date.getTime())||completionDateKey(date,timeZone)!==day)return [];
+      if(task.status==='DONE'&&task.dueDate&&Date.parse(task.dueDate)===date.getTime())return [];
+      return [{...task,id:'completed-occurrence:'+task.id+':'+dueDate,dueDate,status:'DONE' as const,completedOccurrence:true as const}];
+    });
+  });
+}
+export function completionItems(tasks: readonly Task[], scope: CompletionScope, timeZone: string, now: Date): CompletionItem[] {
   const todayKey = scope === 'today' ? completionDateKey(now, timeZone) : '';
-  return tasks.filter(task => (task.taskType ?? 'TASK') === 'TASK' &&
+  const live=tasks.filter(task => (task.taskType ?? 'TASK') === 'TASK' &&
     (scope === 'today' ? isTaskDueOn(task, timeZone, todayKey) : scope === 'subtasks' ? !!task.parentTaskId : !task.parentTaskId));
+  return scope==='today'?[...live,...completedRecurringItems(tasks,timeZone,now)]:live;
 }
 
 export function completionProgress(tasks: readonly Task[], target: Task, timeZone: string, now: Date, sequence: number): CompletionProgress | null {
