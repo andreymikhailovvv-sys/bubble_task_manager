@@ -30,7 +30,7 @@ export async function readPlannerEconomicOverview(owner: string) {
     prisma.economicOperation.findMany({
       where:{userId:owner},orderBy:[{occurredAt:'desc'},{id:'desc'}],take:15,
       select:{id:true,kind:true,title:true,category:true,amountMinor:true,
-        sourceAccountId:true,targetAccountId:true,occurredAt:true,updatedAt:true,debtId:true,isAdjustment:true}
+        sourceAccountId:true,targetAccountId:true,occurredAt:true,updatedAt:true,debtId:true,loanId:true,isAdjustment:true}
     }),
     prisma.economicDebt.findMany({
       where:{userId:owner,isClosed:false},orderBy:{updatedAt:'desc'},take:20,
