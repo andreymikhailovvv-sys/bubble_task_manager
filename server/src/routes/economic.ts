@@ -117,7 +117,7 @@ economicRouter.get('/snapshot', asyncHandler(async (req, res) => {
   const monthStart = new Date();
   monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
   const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
-  const [accounts, sources, incoming, monthKinds, monthExpenseCategories, recent, categories, debts, loans, operationCount, messages] = await Promise.all([
+  const [accounts, sources, incoming, monthKinds, monthExpenseCategories, recent, categories, debts, loans, operationCount, messages] = await prisma.$transaction([
     prisma.economicAccount.findMany({ where: { userId: owner }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
     prisma.economicOperation.groupBy({ by: ['sourceAccountId', 'kind'], where: { userId: owner }, _sum: { amountMinor: true } }),
     prisma.economicOperation.groupBy({ by: ['targetAccountId'], where: { userId: owner, kind: 'TRANSFER', targetAccountId: { not: null } }, _sum: { amountMinor: true } }),
@@ -129,7 +129,7 @@ economicRouter.get('/snapshot', asyncHandler(async (req, res) => {
     prisma.economicLoan.findMany({ where: { userId: owner }, orderBy: [{ isClosed: 'asc' }, { createdAt: 'desc' }], take: 200 }),
     prisma.economicOperation.count({ where: { userId: owner } }),
     prisma.economicAssistantMessage.findMany({ where: { userId: owner }, orderBy: [{ createdAt: 'desc' }, { role: 'asc' }, { id: 'desc' }], take: 24, include: { proposals: { orderBy: { createdAt: 'asc' } } } })
-  ]);
+  ], {isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   const balances = new Map(accounts.map(a => [a.id, a.openingBalanceMinor]));
   for (const group of sources) {
     const sum = group._sum.amountMinor ?? 0n;
@@ -306,7 +306,10 @@ economicRouter.get('/operations', asyncHandler(async (req, res) => {
   const cursor = typeof req.query.cursor === 'string' && req.query.cursor.length <= 120 ? req.query.cursor : undefined;
   const found = cursor ? await prisma.economicOperation.findFirst({ where: { id: cursor, userId: owner }, select: { id: true } }) : null;
   if (cursor && !found) { error(res, 'Неверный курсор', 400); return; }
-  const where: Prisma.EconomicOperationWhereInput = { userId: owner, ...(kind ? { kind } : debtKinds ? { kind: debtKinds } : {}), ...(category ? { category } : {}),
+  const from=req.query.from===undefined?null:toDate(req.query.from);
+  const to=req.query.to===undefined?null:toDate(req.query.to);
+  if((req.query.from!==undefined&&!from)||(req.query.to!==undefined&&!to)||(from&&to&&from>=to)){error(res,'Некорректный период операций');return;}
+  const where: Prisma.EconomicOperationWhereInput = { userId: owner, ...((from||to)?{occurredAt:{...(from?{gte:from}:{}),...(to?{lt:to}:{})}}:{}), ...(kind ? { kind } : debtKinds ? { kind: debtKinds } : {}), ...(category ? { category } : {}),
     ...(accountId ? { OR: [{ sourceAccountId: accountId }, { targetAccountId: accountId }] } : {}) };
   const {rows,groups} = await prisma.$transaction(async tx=>{
     const rows=await tx.economicOperation.findMany({where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 51, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})});
@@ -347,7 +350,7 @@ economicRouter.patch('/operations/:id', asyncHandler(async (req, res) => {
   const owner = userId(req);
   const found = await prisma.economicOperation.findFirst({ where: { id: req.params.id, userId: owner } });
   if (!found) { error(res, 'Операция не найдена', 404); return; }
-  if (found.debtId || found.isAdjustment) { error(res, 'Долговые и корректирующие операции нельзя редактировать напрямую', 409); return; }
+  if (found.debtId || found.loanId || found.isAdjustment) { error(res, 'Долговые и корректирующие операции нельзя редактировать напрямую', 409); return; }
   const body = { ...found, ...req.body };
   if(req.body?.amountMinor !== undefined && String(req.body.amountMinor) !== found.amountMinor.toString() && req.body?.calculation === undefined) body.calculation = null;
   // Reuse POST-like validation without ever trusting client-supplied ownership.
@@ -367,7 +370,7 @@ economicRouter.patch('/operations/:id', asyncHandler(async (req, res) => {
   let details: ReturnType<typeof operationDetails>;
   try { details = operationDetails(body, amountMinor); } catch (cause) { error(res, (cause as Error).message); return; }
   let recurrence: ReturnType<typeof operationRecurrenceData>;
-  try { recurrence = operationRecurrenceData(req.body?.recurrenceJson); } catch (cause) { error(res, (cause as Error).message); return; }
+  try { recurrence = operationRecurrenceData(req.body?.recurrenceJson===undefined?found.recurrenceJson:req.body.recurrenceJson); } catch (cause) { error(res, (cause as Error).message); return; }
   await prisma.economicOperation.updateMany({ where: { id: found.id, userId: owner },
     data: { kind: body.kind, amountMinor, title, note, category, occurredAt, sourceAccountId, targetAccountId, ...details, ...recurrence } });
   res.json({ ok: true });
@@ -377,6 +380,11 @@ economicRouter.delete('/operations/:id', asyncHandler(async (req, res) => {
   const result = await prisma.$transaction(async tx=>{
     const found=await tx.economicOperation.findFirst({where:{id:req.params.id,userId:owner}});
     if(!found)return 'missing';
+    if(found.loanId){
+      const loan=await tx.economicLoan.findFirst({where:{id:found.loanId,userId:owner}});
+      if(!loan||loan.paidMinor<found.amountMinor)return 'unsupported';
+      await tx.economicLoan.update({where:{id:loan.id},data:{paidMinor:{decrement:found.amountMinor},isClosed:false}});
+    }
     if(found.debtId){
       const debt=await tx.economicDebt.findFirst({where:{id:found.debtId,userId:owner}});
       if(!debt)return 'missing';
@@ -387,8 +395,9 @@ economicRouter.delete('/operations/:id', asyncHandler(async (req, res) => {
         await tx.economicDebt.deleteMany({where:{id:debt.id,userId:owner}});
         return 'ok';
       }
-      if(found.debtPhase!=='SETTLEMENT')return 'unsupported';
-      await tx.economicDebt.updateMany({where:{id:debt.id,userId:owner},data:{paidMinor:0n,isClosed:false}});
+      if(found.debtPhase!=='SETTLEMENT'&&!found.debtPhase?.startsWith('PAYMENT:'))return 'unsupported';
+      if(debt.paidMinor<found.amountMinor)return 'unsupported';
+      await tx.economicDebt.updateMany({where:{id:debt.id,userId:owner},data:{paidMinor:{decrement:found.amountMinor},isClosed:false}});
     }
     // Balance is derived from ledger rows; deletion reverses the signed movement,
     // including adjustments, without mutating the opening balance.
@@ -490,8 +499,12 @@ economicRouter.patch('/debts/:id', asyncHandler(async (req, res) => {
   if (accountId && !(await prisma.economicAccount.count({ where: { id: accountId, userId: owner } }))) {
     error(res, 'Счёт не найден'); return;
   }
-  await prisma.$transaction(async tx => {
+  const updated=await prisma.$transaction(async tx => {
+    const current=await tx.economicDebt.findFirst({where:{id:found.id,userId:owner}});
+    if(!current||current.updatedAt.getTime()!==found.updatedAt.getTime())return false;
     const selectedAccountId = postedToAccount ? (accountId || await primaryAccountId(tx, owner)) : null;
+    const separate=await tx.economicOperation.count({where:{userId:owner,debtId:found.id,debtPhase:{startsWith:'PAYMENT:'}}});
+    if(separate&&(paidMinor!==current.paidMinor||body.direction!==current.direction||postedToAccount!==current.postedToAccount||selectedAccountId!==current.accountId||amountMinor!==current.amountMinor))return false;
     await tx.economicDebt.updateMany({
       where: { id: found.id, userId: owner },
       data: {
@@ -499,9 +512,10 @@ economicRouter.patch('/debts/:id', asyncHandler(async (req, res) => {
         postedToAccount, accountId: selectedAccountId, isClosed
       }
     });
+    if(separate)return true;
     if (!selectedAccountId) {
       await tx.economicOperation.deleteMany({ where: { userId: owner, debtId: found.id } });
-      return;
+      return true;
     }
     const direction = body.direction as EconomicDebtDirection;
     const funding = await tx.economicOperation.findFirst({ where: { userId: owner, debtId: found.id, debtPhase: 'FUNDING' } });
@@ -526,7 +540,9 @@ economicRouter.patch('/debts/:id', asyncHandler(async (req, res) => {
     } else if (settlement) {
       await tx.economicOperation.delete({ where: { id: settlement.id } });
     }
-  });
+    return true;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  if(!updated){error(res,'Долг изменился или содержит отдельные платежи. Для изменения погашения используйте операции платежей.',409);return;}
   res.json({ ok: true });
 }));
 
@@ -590,15 +606,56 @@ economicRouter.patch('/loans/:id', asyncHandler(async (req, res) => {
   if (body.remindersEnabled && !(await prisma.user.count({ where: { id: owner, telegramChatId: { not: null } } }))) {
     error(res, 'Подключите Telegram-бот Планировыч AI для напоминаний'); return;
   }
-  await prisma.economicLoan.updateMany({ where: { id: found.id, userId: owner },
+  const updated=await prisma.$transaction(async tx=>{
+    const current=await tx.economicLoan.findFirst({where:{id:found.id,userId:owner}});
+    if(!current||current.updatedAt.getTime()!==found.updatedAt.getTime())return false;
+    if(paidMinor!==current.paidMinor&&await tx.economicOperation.count({where:{userId:owner,loanId:found.id}}))return false;
+    await tx.economicLoan.updateMany({ where: { id: found.id, userId: owner },
     data: {
       name, lender, principalMinor, paidMinor, monthlyPaymentOverrideMinor, paymentDate,
       remindersEnabled: body.remindersEnabled, annualRateBps: body.annualRateBps, termMonths: body.termMonths,
       startDate, isClosed: body.isClosed
     } });
+    return true;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  if(!updated){error(res,'Кредит изменился или содержит отдельные платежи. Для изменения погашения используйте операции платежей.',409);return;}
   res.json({ ok: true });
 }));
+// A payment is one ledger entry and one increment, in the same transaction.
+economicRouter.post('/:obligation(debts|loans)/:id/payments',asyncHandler(async(req,res)=>{
+  const owner=userId(req),amountMinor=money(req.body?.amountMinor);
+  const accountId=typeof req.body?.accountId==='string'?req.body.accountId:'';
+  const paymentId=typeof req.body?.paymentId==='string'?req.body.paymentId:'';
+  if(!amountMinor||!accountId||!/^[a-f0-9-]{36}$/i.test(paymentId)){error(res,'Укажите сумму, счёт и идентификатор платежа');return;}
+  const result=await prisma.$transaction(async tx=>{
+    const existing=await tx.economicOperation.findUnique({where:{id:paymentId}});
+    if(existing)return existing.userId===owner&&existing.amountMinor===amountMinor&&existing.sourceAccountId===accountId&&
+      (req.params.obligation==='loans'?existing.loanId===req.params.id:existing.debtId===req.params.id&&existing.debtPhase==='PAYMENT:'+paymentId)?'ok':'conflict';
+    const account=await tx.economicAccount.findFirst({where:{id:accountId,userId:owner,currency:'RUB'}});
+    if(!account)return 'account';
+    if(req.params.obligation==='loans'){
+      const loan=await tx.economicLoan.findFirst({where:{id:req.params.id,userId:owner}});
+      if(!loan||loan.isClosed)return 'missing';
+      const total=loanTotalMinor(loan.principalMinor,loan.annualRateBps,loan.termMonths);
+      if(loan.paidMinor+amountMinor>total)return 'amount';
+      await tx.economicOperation.create({data:{id:paymentId,userId:owner,loanId:loan.id,sourceAccountId:account.id,kind:'EXPENSE',amountMinor,title:('Платёж по кредиту: '+loan.name).slice(0,160),category:'Кредиты'}});
+      await tx.economicLoan.update({where:{id:loan.id},data:{paidMinor:{increment:amountMinor},isClosed:loan.paidMinor+amountMinor===total}});
+    }else{
+      const debt=await tx.economicDebt.findFirst({where:{id:req.params.id,userId:owner}});
+      if(!debt||debt.isClosed)return 'missing';
+      if(debt.paidMinor+amountMinor>debt.amountMinor)return 'amount';
+      const direction=debt.direction as EconomicDebtDirection;
+      await tx.economicOperation.create({data:{id:paymentId,userId:owner,debtId:debt.id,debtPhase:'PAYMENT:'+paymentId,sourceAccountId:account.id,
+        kind:debtOperationKind(direction,'SETTLEMENT'),amountMinor,title:debtOperationTitle(direction,'SETTLEMENT',debt.counterparty),category:'Долги'}});
+      await tx.economicDebt.update({where:{id:debt.id},data:{paidMinor:{increment:amountMinor},isClosed:debt.paidMinor+amountMinor===debt.amountMinor}});
+    }
+    return 'ok';
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  if(result!=='ok'){error(res,result==='amount'?'Сумма превышает остаток к погашению':result==='account'?'Счёт не найден':result==='missing'?'Обязательство не найдено или закрыто':'Платёж уже зарегистрирован с другими данными',409);return;}
+  res.json({ok:true});
+}));
 economicRouter.delete('/loans/:id', asyncHandler(async (req, res) => {
+  if(await prisma.economicOperation.count({where:{userId:userId(req),loanId:req.params.id}})){error(res,'Сначала отмените связанные платежи кредита.',409);return;}
   const removed = await prisma.economicLoan.deleteMany({ where: { id: req.params.id, userId: userId(req) } });
   if (!removed.count) { error(res,'Кредит не найден',404); return; }
   res.json({ ok: true });
