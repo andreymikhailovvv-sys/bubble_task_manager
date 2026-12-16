@@ -1,0 +1,12 @@
+.econ-category-batch{--batch-ink:#f8e4c8;--batch-muted:#cdbb9f;--batch-bg:#28232a;--batch-line:#80623d;--batch-accent:#ffcf86;display:grid;gap:10px;width:100%;min-width:0;max-width:100%;margin-top:9px;padding:12px;border:1px solid var(--batch-line);border-radius:16px;background:var(--batch-bg);color:var(--batch-ink);font-size:13px;box-sizing:border-box}
+:where(.miniapp-light,.app-light,.tp-light,.econ-light,[data-theme='light']) .econ-category-batch{--batch-ink:#263141;--batch-muted:#586575;--batch-bg:#fffaf3;--batch-line:#e4c39d;--batch-accent:#92510c}
+.econ-category-batch-head{display:flex;align-items:center;gap:10px}.econ-category-batch-head>div,.econ-category-batch-row>div{display:grid;gap:4px;min-width:0;flex:1}
+.econ-category-batch-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--batch-accent);border:1px solid var(--batch-line)}
+.econ-category-batch small,.econ-category-batch-note{color:var(--batch-muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.econ-category-batch button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--batch-line);border-radius:9px;min-height:34px;padding:6px 10px;background:transparent;color:var(--batch-accent);font-size:12px;font-weight:650;cursor:pointer}
+.econ-category-batch button:disabled{opacity:.5;cursor:default}.econ-category-batch button:focus-visible{outline:2px solid var(--batch-accent);outline-offset:2px}
+.econ-category-batch-expand{justify-content:space-between!important;width:100%}.econ-category-batch-list{display:grid;max-height:300px;overflow:auto;overscroll-behavior:contain}
+.econ-category-batch-row{display:flex;align-items:flex-start;gap:8px;padding:10px 0;border-bottom:1px solid var(--batch-line);overflow-wrap:anywhere}
+.econ-category-batch-row input{accent-color:#e8a34c;flex:none;margin-top:3px}.econ-category-batch-actions{display:flex;gap:7px;flex-wrap:wrap}
+.econ-category-batch button.econ-category-batch-primary{background:#f1ad59;color:#311b09;border-color:#f1ad59}
+.econ-category-batch-spin{animation:econ-category-batch-spin 1s linear infinite}@keyframes econ-category-batch-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.econ-category-batch-spin{animation:none}}
