@@ -2577,10 +2577,11 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         clearTimeout(focusedAutosaveTimeoutRef.current);
       }
     };
-  }, [focusedTask?.id, focusedDraft, isAiNotificationsDefaultEnabled]);
+  }, [focusedTask?.id, focusedTask?.status, focusedDraft, isAiNotificationsDefaultEnabled]);
 
   const flushFocusedTaskSave = async () => {
     if (!focusedTask || !focusedDraft || focusedDraft.id !== focusedTask.id) return false;
+    if(focusedTask.status==='DONE')return true;
     if (focusedAutosaveTimeoutRef.current) {
       clearTimeout(focusedAutosaveTimeoutRef.current);
       focusedAutosaveTimeoutRef.current = null;
@@ -9358,6 +9359,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   axis="y"
                   values={hideClosedFocusedSubtasks ? getFocusedSubtaskItems(focusedTask.id).filter((task) => task.status !== 'DONE' || (task.unreadCommentCount ?? 0) > 0) : getFocusedSubtaskItems(focusedTask.id)}
                   onReorder={(nextOrder) => {
+                    if(focusedTask.status==='DONE')return;
                     reorderVisibleSubtasks(focusedTask.id, nextOrder.map((task) => task.id));
                   }}
                   className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 text-sm"
@@ -9368,6 +9370,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     <Reorder.Item
                       key={subtask.id}
                       value={subtask}
+                      dragListener={focusedTask.status!=='DONE'}
                       whileDrag={{ scale: 1.02, boxShadow: '0 14px 30px rgba(15,23,42,0.14)', zIndex: 90 }}
                       className={`focused-subtask-row relative flex items-center gap-2 overflow-hidden rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 ${closingTaskIds.includes(subtask.id) ? 'focused-subtask-row-completing ring-1 ring-emerald-300/70' : ''} ${subtaskFilterMode === 'importance' ? 'focused-subtask-row-importance' : ''} ${subtask.status !== 'DONE' && isOverdue(subtask) ? 'subtask-compact-overdue-static' : subtask.status !== 'DONE' && shouldTaskGlow(subtask) ? 'subtask-compact-reminder-static' : ''}`}
                       style={subtaskFilterMode === 'importance' ? ({ '--subtask-importance-accent': IMPORTANCE_ACCENT_COLORS[subtask.importance ?? 3] ?? IMPORTANCE_ACCENT_COLORS[3] } as CSSProperties) : undefined}
