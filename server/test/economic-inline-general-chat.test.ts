@@ -6,8 +6,10 @@ const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 test('general AI returns Economic confirmation chips instead of redirecting to Overview',()=>{
   const tools=read('../src/services/ai-chat-tools.service.ts');
   const controller=read('../src/controllers/ai.controller.ts');
-  assert.match(tools,/economicProposals=await Promise\.all\(saved\.map/);
-  assert.match(tools,/getEconomicProposalView\(input\.userId,item\.id\)/);
+  assert.match(tools,/economicProposals=saved\[0\]\?\.messageId\?await listEconomicProposalViews\(input\.userId,saved\[0\]\.messageId\):\[\]/);
+  const proposals=read('../src/services/economic-ai-proposals.service.ts');
+  assert.match(proposals,/listEconomicProposalViews\(owner:string,messageId:string\)[\s\S]*?findMany\(\{\s*where:\{userId:owner,messageId\}/);
+  assert.doesNotMatch(tools,/economicProposals=await Promise\.all\(saved\.map/);
   assert.match(tools,/\), remembered, economicProposals, telegramSendDraft/);
   assert.match(tools,/if\(result\.ok\)remembered\.push\(result\.content\)/);
   assert.match(controller,/economicProposals: result\.economicProposals/);
