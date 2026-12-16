@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { operationRecurrenceData } from '../services/economic-operation-recurrence.service.js';
 import { normalizeEconomicPositions, normalizeEconomicCalculation } from '../lib/economic-operation-details.js';
 import { Router, type Request, type Response } from 'express';
@@ -117,7 +118,7 @@ economicRouter.get('/snapshot', asyncHandler(async (req, res) => {
   const monthStart = new Date();
   monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
   const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
-  const [accounts, sources, incoming, monthKinds, monthExpenseCategories, recent, categories, debts, loans, operationCount, messages] = await Promise.all([
+  const [accounts, sources, incoming, monthKinds, monthExpenseCategories, recent, categories, debts, loans, operationCount, messages] = await prisma.$transaction([
     prisma.economicAccount.findMany({ where: { userId: owner }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] }),
     prisma.economicOperation.groupBy({ by: ['sourceAccountId', 'kind'], where: { userId: owner }, _sum: { amountMinor: true } }),
     prisma.economicOperation.groupBy({ by: ['targetAccountId'], where: { userId: owner, kind: 'TRANSFER', targetAccountId: { not: null } }, _sum: { amountMinor: true } }),
@@ -129,7 +130,7 @@ economicRouter.get('/snapshot', asyncHandler(async (req, res) => {
     prisma.economicLoan.findMany({ where: { userId: owner }, orderBy: [{ isClosed: 'asc' }, { createdAt: 'desc' }], take: 200 }),
     prisma.economicOperation.count({ where: { userId: owner } }),
     prisma.economicAssistantMessage.findMany({ where: { userId: owner }, orderBy: [{ createdAt: 'desc' }, { role: 'asc' }, { id: 'desc' }], take: 24, include: { proposals: { orderBy: { createdAt: 'asc' } } } })
-  ]);
+  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   const balances = new Map(accounts.map(a => [a.id, a.openingBalanceMinor]));
   for (const group of sources) {
     const sum = group._sum.amountMinor ?? 0n;
@@ -306,7 +307,10 @@ economicRouter.get('/operations', asyncHandler(async (req, res) => {
   const cursor = typeof req.query.cursor === 'string' && req.query.cursor.length <= 120 ? req.query.cursor : undefined;
   const found = cursor ? await prisma.economicOperation.findFirst({ where: { id: cursor, userId: owner }, select: { id: true } }) : null;
   if (cursor && !found) { error(res, 'Неверный курсор', 400); return; }
-  const where: Prisma.EconomicOperationWhereInput = { userId: owner, ...(kind ? { kind } : debtKinds ? { kind: debtKinds } : {}), ...(category ? { category } : {}),
+  const from=req.query.from===undefined?undefined:toDate(req.query.from);
+  const until=req.query.until===undefined?undefined:toDate(req.query.until);
+  if(from===null||until===null||(from&&until&&from>=until)){error(res,'Некорректный диапазон дат');return;}
+  const where: Prisma.EconomicOperationWhereInput = { userId: owner, ...(from||until?{occurredAt:{...(from?{gte:from}:{}),...(until?{lt:until}:{})}}:{}), ...(kind ? { kind } : debtKinds ? { kind: debtKinds } : {}), ...(category ? { category } : {}),
     ...(accountId ? { OR: [{ sourceAccountId: accountId }, { targetAccountId: accountId }] } : {}) };
   const {rows,groups} = await prisma.$transaction(async tx=>{
     const rows=await tx.economicOperation.findMany({where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 51, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})});
@@ -347,7 +351,7 @@ economicRouter.patch('/operations/:id', asyncHandler(async (req, res) => {
   const owner = userId(req);
   const found = await prisma.economicOperation.findFirst({ where: { id: req.params.id, userId: owner } });
   if (!found) { error(res, 'Операция не найдена', 404); return; }
-  if (found.debtId || found.isAdjustment) { error(res, 'Долговые и корректирующие операции нельзя редактировать напрямую', 409); return; }
+  if (found.debtId || found.loanId || found.isAdjustment) { error(res, 'Долговые и корректирующие операции нельзя редактировать напрямую', 409); return; }
   const body = { ...found, ...req.body };
   if(req.body?.amountMinor !== undefined && String(req.body.amountMinor) !== found.amountMinor.toString() && req.body?.calculation === undefined) body.calculation = null;
   // Reuse POST-like validation without ever trusting client-supplied ownership.
@@ -377,6 +381,11 @@ economicRouter.delete('/operations/:id', asyncHandler(async (req, res) => {
   const result = await prisma.$transaction(async tx=>{
     const found=await tx.economicOperation.findFirst({where:{id:req.params.id,userId:owner}});
     if(!found)return 'missing';
+    if(found.loanId){
+      const loan=await tx.economicLoan.findFirst({where:{id:found.loanId,userId:owner}});
+      if(!loan||loan.paidMinor<found.amountMinor)return 'unsupported';
+      await tx.economicLoan.update({where:{id:loan.id},data:{paidMinor:{decrement:found.amountMinor},isClosed:false}});
+    }
     if(found.debtId){
       const debt=await tx.economicDebt.findFirst({where:{id:found.debtId,userId:owner}});
       if(!debt)return 'missing';
@@ -387,8 +396,9 @@ economicRouter.delete('/operations/:id', asyncHandler(async (req, res) => {
         await tx.economicDebt.deleteMany({where:{id:debt.id,userId:owner}});
         return 'ok';
       }
-      if(found.debtPhase!=='SETTLEMENT')return 'unsupported';
-      await tx.economicDebt.updateMany({where:{id:debt.id,userId:owner},data:{paidMinor:0n,isClosed:false}});
+      if(found.debtPhase!=='SETTLEMENT'&&!found.debtPhase?.startsWith('PAYMENT:'))return 'unsupported';
+      if(debt.paidMinor<found.amountMinor)return 'unsupported';
+      await tx.economicDebt.updateMany({where:{id:debt.id,userId:owner},data:{paidMinor:{decrement:found.amountMinor},isClosed:false}});
     }
     // Balance is derived from ledger rows; deletion reverses the signed movement,
     // including adjustments, without mutating the opening balance.
@@ -490,8 +500,16 @@ economicRouter.patch('/debts/:id', asyncHandler(async (req, res) => {
   if (accountId && !(await prisma.economicAccount.count({ where: { id: accountId, userId: owner } }))) {
     error(res, 'Счёт не найден'); return;
   }
-  await prisma.$transaction(async tx => {
+  try{await prisma.$transaction(async tx => {
     const selectedAccountId = postedToAccount ? (accountId || await primaryAccountId(tx, owner)) : null;
+    const history=await tx.economicOperation.count({where:{userId:owner,debtId:found.id,debtPhase:{startsWith:'PAYMENT:'}}});
+    if(history){
+      const current=await tx.economicDebt.findFirstOrThrow({where:{id:found.id,userId:owner}});
+      if(current.direction!==body.direction||current.postedToAccount!==postedToAccount||current.accountId!==selectedAccountId||current.amountMinor!==amountMinor||current.paidMinor!==paidMinor)
+        throw new EconomicActionError('После внесения платежей исправляйте погашение через отдельные операции; исходную сумму, направление и счёт менять нельзя.');
+      await tx.economicDebt.update({where:{id:found.id},data:{counterparty,note,dueAt}});
+      return;
+    }
     await tx.economicDebt.updateMany({
       where: { id: found.id, userId: owner },
       data: {
@@ -526,7 +544,7 @@ economicRouter.patch('/debts/:id', asyncHandler(async (req, res) => {
     } else if (settlement) {
       await tx.economicOperation.delete({ where: { id: settlement.id } });
     }
-  });
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(cause){if(cause instanceof EconomicActionError){error(res,cause.message,cause.status);return;}throw cause;}
   res.json({ ok: true });
 }));
 
@@ -590,19 +608,63 @@ economicRouter.patch('/loans/:id', asyncHandler(async (req, res) => {
   if (body.remindersEnabled && !(await prisma.user.count({ where: { id: owner, telegramChatId: { not: null } } }))) {
     error(res, 'Подключите Telegram-бот Планировыч AI для напоминаний'); return;
   }
-  await prisma.economicLoan.updateMany({ where: { id: found.id, userId: owner },
+  try{await prisma.$transaction(async tx=>{
+    const current=await tx.economicLoan.findFirstOrThrow({where:{id:found.id,userId:owner}});
+    if(paidMinor!==current.paidMinor&&await tx.economicOperation.count({where:{userId:owner,loanId:found.id}}))throw new EconomicActionError('Исправляйте сумму погашения через отдельные платежи.');
+    await tx.economicLoan.updateMany({ where: { id: found.id, userId: owner },
     data: {
       name, lender, principalMinor, paidMinor, monthlyPaymentOverrideMinor, paymentDate,
       remindersEnabled: body.remindersEnabled, annualRateBps: body.annualRateBps, termMonths: body.termMonths,
       startDate, isClosed: body.isClosed
     } });
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(cause){if(cause instanceof EconomicActionError){error(res,cause.message,cause.status);return;}throw cause;}
   res.json({ ok: true });
 }));
 economicRouter.delete('/loans/:id', asyncHandler(async (req, res) => {
+  if(await prisma.economicOperation.count({where:{userId:userId(req),loanId:req.params.id}})){error(res,'Сначала отмените связанные платежи по кредиту.',409);return;}
   const removed = await prisma.economicLoan.deleteMany({ where: { id: req.params.id, userId: userId(req) } });
   if (!removed.count) { error(res,'Кредит не найден',404); return; }
   res.json({ ok: true });
 }));
+
+// A payment is one ledger entry and one increment in the same transaction.
+for(const type of ['debts','loans'] as const){
+  economicRouter.post('/'+type+'/:id/payments',asyncHandler(async(req,res)=>{
+    const owner=userId(req),amount=money(req.body?.amountMinor);
+    const accountId=typeof req.body?.accountId==='string'?req.body.accountId:'';
+    if(!amount||!accountId){error(res,'Укажите сумму и счёт');return;}
+    try{
+      await prisma.$transaction(async tx=>{
+        const account=await tx.economicAccount.findFirst({where:{id:accountId,userId:owner}});
+        if(!account)throw new EconomicActionError('Счёт не найден',404);
+        if(type==='debts'){
+          const debt=await tx.economicDebt.findFirst({where:{id:req.params.id,userId:owner}});
+          if(!debt)throw new EconomicActionError('Долг не найден',404);
+          const paid=debt.paidMinor+amount;
+          if(debt.isClosed||paid>debt.amountMinor)throw new EconomicActionError('Платёж превышает остаток долга.');
+          const direction=debt.direction as EconomicDebtDirection;
+          await tx.economicOperation.create({data:{userId:owner,sourceAccountId:accountId,debtId:debt.id,
+            debtPhase:'PAYMENT:'+randomUUID(),amountMinor:amount,kind:debtOperationKind(direction,'SETTLEMENT'),
+            title:debtOperationTitle(direction,'SETTLEMENT',debt.counterparty),category:'Долги'}});
+          await tx.economicDebt.update({where:{id:debt.id},data:{paidMinor:paid,isClosed:paid===debt.amountMinor}});
+        }else{
+          const loan=await tx.economicLoan.findFirst({where:{id:req.params.id,userId:owner}});
+          if(!loan)throw new EconomicActionError('Кредит не найден',404);
+          const total=loanTotalMinor(loan.principalMinor,loan.annualRateBps,loan.termMonths),paid=loan.paidMinor+amount;
+          if(loan.isClosed||paid>total)throw new EconomicActionError('Платёж превышает расчётный остаток кредита.');
+          await tx.economicOperation.create({data:{userId:owner,sourceAccountId:accountId,loanId:loan.id,amountMinor:amount,
+            kind:'DEBT_REPAID',title:'Погашение кредита: '+loan.name,category:'Кредиты'}});
+          await tx.economicLoan.update({where:{id:loan.id},data:{paidMinor:paid,isClosed:paid===total}});
+        }
+      },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+      res.status(201).json({ok:true});
+    }catch(cause){
+      if(cause instanceof EconomicActionError){error(res,cause.message,cause.status);return;}
+      if(cause instanceof Prisma.PrismaClientKnownRequestError&&cause.code==='P2034'){error(res,'Запись изменилась. Обновите данные и повторите платёж.',409);return;}
+      throw cause;
+    }
+  }));
+}
 
 // AI actions are always persisted as owner-bound proposals; the model cannot
 // call these endpoints without an authenticated, same-origin user session.
