@@ -1,3 +1,4 @@
+import { timeZoneLabel } from './lib/timeZoneLabel';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { useRatingCelebration } from './hooks/useRatingCelebration';
 import {usePlannerAchievementProgress} from './TestPageAchievements';
@@ -7080,22 +7081,12 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                   setUserTimeZone(nextTimeZone);
                   void updateUserSettings({ timeZone: nextTimeZone }, 'timeZone');
                 }}
-                options={[...new Set([userTimeZone, ...TIMEZONE_OPTIONS])].map((timeZone) => ({ value: timeZone, label: timeZone }))}
+                options={[...new Set([userTimeZone, ...TIMEZONE_OPTIONS])].map((timeZone) => ({ value: timeZone, label: timeZoneLabel(timeZone) }))}
                 buttonClassName={settingsSavingKey === 'timeZone' ? 'cursor-not-allowed opacity-60' : ''}
                 disabled={settingsSavingKey === 'timeZone'}
                 ariaLabel="Часовой пояс пользователя"
               />
-              <button
-                type="button"
-                className="surface-muted light-dropdown-item mt-2 rounded px-2 py-1 text-xs hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={settingsSavingKey === 'timeZone'}
-                onClick={() => {
-                  setUserTimeZone(DEFAULT_TIMEZONE);
-                  void updateUserSettings({ timeZone: DEFAULT_TIMEZONE }, 'timeZone');
-                }}
-              >
-                Сбросить на Москву
-              </button></>}
+              </>}
 
               {(settingsSection==='notifications'||!!activeTourStep||!!advancedTraining)&&<div className="mt-3 border-t border-[color:var(--panel-border)] pt-3" data-tour="browser-notification-settings">
                 <div className="mb-1 flex items-center justify-between gap-2 text-xs text-primary">
