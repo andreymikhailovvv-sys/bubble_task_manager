@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { EconomicAiProposalCard, type EconomicAiProposal } from './EconomicAiProposalCard';
 import './AiEconomicProposalCards.css';
+import {BulkEconomicCategoryProposals,isBulkEconomicCategoryBatch} from './BulkEconomicCategoryProposals';
 
 const base = '/api/economic/assistant';
 async function readJson<T>(path: string, method: 'GET' | 'PUT' = 'GET', body?: unknown): Promise<T> {
@@ -18,6 +19,9 @@ async function readJson<T>(path: string, method: 'GET' | 'PUT' = 'GET', body?: u
  * The backend owns every proposal and action; no copy of finance logic lives
  * in the web or Android client. Reconcile chips on history reload/return. */
 export function AiEconomicProposalCards({ proposals }: { proposals: EconomicAiProposal[] }) {
+  return isBulkEconomicCategoryBatch(proposals)?<BulkEconomicCategoryProposals proposals={proposals}/>:<IndividualEconomicProposalCards proposals={proposals}/>;
+}
+function IndividualEconomicProposalCards({ proposals }: { proposals: EconomicAiProposal[] }) {
   const [views, setViews] = useState(proposals);
   const [autoApply, setAutoApply] = useState(false);
   const [syncError, setSyncError] = useState('');
