@@ -15,6 +15,7 @@ import { VoiceInputButton } from './components/VoiceInputButton';
 import type { AiTaskReference } from './lib/aiTaskReferences';
 import { CollapsibleUserMessage } from './components/CollapsibleUserMessage';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
+import { BulkEconomicCategoryProposals,isBulkEconomicCategoryBatch } from './components/BulkEconomicCategoryProposals';
 import { TestPageTaskProposal, TestPageFinanceProposal } from './TestPageProposalCards';
 import { TestPageCapabilities } from './TestPageCapabilities';
 import { AiGeneratedDocumentButton } from './components/AiGeneratedDocumentButton';
@@ -327,8 +328,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         </div>
         {message.role==='assistant'&&message.taskProposal&&
           <TestPageTaskProposal key={message.taskProposal.id} initial={message.taskProposal} spheres={spheres} onApplied={onDataChanged}/>}
-        {message.role==='assistant'&&message.economicProposals?.map(proposal=>
-          <TestPageFinanceProposal key={proposal.id} initial={proposal} onApplied={onDataChanged}/>)}
+        {message.role==='assistant'&&message.economicProposals&&(isBulkEconomicCategoryBatch(message.economicProposals)?<BulkEconomicCategoryProposals proposals={message.economicProposals} onApplied={onDataChanged}/>:message.economicProposals.map(proposal=>
+          <TestPageFinanceProposal key={proposal.id} initial={proposal} onApplied={onDataChanged}/>))}
         {message.role==='assistant'&&message.generatedDocument&&<AiGeneratedDocumentButton document={message.generatedDocument}/>}
         {message.role==='assistant'&&message.webSearchUsed&&<WebCitations sources={message.webSources} searched={message.webSearchUsed}/>}
         {message.role==='assistant'&&message.telegramSendDraft&&<TelegramInlineSendCard draft={message.telegramSendDraft}/>}
