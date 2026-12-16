@@ -2291,6 +2291,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   };
 
   const saveTask = async (taskId: string) => {
+    if(tasks.find(task=>task.id===taskId)?.status==='DONE')return true;
     const draft = draftByTaskId[taskId];
     if (!draft) return false;
     const savedTask = tasks.find((item) => item.id === taskId);
@@ -3145,7 +3146,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   );
 
   const openedTask = openedTaskId
-    ? tasks.find((task) => task.id === openedTaskId && !task.parentTaskId && task.status !== 'DONE') ?? null
+    ? tasks.find((task) => task.id === openedTaskId && !task.parentTaskId) ?? null
     : null;
   const openedTaskDraft = openedTask
     ? (draftByTaskId[openedTask.id] ?? {
@@ -5689,7 +5690,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
             ) : openedSubtask ? (
               <div className="miniapp-subtask-actions sticky bottom-0 z-10 -mx-4 mt-4 grid grid-cols-2 gap-2 px-4 pt-3">
                 <button type="button" data-completed-task-allow onClick={() => void (openedSubtask.status === 'DONE' ? restoreOpenedSubtask(openedSubtask) : completeTask(openedSubtask.id))} disabled={completingId === openedSubtask.id} className="miniapp-focus-success-button">
-                  <CheckCircle2 size={14} /> {completingId === openedSubtask.id ? '...' : openedSubtask.status === 'DONE' ? 'Вернуть' : 'Выполнить'}
+                  <CheckCircle2 size={14} /> {completingId === openedSubtask.id ? '...' : openedSubtask.status === 'DONE' ? 'Вернуть в работу' : 'Выполнить'}
                 </button>
                 <button type="button" onClick={() => void deleteTask(openedSubtask.id)} disabled={deletingId === openedSubtask.id} className="miniapp-focus-danger-button">
                   <Trash2 size={14} /> {deletingId === openedSubtask.id ? '...' : 'Удалить'}
