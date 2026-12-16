@@ -6,7 +6,7 @@ import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { answerEconomicAssistant } from '../services/economic-assistant.service.js';
-import { applyEconomicProposal, rejectEconomicProposal, undoEconomicProposal, editEconomicProposal, economicProposalOptions, getEconomicProposalView, economicProposalView } from '../services/economic-ai-proposals.service.js';
+import { mutateEconomicCategoryBatch, listEconomicProposalViews, applyEconomicProposal, rejectEconomicProposal, undoEconomicProposal, editEconomicProposal, economicProposalOptions, getEconomicProposalView, economicProposalView } from '../services/economic-ai-proposals.service.js';
 import { EconomicActionError } from '../services/economic-ai-action-validation.service.js';
 import { economicAccountMovementMinor, recordEconomicBalanceAdjustment } from '../services/economic-account-balance.service.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
@@ -625,6 +625,14 @@ economicRouter.put('/assistant/preferences',asyncHandler(async(req,res)=>{
   const updated=await prisma.user.update({where:{id:userId(req)},
     data:{economicAiAutoApply:req.body.autoApply},select:{economicAiAutoApply:true}});
   res.json({autoApply:updated.economicAiAutoApply});
+}));
+economicRouter.get('/assistant/messages/:id/proposals',asyncHandler(async(req,res)=>{
+  try{res.json(await listEconomicProposalViews(userId(req),req.params.id));}
+  catch(cause){proposalFailure(res,cause);}
+}));
+economicRouter.post('/assistant/messages/:id/category-batch',asyncHandler(async(req,res)=>{
+  try{res.json(await mutateEconomicCategoryBatch(userId(req),req.params.id,req.body));}
+  catch(cause){proposalFailure(res,cause);}
 }));
 economicRouter.get('/assistant/proposals/:id',asyncHandler(async(req,res)=>{
   try{res.json(await getEconomicProposalView(userId(req),req.params.id));}
