@@ -4,7 +4,7 @@ import { normalizeEconomicPositions } from '../lib/economic-operation-details.js
  * apply time inside the user's DB transaction.
  */
 export type EconomicEntity = 'account' | 'operation' | 'debt' | 'loan' | 'category';
-export type EconomicChange = 'create' | 'update';
+export type EconomicChange = 'create' | 'update' | 'delete';
 export type EconomicAction = {
   entity: EconomicEntity;
   action: EconomicChange;
@@ -45,11 +45,11 @@ export function canonicalEconomicAction(value:unknown):EconomicAction {
   if(!plain(value))throw new EconomicActionError('Неверная структура финансового действия.');
   const entity=value.entity, action=value.action;
   if(!['account','operation','debt','loan','category'].includes(String(entity)) ||
-    !['create','update'].includes(String(action)))
+    !['create','update','delete'].includes(String(action)))
     throw new EconomicActionError('Неизвестный тип финансового действия.');
   const target=entity as EconomicEntity, operation=action as EconomicChange;
   const targetId=value.targetId === null || value.targetId === undefined ? null : value.targetId;
-  if(operation==='update' && (typeof targetId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(targetId)))
+  if(operation!=='create' && (typeof targetId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(targetId)))
     throw new EconomicActionError('Для редактирования нужен ID существующей записи.');
   if(operation==='create' && targetId !== null)
     throw new EconomicActionError('Для создания записи ID не задаётся.');
@@ -58,6 +58,10 @@ export function canonicalEconomicAction(value:unknown):EconomicAction {
     : value.payload;
   if(!plain(payload))throw new EconomicActionError('Финансовые данные должны быть объектом.');
   const properties=Object.keys(payload);
+  if(operation==='delete'){
+    if(target!=='operation'||properties.length!==0)throw new EconomicActionError('Удаление доступно только для обычной операции с пустым payload.');
+    return {entity:target,action:operation,targetId:targetId as string,payload:{}};
+  }
   if(properties.length===0 || properties.length>15)throw new EconomicActionError('Изменения не указаны.');
   const allowed=FIELDS[target];
   if(properties.some(key=>!allowed.includes(key)))
@@ -140,7 +144,7 @@ export function assertEconomicActionBatch(actions:readonly EconomicAction[]){
     throw new EconomicActionError('Допускается от 1 до 5 обычных изменений или до 100 изменений категорий.');
   if(actions.length>5&&!actions.every(isEconomicCategoryOnlyUpdate))
     throw new EconomicActionError('В одном запросе допускается от 1 до 5 изменений; до 100 только для смены категории операций.');
-  const ids=actions.filter(a=>a.action==='update').map(a=>a.entity+':'+a.targetId);
+  const ids=actions.filter(a=>a.action!=='create').map(a=>a.entity+':'+a.targetId);
   if(new Set(ids).size!==ids.length)throw new EconomicActionError('Одна запись не может изменяться дважды в одном пакете.');
 }
 export function parseEconomicToolActions(raw:unknown):EconomicAction[]{
