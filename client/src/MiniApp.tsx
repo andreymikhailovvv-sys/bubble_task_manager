@@ -1,3 +1,4 @@
+import { completionItems } from './lib/completionStatistics';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { registerVisiblePlannerWorkspace } from './lib/browser-system-notifications';
 import { PlannerModeSwitch } from './components/PlannerNavigation';
@@ -4346,13 +4347,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const activeBottomNavigationTab = isEconomicOpen ? 'economic' : isAiChatOpen ? 'ai' : displayMode === 'timeline' ? 'timeline' : 'list';
   const overviewTasks = tasks.filter(task => (task.taskType ?? 'TASK') === 'TASK' && !task.parentTaskId);
   const completedOverviewTasks = overviewTasks.filter(task => task.status === 'DONE').length;
-  const todayTaskKey = toDateKey(new Date());
-  const plannedTodayTasks = tasks.filter(task => {
-    if ((task.taskType ?? 'TASK') !== 'TASK') return false;
-    if (!task.dueDate) return false;
-    const due = new Date(task.dueDate);
-    return !Number.isNaN(due.getTime()) && toDateKey(due) === todayTaskKey;
-  });
+  const plannedTodayTasks = completionItems(tasks,'today',currentUser?.timeZone||'Europe/Moscow',new Date());
   const completedTodayTasks = plannedTodayTasks.filter(task => task.status === 'DONE').length;
   const overviewProgress = (done: number, total: number) =>
     total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
