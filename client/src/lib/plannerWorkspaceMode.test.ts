@@ -10,10 +10,10 @@ test('new and legacy accounts open the simplified planner by default', () => {
 });
 
 test('welcome and marketing entry use the remembered mode but deep links keep their handlers', () => {
-  for (const search of ['', '?enter=1', '?utm_source=yandex&yclid=123', '?enter=1&utm_campaign=launch']) {
+  for (const search of ['', '?enter=1', '?utm_source=yandex&yclid=123', '?enter=1&utm_campaign=launch', '?openCredits=1', '?enter=1&openCredits=1']) {
     assert.equal(isDefaultPlannerLocation('/', search, ''), true);
   }
-  for (const search of ['?joinTask=abc', '?openCredits=1', '?payment=return', '?openPlanik=1', '?focusTask=abc', '?googleAuthError=1']) {
+  for (const search of ['?joinTask=abc', '?payment=return', '?openPlanik=1', '?focusTask=abc', '?googleAuthError=1']) {
     assert.equal(isDefaultPlannerLocation('/', search, ''), false);
   }
   for (const pathname of ['/professional','/test-page','/economic','/miniapp','/android-planik','/auth/email']) {
