@@ -95,7 +95,7 @@ export function createLabExtraAdapter(data:LabExtras){
           if(!readFinance)return err('READ_FINANCES_FIRST','Сначала получи финансовый обзор.');
           const actions=parseEconomicToolActions(a.actions_json);
           for(const action of actions){
-            if(action.action==='update'&&!observed.has(action.entity+':'+action.targetId))return err('LAB_FINANCE_TARGET_REQUIRED','Сначала найди финансовую запись.');
+            if(action.action!=='create'&&!observed.has(action.entity+':'+action.targetId))return err('LAB_FINANCE_TARGET_REQUIRED','Сначала найди финансовую запись.');
             for(const field of ['sourceAccountId','targetAccountId','accountId']){
               const id=action.payload[field];if(typeof id==='string'&&!observed.has('account:'+id))return err('LAB_FINANCE_ACCOUNT_REQUIRED','Сначала найди соответствующий счёт.');
             }
