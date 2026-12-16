@@ -183,11 +183,12 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   }, [cancelAssistantClose]);
   const scheduleAssistantClose = useCallback(() => {
     cancelAssistantClose();
+    if(capabilitiesOpen)return;
     assistantCloseTimer.current = window.setTimeout(() => {
       assistantCloseTimer.current = null;
       setAssistantOpen(false);
     }, 220);
-  }, [cancelAssistantClose]);
+  }, [cancelAssistantClose,capabilitiesOpen]);
   useEffect(() => cancelAssistantClose, [cancelAssistantClose]);
   const toggleAssistant = useCallback(() => {
     cancelAssistantClose();
@@ -913,7 +914,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
 
     {!mobile && <EconomicMascot modal={mascotSurface.modal} arrivalKey={mascotSurface.arrivalKey} active={assistantOpen} busy={assistantBusy} progress={assistantStage} skinId={wardrobe.rendered('economic')} onOpenWardrobe={wardrobe.show} onHover={openAssistant} onLeave={scheduleAssistantClose} onClick={toggleAssistant}/>}
     {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="economic" theme={effectiveAppearance}/>}
-    {!mobile && assistantOpen && <section id="econ-assistant-dialog" className={"econ-assistant" + (mascotSurface.modal ? " econ-assistant--above-modal" : "")} role="dialog" aria-label="Экономыч AI, финансовый помощник" onPointerEnter={event => { if (event.pointerType === 'mouse') cancelAssistantClose(); }} onPointerLeave={event => { if (event.pointerType === 'mouse'&&!capabilitiesOpen) scheduleAssistantClose(); }}>
+    {!mobile && assistantOpen && <section id="econ-assistant-dialog" className={"econ-assistant" + (mascotSurface.modal ? " econ-assistant--above-modal" : "")} role="dialog" aria-label="Экономыч AI, финансовый помощник" onPointerEnter={event => { if (event.pointerType === 'mouse') cancelAssistantClose(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') scheduleAssistantClose(); }}>
       <div className="econ-assistant-head">
         <div><span className="econ-assistant-avatar">₽</span>
           <div><strong>Экономыч AI</strong><small>Финансовый помощник</small></div>
