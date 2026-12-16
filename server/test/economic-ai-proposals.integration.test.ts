@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import { prisma } from '../src/db/prisma.js';
 import { operationRecurrenceData, dispatchEconomicOperationRepeats } from '../src/services/economic-operation-recurrence.service.js';
 import { canonicalEconomicAction } from '../src/services/economic-ai-action-validation.service.js';
+import { recordEconomicPayment } from '../src/services/economic-obligation-payments.service.js';
 import { economicAccountMovementMinor } from '../src/services/economic-account-balance.service.js';
 import { applyEconomicProposal, editEconomicProposal, undoEconomicProposal, rejectEconomicProposal, prepareEconomicProposals } from '../src/services/economic-ai-proposals.service.js';
 
@@ -41,6 +42,7 @@ test('Economic AI applies and reverses real PostgreSQL ledger changes without cr
     assert.ok(race.some(x=>x.status==='fulfilled'));
     assert.equal(await prisma.economicOperation.count({where:{userId:a.id,title:'Бензин'}}),1);
     assert.equal((await prisma.economicAiProposal.findUniqueOrThrow({where:{id:expense.id}})).status,'APPLIED');
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,account.id),-25000n);
     // Correcting an already applied (including auto-applied) chip updates
     // the same row, without double-spending or duplicating the transaction.
     const previousPayload=(await prisma.economicAiProposal.findUniqueOrThrow({
@@ -55,6 +57,7 @@ test('Economic AI applies and reverses real PostgreSQL ledger changes without cr
     assert.equal(await prisma.economicOperation.count({where:{userId:a.id,title:'Бензин'}}),1);
     assert.equal((await prisma.economicOperation.findFirstOrThrow({
       where:{userId:a.id,title:'Бензин'}})).amountMinor,30000n);
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,account.id),-30000n);
     await assert.rejects(()=>editEconomicProposal(a.id,expense.id,{
       expectedPayload:previousPayload,payload:{kind:'EXPENSE',title:'Неверно',
         amountMinor:'50000',sourceAccountId:account.id}
@@ -66,6 +69,41 @@ test('Economic AI applies and reverses real PostgreSQL ledger changes without cr
     await assert.rejects(()=>undoEconomicProposal(b.id,expense.id),/не найдено/);
     assert.equal((await undoEconomicProposal(a.id,expense.id)).status,'UNDONE');
     assert.equal(await prisma.economicOperation.count({where:{userId:a.id,title:'Бензин'}}),0);
+
+    // Deletion requires explicit approval even with automatic mode.
+    const deletionTarget=await prisma.economicOperation.create({data:{userId:a.id,kind:'EXPENSE',title:'Удаляемая запись',amountMinor:4000n,sourceAccountId:account.id}});
+    const deletion=await propose(a.id,action('operation','delete',{},deletionTarget.id));
+    await assert.rejects(()=>applyEconomicProposal(b.id,deletion.id),/не найден/);
+    assert.equal((await applyEconomicProposal(a.id,deletion.id,true)).status,'PENDING');
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,account.id),-4000n);
+    assert.equal((await applyEconomicProposal(a.id,deletion.id)).status,'APPLIED');
+    assert.equal(await prisma.economicOperation.findUnique({where:{id:deletionTarget.id}}),null);
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,account.id),0n);
+    assert.equal((await undoEconomicProposal(a.id,deletion.id)).status,'UNDONE');
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,account.id),-4000n);
+    await prisma.economicOperation.delete({where:{id:deletionTarget.id}});
+
+    // Independent payments preserve account history and cannot be duplicated.
+    const paymentAccount=await prisma.economicAccount.create({data:{userId:a.id,name:'Для платежей',openingBalanceMinor:100000n}});
+    const debt=await prisma.economicDebt.create({data:{userId:a.id,direction:'OWE',counterparty:'Тест',amountMinor:100000n,postedToAccount:false}});
+    const paymentId='payment-'+randomUUID();
+    await recordEconomicPayment(a.id,'debts',debt.id,paymentAccount.id,20000n,paymentId);
+    await recordEconomicPayment(a.id,'debts',debt.id,paymentAccount.id,20000n,paymentId);
+    await recordEconomicPayment(a.id,'debts',debt.id,account.id,30000n,'payment-'+randomUUID());
+    assert.equal((await prisma.economicDebt.findUniqueOrThrow({where:{id:debt.id}})).paidMinor,50000n);
+    assert.equal(await prisma.economicOperation.count({where:{debtId:debt.id}}),2);
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,paymentAccount.id),-20000n);
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,account.id),-30000n);
+    await assert.rejects(()=>recordEconomicPayment(a.id,'debts',debt.id,other.id,100n,'payment-'+randomUUID()),/Счёт не найден/);
+    await assert.rejects(()=>recordEconomicPayment(a.id,'debts',debt.id,paymentAccount.id,50001n,'payment-'+randomUUID()),/превышает/);
+    const loan=await prisma.economicLoan.create({data:{userId:a.id,name:'Тест кредит',principalMinor:120000n,annualRateBps:0,termMonths:12,startDate:new Date()}});
+    await recordEconomicPayment(a.id,'loans',loan.id,paymentAccount.id,10000n,'payment-'+randomUUID());
+    assert.equal((await prisma.economicLoan.findUniqueOrThrow({where:{id:loan.id}})).paidMinor,10000n);
+    assert.equal(await economicAccountMovementMinor(prisma,a.id,paymentAccount.id),-30000n);
+    await prisma.economicOperation.deleteMany({where:{userId:a.id,OR:[{debtId:debt.id},{loanId:loan.id}]}});
+    await prisma.economicDebt.delete({where:{id:debt.id}});
+    await prisma.economicLoan.delete({where:{id:loan.id}});
+    await prisma.economicAccount.delete({where:{id:paymentAccount.id}});
 
     // Pending chip can be edited before first approval.
     const pending=await propose(a.id,action('operation','create',{
