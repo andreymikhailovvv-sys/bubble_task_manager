@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
@@ -65,7 +66,7 @@ internal fun EcoEditorSheet(
                 "operations" -> {
                     put("kind",item.ecoText("kind").ifBlank{"EXPENSE"})
                     put("title",item.ecoText("title"))
-                    put("amount",if(editing)item.ecoText("calculation").ifBlank{ecoInput(item.ecoText("amountMinor"))} else "")
+                    put("amount",if(editing)item.ecoText("calculation").filterNot{it.isWhitespace()}.ifBlank{ecoInput(item.ecoText("amountMinor"))} else "")
                     put("sourceAccountId",item.ecoText("sourceAccountId").ifBlank{account})
                     put("targetAccountId",item.ecoText("targetAccountId"))
                     put("category",item.ecoText("category"))
@@ -106,7 +107,7 @@ internal fun EcoEditorSheet(
         }
     }
     fun value(key:String)=form[key].orEmpty()
-    fun change(key:String,new:String){ form[key]=if(key in listOf("amount","balance","paid","creditLimit","monthlyOverride"))ecoGroupMoney(new) else new }
+    fun change(key:String,new:String){ form[key]=new }
     val positions=remember(request){mutableStateListOf<EcoPositionDraft>().apply{addAll(ecoPositionDrafts(item.ecoText("positionsJson")))}}
     val accountOptions = snapshot.ecoItems("accounts").map {
         it.ecoText("id") to it.ecoText("name")
@@ -288,7 +289,7 @@ internal fun EcoEditorSheet(
                         }
                         EcoInput("Название",value("title"),colors,160,
                             placeholder="Что купили или получили") {change("title",it)}
-                        EcoInput("Сумма, ₽",value("amount"),colors,240,decimal=true,
+                        EcoInput("Сумма, ₽",value("amount"),colors,240,money=true,
                             placeholder="0,00 или 1 000 + 200"){change("amount",it)}
                         if(ecoIsExpression(value("amount")))Text(
                             runCatching{"= "+ecoRubles(ecoCalculateMoney(value("amount")))}.getOrDefault("Введите корректное выражение"),
@@ -297,7 +298,7 @@ internal fun EcoEditorSheet(
                         positions.forEachIndexed{index,p->
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Box(Modifier.weight(1f)){EcoInput("Название",p.name,colors,160){positions[index]=p.copy(name=it)}}
-                                Box(Modifier.weight(.75f)){EcoInput("Сумма, ₽",p.amount,colors,40,decimal=true){positions[index]=p.copy(amount=ecoGroupMoney(it))}}
+                                Box(Modifier.weight(.75f)){EcoInput("Сумма, ₽",p.amount,colors,40,money=true){positions[index]=p.copy(amount=it)}}
                                 IconButton(onClick={positions.removeAt(index)}){Icon(Icons.Default.Close,"Удалить позицию",tint=colors.muted)}
                             }
                         }
@@ -383,11 +384,11 @@ internal fun EcoEditorSheet(
                             change("accountType",it)
                         }
                         if(value("accountType")=="CREDIT_CARD")
-                            EcoInput("Кредитный лимит, ₽",value("creditLimit"),colors,40,decimal=true){
+                            EcoInput("Кредитный лимит, ₽",value("creditLimit"),colors,40,money=true){
                                 change("creditLimit",it)
                             }
                         EcoInput(if(value("accountType")=="CREDIT_CARD")"Доступный остаток лимита, ₽"
-                            else "Баланс, ₽",value("balance"),colors,40,decimal=true){change("balance",it)}
+                            else "Баланс, ₽",value("balance"),colors,40,money=true){change("balance",it)}
                         if(editing&&value("isPrimary")!="yes"&&value("accountType")!="CREDIT_CARD") {
                             EcoSelect("Статус",value("isPrimary"),listOf(
                                 "no" to "Дополнительный","yes" to "Сделать основным"),colors) {
@@ -409,7 +410,7 @@ internal fun EcoEditorSheet(
                                 listOf("" to "Выберите")+
                                     counterparties.map{it to it},colors){if(it.isNotBlank())change("counterparty",it)}
                         }
-                        EcoInput("Сумма долга, ₽",value("amount"),colors,40,decimal=true){change("amount",it)}
+                        EcoInput("Сумма долга, ₽",value("amount"),colors,40,money=true){change("amount",it)}
                         EcoCheck("Зачислить долг на счёт"+if(value("direction")=="OWED_TO_ME")
                             " (списать при выдаче)" else "",value("postedToAccount")=="yes",colors){
                             change("postedToAccount",if(it)"yes" else "no")
@@ -419,7 +420,7 @@ internal fun EcoEditorSheet(
                                 change("accountId",it)
                             }
                         }
-                        EcoInput("Сколько уже возвращено, ₽",value("paid"),colors,40,decimal=true){
+                        EcoInput("Сколько уже возвращено, ₽",value("paid"),colors,40,money=true){
                             change("paid",it)
                         }
                         EcoDate("Срок возврата (необязательно)",value("date"),colors,true) {
@@ -439,10 +440,10 @@ internal fun EcoEditorSheet(
                         EcoInput("Название кредита",value("name"),colors,100,
                             placeholder="Автокредит, ипотека…"){change("name",it)}
                         EcoInput("Банк / кредитор",value("lender"),colors,100){change("lender",it)}
-                        EcoInput("Сумма кредита, ₽",value("amount"),colors,40,decimal=true) {
+                        EcoInput("Сумма кредита, ₽",value("amount"),colors,40,money=true) {
                             change("amount",it)
                         }
-                        EcoInput("Сколько уже внесено, ₽",value("paid"),colors,40,decimal=true) {
+                        EcoInput("Сколько уже внесено, ₽",value("paid"),colors,40,money=true) {
                             change("paid",it)
                         }
                         EcoInput("Ставка, % годовых",value("rate"),colors,20,decimal=true,
@@ -451,7 +452,7 @@ internal fun EcoEditorSheet(
                             change("months",it)
                         }
                         EcoInput("Ежемесячный платёж, ₽ (необязательно)",
-                            value("monthlyOverride"),colors,40,decimal=true,
+                            value("monthlyOverride"),colors,40,money=true,
                             placeholder="Автоматический расчёт"){change("monthlyOverride",it)}
                         EcoHint("Оставьте поле пустым, чтобы использовать расчёт Экономыча AI.",colors)
                         EcoDate("Начало кредита",value("date"),colors){change("date",it)}
@@ -532,17 +533,18 @@ internal fun EcoSelect(label:String,value:String,options:List<Pair<String,String
 }
 @Composable
 private fun EcoInput(label:String,value:String,colors:EcoColors,maxChars:Int,
-    decimal:Boolean=false,integer:Boolean=false,placeholder:String="",onChange:(String)->Unit){
+    money:Boolean=false,decimal:Boolean=false,integer:Boolean=false,placeholder:String="",onChange:(String)->Unit){
     Column {
         Text(label,color=colors.muted,fontSize=11.sp,fontWeight=FontWeight.Normal)
         Spacer(Modifier.height(5.dp))
         OutlinedTextField(
             value=value,onValueChange={onChange(it.take(maxChars))},
+            visualTransformation=if(money)EcoMoneyDisplay else VisualTransformation.None,
             modifier=Modifier.fillMaxWidth(),singleLine=true,
             placeholder={if(placeholder.isNotBlank())Text(placeholder,color=colors.muted,fontSize=12.sp)},
             textStyle=androidx.compose.ui.text.TextStyle(fontSize=13.sp,color=colors.text),
             keyboardOptions=KeyboardOptions(keyboardType=
-                if(decimal)KeyboardType.Decimal else if(integer)KeyboardType.Number else KeyboardType.Text),
+                if(money || decimal)KeyboardType.Decimal else if(integer)KeyboardType.Number else KeyboardType.Text),
             shape=RoundedCornerShape(10.dp),
             colors=OutlinedTextFieldDefaults.colors(
                 focusedTextColor=colors.text,unfocusedTextColor=colors.text,

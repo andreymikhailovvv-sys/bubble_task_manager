@@ -70,7 +70,14 @@ private class PlanikVoiceSession(private val appContext:Context):VoiceInteractio
             setDimAmount(0f)
             setWindowAnimations(0)
             clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            // The panel positions itself from the IME insets. Keep the host
+            // full-size on modern Android so it cannot pan or resize twice.
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this,false)
+                setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            }else{
+                setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
         }
         surface?.show(PlanikSystemAssistant.invocation(appContext))
     }
