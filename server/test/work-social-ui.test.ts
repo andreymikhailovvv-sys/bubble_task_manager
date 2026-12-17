@@ -46,7 +46,9 @@ test('creation form embeds visual fields and saves visual with the same post inp
  const renderer=await readFile(new URL('../../client/src/lib/workSocialVisual.ts',import.meta.url),'utf8');
  assert.match(editor,/activeDraft&&<section/);
  assert.match(editor,/onApply=\{visual=>setInput/);
- assert.match(route,/\.\.\.visualInput\(req.body\?\.visual,actor,input.rubric\)/);
+ assert.match(route,/\.\.\.visualInput\(req.body\?\.visual,actor,input\.rubric,staged\.visualFileId\)/);
+ assert.match(route,/staged\.visualFileId=file\.id/);
+ assert.match(route,/uploadSocialData\(organizationId,'visuals',/);
  assert.match(renderer,/if\(v.season==='winter'\)/);
 });
 
