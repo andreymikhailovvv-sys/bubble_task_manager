@@ -1,4 +1,5 @@
 import {prisma} from '../db/prisma.js';
+import {Prisma} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
 import {workS3Config,workS3Request,readWorkS3File,storageHash,WorkS3Error} from './work-s3.js';
 import {assertWorkSharedStorageCapacity} from './shared-storage-capacity.js';
@@ -11,6 +12,7 @@ export const socialFileKey=(organizationId:string,area:SocialArea)=>'work/v1/'+o
 export async function ensureSocialFolders(organizationId:string){
  const organization=await prisma.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
  if(!organization?.enabledModules.includes('social'))return;
+ await prisma.organization.updateMany({where:{id:organizationId,storageQuotaMiB:0},data:{storageQuotaMiB:100}});
  for(const area of ['plans','visuals'] as const){
   const id=socialFolderId(organizationId,area);
   await prisma.organizationStorageFolder.upsert({where:{id},create:{id,organizationId,name:socialFolderName(area)},update:{name:socialFolderName(area)}});
@@ -19,16 +21,18 @@ export async function ensureSocialFolders(organizationId:string){
 export async function uploadSocialData(organizationId:string,area:SocialArea,name:string,content:unknown,actorUserId:string){
  const config=workS3Config();if(!config)throw new WorkS3Error(0);
  const bytes=Buffer.from(JSON.stringify(content),'utf8'),key=socialFileKey(organizationId,area),hash=storageHash(bytes);
- if(bytes.length>10*1024*1024)throw new Error('Слишком большой объект социального модуля');
+ if(bytes.length<1||bytes.length>10*1024*1024)throw new Error('Слишком большой объект социального модуля');
  await ensureSocialFolders(organizationId);
- const organization=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{storageQuotaMiB:true}});
- const used=await prisma.organizationStorageFile.aggregate({where:{organizationId},_sum:{sizeBytes:true}});
- if((used._sum.sizeBytes??0)+bytes.length>organization.storageQuotaMiB*1024*1024)throw new Error('Недостаточно места в хранилище организации');
- await assertWorkSharedStorageCapacity(prisma,bytes.length);
- const response=await workS3Request(config,'PUT',key,bytes);await response.body?.cancel().catch(()=>{});
- try{
-  return await prisma.organizationStorageFile.create({data:{organizationId,folderId:socialFolderId(organizationId,area),name,objectKey:key,sizeBytes:bytes.length,sha256:hash,state:'READY',createdByUserId:actorUserId}});
- }catch(e){await workS3Request(config,'DELETE',key).then(r=>r.body?.cancel()).catch(()=>{});throw e;}
+ const pending=await prisma.$transaction(async tx=>{
+  const organization=await tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{storageQuotaMiB:true}});
+  const used=await tx.organizationStorageFile.aggregate({where:{organizationId},_sum:{sizeBytes:true}});
+  if((used._sum.sizeBytes??0)+bytes.length>organization.storageQuotaMiB*1024*1024)throw new Error('Недостаточно места в хранилище организации');
+  await assertWorkSharedStorageCapacity(tx,bytes.length);
+  return tx.organizationStorageFile.create({data:{organizationId,folderId:socialFolderId(organizationId,area),name,objectKey:key,sizeBytes:bytes.length,sha256:hash,state:'PENDING',createdByUserId:actorUserId}});
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ const response=await workS3Request(config,'PUT',key,bytes);
+ await response.body?.cancel().catch(()=>{});
+ return prisma.organizationStorageFile.update({where:{id:pending.id},data:{state:'READY'}});
 }
 export async function readSocialData(organizationId:string,fileId:string){
  const item=await prisma.organizationStorageFile.findFirst({where:{id:fileId,organizationId,state:'READY'}});
