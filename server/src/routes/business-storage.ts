@@ -93,6 +93,8 @@ workStorageRouter.delete('/:organizationId/storage/social/:area',handle(async(re
  if(req.body?.confirm!==true)return fail(400,'Подтвердите очистку папки');
  await ensureSocialFolders(organizationId);
  const folderId=socialFolderId(organizationId,area);
+ const count=await prisma.organizationStorageFile.count({where:{organizationId,folderId}});
+ if(count>5000)return fail(409,'Слишком много объектов для одной операции очистки. Уменьшите количество объектов.');
  const files=await prisma.organizationStorageFile.findMany({where:{organizationId,folderId},select:{id:true},take:5000});
  // Remove S3 bytes first; never leave DB references to deleted content in successful response.
  for(const item of files)await removeSocialData(organizationId,item.id);
