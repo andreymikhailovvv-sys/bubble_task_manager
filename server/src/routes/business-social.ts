@@ -40,44 +40,62 @@ const handle=(fn:(req:Request,res:Response)=>Promise<void>)=>asyncHandler(async(
  }
 });
 function referenceId(raw:Prisma.JsonValue){return raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof (raw as Record<string,unknown>).fileId==='string'?(raw as {fileId:string}).fileId:null;}
-function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Request,actor:Actor)=>Promise<unknown>){
+type SocialStagedFiles={planFileId?:string;visualFileId?:string};
+function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Request,actor:Actor,staged:SocialStagedFiles)=>Promise<unknown>){
  return handle(async(req,res)=>{
   if(!req.is('application/json')){res.status(415).json({error:'Нужен Content-Type: application/json'});return;}
-  const organizationId=req.params.organizationId;
-  const previous=req.params.postId?await prisma.organizationSocialPost.findFirst({where:{organizationId,id:req.params.postId},select:{contentFileId:true,visualPhotos:true}}):null;
-  const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission)),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
-  if(result&&typeof result==='object'&&'post' in result){
-   const returned=(result as {post?:unknown}).post;
-   if(returned&&typeof returned==='object'&&'id' in returned){
-    const id=(returned as {id:string}).id;
-    const latest=await prisma.organizationSocialPost.findFirst({where:{id,organizationId}});
-    if(latest){
-     if(latest.visualPhotos&&!referenceId(latest.visualPhotos)){
-      await storeSocialVisualAfterCommit(latest,req.user!.id);
-      const old=previous?referenceId(previous.visualPhotos):null;
-      if(old)await removeSocialData(organizationId,old).catch(()=>{});
-     }else if(previous&&referenceId(previous.visualPhotos)&&!latest.visualPhotos){
-      await removeSocialData(organizationId,referenceId(previous.visualPhotos)!).catch(()=>{});
+  const organizationId=req.params.organizationId,staged:SocialStagedFiles={},uploaded:string[]=[];
+  const old=req.params.postId?await prisma.organizationSocialPost.findFirst({where:{organizationId,id:req.params.postId},select:{contentFileId:true,visualPhotos:true,rubric:true}}):null;
+  let committed=false;
+  try{
+   const needsContent=(req.method==='POST'&&!req.params.postId&&req.path.endsWith('/posts'))||
+    (req.method==='PATCH'&&!!req.params.postId&&!req.path.endsWith('/visual'));
+   const needsVisual=req.body?.visual!==undefined&&req.body?.visual!==null;
+   if(needsContent||needsVisual){
+    const actor=await access(prisma,req,permission);
+    if(needsVisual){
+     const rubric=needsContent?string(req.body?.rubric,100,true):old?.rubric;
+     if(!rubric)return fail(400,'Неизвестная рубрика');
+     const visual=parseSocialVisual(req.body.visual,actor.organization.socialVisualPackage,rubric);
+     if(!visual)return fail(400,'Проверьте поля и рубрику макета');
+     const photoPayload=splitSocialVisual(visual).photos;
+     if(photoPayload){
+      const file=await uploadSocialData(organizationId,'visuals','Визуал публикации.json',photoPayload,req.user!.id);
+      staged.visualFileId=file.id;uploaded.push(file.id);
      }
-     const needsContentSnapshot=(req.method==='POST'&&!req.params.postId)||(req.method==='PATCH'&&!!req.params.postId&&!req.path.endsWith('/visual'));
-     if(needsContentSnapshot){
-      const updated=await prisma.organizationSocialPost.findUniqueOrThrow({where:{organizationId_id:{organizationId,id}}});
-      const data={postDate:updated.postDate,postTime:updated.postTime,title:updated.title,body:updated.body,source:updated.source,channel:updated.channel,rubric:updated.rubric};
-      const file=await uploadSocialData(organizationId,'plans','Публикация '+id+'.json',data,req.user!.id);
-      await prisma.organizationSocialPost.update({where:{organizationId_id:{organizationId,id}},data:{contentFileId:file.id}});
-      if(previous?.contentFileId)await removeSocialData(organizationId,previous.contentFileId).catch(()=>{});
-     }
-     const final=await prisma.organizationSocialPost.findUniqueOrThrow({where:{organizationId_id:{organizationId,id}}});
-     res.json({...result,post:await socialPost(final)});return;
+    }
+    if(needsContent){
+     const input=postInput(req.body??{});
+     const file=await uploadSocialData(organizationId,'plans','Публикация '+input.postDate+'.json',input,req.user!.id);
+     staged.planFileId=file.id;uploaded.push(file.id);
     }
    }
+   const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission),staged),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+   committed=true;
+   if(result&&typeof result==='object'&&'post' in result){
+    const returned=(result as {post?:unknown}).post;
+    if(returned&&typeof returned==='object'&&'id' in returned){
+     const id=(returned as {id:string}).id;
+     const final=await prisma.organizationSocialPost.findFirst({where:{id,organizationId}});
+     if(final){
+      const media=referenceId(final.visualPhotos);
+      const oldMedia=old?referenceId(old.visualPhotos):null;
+      if(oldMedia&&oldMedia!==media)await removeSocialData(organizationId,oldMedia).catch(()=>{});
+      if(old?.contentFileId&&old.contentFileId!==final.contentFileId)await removeSocialData(organizationId,old.contentFileId).catch(()=>{});
+      res.json({...result,post:await socialPost(final)});return;
+     }
+    }
+   }
+   if(req.method==='DELETE'&&req.params.postId&&old){
+    const media=referenceId(old.visualPhotos);
+    if(media)await removeSocialData(organizationId,media).catch(()=>{});
+    if(old.contentFileId)await removeSocialData(organizationId,old.contentFileId).catch(()=>{});
+   }
+   res.json(result);
+  }catch(e){
+   if(!committed)for(const id of uploaded)await removeSocialData(organizationId,id).catch(()=>{});
+   throw e;
   }
-  if(req.method==='DELETE'&&req.params.postId&&previous&&result&&typeof result==='object'){
-   const oldMedia=referenceId(previous.visualPhotos);
-   if(oldMedia)await removeSocialData(organizationId,oldMedia).catch(()=>{});
-   if(previous.contentFileId)await removeSocialData(organizationId,previous.contentFileId).catch(()=>{});
-  }
-  res.json(result);
  });
 }
 async function postFor(tx:Prisma.TransactionClient,req:Request){
@@ -101,12 +119,13 @@ function storedVisual(value:SocialVisual){const {visual,photos}=splitSocialVisua
 function publicSocialPost<T extends {visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}>(post:T){const {visualPhotos,...rest}=post;return {...rest,visual:hydrateSocialVisual(post.visual,visualPhotos)};}
 async function socialVisual(post:{organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}){const ref=post.visualPhotos;if(ref&&typeof ref==='object'&&!Array.isArray(ref)&&typeof (ref as Record<string,unknown>).fileId==='string'){const payload=await readSocialData(post.organizationId,(ref as {fileId:string}).fileId);return hydrateSocialVisual(post.visual,payload);}return hydrateSocialVisual(post.visual,post.visualPhotos);}
 async function socialPost<T extends {organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}>(post:T){const {visualPhotos,...rest}=post;return {...rest,visual:await socialVisual(post)};}
-function visualInput(raw:unknown,actor:Actor,rubric:string){
+function visualInput(raw:unknown,actor:Actor,rubric:string,visualFileId?:string){
  if(raw===undefined)return {};
  if(raw===null)return {visual:Prisma.DbNull,visualPhotos:Prisma.DbNull};
  const visual=parseSocialVisual(raw,actor.organization.socialVisualPackage,rubric);
  if(!visual)return fail(400,'Проверьте поля и рубрику макета');
- return storedVisual(visual);
+ const data=storedVisual(visual);
+ return visualFileId&&data.visualPhotos!==Prisma.DbNull?{...data,visualPhotos:{fileId:visualFileId}}:data;
 }
 async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,rubric:string,visualPackage:string){
  if(!rubric)return '';
@@ -214,22 +233,15 @@ workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  const comments=await prisma.organizationSocialComment.findMany({where:{organizationId:post.organizationId,postId:post.id},orderBy:[{createdAt:'asc'},{id:'asc'}],take:1000});
  res.json({post:await socialPost(post),comments});
 }));
-async function storeSocialVisualAfterCommit(post:{id:string;organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue},userId:string){
- const photos=post.visualPhotos;
- if(!photos||typeof photos!=='object'||Array.isArray(photos))return;
- if('fileId' in photos)return;
- const item=await uploadSocialData(post.organizationId,'visuals','Визуал '+post.id+'.json',photos,userId);
- await prisma.organizationSocialPost.update({where:{organizationId_id:{organizationId:post.organizationId,id:post.id}},data:{visualPhotos:{fileId:item.id}}});
-}
-workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor,staged)=>{
  const input=postInput(req.body??{}),organizationId=actor.organizationId,weekStart=socialWeek(input.postDate);
  const plan=await ensurePlan(tx,organizationId,weekStart);
  if(await tx.organizationSocialPost.count({where:{organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
  input.rubric=await rememberRubric(tx,organizationId,input.rubric,actor.organization.socialVisualPackage);
- const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input,...visualInput(req.body?.visual,actor,input.rubric)}});
+ const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input,...(staged.planFileId?{contentFileId:staged.planFileId}:{}),...visualInput(req.body?.visual,actor,input.rubric,staged.visualFileId)}});
  await resetPlan(tx,organizationId,plan.id);await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'created');return {post:publicSocialPost(post)};
 }));
-workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,actor,staged)=>{
  const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
  const input=postInput(req.body??{}),plan=await ensurePlan(tx,old.organizationId,socialWeek(input.postDate));
@@ -352,13 +364,13 @@ workSocialRouter.patch(root+'/visual-package',write('social.read',async(tx,req,a
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,value?'package_enabled':'package_disabled');
  return {visualPackage:value};
 }));
-workSocialRouter.patch(root+'/posts/:postId/visual',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.patch(root+'/posts/:postId/visual',write('social.write',async(tx,req,actor,staged)=>{
  const old=await postFor(tx,req);
  if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
  const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage,old.rubric);
  if(!visual)return fail(400,'Проверьте поля и подключение шаблона');
- const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...storedVisual(visual),revision:{increment:1}}});
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...visualInput(req.body?.visual,actor,old.rubric,staged.visualFileId),revision:{increment:1}}});
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',post.id,'saved');
  return {post:publicSocialPost(post)};
 }));
