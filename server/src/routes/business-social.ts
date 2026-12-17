@@ -8,6 +8,7 @@ import {workModuleEnabled} from '../lib/work-modules.js';
 import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {uploadSocialData,readSocialData,removeSocialData} from '../lib/work-social-s3.js';
+import {WorkS3Error} from '../lib/work-s3.js';
 import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,canSubmitSocialWeek,canFinishSocialWeek,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
 export const workSocialRouter=Router();
@@ -33,6 +34,7 @@ const author=(actor:Actor)=>({authorUserId:actor.userId,authorName:actor.user.na
 const handle=(fn:(req:Request,res:Response)=>Promise<void>)=>asyncHandler(async(req,res)=>{
  try{await fn(req,res);}catch(e){
   if(e instanceof SocialError){res.status(e.status).json({error:e.message});return;}
+  if(e instanceof WorkS3Error){res.status(503).json({error:'Хранилище S3 недоступно. Проверьте подключение.'});return;}
   if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2025'].includes(e.code)){res.status(409).json({error:'Данные изменились. Обновите контент-план.'});return;}
   throw e;
  }
@@ -96,33 +98,50 @@ workSocialRouter.patch(root+'/visual-branding',write('social.write',async(tx,req
  await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:saved}});
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');return {...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND};
 }));
-// A saved visual preset belongs to a rubric, not to an individual post.
+// Saved rubric presets are stored as S3 files. PostgreSQL retains only file references.
 workSocialRouter.get(root+'/visual-template',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read'),rubric=string(req.query.rubric,100,true);
  const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
  const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?row.socialVisualTemplates as Record<string,unknown>:{};
- const key=socialRubricKey(rubric),raw=presets[key];
- const visual=raw&&typeof raw==='object'&&!Array.isArray(raw)?parseSocialVisual(raw,actor.organization.socialVisualPackage,rubric):null;
+ const raw=presets[socialRubricKey(rubric)];
+ const payload=raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof (raw as Record<string,unknown>).fileId==='string'
+  ?await readSocialData(actor.organizationId,(raw as {fileId:string}).fileId):raw;
+ const visual=payload&&typeof payload==='object'&&!Array.isArray(payload)?parseSocialVisual(payload,actor.organization.socialVisualPackage,rubric):null;
  res.json({rubric,visual});
 }));
-workSocialRouter.put(root+'/visual-template',write('social.write',async(tx,req,actor)=>{
- const rubric=string(req.body?.rubric,100,true);
+workSocialRouter.put(root+'/visual-template',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.write'),rubric=string(req.body?.rubric,100,true);
  const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage,rubric);
  if(!visual)return fail(400,'Некорректный шаблон рубрики');
- const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
- const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?row.socialVisualTemplates as Record<string,unknown>:{};
- await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:{...presets,[socialRubricKey(rubric)]:visual} as Prisma.InputJsonObject}});
- await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_saved');
- return {ok:true};
+ const uploaded=await uploadSocialData(actor.organizationId,'visuals','Шаблон '+rubric+'.json',visual,req.user!.id);
+ let previous:string|undefined;
+ try{
+  previous=await prisma.$transaction(async tx=>{
+   const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+   const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?{...row.socialVisualTemplates as Record<string,unknown>}:{};
+   const old=presets[socialRubricKey(rubric)] as {fileId?:string}|undefined;
+   presets[socialRubricKey(rubric)]={fileId:uploaded.id};
+   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:presets as Prisma.InputJsonObject}});
+   await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_saved');
+   return old?.fileId;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ }catch(e){await removeSocialData(actor.organizationId,uploaded.id).catch(()=>{});throw e;}
+ if(previous&&previous!==uploaded.id)await removeSocialData(actor.organizationId,previous).catch(()=>{});
+ res.json({ok:true});
 }));
-workSocialRouter.delete(root+'/visual-template',write('social.write',async(tx,req,actor)=>{
- const rubric=string(req.body?.rubric,100,true);
- const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
- const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?{...row.socialVisualTemplates as Record<string,unknown>}:{};
- delete presets[socialRubricKey(rubric)];
- await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:presets as Prisma.InputJsonObject}});
- await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_deleted');
- return {ok:true};
+workSocialRouter.delete(root+'/visual-template',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.write'),rubric=string(req.body?.rubric,100,true);
+ const previous=await prisma.$transaction(async tx=>{
+  const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+  const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?{...row.socialVisualTemplates as Record<string,unknown>}:{};
+  const old=presets[socialRubricKey(rubric)] as {fileId?:string}|undefined;
+  delete presets[socialRubricKey(rubric)];
+  await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:presets as Prisma.InputJsonObject}});
+  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_deleted');
+  return old?.fileId;
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(previous)await removeSocialData(actor.organizationId,previous).catch(()=>{});
+ res.json({ok:true});
 }));
 workSocialRouter.get(root,handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
