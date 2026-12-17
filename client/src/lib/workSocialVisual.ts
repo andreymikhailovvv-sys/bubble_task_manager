@@ -9,7 +9,7 @@ export const passportTemplate={id:'space-passport-v1',rubric:'Паспорт э�
 export const passportIcons:readonly {id:WorkSocialPassportIcon;label:string}[]=[{"id":"calendar","label":"Год"},{"id":"weight","label":"Масса"},{"id":"ruler","label":"Размер"},{"id":"rocket","label":"Миссия"},{"id":"globe","label":"Страна"},{"id":"clock","label":"Время"},{"id":"gauge","label":"Скорость"},{"id":"user","label":"Создатель"},{"id":"star","label":"Особенность"},{"id":"info","label":"Информация"}];
 export const guessTemplate={id:'space-guess-v1',rubric:'Угадай по детали',width:1080,height:1080} as const;
 export const guessPhotoCrop:WorkSocialPhotoCrop={zoom:2,x:.5,y:.5};
-export const guessIcons:readonly {id:WorkSocialGuessIcon;label:string}[]=[{id:'rocket',label:'Ракета'},{id:'ship',label:'Космический корабль'},{id:'station',label:'Орбитальная станция'},{id:'suit',label:'Скафандр'},{id:'satellite',label:'Спутник'},{id:'engine',label:'Ракетный двигатель'},{id:'rover',label:'Планетоход'},{id:'telescope',label:'Телескоп'},{id:'none',label:'Без иконки'}];
+export const guessIcons:readonly {id:WorkSocialGuessIcon;label:string}[]=[{id:'rocket',label:'Ракета'},{id:'ship',label:'Космический корабль'},{id:'station',label:'Орбитальная станция'},{id:'suit',label:'Скафандр'},{id:'satellite',label:'Спутник'},{id:'engine',label:'Ракетный двигатель'},{id:'rover',label:'Планетоход'},{id:'telescope',label:'Телескоп'},{id:'capsule',label:'Спускаемый аппарат'},{id:'antenna',label:'Антенна'},{id:'planet',label:'Планета'},{id:'moon',label:'Луна'},{id:'astronaut',label:'Космонавт'},{id:'module',label:'Космический модуль'},{id:'shuttle',label:'Шаттл'},{id:'probe',label:'Межпланетная станция'},{id:'dish',label:'Радиотелескоп'},{id:'solar',label:'Солнечная батарея'},{id:'orbit',label:'Орбита'},{id:'meteor',label:'Метеорит'},{id:'none',label:'Без иконки'}];
 export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate,archiveTemplate,passportTemplate,guessTemplate] as const;
 export const allVisualTemplates=[...visualTemplates,threeTemplate] as const;
 export type VisualTemplateId=WorkSocialVisual['template'];
@@ -22,7 +22,7 @@ export function ensurePassportRows(v:WorkSocialVisual):WorkSocialVisual{return v
 export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual{
  const common={brand,season:'normal' as const};
  switch(template){
-  case 'space-guess-v1':return {template,photo:'',crop:{...guessPhotoCrop},question:'Что это за экспонат?',options:[{icon:'suit',label:''},{icon:'engine',label:''},{icon:'satellite',label:''}],...common};
+  case 'space-guess-v1':return {template,photo:'',crop:{...guessPhotoCrop},ripple:true,question:'Что это за экспонат?',options:[{icon:'suit',label:''},{icon:'engine',label:''},{icon:'satellite',label:''}],...common};
   case 'space-number-v1':return {template,value:'',unit:'',caption:'',...common};
   case 'space-three-v1':return {template,title:'',detail1:'',detail2:'',detail3:'',...common};
   case 'space-details-v1':return {template,photo:'',title:'',details:[],...common};
@@ -37,13 +37,13 @@ export function isVisualPhoto(s:string){return s.length<=MAX_VISUAL_PHOTO_LENGTH
 export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-guess-v1';}
 export function hasPhotoPayload(v:WorkSocialVisual){if(v.logo==='')return false;return v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-guess-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
 export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
-export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=2.5&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
+export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined,maxZoom=2.5){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=maxZoom&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  const field=(s:string,max:number,required=false)=>s.length<=max&&!/[\r\n\t]/.test(s)&&(!required||!!s.trim());
  if(v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
- if(v.template==='space-guess-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.question,90,true)&&v.options.length===3&&v.options.every(o=>guessIcons.some(k=>k.id===o.icon)&&field(o.label,48,true));
+ if(v.template==='space-guess-v1')return (v.ripple===undefined||typeof v.ripple==='boolean')&&validPhotoCrop(v.crop,7)&&isVisualPhoto(v.photo)&&field(v.question,90,true)&&v.options.length===3&&v.options.every(o=>guessIcons.some(k=>k.id===o.icon)&&field(o.label,48,true));
  if(v.template==='space-passport-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&(allowLegacyPassport||v.items.length>=3)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length>=1&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
  if(v.template==='space-archive-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&field(v.year,16,true)&&field(v.description,300,true)&&v.callouts.length<=3&&v.callouts.every(c=>field(c.text,90,true)&&[c.x,c.y,c.targetX,c.targetY].every(n=>Number.isFinite(n)&&n>=0&&n<=1));
  if(v.template==='space-details-v1')return field(v.title??'',90)&&validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&((d.markerX===undefined&&d.markerY===undefined)||[d.markerX,d.markerY].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1))&&field(d.name,60,true)&&field(d.caption,90));
@@ -182,6 +182,9 @@ function card(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
  const bg=ctx.createLinearGradient(x,y,x+w,y+h);bg.addColorStop(0,'rgba(148,200,234,.18)');bg.addColorStop(1,'rgba(112,155,205,.07)');
  rounded(ctx,x,y,w,h);ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='rgba(185,220,246,.23)';ctx.lineWidth=1.5;ctx.stroke();
 }
+function glassAnswerCard(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
+ rounded(ctx,x,y,w,h);ctx.fillStyle='rgba(246,250,255,.89)';ctx.fill();ctx.strokeStyle='rgba(224,239,250,.72)';ctx.lineWidth=1.5;ctx.stroke();
+}
 function whiteCard(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
  rounded(ctx,x,y,w,h);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.strokeStyle='#C9DCEB';ctx.lineWidth=1.5;ctx.stroke();
 }
@@ -273,10 +276,10 @@ function renderDetails(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
  v.details.forEach((d,i)=>{
   const row=Math.floor(i/3),inRow=Math.min(3,count-row*3),w=(920-gap*(inRow-1))/inRow;
   const x=80+(i%3)*(w+gap),y=top+row*(h+gap);
-  whiteCard(ctx,x,y,w,h);marker(ctx,x+29,y+31,i+1,16,v.markerStyle);
-  const hasCaption=Boolean(d.caption),nameHeight=hasCaption?Math.min(74,h*.39):h-25,captionY=y+15+nameHeight+8;
-  ctx.fillStyle='#18324B';textBlock(ctx,d.name||'Название детали',x+55,y+15,w-70,nameHeight, count>3?25:30,700);
-  if(hasCaption){ctx.fillStyle='#36536B';textBlock(ctx,d.caption,x+18,captionY,w-36,Math.max(20,y+h-captionY-12),count>3?21:26);}
+  card(ctx,x,y,w,h);marker(ctx,x+29,y+31,i+1,16,v.markerStyle);
+  const headerHeight=Math.min(88,Math.max(64,h*.34)),headerY=y+10;
+  ctx.fillStyle='#FFFFFF';centeredText(ctx,d.name||'Название детали',x+55,headerY,w-72,headerHeight,count>3?25:29,700);
+  if(d.caption){ctx.fillStyle='#C9DEEE';textBlock(ctx,d.caption,x+18,y+headerHeight+18,w-36,Math.max(20,h-headerHeight-30),count>3?21:26);}
  });
 }
 function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages){
@@ -288,10 +291,10 @@ function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
   photoLabel(ctx,side.title,frame,'title');photoLabel(ctx,side.year??'',frame,'year');
  });
  [{label:'Что изменилось?',text:v.changed,x:80},{label:'Что это даёт?',text:v.benefit,x:550}].forEach(item=>{
-  whiteCard(ctx,item.x,650,450,290);
-  ctx.fillStyle='#24506C';ctx.font='700 30px Arial, sans-serif';ctx.fillText(item.label,item.x+20,672);
+  card(ctx,item.x,650,450,290);
+  ctx.fillStyle='#A8D9EE';ctx.font='700 30px Arial, sans-serif';ctx.fillText(item.label,item.x+20,672);
   ctx.fillRect(item.x+20,714,48,2);
-  ctx.fillStyle='#18324B';textBlock(ctx,item.text||'Добавьте пояснение',item.x+20,732,410,190,32);
+  ctx.fillStyle='#FFFFFF';textBlock(ctx,item.text||'Добавьте пояснение',item.x+20,732,410,190,32);
  });
 }
 export const archivePhotoFrame:PhotoRect={x:80,y:170,width:920,height:545};
@@ -338,42 +341,103 @@ function passportIcon(ctx:CanvasRenderingContext2D,id:WorkSocialPassportIcon,x:n
   default:circle(0,0,13);line(0,-1,0,7);ctx.beginPath();ctx.arc(0,-6,1.3,0,Math.PI*2);ctx.fill();
  }ctx.restore();
 }
+/**
+ * The passport favors readable values: a full-width label row and a separate,
+ * unclipped value block. Layout uses the available space rather than squeezing
+ * multi-line facts into the former narrow right-hand column.
+ */
 function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>,images:VisualImages){
- const ctx=photoBase(canvas,'ПАСПОРТ ЭКСПОНАТА',v.brand),frame={x:80,y:170,width:430,height:540};
+ const ctx=photoBase(canvas,'ПАСПОРТ ЭКСПОНАТА',v.brand);
+ const frame={x:80,y:170,width:430,height:540};
  drawPhoto(ctx,images.photo,frame,v.crop);photoLabel(ctx,v.title,frame,'title');
- const gap=12,n=Math.max(1,v.items.length),h=(540-gap*(n-1))/n;
- v.items.forEach((item,i)=>{const x=526,y=170+i*(h+gap),w=474;whiteCard(ctx,x,y,w,h);
-  const iconY=y+h/2,iconSize=n<=4?56:46;rounded(ctx,x+12,iconY-iconSize/2,iconSize,iconSize);ctx.fillStyle='rgba(139,192,226,.18)';ctx.fill();passportIcon(ctx,item.icon,x+12+iconSize/2,iconY,'#24506C');
-  const labelX=x+iconSize+24,valueX=x+242;ctx.fillStyle='#D9E5EE';ctx.fillRect(valueX-10,y+12,2,h-24);
-  ctx.fillStyle='#24506C';centeredText(ctx,item.label||'Название',labelX,y+10,valueX-labelX-12,h-20,n<=4?30:25,700);
-  ctx.fillStyle='#18324B';centeredText(ctx,item.value||'Значение',valueX,y+10,x+w-valueX-16,h-20,n<=4?32:27,500);
+ const gap=12,count=Math.max(1,v.items.length),height=(540-gap*(count-1))/count;
+ v.items.forEach((item,i)=>{
+  const x=526,y=170+i*(height+gap),w=474;
+  card(ctx,x,y,w,height);
+  const compact=count>=5,iconSize=compact?43:48;
+  const headerH=Math.min(compact?42:49,Math.max(34,height*.39));
+  const iconX=x+23+iconSize/2,iconY=y+14+headerH/2;
+  ctx.save();rounded(ctx,x+23,y+14,iconSize,iconSize);ctx.fillStyle='rgba(153,200,232,.12)';ctx.fill();ctx.restore();
+  passportIcon(ctx,item.icon,iconX,iconY);
+  ctx.fillStyle='#A8D9EE';
+  centeredText(ctx,item.label||'Название',x+iconSize+39,y+12,w-iconSize-64,headerH,compact?24:27,700);
+  ctx.fillStyle='rgba(182,217,243,.22)';
+  ctx.fillRect(x+23,y+16+headerH,w-46,1.5);
+  ctx.fillStyle='#FFFFFF';
+  const valueY=y+headerH+23,valueH=Math.max(20,height-headerH-35);
+  centeredText(ctx,item.value||'Значение',x+24,valueY,w-48,valueH,compact?23:30,500);
  });
- const facts=v.facts.length,fw=(920-gap*(facts-1))/Math.max(1,facts);
- v.facts.forEach((fact,i)=>{const x=80+i*(fw+gap);whiteCard(ctx,x,730,fw,210);marker(ctx,x+37,767,i+1,19,'light');ctx.fillStyle='#18324B';centeredText(ctx,fact||'Интересный факт',x+18,792,fw-36,132,30);});
+ const gapFacts=14,facts=v.facts.length,fw=(920-gapFacts*(facts-1))/Math.max(1,facts);
+ v.facts.forEach((fact,i)=>{
+  const x=80+i*(fw+gapFacts),y=730,h=210;
+  card(ctx,x,y,fw,h);
+  marker(ctx,x+35,y+36,i+1,18,'light');
+  ctx.fillStyle='#FFFFFF';
+  centeredText(ctx,fact||'Интересный факт',x+24,y+64,fw-48,h-80,28,500);
+ });
 }
 function guessIcon(ctx:CanvasRenderingContext2D,id:WorkSocialGuessIcon,x:number,y:number){
  if(id==='none')return;
- if(id==='rocket'){passportIcon(ctx,'rocket',x,y,'#24506C');return;}
- ctx.save();ctx.translate(x,y);ctx.scale(1.45,1.45);ctx.strokeStyle='#24506C';ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.save();ctx.translate(x,y);
+ ctx.strokeStyle='#285575';ctx.fillStyle='rgba(133,185,217,.12)';
+ ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';
  const line=(...p:number[])=>{ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.stroke();};
  const circle=(a:number,b:number,r:number)=>{ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.stroke();};
+ const panel=(a:number,b:number,w:number,h:number,r=3)=>{ctx.beginPath();ctx.roundRect(a,b,w,h,r);ctx.fill();ctx.stroke();};
  switch(id){
- case 'ship':line(-14,10,-10,-2,0,-15,10,-2,14,10,-14,10);circle(0,-2,3);line(-6,13,6,13);break;
- case 'station':ctx.strokeRect(-5,-12,10,24);ctx.strokeRect(-18,-9,10,18);ctx.strokeRect(8,-9,10,18);line(-18,0,18,0);line(0,-16,0,16);break;
- case 'suit':circle(0,-5,10);ctx.beginPath();ctx.ellipse(0,-5,7,5,0,0,Math.PI*2);ctx.stroke();line(-6,4,-12,8,-14,15,14,15,12,8,6,4);break;
- case 'satellite':ctx.rotate(-.65);ctx.strokeRect(-5,-8,10,16);ctx.strokeRect(-19,-7,11,14);ctx.strokeRect(8,-7,11,14);line(-19,0,-8,0);line(8,0,19,0);line(0,-8,0,-15);circle(0,-16,1);break;
- case 'engine':line(-6,-14,6,-14,5,-4,14,15,-14,15,-5,-4,-6,-14);line(-7,1,7,1);line(-10,8,10,8);break;
- case 'rover':ctx.strokeRect(-12,-5,24,10);circle(-10,10,4);circle(0,10,4);circle(10,10,4);line(4,-5,4,-15,11,-15,11,-10,4,-10);break;
- case 'telescope':ctx.rotate(-.6);ctx.strokeRect(-13,-6,26,12);line(13,-9,13,9);ctx.rotate(.6);line(0,5,0,10,-10,17);line(0,10,10,17);break;
+ case 'rocket':line(0,-22,8,-11,10,7,0,15,-10,7,-8,-11,0,-22);circle(0,-4,4);line(-10,6,-17,13,-17,21,-8,16);line(10,6,17,13,17,21,8,16);line(-4,19,0,24,4,19);break;
+ case 'ship':line(0,-19,14,0,12,16,-12,16,-14,0,0,-19);panel(-8,-6,16,11,6);line(-14,17,14,17);break;
+ case 'station':panel(-7,-16,14,32,4);panel(-24,-12,13,24,3);panel(11,-12,13,24,3);line(-24,0,24,0);circle(0,0,4);break;
+ case 'suit':circle(0,-10,11);panel(-10,4,20,19,7);line(-10,8,-19,13,-19,24);line(10,8,19,13,19,24);line(-5,23,-7,29);line(5,23,7,29);break;
+ case 'satellite':ctx.rotate(-.5);panel(-7,-10,14,20);panel(-28,-11,16,22);panel(12,-11,16,22);line(-28,0,28,0);line(0,-10,0,-20);circle(0,-22,2);break;
+ case 'engine':panel(-10,-19,20,8,3);line(-8,-11,-7,-3,-18,22,18,22,7,-3,8,-11);line(-15,14,15,14);line(-9,23,-5,28,0,25,5,28,9,23);break;
+ case 'rover':panel(-17,-9,34,17,5);circle(-13,15,6);circle(13,15,6);line(-13,9,13,9);line(5,-9,5,-19,18,-19,18,-12);break;
+ case 'telescope':ctx.rotate(-.5);panel(-22,-7,40,14,3);line(18,-12,18,12);ctx.rotate(.5);line(0,8,0,16,-16,28);line(0,16,16,28);break;
+ case 'capsule':line(0,-20,13,-7,17,16,-17,16,-13,-7,0,-20);panel(-10,-6,20,14,7);line(-15,21,15,21);break;
+ case 'antenna':line(0,20,0,-4,-14,-13);circle(-14,-13,4);ctx.beginPath();ctx.arc(0,-4,17,Math.PI*1.1,Math.PI*1.9);ctx.stroke();line(-12,20,12,20);break;
+ case 'planet':circle(0,0,13);ctx.beginPath();ctx.ellipse(0,0,26,8,-.4,0,Math.PI*2);ctx.stroke();break;
+ case 'moon':ctx.beginPath();ctx.arc(2,0,20,-Math.PI*.56,Math.PI*.56);ctx.arc(-5,0,18,Math.PI*.49,Math.PI*1.51,true);ctx.stroke();break;
+ case 'astronaut':circle(0,-12,11);panel(-13,2,26,24,7);line(-13,6,-22,15);line(13,6,22,15);line(-8,26,-10,30);line(8,26,10,30);break;
+ case 'module':panel(-18,-12,36,26,6);panel(-25,-9,7,20);panel(18,-9,7,20);circle(0,0,7);line(-8,19,8,19);break;
+ case 'shuttle':line(0,-25,7,-11,8,8,21,20,21,25,-21,25,-21,20,-8,8,-7,-11,0,-25);line(0,-12,0,23);break;
+ case 'probe':panel(-7,-9,14,18,4);panel(-29,-9,19,18);panel(10,-9,19,18);line(0,-9,0,-22);circle(0,-24,2);line(0,9,0,21);break;
+ case 'dish':ctx.beginPath();ctx.arc(0,-5,18,Math.PI*.15,Math.PI*.85);ctx.stroke();line(-16,6,0,15,16,6);line(0,15,0,24);line(-12,24,12,24);break;
+ case 'solar':panel(-25,-12,50,24);line(-9,-12,-9,12);line(9,-12,9,12);line(-25,0,25,0);break;
+ case 'orbit':ctx.beginPath();ctx.ellipse(0,0,25,11,-.5,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.ellipse(0,0,25,11,.5,0,Math.PI*2);ctx.stroke();circle(0,0,4);break;
+ case 'meteor':ctx.beginPath();ctx.moveTo(-20,-14);ctx.quadraticCurveTo(-3,-8,2,-1);ctx.arc(10,7,11,Math.PI*1.2,Math.PI*2.85);ctx.quadraticCurveTo(-4,5,-20,-14);ctx.stroke();line(-22,-5,-11,2);break;
  }ctx.restore();
+}
+function renderGuessRipple(ctx:CanvasRenderingContext2D,frame:PhotoRect){
+ ctx.save();rounded(ctx,frame.x,frame.y,frame.width,frame.height);ctx.clip();
+ // Deterministic film grain: preview and exported PNG render identically.
+ for(let i=0;i<3200;i++){
+  const n=Math.sin(i*12.9898+78.233)*43758.5453;
+  const f=n-Math.floor(n),m=Math.sin(i*4.1414+17.721)*7531.974;
+  const g=m-Math.floor(m),x=frame.x+f*frame.width,y=frame.y+g*frame.height;
+  ctx.fillStyle=i%3?'rgba(246,249,255,.12)':'rgba(13,28,45,.11)';
+  ctx.fillRect(x,y,1.5+(i%3)*.65,1.2+(i%2));
+ }
+ for(let y=frame.y+12;y<frame.y+frame.height;y+=19){
+  ctx.beginPath();for(let x=frame.x;x<=frame.x+frame.width;x+=12){
+   const wave=y+Math.sin((x+y*.6)*.035)*1.25;
+   if(x===frame.x)ctx.moveTo(x,wave);else ctx.lineTo(x,wave);
+  }
+  ctx.strokeStyle='rgba(230,239,252,.055)';ctx.lineWidth=1.4;ctx.stroke();
+ }
+ const sheen=ctx.createLinearGradient(frame.x,frame.y,frame.x,frame.y+frame.height);
+ sheen.addColorStop(0,'rgba(233,239,245,.04)');sheen.addColorStop(.52,'rgba(9,24,40,.03)');sheen.addColorStop(1,'rgba(233,239,245,.065)');
+ ctx.fillStyle=sheen;ctx.fillRect(frame.x,frame.y,frame.width,frame.height);
+ ctx.restore();
 }
 function renderGuess(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-guess-v1'}>,images:VisualImages){
  const ctx=photoBase(canvas,'УГАДАЙ ПО ДЕТАЛИ',v.brand);
  ctx.fillStyle='#FFFFFF';centeredText(ctx,'Что перед вами?',80,165,920,72,48,700);
- drawPhoto(ctx,images.photo,{x:160,y:250,width:760,height:480},v.crop??guessPhotoCrop);
+ const photoFrame={x:160,y:250,width:760,height:480};
+ drawPhoto(ctx,images.photo,photoFrame,v.crop??guessPhotoCrop);
+ if(v.ripple!==false&&images.photo)renderGuessRipple(ctx,photoFrame);
  ctx.fillStyle='#FFFFFF';centeredText(ctx,v.question||'Что это за экспонат?',80,743,920,55,34,700);
  const gap=12,w=(920-gap*2)/3;
- v.options.forEach((o,i)=>{const x=80+i*(w+gap);whiteCard(ctx,x,810,w,130);const withIcon=o.icon!=='none';guessIcon(ctx,o.icon,x+42,875);ctx.fillStyle='#18324B';centeredText(ctx,o.label||'Вариант '+(i+1),x+(withIcon?77:14),820,w-(withIcon?91:28),110,30,700);});
+ v.options.forEach((o,i)=>{const x=80+i*(w+gap);glassAnswerCard(ctx,x,810,w,130);const withIcon=o.icon!=='none';guessIcon(ctx,o.icon,x+42,875);ctx.fillStyle='#18324B';centeredText(ctx,o.label||'Вариант '+(i+1),x+(withIcon?77:14),820,w-(withIcon?91:28),110,30,700);});
 }
 export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
  const logo=v.logo?await loadVisualPhoto(v.logo):undefined;
@@ -390,5 +454,11 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  else if(v.template==='space-guess-v1')renderGuess(canvas,v,images);
  else renderPassport(canvas,v,images);
  if(v.season==='winter'){const ctx=canvas.getContext('2d');if(ctx)renderWinterOverlay(ctx);}
- if(images.logo){const ctx=canvas.getContext('2d');if(ctx){const logo=images.logo,r=containedPhotoRect(logo.naturalWidth,logo.naturalHeight,744,28,256,108);ctx.drawImage(logo,r.x,r.y,r.width,r.height);}}
+ if(images.logo){
+  const ctx=canvas.getContext('2d');if(ctx){
+   const logo=images.logo,margin=20,slot={x:860,y:margin,w:200,h:86};
+   const r=containedPhotoRect(logo.naturalWidth,logo.naturalHeight,slot.x,slot.y,slot.w,slot.h);
+   ctx.drawImage(logo,r.x,r.y,r.width,r.height);
+  }
+ }
 }

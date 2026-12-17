@@ -73,7 +73,9 @@ test('visual workspace has independent modal, pointer capture, crop sliders and 
  assert.match(visual,/onPointerMove=\{pointerMove\}/);
  assert.match(visual,/markerStyle:'light'/);
  assert.match(visual,/hidden.length/);
- assert.match(photo,/min=\{1\} max=\{2.5\}/);
+ assert.match(photo,/maxZoom=2\.5/);
+ assert.match(photo,/min=\{1\} max=\{maxZoom\}/);
+ assert.match(photo,/resetCrop=\{guessPhotoCrop\} maxZoom=\{7\}/);
  assert.match(editor,/SocialVisualDraftDialog/);
  assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}/);
  assert.match(chip,/hash%5/);
@@ -111,7 +113,8 @@ test('all visual editors expose reusable branding, minimum passport rows and num
  const [editor,branding,photo,renderer,route]=await Promise.all([read('WorkSocialVisualEditor.tsx'),read('WorkSocialBrandingFields.tsx'),read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
  assert.match(editor,/WorkSocialBrandingFields organizationId=\{organizationId\}/);
  assert.match(branding,/Запомнить логотип/);assert.match(branding,/Подсказка сервиса/);
- assert.match(photo,/value.items.length<=3/);assert.match(renderer,/marker\(ctx,x\+37,767,i\+1/);
+ assert.match(photo,/value.items.length<=3/);assert.match(renderer,/v\.facts\.forEach\(\(fact,i\)=>/);
+ assert.match(renderer,/marker\(ctx,x\+35,y\+36,i\+1/);
  assert.match(route,/visual-branding',write\('social.write'/);
  assert.match(renderer,/archiveCalloutHeight/);
 });

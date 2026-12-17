@@ -21,10 +21,10 @@ function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string
  </div>;
 }
 
-export function PhotoCropFields({crop,disabled,onChange,resetCrop=defaultPhotoCrop}:{crop?:WorkSocialPhotoCrop;disabled:boolean;onChange:(crop:WorkSocialPhotoCrop)=>void;resetCrop?:WorkSocialPhotoCrop}){
+export function PhotoCropFields({crop,disabled,onChange,resetCrop=defaultPhotoCrop,maxZoom=2.5}:{crop?:WorkSocialPhotoCrop;disabled:boolean;onChange:(crop:WorkSocialPhotoCrop)=>void;resetCrop?:WorkSocialPhotoCrop;maxZoom?:number}){
  const c=crop??resetCrop;
  return <div className="work-social-crop-fields"><div className="work-social-inline"><strong>Кадрирование</strong><button type="button" disabled={disabled} onClick={()=>onChange({...resetCrop})}>Сбросить</button></div>
-  <label>Масштаб · {Math.round(c.zoom*100)}%<input type="range" min={1} max={2.5} step={.01} value={c.zoom} disabled={disabled} onChange={e=>onChange({...c,zoom:Number(e.target.value)})}/></label>
+  <label>Масштаб · {Math.round(c.zoom*100)}%<input type="range" min={1} max={maxZoom} step={.01} value={c.zoom} disabled={disabled} onChange={e=>onChange({...c,zoom:Number(e.target.value)})}/></label>
   <label>Горизонтальное положение<input type="range" min={0} max={1} step={.01} value={c.x} disabled={disabled} onChange={e=>onChange({...c,x:Number(e.target.value)})}/></label>
   <label>Вертикальное положение<input type="range" min={0} max={1} step={.01} value={c.y} disabled={disabled} onChange={e=>onChange({...c,y:Number(e.target.value)})}/></label>
  </div>;
@@ -95,7 +95,9 @@ export function GuessPhotoFields({value,onChange,disabled,onUploadDelta}:{value:
  const patch=(i:number,data:Partial<(typeof value.options)[number]>)=>onChange({...value,options:value.options.map((o,j)=>i===j?{...o,...data}:o)});
  return <div className="work-social-photo-fields">
   <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:{...guessPhotoCrop}})}/>
-  {value.photo&&<PhotoCropFields crop={value.crop} resetCrop={guessPhotoCrop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
+  {value.photo&&<PhotoCropFields crop={value.crop} resetCrop={guessPhotoCrop} maxZoom={7} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
+  <label className="work-social-guess-ripple"><input type="checkbox" checked={value.ripple!==false} disabled={disabled} onChange={e=>onChange({...value,ripple:e.target.checked})}/> Плёночная рябь на фотографии</label>
+  <small>Лёгкая зернистость и горизонтальная фактура скрывают дефекты увеличенного кадра. Эффект применяется к PNG и предпросмотру.</small>
   <label>Вопрос<input disabled={disabled} maxLength={90} value={value.question} onChange={e=>onChange({...value,question:e.target.value})}/></label>
   <strong>Три варианта ответа</strong>
   {value.options.map((o,i)=><div className="work-social-photo-detail" key={i}>

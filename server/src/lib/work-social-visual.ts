@@ -13,7 +13,7 @@ export const PASSPORT_TEMPLATE='space-passport-v1';
 export const PASSPORT_RUBRIC='Паспорт экспоната';
 export const GUESS_TEMPLATE='space-guess-v1';
 export const GUESS_RUBRIC='Угадай по детали';
-export const GUESS_ICONS=['rocket','ship','station','suit','satellite','engine','rover','telescope','none'] as const;
+export const GUESS_ICONS=['rocket','ship','station','suit','satellite','engine','rover','telescope','capsule','antenna','planet','moon','astronaut','module','shuttle','probe','dish','solar','orbit','meteor','none'] as const;
 export const PASSPORT_ICONS=['calendar','weight','ruler','rocket','globe','clock','gauge','user','star','info'] as const;
 export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function normalizeSocialRubric(value:string){return value.trim().replace(/\s+/gu,' ').normalize('NFC');}
@@ -44,17 +44,17 @@ export type SocialArchiveCallout={text:string;x:number;y:number;targetX:number;t
 export type SpaceArchiveVisual=CommonVisual&{template:typeof ARCHIVE_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;year:string;callouts:SocialArchiveCallout[];description:string};
 export type SocialPassportIcon=typeof PASSPORT_ICONS[number];
 export type SpacePassportVisual=CommonVisual&{template:typeof PASSPORT_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;items:{icon:SocialPassportIcon;label:string;value:string}[];facts:string[]};
-export type SpaceGuessVisual=CommonVisual&{template:typeof GUESS_TEMPLATE;photo:string;crop?:SocialPhotoCrop;question:string;options:{icon:typeof GUESS_ICONS[number];label:string}[]};
+export type SpaceGuessVisual=CommonVisual&{template:typeof GUESS_TEMPLATE;photo:string;crop?:SocialPhotoCrop;ripple?:boolean;question:string;options:{icon:typeof GUESS_ICONS[number];label:string}[]};
 export type SocialVisual=SpaceGuessVisual|SpaceNumberVisual|SpaceThreeVisual|SpaceDetailsVisual|SpaceThenNowVisual|SpaceArchiveVisual|SpacePassportVisual;
 export function isSocialPhoto(value:unknown):value is string{
  if(typeof value!=='string'||value.length>MAX_VISUAL_PHOTO_LENGTH||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value))return false;
  const encoded=value.slice(23);if(encoded.length%4!==0)return false;
  const bytes=Buffer.from(encoded,'base64');return bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217&&bytes.toString('base64')===encoded;
 }
-export function parseSocialPhotoCrop(value:unknown):SocialPhotoCrop|null{
+export function parseSocialPhotoCrop(value:unknown,maxZoom=2.5):SocialPhotoCrop|null{
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
  const {zoom,x,y}=value as Record<string,unknown>;
- if(typeof zoom!=='number'||typeof x!=='number'||typeof y!=='number'||!Number.isFinite(zoom)||!Number.isFinite(x)||!Number.isFinite(y)||zoom<1||zoom>2.5||x<0||x>1||y<0||y>1)return null;
+ if(typeof zoom!=='number'||typeof x!=='number'||typeof y!=='number'||!Number.isFinite(zoom)||!Number.isFinite(x)||!Number.isFinite(y)||zoom<1||zoom>maxZoom||x<0||x>1||y<0||y>1)return null;
  return {zoom,x,y};
 }
 export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:string):SocialVisual|null{
@@ -114,8 +114,8 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:ARCHIVE_TEMPLATE,photo:v.photo,title,year,description,callouts,...common,...(crop?{crop}:{})};
  }
  if(v.template===GUESS_TEMPLATE){
-  const question=field('question',90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
-  if(question===null||crop===null||!isSocialPhoto(v.photo)||!Array.isArray(v.options)||v.options.length!==3)return null;
+  const question=field('question',90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop,7),ripple=v.ripple===undefined?true:v.ripple;
+  if(question===null||crop===null||typeof ripple!=='boolean'||!isSocialPhoto(v.photo)||!Array.isArray(v.options)||v.options.length!==3)return null;
   const options:SpaceGuessVisual['options']=[];
   for(const item of v.options){
    if(!item||typeof item!=='object'||Array.isArray(item))return null;
@@ -123,7 +123,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
    if(typeof icon!=='string'||!GUESS_ICONS.includes(icon as typeof GUESS_ICONS[number])||typeof label!=='string'||!label.trim()||label.length>48||/[\r\n\t]/.test(label))return null;
    options.push({icon:icon as typeof GUESS_ICONS[number],label:label.trim()});
   }
-  return {template:GUESS_TEMPLATE,photo:v.photo,question,options,...common,...(crop?{crop}:{})};
+  return {template:GUESS_TEMPLATE,photo:v.photo,question,options,...common,...(typeof v.ripple==='boolean'?{ripple}:{}),...(crop?{crop}:{})};
  }
  if(v.template===PASSPORT_TEMPLATE){
   const title=field('title',90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
