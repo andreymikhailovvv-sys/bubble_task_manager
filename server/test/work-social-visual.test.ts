@@ -232,3 +232,16 @@ test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
   assert.equal(parseSocialPhotoCrop({zoom:7,x:.5,y:.5}),null);
   assert.deepEqual(parseSocialPhotoCrop({zoom:7,x:.5,y:.5},7),v.crop);
  });
+
+test('birthday rubric mirrors the passport schema and keeps three characteristics',()=>{
+ const draft=emptyVisual('space-birthday-v1','Космос');
+ if(draft.template!=='space-birthday-v1')throw Error('wrong template');
+ assert.equal(draft.items.length,3);
+ assert.equal(templateForRubric('День рождения')?.id,'space-birthday-v1');
+ assert.equal(socialTemplateFor('День рождения'),'space-birthday-v1');
+ const visual={...draft,photo:jpeg,title:'Юбиляр',items:[{icon:'calendar' as const,label:'Дата',value:'1961'},{icon:'star' as const,label:'Возраст',value:'65 лет'},{icon:'info' as const,label:'Факт',value:'Годовщина'}],facts:['Историческая дата']};
+ assert.equal(validSpaceVisual(visual),true);
+ assert.deepEqual(parseSocialVisual(visual,'space-v1','День рождения'),visual);
+ const stored=splitSocialVisual(visual);
+ assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),visual);
+});

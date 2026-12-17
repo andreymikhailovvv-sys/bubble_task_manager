@@ -38,7 +38,7 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const [loading,setLoading]=useState(Boolean(postId&&!initialPost));
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [editing,setEditing]=useState(!postId);
- const [visualOpen,setVisualOpen]=useState(false);
+ const [visualOpen,setVisualOpen]=useState(false),[presetVisual,setPresetVisual]=useState<WorkSocialInput['visual']>(undefined);
  const rubricListId=useId();
  const editRevision=useRef<number|null>(null);
  const [commentsOpen,setCommentsOpen]=useState(!inline),[commentsLoading,setCommentsLoading]=useState(false);
@@ -47,9 +47,14 @@ export default function WorkSocialPostEditor({organizationId,currentUserId,postI
  const post=detail?.post;
  const editable=canWrite&&post?.status!=='published';
  const activeTemplate=visualPackage==='space-v1'?templateForRubric(input.rubric):undefined;
- const activeDraft=activeTemplate?(input.visual?.template===activeTemplate.id?input.visual:post?.visual?.template===activeTemplate.id?post.visual:emptyVisual(activeTemplate.id,visualBrand)):null;
+ const activeDraft=activeTemplate?(input.visual?.template===activeTemplate.id?input.visual:post?.visual?.template===activeTemplate.id?post.visual:presetVisual?.template===activeTemplate.id?presetVisual:emptyVisual(activeTemplate.id,visualBrand)):null;
  const invalidVisual=Boolean(input.visual&&(!activeTemplate||input.visual.template!==activeTemplate.id||!validSpaceVisual(input.visual)));
  const savedTemplate=post&&visualPackage==='space-v1'?templateForRubric(post.rubric):undefined;
+ useEffect(()=>{
+  if(!activeTemplate||input.visual||post?.visual?.template===activeTemplate.id)return;
+  let live=true;void workSocialApi.template(organizationId,activeTemplate.rubric).then(result=>{if(live)setPresetVisual(result.visual??undefined);}).catch(()=>{if(live)setPresetVisual(undefined);});
+  return()=>{live=false;};
+ },[organizationId,activeTemplate?.id,post?.visual?.template]);
  function applyDetail(value:WorkSocialDetail){
   setDetail(value);const {postDate,postTime,title,body,source,channel,rubric}=value.post;setInput({postDate,postTime,title,body,source,channel,rubric});
  }

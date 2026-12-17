@@ -1,11 +1,13 @@
 
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import {MapPin,Trash2,Upload,Move} from 'lucide-react';
+import WorkSocialIconPicker from './WorkSocialIconPicker';
 import type {WorkSocialVisual,WorkSocialPhotoCrop} from './lib/api';
-import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop,passportIcons,guessPhotoCrop,guessIcons} from './lib/workSocialVisual';
+import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop,guessPhotoCrop} from './lib/workSocialVisual';
 type Details=Extract<WorkSocialVisual,{template:'space-details-v1'}>;
 type Archive=Extract<WorkSocialVisual,{template:'space-archive-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
+type Passport=Extract<WorkSocialVisual,{template:'space-passport-v1'|'space-birthday-v1'}>;
 
 function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -75,7 +77,7 @@ export function ArchivePhotoFields({value,onChange,disabled,onUploadDelta,select
  </div>;
 }
 
-export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Extract<WorkSocialVisual,{template:'space-passport-v1'}>;onChange:(v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Passport;onChange:(v:Passport)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
  const patch=(i:number,data:Partial<(typeof value.items)[number]>)=>onChange({...value,items:value.items.map((item,j)=>i===j?{...item,...data}:item)});
  return <div className="work-social-photo-fields">
   <label>Название экспоната<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
@@ -83,7 +85,7 @@ export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{val
   {value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
   <div className="work-social-inline"><strong>Характеристики · {value.items.length}/6</strong><button type="button" disabled={disabled||value.items.length>=6} onClick={()=>onChange({...value,items:[...value.items,{icon:'info',label:'',value:''}]})}>＋ Добавить пункт</button></div><small>От 3 до 6 характеристик.</small>
   {value.items.map((item,i)=><div className="work-social-photo-detail" key={i}><div className="work-social-inline"><strong>Пункт {i+1}</strong><button type="button" disabled={disabled||value.items.length<=3} aria-label={'Удалить пункт '+(i+1)} onClick={()=>onChange({...value,items:value.items.filter((_,j)=>j!==i)})}><Trash2 size={15}/></button></div>
-   <label>Иконка<select disabled={disabled} value={item.icon} onChange={e=>{const icon=passportIcons.find(k=>k.id===e.target.value);if(icon)patch(i,{icon:icon.id});}}>{passportIcons.map(icon=><option key={icon.id} value={icon.id}>{icon.label}</option>)}</select></label>
+   <div className="work-social-icon-field"><span>Иконка</span><WorkSocialIconPicker kind="passport" disabled={disabled} value={item.icon} onChange={icon=>patch(i,{icon:icon as typeof item.icon})}/></div>
    <div className="work-social-passport-item"><label>Название<input disabled={disabled} maxLength={48} value={item.label} onChange={e=>patch(i,{label:e.target.value})}/></label><label>Пояснение<input disabled={disabled} maxLength={90} value={item.value} onChange={e=>patch(i,{value:e.target.value})}/></label></div>
   </div>)}
   <div className="work-social-inline"><strong>Интересные факты · {value.facts.length}/3</strong><button type="button" disabled={disabled||value.facts.length>=3} onClick={()=>onChange({...value,facts:[...value.facts,'']})}>＋ Добавить факт</button></div>
@@ -102,7 +104,7 @@ export function GuessPhotoFields({value,onChange,disabled,onUploadDelta}:{value:
   <strong>Три варианта ответа</strong>
   {value.options.map((o,i)=><div className="work-social-photo-detail" key={i}>
    <label>Вариант {i+1}<input disabled={disabled} maxLength={48} value={o.label} onChange={e=>patch(i,{label:e.target.value})}/></label>
-   <label>Иконка<select disabled={disabled} value={o.icon} onChange={e=>{const icon=guessIcons.find(k=>k.id===e.target.value);if(icon)patch(i,{icon:icon.id});}}>{guessIcons.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
+   <div className="work-social-icon-field"><span>Иконка</span><WorkSocialIconPicker kind="guess" disabled={disabled} value={o.icon} onChange={icon=>patch(i,{icon:icon as typeof o.icon})}/></div>
   </div>)}
  </div>;
 }

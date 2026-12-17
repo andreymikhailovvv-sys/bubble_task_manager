@@ -7,6 +7,8 @@ import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/wor
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
+import {uploadSocialData,readSocialData,removeSocialData} from '../lib/work-social-s3.js';
+import {WorkS3Error} from '../lib/work-s3.js';
 import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,canSubmitSocialWeek,canFinishSocialWeek,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
 export const workSocialRouter=Router();
@@ -32,15 +34,68 @@ const author=(actor:Actor)=>({authorUserId:actor.userId,authorName:actor.user.na
 const handle=(fn:(req:Request,res:Response)=>Promise<void>)=>asyncHandler(async(req,res)=>{
  try{await fn(req,res);}catch(e){
   if(e instanceof SocialError){res.status(e.status).json({error:e.message});return;}
+  if(e instanceof WorkS3Error){res.status(503).json({error:'Хранилище S3 недоступно. Проверьте подключение.'});return;}
   if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2025'].includes(e.code)){res.status(409).json({error:'Данные изменились. Обновите контент-план.'});return;}
   throw e;
  }
 });
-function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Request,actor:Actor)=>Promise<unknown>){
+function referenceId(raw:Prisma.JsonValue){return raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof (raw as Record<string,unknown>).fileId==='string'?(raw as {fileId:string}).fileId:null;}
+type SocialStagedFiles={planFileId?:string;visualFileId?:string};
+function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Request,actor:Actor,staged:SocialStagedFiles)=>Promise<unknown>){
  return handle(async(req,res)=>{
   if(!req.is('application/json')){res.status(415).json({error:'Нужен Content-Type: application/json'});return;}
-  const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission)),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
-  res.json(result);
+  const organizationId=req.params.organizationId,staged:SocialStagedFiles={},uploaded:string[]=[];
+  const old=req.params.postId?await prisma.organizationSocialPost.findFirst({where:{organizationId,id:req.params.postId},select:{contentFileId:true,visualPhotos:true,rubric:true}}):null;
+  let committed=false;
+  try{
+   const needsContent=(req.method==='POST'&&!req.params.postId&&req.path.endsWith('/posts'))||
+    (req.method==='PATCH'&&!!req.params.postId&&!req.path.endsWith('/visual'));
+   const needsVisual=req.body?.visual!==undefined&&req.body?.visual!==null;
+   if(needsContent||needsVisual){
+    const actor=await access(prisma,req,permission);
+    if(needsVisual){
+     const rubric=needsContent?string(req.body?.rubric,100,true):old?.rubric;
+     if(!rubric)return fail(400,'Неизвестная рубрика');
+     const visual=parseSocialVisual(req.body.visual,actor.organization.socialVisualPackage,rubric);
+     if(!visual)return fail(400,'Проверьте поля и рубрику макета');
+     const photoPayload=splitSocialVisual(visual).photos;
+     if(photoPayload){
+      const file=await uploadSocialData(organizationId,'visuals','Визуал публикации.json',photoPayload,req.user!.id);
+      staged.visualFileId=file.id;uploaded.push(file.id);
+     }
+    }
+    if(needsContent){
+     const input=postInput(req.body??{});
+     const file=await uploadSocialData(organizationId,'plans','Публикация '+input.postDate+'.json',input,req.user!.id);
+     staged.planFileId=file.id;uploaded.push(file.id);
+    }
+   }
+   const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission),staged),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+   committed=true;
+   if(result&&typeof result==='object'&&'post' in result){
+    const returned=(result as {post?:unknown}).post;
+    if(returned&&typeof returned==='object'&&'id' in returned){
+     const id=(returned as {id:string}).id;
+     const final=await prisma.organizationSocialPost.findFirst({where:{id,organizationId}});
+     if(final){
+      const media=referenceId(final.visualPhotos);
+      const oldMedia=old?referenceId(old.visualPhotos):null;
+      if(oldMedia&&oldMedia!==media)await removeSocialData(organizationId,oldMedia).catch(()=>{});
+      if(old?.contentFileId&&old.contentFileId!==final.contentFileId)await removeSocialData(organizationId,old.contentFileId).catch(()=>{});
+      res.json({...result,post:await socialPost(final)});return;
+     }
+    }
+   }
+   if(req.method==='DELETE'&&req.params.postId&&old){
+    const media=referenceId(old.visualPhotos);
+    if(media)await removeSocialData(organizationId,media).catch(()=>{});
+    if(old.contentFileId)await removeSocialData(organizationId,old.contentFileId).catch(()=>{});
+   }
+   res.json(result);
+  }catch(e){
+   if(!committed)for(const id of uploaded)await removeSocialData(organizationId,id).catch(()=>{});
+   throw e;
+  }
  });
 }
 async function postFor(tx:Prisma.TransactionClient,req:Request){
@@ -62,12 +117,15 @@ function postInput(input:Record<string,unknown>){
 }
 function storedVisual(value:SocialVisual){const {visual,photos}=splitSocialVisual(value);return {visual:visual as Prisma.InputJsonObject,visualPhotos:photos?photos as Prisma.InputJsonObject:Prisma.DbNull};}
 function publicSocialPost<T extends {visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}>(post:T){const {visualPhotos,...rest}=post;return {...rest,visual:hydrateSocialVisual(post.visual,visualPhotos)};}
-function visualInput(raw:unknown,actor:Actor,rubric:string){
+async function socialVisual(post:{organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}){const ref=post.visualPhotos;if(ref&&typeof ref==='object'&&!Array.isArray(ref)&&typeof (ref as Record<string,unknown>).fileId==='string'){const payload=await readSocialData(post.organizationId,(ref as {fileId:string}).fileId);return hydrateSocialVisual(post.visual,payload);}return hydrateSocialVisual(post.visual,post.visualPhotos);}
+async function socialPost<T extends {organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}>(post:T){const {visualPhotos,...rest}=post;return {...rest,visual:await socialVisual(post)};}
+function visualInput(raw:unknown,actor:Actor,rubric:string,visualFileId?:string){
  if(raw===undefined)return {};
  if(raw===null)return {visual:Prisma.DbNull,visualPhotos:Prisma.DbNull};
  const visual=parseSocialVisual(raw,actor.organization.socialVisualPackage,rubric);
  if(!visual)return fail(400,'Проверьте поля и рубрику макета');
- return storedVisual(visual);
+ const data=storedVisual(visual);
+ return visualFileId&&data.visualPhotos!==Prisma.DbNull?{...data,visualPhotos:{fileId:visualFileId}}:data;
 }
 async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,rubric:string,visualPackage:string){
  if(!rubric)return '';
@@ -78,19 +136,88 @@ async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,
 }
 async function brandFor(organizationId:string,name:string){const row=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{socialVisualBranding:true}});return socialBranding(row.socialVisualBranding).brand||socialVisualBrand(name);}
 async function rubricsFor(organizationId:string){return (await prisma.organizationSocialRubric.findMany({where:{organizationId},select:{name:true},orderBy:{name:'asc'},take:500})).map(row=>row.name);}
+async function storedBranding(organizationId:string){
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{socialVisualBranding:true}});
+ const saved=socialBranding(row.socialVisualBranding);
+ const raw=row.socialVisualBranding&&typeof row.socialVisualBranding==='object'&&!Array.isArray(row.socialVisualBranding)?row.socialVisualBranding as Record<string,unknown>:{};
+ if(typeof raw.logoFileId==='string'){
+  const media=await readSocialData(organizationId,raw.logoFileId);
+  const logo=media&&typeof media==='object'&&!Array.isArray(media)?(media as Record<string,unknown>).logo:undefined;
+  if(isSocialLogo(logo))saved.logo=logo;
+ }
+ return saved;
+}
 workSocialRouter.get(root+'/visual-branding',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');
  if(actor.organization.socialVisualPackage!==SOCIAL_VISUAL_PACKAGE)return fail(409,'Макеты не подключены');
- const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}});
- const saved=socialBranding(row.socialVisualBranding);res.json({...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
+ res.json({...await storedBranding(actor.organizationId),suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
 }));
-workSocialRouter.patch(root+'/visual-branding',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.patch(root+'/visual-branding',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.write');
  if(actor.organization.socialVisualPackage!==SOCIAL_VISUAL_PACKAGE)return fail(409,'Макеты не подключены');
- const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}}),saved=socialBranding(row.socialVisualBranding);
- if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\r\n\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
- if(req.body?.logo!==undefined){if(req.body.logo!==''&&!isSocialLogo(req.body.logo))return fail(400,'Некорректный логотип');saved.logo=req.body.logo;}
- await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:saved}});
- await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');return {...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND};
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}}),saved=socialBranding(row.socialVisualBranding);
+ const raw=row.socialVisualBranding&&typeof row.socialVisualBranding==='object'&&!Array.isArray(row.socialVisualBranding)?row.socialVisualBranding as Record<string,unknown>:{};
+ const oldFileId=typeof raw.logoFileId==='string'?raw.logoFileId:null;
+ let nextFileId=oldFileId;
+ if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\\r\\n\\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
+ if(req.body?.logo!==undefined){
+  if(req.body.logo!==''&&!isSocialLogo(req.body.logo))return fail(400,'Некорректный логотип');
+  if(req.body.logo==='')nextFileId=null;
+  else {const file=await uploadSocialData(actor.organizationId,'visuals','Логотип организации.json',{logo:req.body.logo},req.user!.id);nextFileId=file.id;}
+ }
+ try{
+  await prisma.$transaction(async tx=>{
+   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:{brand:saved.brand,...(nextFileId?{logoFileId:nextFileId}:{})}}});
+   await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ }catch(e){if(nextFileId&&nextFileId!==oldFileId)await removeSocialData(actor.organizationId,nextFileId).catch(()=>{});throw e;}
+ if(oldFileId&&oldFileId!==nextFileId)await removeSocialData(actor.organizationId,oldFileId).catch(()=>{});
+ res.json({...await storedBranding(actor.organizationId),suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
+}));
+// Saved rubric presets are stored as S3 files. PostgreSQL retains only file references.
+workSocialRouter.get(root+'/visual-template',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.read'),rubric=string(req.query.rubric,100,true);
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+ const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?row.socialVisualTemplates as Record<string,unknown>:{};
+ const raw=presets[socialRubricKey(rubric)];
+ const payload=raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof (raw as Record<string,unknown>).fileId==='string'
+  ?await readSocialData(actor.organizationId,(raw as {fileId:string}).fileId):raw;
+ const visual=payload&&typeof payload==='object'&&!Array.isArray(payload)?parseSocialVisual(payload,actor.organization.socialVisualPackage,rubric):null;
+ res.json({rubric,visual});
+}));
+workSocialRouter.put(root+'/visual-template',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.write'),rubric=string(req.body?.rubric,100,true);
+ const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage,rubric);
+ if(!visual)return fail(400,'Некорректный шаблон рубрики');
+ const uploaded=await uploadSocialData(actor.organizationId,'visuals','Шаблон '+rubric+'.json',visual,req.user!.id);
+ let previous:string|undefined;
+ try{
+  previous=await prisma.$transaction(async tx=>{
+   const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+   const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?{...row.socialVisualTemplates as Record<string,unknown>}:{};
+   const old=presets[socialRubricKey(rubric)] as {fileId?:string}|undefined;
+   presets[socialRubricKey(rubric)]={fileId:uploaded.id};
+   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:presets as Prisma.InputJsonObject}});
+   await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_saved');
+   return old?.fileId;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ }catch(e){await removeSocialData(actor.organizationId,uploaded.id).catch(()=>{});throw e;}
+ if(previous&&previous!==uploaded.id)await removeSocialData(actor.organizationId,previous).catch(()=>{});
+ res.json({ok:true});
+}));
+workSocialRouter.delete(root+'/visual-template',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.write'),rubric=string(req.body?.rubric,100,true);
+ const previous=await prisma.$transaction(async tx=>{
+  const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+  const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?{...row.socialVisualTemplates as Record<string,unknown>}:{};
+  const old=presets[socialRubricKey(rubric)] as {fileId?:string}|undefined;
+  delete presets[socialRubricKey(rubric)];
+  await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:presets as Prisma.InputJsonObject}});
+  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_deleted');
+  return old?.fileId;
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ if(previous)await removeSocialData(actor.organizationId,previous).catch(()=>{});
+ res.json({ok:true});
 }));
 workSocialRouter.get(root,handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
@@ -104,23 +231,23 @@ workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  await access(prisma,req,'social.read');
  const post=await postFor(prisma,req);
  const comments=await prisma.organizationSocialComment.findMany({where:{organizationId:post.organizationId,postId:post.id},orderBy:[{createdAt:'asc'},{id:'asc'}],take:1000});
- res.json({post:publicSocialPost(post),comments});
+ res.json({post:await socialPost(post),comments});
 }));
-workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor,staged)=>{
  const input=postInput(req.body??{}),organizationId=actor.organizationId,weekStart=socialWeek(input.postDate);
  const plan=await ensurePlan(tx,organizationId,weekStart);
  if(await tx.organizationSocialPost.count({where:{organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
  input.rubric=await rememberRubric(tx,organizationId,input.rubric,actor.organization.socialVisualPackage);
- const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input,...visualInput(req.body?.visual,actor,input.rubric)}});
+ const post=await tx.organizationSocialPost.create({data:{organizationId,planId:plan.id,...author(actor),...input,...(staged.planFileId?{contentFileId:staged.planFileId}:{}),...visualInput(req.body?.visual,actor,input.rubric,staged.visualFileId)}});
  await resetPlan(tx,organizationId,plan.id);await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'created');return {post:publicSocialPost(post)};
 }));
-workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,actor,staged)=>{
  const old=await postFor(tx,req);if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
  const input=postInput(req.body??{}),plan=await ensurePlan(tx,old.organizationId,socialWeek(input.postDate));
  if(plan.id!==old.planId&&await tx.organizationSocialPost.count({where:{organizationId:old.organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
  input.rubric=await rememberRubric(tx,old.organizationId,input.rubric,actor.organization.socialVisualPackage);
- const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,...visualInput(req.body?.visual,actor,input.rubric),planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,...(staged.planFileId?{contentFileId:staged.planFileId}:{}),...visualInput(req.body?.visual,actor,input.rubric,staged.visualFileId),planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
  await resetPlan(tx,old.organizationId,old.planId);
  if(plan.id!==old.planId)await resetPlan(tx,old.organizationId,plan.id);
  await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'edited');return {post:publicSocialPost(post)};
@@ -237,13 +364,13 @@ workSocialRouter.patch(root+'/visual-package',write('social.read',async(tx,req,a
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,value?'package_enabled':'package_disabled');
  return {visualPackage:value};
 }));
-workSocialRouter.patch(root+'/posts/:postId/visual',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.patch(root+'/posts/:postId/visual',write('social.write',async(tx,req,actor,staged)=>{
  const old=await postFor(tx,req);
  if(old.revision!==req.body?.revision)return conflict();
  if(old.status==='published')return fail(409,'Опубликованный материал нельзя менять');
  const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage,old.rubric);
  if(!visual)return fail(400,'Проверьте поля и подключение шаблона');
- const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...storedVisual(visual),revision:{increment:1}}});
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...visualInput(req.body?.visual,actor,old.rubric,staged.visualFileId),revision:{increment:1}}});
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',post.id,'saved');
  return {post:publicSocialPost(post)};
 }));
