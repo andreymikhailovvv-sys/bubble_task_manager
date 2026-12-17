@@ -117,19 +117,43 @@ async function rememberRubric(tx:Prisma.TransactionClient,organizationId:string,
 }
 async function brandFor(organizationId:string,name:string){const row=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{socialVisualBranding:true}});return socialBranding(row.socialVisualBranding).brand||socialVisualBrand(name);}
 async function rubricsFor(organizationId:string){return (await prisma.organizationSocialRubric.findMany({where:{organizationId},select:{name:true},orderBy:{name:'asc'},take:500})).map(row=>row.name);}
+async function storedBranding(organizationId:string){
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:organizationId},select:{socialVisualBranding:true}});
+ const saved=socialBranding(row.socialVisualBranding);
+ const raw=row.socialVisualBranding&&typeof row.socialVisualBranding==='object'&&!Array.isArray(row.socialVisualBranding)?row.socialVisualBranding as Record<string,unknown>:{};
+ if(typeof raw.logoFileId==='string'){
+  const media=await readSocialData(organizationId,raw.logoFileId);
+  const logo=media&&typeof media==='object'&&!Array.isArray(media)?(media as Record<string,unknown>).logo:undefined;
+  if(isSocialLogo(logo))saved.logo=logo;
+ }
+ return saved;
+}
 workSocialRouter.get(root+'/visual-branding',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');
  if(actor.organization.socialVisualPackage!==SOCIAL_VISUAL_PACKAGE)return fail(409,'Макеты не подключены');
- const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}});
- const saved=socialBranding(row.socialVisualBranding);res.json({...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
+ res.json({...await storedBranding(actor.organizationId),suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
 }));
-workSocialRouter.patch(root+'/visual-branding',write('social.write',async(tx,req,actor)=>{
+workSocialRouter.patch(root+'/visual-branding',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.write');
  if(actor.organization.socialVisualPackage!==SOCIAL_VISUAL_PACKAGE)return fail(409,'Макеты не подключены');
- const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}}),saved=socialBranding(row.socialVisualBranding);
- if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\r\n\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
- if(req.body?.logo!==undefined){if(req.body.logo!==''&&!isSocialLogo(req.body.logo))return fail(400,'Некорректный логотип');saved.logo=req.body.logo;}
- await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:saved}});
- await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');return {...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND};
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}}),saved=socialBranding(row.socialVisualBranding);
+ const raw=row.socialVisualBranding&&typeof row.socialVisualBranding==='object'&&!Array.isArray(row.socialVisualBranding)?row.socialVisualBranding as Record<string,unknown>:{};
+ const oldFileId=typeof raw.logoFileId==='string'?raw.logoFileId:null;
+ let nextFileId=oldFileId;
+ if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\\r\\n\\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
+ if(req.body?.logo!==undefined){
+  if(req.body.logo!==''&&!isSocialLogo(req.body.logo))return fail(400,'Некорректный логотип');
+  if(req.body.logo==='')nextFileId=null;
+  else {const file=await uploadSocialData(actor.organizationId,'visuals','Логотип организации.json',{logo:req.body.logo},req.user!.id);nextFileId=file.id;}
+ }
+ try{
+  await prisma.$transaction(async tx=>{
+   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:{brand:saved.brand,...(nextFileId?{logoFileId:nextFileId}:{})}}});
+   await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ }catch(e){if(nextFileId&&nextFileId!==oldFileId)await removeSocialData(actor.organizationId,nextFileId).catch(()=>{});throw e;}
+ if(oldFileId&&oldFileId!==nextFileId)await removeSocialData(actor.organizationId,oldFileId).catch(()=>{});
+ res.json({...await storedBranding(actor.organizationId),suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
 }));
 // Saved rubric presets are stored as S3 files. PostgreSQL retains only file references.
 workSocialRouter.get(root+'/visual-template',handle(async(req,res)=>{
