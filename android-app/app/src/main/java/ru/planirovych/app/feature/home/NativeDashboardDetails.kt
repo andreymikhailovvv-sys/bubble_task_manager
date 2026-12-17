@@ -178,7 +178,7 @@ private fun DetailProgress(progress:Float,accent:Color,p:DetailPalette){
 }
 
 @Composable
-internal fun NativeTaskStatisticsDialog(tasks:List<Task>,todayOnly:Boolean,dark:Boolean,onClose:()->Unit,onOpenTask:(String)->Unit){
+internal fun NativeTaskStatisticsDialog(tasks:List<Task>,spheres:List<ru.planirovych.app.data.model.Sphere>,todayOnly:Boolean,dark:Boolean,onClose:()->Unit,onOpenTask:(String)->Unit){
     val p=detailPalette(dark)
     val now=LocalDate.now()
     val zone=ZoneId.systemDefault()
@@ -210,15 +210,40 @@ internal fun NativeTaskStatisticsDialog(tasks:List<Task>,todayOnly:Boolean,dark:
                 }
             }
         }else{
-            for(root in listOf(true,false)){
-                item {Text(if(root)"Основные задачи" else "Подзадачи",color=p.ink,fontSize=19.sp,fontWeight=FontWeight.Bold)}
-                item {TaskProgressDetail(if(root)"Все задачи" else "Все подзадачи",actual.filter{(it.parentTaskId==null)==root},p)}
-                item {TaskProgressDetail("Сегодня",today.filter{(it.parentTaskId==null)==root},p)}
-                item {TaskProgressDetail("На этой неделе",week.filter{(it.parentTaskId==null)==root},p)}
+            val byDepth=listOf(true,false).associateWith{root->actual.filter{(it.parentTaskId==null)==root}}
+            val parents=byDepth.getValue(true).associateBy{it.id}
+            val byId=spheres.associateBy{it.id}
+            val weeks=week.mapTo(mutableSetOf()){it.id}
+            val groups=byDepth.values.flatten().groupBy{task->
+                (task.sphereId ?: parents[task.parentTaskId]?.sphereId)?.takeIf{it in byId}
+            }
+            if(groups.isEmpty())item {Text("Задач пока нет",color=p.muted)}
+            val order=spheres.map{it.id}.filter{it in groups}
+            val sectors=order.map{byId[it]}.let{if(groups.containsKey(null))it+listOf(null) else it}
+            items(sectors.size){index->
+                val sphere=sectors[index]
+                val group=groups[sphere?.id].orEmpty()
+                val accent=sphere?.let{runCatching{Color(android.graphics.Color.parseColor(it.color))}.getOrNull()}?:p.accent
+                DetailCard(p){
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Box(Modifier.size(12.dp).background(accent,CircleShape))
+                        Text(sphere?.name?:"Без сектора",Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Bold,color=p.ink)
+                    }
+                    for(root in listOf(true,false)){
+                        val subset=group.filter{(it.parentTaskId==null)==root}
+                        if(subset.isEmpty())continue
+                        val completed=subset.count{it.status==TaskStatus.DONE}
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(if(root)"Основные задачи" else "Подзадачи",Modifier.weight(1f),color=p.ink,fontSize=14.sp)
+                            Text("$completed из ${subset.size}",color=p.ink,fontWeight=FontWeight.Bold)
+                        }
+                        DetailProgress(completed.toFloat()/subset.size,accent,p)
+                    }
+                    val planned=group.filter{it.id in weeks}
+                    if(planned.isNotEmpty())Text("На этой неделе · ${planned.count{it.status==TaskStatus.DONE}} из ${planned.size}",color=p.muted,fontSize=12.sp)
+                }
             }
         }
-        item {Text("Учитываются задачи и подзадачи. Дневной и недельный прогресс рассчитан по срокам выполнения, а не по времени смены статуса.",
-            color=p.muted,fontSize=12.sp,lineHeight=17.sp)}
     }
 }
 

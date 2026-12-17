@@ -196,8 +196,8 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     suspend fun telegramQuickSendStatus(requestId:String):JsonObject =
         api.telegramQuickSendStatus(requestId)
     suspend fun loadMascotWardrobe()=api.mascotWardrobe()
-    suspend fun equipMascotSkin(id:String)=api.equipMascotSkin(kotlinx.serialization.json.buildJsonObject{
-        put("variant",kotlinx.serialization.json.JsonPrimitive("planner"))
+    suspend fun equipMascotSkin(id:String,variant:String="planner")=api.equipMascotSkin(kotlinx.serialization.json.buildJsonObject{
+        put("variant",kotlinx.serialization.json.JsonPrimitive(variant))
         put("skinId",kotlinx.serialization.json.JsonPrimitive(id))
     })
     suspend fun assistantSettingsProposal(id:String)=api.assistantSettingsProposal(id)

@@ -410,9 +410,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                             label={Text(tab.first,fontSize=10.sp,maxLines=1)},
                             alwaysShowLabel=true,
                             colors=NavigationBarItemDefaults.colors(
-                                selectedIconColor=if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFFD8B4FE) else Color(0xFF6828C6),
-                                selectedTextColor=if(dark)Color(0xFFF1E8FF) else Color(0xFF5420A7),
-                                indicatorColor=if(index==3) (if(dark)Color(0xFF56371F) else Color(0xFFFFE4BF)) else if(dark)Color(0xFF34264E) else Color(0xFFECE0FF),
+                                selectedIconColor=if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
+                                selectedTextColor=if(index==3)(if(dark)Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
+                                indicatorColor=if(index==3) (if(dark)Color(0xFF56371F) else Color(0xFFFFE4BF)) else if(dark)Color(0xFF164534) else Color(0xFFD7F5E5),
                                 unselectedIconColor=if(index==3) (if(dark)Color(0xFFD6A05B) else Color(0xFFB16D22)) else if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E),
                                 unselectedTextColor=if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E)
                             ),

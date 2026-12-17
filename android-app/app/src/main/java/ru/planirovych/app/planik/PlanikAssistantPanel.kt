@@ -125,20 +125,39 @@ internal class PlanikAssistantPanel(
     private val panel:LinearLayout=object:LinearLayout(context) {
         private val edge=Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style=Paint.Style.STROKE
-            strokeWidth=resources.displayMetrics.density*1.5f
+            strokeWidth=resources.displayMetrics.density*3.4f
         }
+        private val haze=Paint(Paint.ANTI_ALIAS_FLAG)
+        private val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply {style=Paint.Style.STROKE}
         private val rotation=android.graphics.Matrix()
         override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
             super.onSizeChanged(w,h,oldw,oldh)
             edge.shader=android.graphics.SweepGradient(w/2f,h/2f,
-                intArrayOf(0x00a99bff,0x99a99bff.toInt(),0xff8ee8e6.toInt(),0x008ee8e6,0x00a99bff),
-                floatArrayOf(0f,48f/360f,73f/360f,118f/360f,1f))
+                intArrayOf(0x00a99bff,0xffad94ff.toInt(),0xffadfffa.toInt(),0x008ee8e6,0x00a99bff),
+                floatArrayOf(0f,.14f,.25f,.47f,1f))
+            glow.shader=edge.shader
+            haze.shader=android.graphics.LinearGradient(0f,0f,w.coerceAtLeast(1).toFloat(),0f,
+                intArrayOf(0x00424f94,0x423eade7,0x555ce5dd,0x438672ff,0x00424f94),
+                floatArrayOf(0f,.3f,.5f,.7f,1f),android.graphics.Shader.TileMode.CLAMP)
         }
         override fun dispatchDraw(canvas:Canvas){
-            super.dispatchDraw(canvas)
-            if(!thinking || !isShown)return
-            rotation.setRotate(25f+SystemClock.uptimeMillis()%4000L*.09f,width/2f,height/2f)
+            if(!thinking || !isShown){
+                super.dispatchDraw(canvas)
+                return
+            }
+            val phase=(SystemClock.uptimeMillis()%4000L)/4000f
+            rotation.setTranslate(width*(phase*2f-1f),0f)
+            haze.shader?.setLocalMatrix(rotation)
+            canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),haze)
+            rotation.setRotate(25f+phase*360f,width/2f,height/2f)
             edge.shader?.setLocalMatrix(rotation)
+            val curve=dp(28).toFloat()
+            for(i in 1..4){
+                glow.strokeWidth=dp(10*i).toFloat()
+                glow.alpha=60/i
+                canvas.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),curve,curve,glow)
+            }
+            super.dispatchDraw(canvas)
             val pad=edge.strokeWidth/2
             val radius=dp(28).toFloat()-pad
             canvas.drawRoundRect(pad,pad,width-pad,height-pad,radius,radius,edge)
@@ -330,7 +349,7 @@ internal class PlanikAssistantPanel(
         }
         for(index in 0 until body.childCount){
             val footer=body.getChildAt(index)
-            if(footer is ScrollView)continue
+            if(footer is ScrollView || footer.visibility==View.GONE)continue
             val margins=footer.layoutParams as? ViewGroup.MarginLayoutParams
             chrome+=footer.measuredHeight+(margins?.topMargin?:0)+(margins?.bottomMargin?:0)
         }
@@ -738,7 +757,10 @@ internal class PlanikAssistantPanel(
                     })
                 cards.attach(content,response)
                 val entry=EditText(context).apply {
-                    hint="Уточнить у Планика"
+                    hint="Ваш ответ"
+                    background=null
+                    setPadding(dp(10),dp(10),dp(6),dp(10))
+                    textSize=15f
                     setTextColor(0xfff1f3ff.toInt())
                     setHintTextColor(0xffb5bad5.toInt())
                     maxLines=4
@@ -746,6 +768,13 @@ internal class PlanikAssistantPanel(
                     setOnFocusChangeListener { _,focused->if(focused)settle(true) }
                 }
                 val reply=LinearLayout(context).apply {
+                    visibility=View.GONE
+                    background=GradientDrawable().apply {
+                        cornerRadius=dp(20).toFloat()
+                        setColor(0xff202942.toInt())
+                        setStroke(dp(1),0xff7ecfda.toInt())
+                    }
+                    setPadding(dp(4),dp(4),dp(4),dp(4))
                     gravity=Gravity.CENTER_VERTICAL
                     addView(entry,LinearLayout.LayoutParams(0,-2,1f))
                     addView(button("Отправить"){
@@ -765,12 +794,30 @@ internal class PlanikAssistantPanel(
                     isFillViewport=false
                     addView(content,FrameLayout.LayoutParams(-1,-2))
                 },LinearLayout.LayoutParams(-1,0,1f))
-                if(requiresChat(response) || answer.contains("[[task_ref")) {
-                    val footer=button("Посмотреть в чате"){onOpenChat(invocation.account)}
-                    responseFooter=footer
-                    body.addView(footer,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
+                val footer=button("Посмотреть в чате"){onOpenChat(invocation.account)}
+                responseFooter=footer
+                if(requiresChat(response) || answer.contains("[[task_ref")){
+                    footer.setTextColor(0xff9bf5ef.toInt())
                 }
-                body.addView(reply,LinearLayout.LayoutParams(-1,-2))
+                lateinit var toggle:Button
+                toggle=button("Ответить"){
+                    val open=reply.visibility!=View.VISIBLE
+                    toggle.text=if(open)"Свернуть ответ" else "Ответить"
+                    reply.visibility=if(open)View.VISIBLE else View.GONE
+                    responseFooter?.visibility=if(open)View.GONE else View.VISIBLE
+                    if(open){
+                        entry.requestFocus()
+                        entry.post { if(valid(token) && entry.hasFocus())
+                            ViewCompat.getWindowInsetsController(entry)?.show(WindowInsetsCompat.Type.ime()) }
+                    }else{
+                        entry.clearFocus()
+                        ViewCompat.getWindowInsetsController(entry)?.hide(WindowInsetsCompat.Type.ime())
+                    }
+                    panel.doOnPreDraw { fitResponse(content) }
+                }
+                body.addView(toggle,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
+                body.addView(reply,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+                body.addView(footer,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
                 content.addOnLayoutChangeListener { _,l,t,r,b,ol,ot,orr,ob ->
                     if(r-l!=orr-ol || b-t!=ob-ot)content.post { fitResponse(content) }
                 }

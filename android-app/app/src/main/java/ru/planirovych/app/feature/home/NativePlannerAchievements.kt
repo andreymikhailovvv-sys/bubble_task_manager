@@ -27,7 +27,7 @@ data class PlannerAchievementItem(val key:String="",val title:String="",val targ
 data class PlannerAchievementProgress(val level:Int=1,val tasks:Int=0,val subtasks:Int=0,val habitStreak:Int=0,val items:List<PlannerAchievementItem> = emptyList(),val finished:Boolean=false,
     val levels:List<AchievementLevel> = emptyList(),val activatedAt:String="")
 @Serializable data class AchievementLevel(val level:Int,val title:String,val items:List<PlannerAchievementItem>,
-    val rewards:List<LevelReward> = emptyList())
+    val rewards:List<LevelReward> = emptyList(),val status:String="locked")
 @Serializable data class LevelReward(val variant:String,val kind:String,val name:String)
 
 @Composable
@@ -47,7 +47,7 @@ internal fun NativePlannerAchievements(model:PlannerMilestones,colors:WorkspaceC
     val failed=model.failed
     var expanded by remember(model){mutableStateOf(false)}
     val levelTitle=if(progress?.finished==true) "Все достижения выполнены" else "Уровень ${progress?.level ?: 1}"
-    Surface(Modifier.fillMaxWidth().clickable{expanded=true},shadowElevation=4.dp,shape=RoundedCornerShape(20.dp),color=colors.card,
+    Surface(Modifier.fillMaxWidth().tileTap{expanded=true},shadowElevation=4.dp,shape=RoundedCornerShape(20.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)){
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -66,8 +66,45 @@ internal fun NativePlannerAchievements(model:PlannerMilestones,colors:WorkspaceC
         sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=colors.panel){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=32.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
             Text("Достижения · $levelTitle",fontSize=22.sp,fontWeight=FontWeight.Bold,color=colors.text)
-            AchievementBars(progress,colors)
             StrikeRow(model.strike,colors)
+            if(progress==null || progress.levels.isEmpty())AchievementBars(progress,colors)
+            else {
+                var openLevel by remember(progress.level){mutableIntStateOf(progress.level)}
+                progress.levels.sortedBy{it.level}.forEach{level->
+                    val open=openLevel==level.level
+                    val status=when(level.status){
+                        "completed"->"Пройден"
+                        "active"->"Текущий уровень"
+                        else->"Пока закрыт"
+                    }
+                    Surface(shape=RoundedCornerShape(18.dp),color=colors.card,shadowElevation=3.dp,
+                        border=BorderStroke(1.dp,if(open)colors.purple else colors.panelBorder)){
+                        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                            Row(Modifier.fillMaxWidth().tileTap{openLevel=if(open)0 else level.level},
+                                verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f)){
+                                    Text("Уровень ${level.level} · $status",color=colors.secondaryText,fontSize=12.sp)
+                                    Text(level.title,color=colors.text,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                }
+                                Icon(if(open)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    if(open)"Свернуть" else "Показать условия и награды",tint=colors.purple)
+                            }
+                            if(open){
+                                AchievementBars(progress.copy(items=level.items),colors)
+                                if(level.rewards.isNotEmpty()){
+                                    HorizontalDivider(color=colors.panelBorder)
+                                    Text("Награды",color=colors.text,fontWeight=FontWeight.Bold)
+                                    level.rewards.forEach{reward->
+                                        val owner=if(reward.variant=="economic")"Экономыч" else "Планик"
+                                        val kind=if(reward.kind=="skin")"Скин" else "Аксессуар"
+                                        Text("${reward.name} · $kind · $owner",color=colors.secondaryText,fontSize=13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Text(if(progress?.finished==true) "Вы прошли все десять уровней." else "Учитываются новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.",color=colors.secondaryText,fontSize=13.sp)
             Text("За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.",color=colors.text,fontSize=14.sp)
             if(failed)TextButton(onClick={model.retry++}){Text("Повторить")}

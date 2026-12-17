@@ -13,6 +13,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebSettings
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -137,7 +139,7 @@ private class MascotFrameView(context:android.content.Context,
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun SharedMascotArtwork(skinId:String,dark:Boolean,mode:String,
-    modifier:Modifier=Modifier,variant:String="planner"){
+    modifier:Modifier=Modifier,variant:String="planner",wardrobePreview:Boolean=false){
     val latestMode by rememberUpdatedState(mode)
     var painted by remember(skinId,dark,variant){mutableStateOf(false)}
     var rendererFailed by remember(skinId,dark,variant){mutableStateOf(false)}
@@ -150,6 +152,7 @@ internal fun SharedMascotArtwork(skinId:String,dark:Boolean,mode:String,
                     val base=Uri.parse(BuildConfig.API_BASE_URL)
                     val address=base.buildUpon().path("/android-mascot").clearQuery()
                         .appendQueryParameter("skin",skinId)
+                        .appendQueryParameter("surface",if(wardrobePreview)"wardrobe" else "launcher")
                         .appendQueryParameter("variant",variant)
                         .appendQueryParameter("theme",if(dark)"dark" else "light")
                         .appendQueryParameter("mode",mode).build()
@@ -210,17 +213,25 @@ internal fun NativeMascotWardrobeDialog(vm:HomeViewModel,dark:Boolean,owner:Stri
     val state by vm.mascotWardrobe.collectAsStateWithLifecycle()
     val wardrobe=state?.takeIf{it.userId==owner}
     val scope=rememberCoroutineScope()
-    var selected by remember(wardrobe?.userId){mutableStateOf(wardrobe?.plannerSkin(owner) ?: "classic")}
+    val previewHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp*.33f).dp.coerceAtMost(260.dp)
+    var variant by remember(owner){mutableStateOf("planner")}
+    var selected by remember(wardrobe?.userId,variant){mutableStateOf(wardrobe?.selected?.get(variant) ?: "classic")}
     var preview by remember(selected){mutableStateOf("idle")}
     var busy by remember{mutableStateOf(false)}
     var errorText by remember{mutableStateOf("")}
-    val skin=wardrobe?.catalog?.firstOrNull{it.variant=="planner"&&it.id==selected}
+    val skin=wardrobe?.catalog?.firstOrNull{it.variant==variant&&it.id==selected}
+    val unlocked=skin?.let{it.unlocked ?: (it.achievementLevel==null && it.rank<=(wardrobe?.rank?:0))}==true
     AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Аксессуары и скины Планика")},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Box(Modifier.fillMaxWidth().height(185.dp),contentAlignment=Alignment.Center){
-                    if(selected=="classic") NativeMascotFallback(dark,preview,selected,Modifier.size(205.dp,175.dp))
-                    else SharedMascotArtwork(selected,dark,preview,Modifier.size(205.dp,175.dp))
+            Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    listOf("planner" to "Планик","economic" to "Экономыч").forEach{(id,title)->
+                        FilterChip(selected=variant==id,enabled=!busy,onClick={variant=id},label={Text(title)})
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(previewHeight),
+                    contentAlignment=Alignment.Center){
+                    SharedMascotArtwork(selected,dark,preview,Modifier.fillMaxSize(),variant,wardrobePreview=true)
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     listOf("idle" to "Ожидание","hover" to "Приветствие").forEach{(mode,label)->
@@ -230,26 +241,33 @@ internal fun NativeMascotWardrobeDialog(vm:HomeViewModel,dark:Boolean,owner:Stri
                 if(wardrobe==null){
                     Text("Не удалось загрузить гардероб.")
                     TextButton(onClick={vm.refreshMascotWardrobe(owner)}){Text("Повторить")}
-                }else LazyColumn(Modifier.heightIn(max=240.dp)){
-                    items(wardrobe.catalog.filter{it.variant=="planner"}.sortedBy{it.rank},key={it.id}){item->
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            RadioButton(selected=selected==item.id,onClick={selected=item.id},enabled=!busy)
+                }else key(variant){LazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth()){
+                    items(wardrobe.catalog.filter{it.variant==variant}.sortedBy{it.rank},key={it.id}){item->
+                        Row(Modifier.fillMaxWidth().selectable(selected=selected==item.id,enabled=!busy,
+                            role=Role.RadioButton,onClick={selected=item.id}).padding(vertical=9.dp),
+                            verticalAlignment=Alignment.CenterVertically){
+                            RadioButton(selected=selected==item.id,onClick=null,enabled=!busy)
+                            Spacer(Modifier.width(10.dp))
                             Column{
                                 Text(item.name)
-                                Text(when(item.rank){3->"Максимум";2->"Про";else->"Бесплатно"},style=MaterialTheme.typography.bodySmall)
+                                Text(item.achievementLevel?.let{level->
+                                    if(item.unlocked==true)"Открыто · уровень $level" else "Пройдите уровень $level"
+                                } ?: when(item.rank){3->"Максимум";2->"Про";else->"Бесплатно"},
+                                    style=MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                }
-                skin?.let{Text(it.description,style=MaterialTheme.typography.bodySmall)}
+                }}
+                skin?.let{Text(it.description,style=MaterialTheme.typography.bodySmall,maxLines=3,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}
                 if(errorText.isNotBlank())Text(errorText,color=MaterialTheme.colorScheme.error)
             }
         },
         confirmButton={
-            Button(enabled=!busy&&skin!=null&&skin.rank<=(wardrobe?.rank?:0),onClick={
+            Button(enabled=!busy&&unlocked,onClick={
                 busy=true;errorText=""
                 scope.launch{
-                    try{vm.equipMascotSkin(selected);onClose()}
+                    try{vm.equipMascotSkin(selected,variant);onClose()}
                     catch(e:kotlinx.coroutines.CancellationException){throw e}
                     catch(e:Exception){errorText=e.localizedMessage ?: "Не удалось применить образ"}
                     finally{busy=false}

@@ -17,6 +17,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -720,10 +721,16 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     }
 }
 
+private fun Modifier.ecoTile(colors:EcoColors):Modifier {
+    val shape=RoundedCornerShape(21.dp)
+    return (if(colors.background==Color.Black)this else shadow(5.dp,shape,clip=false,
+        ambientColor=Color(0x66374761),spotColor=Color(0x88374761))).clip(shape)
+}
+
 @Composable
 internal fun EcoPanel(colors: EcoColors, modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp)).background(colors.panel)
+    Column(modifier.fillMaxWidth().ecoTile(colors).background(colors.panel)
         .border(1.dp,if(colors.background==Color.Black)Color.Transparent else colors.outline,RoundedCornerShape(21.dp)).padding(15.dp),
         content=content)
 }
@@ -746,7 +753,7 @@ private fun EcoStat(title:String,minor:String,subtitle:String,colors:EcoColors,
     modifier:Modifier,positive:Boolean,onClick:()->Unit) {
     val light=colors.background==Color(0xFFF7F8FA)
     val expense=title.startsWith("Расходы")
-    Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
+    Column(modifier.heightIn(min=136.dp).ecoTile(colors)
         .semantics { contentDescription = subtitle }
         .background(colors.panel).clickable(onClick=onClick)
         .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
@@ -763,7 +770,7 @@ private fun EcoStat(title:String,minor:String,subtitle:String,colors:EcoColors,
 @Composable
 private fun EcoTopCategoryStat(category:String,minor:String,colors:EcoColors,modifier:Modifier,onClick:()->Unit) {
     val light=colors.background==Color(0xFFF7F8FA)
-    Column(modifier.heightIn(min=136.dp).clip(RoundedCornerShape(21.dp))
+    Column(modifier.heightIn(min=136.dp).ecoTile(colors)
         .background(colors.panel).clickable(onClick=onClick)
         .border(1.dp,if(light)colors.outline else Color.Transparent,RoundedCornerShape(21.dp))
         .padding(15.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
