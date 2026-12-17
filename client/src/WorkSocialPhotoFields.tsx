@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import {MapPin,Trash2,Upload,Move} from 'lucide-react';
 import type {WorkSocialVisual,WorkSocialPhotoCrop} from './lib/api';
-import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop,passportIcons} from './lib/workSocialVisual';
+import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop,passportIcons,guessPhotoCrop,guessIcons} from './lib/workSocialVisual';
 type Details=Extract<WorkSocialVisual,{template:'space-details-v1'}>;
 type Archive=Extract<WorkSocialVisual,{template:'space-archive-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
@@ -21,9 +21,9 @@ function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string
  </div>;
 }
 
-export function PhotoCropFields({crop,disabled,onChange}:{crop?:WorkSocialPhotoCrop;disabled:boolean;onChange:(crop:WorkSocialPhotoCrop)=>void}){
- const c=crop??defaultPhotoCrop;
- return <div className="work-social-crop-fields"><div className="work-social-inline"><strong>Кадрирование</strong><button type="button" disabled={disabled} onClick={()=>onChange({...defaultPhotoCrop})}>Сбросить</button></div>
+export function PhotoCropFields({crop,disabled,onChange,resetCrop=defaultPhotoCrop}:{crop?:WorkSocialPhotoCrop;disabled:boolean;onChange:(crop:WorkSocialPhotoCrop)=>void;resetCrop?:WorkSocialPhotoCrop}){
+ const c=crop??resetCrop;
+ return <div className="work-social-crop-fields"><div className="work-social-inline"><strong>Кадрирование</strong><button type="button" disabled={disabled} onClick={()=>onChange({...resetCrop})}>Сбросить</button></div>
   <label>Масштаб · {Math.round(c.zoom*100)}%<input type="range" min={1} max={2.5} step={.01} value={c.zoom} disabled={disabled} onChange={e=>onChange({...c,zoom:Number(e.target.value)})}/></label>
   <label>Горизонтальное положение<input type="range" min={0} max={1} step={.01} value={c.x} disabled={disabled} onChange={e=>onChange({...c,x:Number(e.target.value)})}/></label>
   <label>Вертикальное положение<input type="range" min={0} max={1} step={.01} value={c.y} disabled={disabled} onChange={e=>onChange({...c,y:Number(e.target.value)})}/></label>
@@ -33,7 +33,7 @@ export function DetailsPhotoFields({value,onChange,disabled,onUploadDelta,moving
  return <div className="work-social-photo-fields">
   <label>Название на фото<input disabled={disabled} maxLength={90} value={value.title??''} onChange={e=>onChange({...value,title:e.target.value})}/></label>
   <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>{if(value.details.length&&!window.confirm('Заменить фотографию и сбросить метки?'))return;onChange({...value,photo,details:[],crop:{...defaultPhotoCrop}});onMoving(null);onSelected(null);}}/>
-  {value.photo&&<><small>{moving!==null?'Нажмите на фото слева, чтобы перенести метку '+(moving+1):'Нажмите на фото слева, чтобы добавить метку, или перетащите её мышью.'}</small>
+  {value.photo&&<><small>{moving!==null?'Нажмите на фото слева, чтобы перенести точку детали '+(moving+1):'Нажмите на нужную деталь на фото. Номер и точку на конце линии можно перетаскивать отдельно.'}</small>
    <div className="work-social-inline"><strong>{value.details.length}/5 деталей</strong>{value.details.length<5&&<button type="button" disabled={disabled} onClick={()=>{onChange({...value,details:addVisualDetail(value.details,.5,.5)});onMoving(value.details.length);onSelected(value.details.length);}}><MapPin size={15}/> Добавить метку</button>}</div>
    {value.details.length>3&&<small>Подписи сохраняются. При четырёх или пяти деталях размер текста подбирается автоматически.</small>}
    {value.details.map((d,i)=><div className="work-social-photo-detail" key={i}>
@@ -88,5 +88,19 @@ export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{val
   </div>)}
   <div className="work-social-inline"><strong>Интересные факты · {value.facts.length}/3</strong><button type="button" disabled={disabled||value.facts.length>=3} onClick={()=>onChange({...value,facts:[...value.facts,'']})}>＋ Добавить факт</button></div>
   {value.facts.map((fact,i)=><div className="work-social-photo-detail" key={i}><label>Факт {i+1}<textarea rows={2} maxLength={150} disabled={disabled} value={fact} onChange={e=>onChange({...value,facts:value.facts.map((f,j)=>i===j?e.target.value.replace(/[\r\n\t]/g,' '):f)})}/></label>{value.facts.length>1&&<button type="button" disabled={disabled} onClick={()=>onChange({...value,facts:value.facts.filter((_,j)=>j!==i)})}><Trash2 size={14}/> Удалить</button>}</div>)}
+ </div>;
+}
+
+export function GuessPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Extract<WorkSocialVisual,{template:'space-guess-v1'}>;onChange:(v:Extract<WorkSocialVisual,{template:'space-guess-v1'}>)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+ const patch=(i:number,data:Partial<(typeof value.options)[number]>)=>onChange({...value,options:value.options.map((o,j)=>i===j?{...o,...data}:o)});
+ return <div className="work-social-photo-fields">
+  <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:{...guessPhotoCrop}})}/>
+  {value.photo&&<PhotoCropFields crop={value.crop} resetCrop={guessPhotoCrop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
+  <label>Вопрос<input disabled={disabled} maxLength={90} value={value.question} onChange={e=>onChange({...value,question:e.target.value})}/></label>
+  <strong>Три варианта ответа</strong>
+  {value.options.map((o,i)=><div className="work-social-photo-detail" key={i}>
+   <label>Вариант {i+1}<input disabled={disabled} maxLength={48} value={o.label} onChange={e=>patch(i,{label:e.target.value})}/></label>
+   <label>Иконка<select disabled={disabled} value={o.icon} onChange={e=>{const icon=guessIcons.find(k=>k.id===e.target.value);if(icon)patch(i,{icon:icon.id});}}>{guessIcons.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
+  </div>)}
  </div>;
 }
