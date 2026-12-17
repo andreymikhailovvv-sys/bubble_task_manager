@@ -39,11 +39,44 @@ const handle=(fn:(req:Request,res:Response)=>Promise<void>)=>asyncHandler(async(
   throw e;
  }
 });
+function referenceId(raw:Prisma.JsonValue){return raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof (raw as Record<string,unknown>).fileId==='string'?(raw as {fileId:string}).fileId:null;}
 function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Request,actor:Actor)=>Promise<unknown>){
  return handle(async(req,res)=>{
   if(!req.is('application/json')){res.status(415).json({error:'Нужен Content-Type: application/json'});return;}
+  const organizationId=req.params.organizationId;
+  const previous=req.params.postId?await prisma.organizationSocialPost.findFirst({where:{organizationId,id:req.params.postId},select:{contentFileId:true,visualPhotos:true}}):null;
   const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission)),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
-  if(result&&typeof result==='object'&&'post' in result){const returned=(result as {post?:unknown}).post;if(returned&&typeof returned==='object'&&'id' in returned){const post=returned as {id:string};const latest=await prisma.organizationSocialPost.findFirst({where:{id:post.id,organizationId:req.params.organizationId}});if(latest&&latest.visualPhotos&&!((latest.visualPhotos as Record<string,unknown>).fileId)){await storeSocialVisualAfterCommit(latest,req.user!.id);const next=await prisma.organizationSocialPost.findUniqueOrThrow({where:{organizationId_id:{organizationId:latest.organizationId,id:latest.id}}});res.json({post:await socialPost(next)});return;}}}
+  if(result&&typeof result==='object'&&'post' in result){
+   const returned=(result as {post?:unknown}).post;
+   if(returned&&typeof returned==='object'&&'id' in returned){
+    const id=(returned as {id:string}).id;
+    const latest=await prisma.organizationSocialPost.findFirst({where:{id,organizationId}});
+    if(latest){
+     if(latest.visualPhotos&&!referenceId(latest.visualPhotos)){
+      await storeSocialVisualAfterCommit(latest,req.user!.id);
+      const old=previous?referenceId(previous.visualPhotos):null;
+      if(old)await removeSocialData(organizationId,old).catch(()=>{});
+     }else if(previous&&referenceId(previous.visualPhotos)&&!latest.visualPhotos){
+      await removeSocialData(organizationId,referenceId(previous.visualPhotos)!).catch(()=>{});
+     }
+     const needsContentSnapshot=(req.method==='POST'&&!req.params.postId)||(req.method==='PATCH'&&!!req.params.postId&&!req.path.endsWith('/visual'));
+     if(needsContentSnapshot){
+      const updated=await prisma.organizationSocialPost.findUniqueOrThrow({where:{organizationId_id:{organizationId,id}}});
+      const data={postDate:updated.postDate,postTime:updated.postTime,title:updated.title,body:updated.body,source:updated.source,channel:updated.channel,rubric:updated.rubric};
+      const file=await uploadSocialData(organizationId,'plans','Публикация '+id+'.json',data,req.user!.id);
+      await prisma.organizationSocialPost.update({where:{organizationId_id:{organizationId,id}},data:{contentFileId:file.id}});
+      if(previous?.contentFileId)await removeSocialData(organizationId,previous.contentFileId).catch(()=>{});
+     }
+     const final=await prisma.organizationSocialPost.findUniqueOrThrow({where:{organizationId_id:{organizationId,id}}});
+     res.json({...result,post:await socialPost(final)});return;
+    }
+   }
+  }
+  if(req.method==='DELETE'&&req.params.postId&&previous&&result&&typeof result==='object'){
+   const oldMedia=referenceId(previous.visualPhotos);
+   if(oldMedia)await removeSocialData(organizationId,oldMedia).catch(()=>{});
+   if(previous.contentFileId)await removeSocialData(organizationId,previous.contentFileId).catch(()=>{});
+  }
   res.json(result);
  });
 }
