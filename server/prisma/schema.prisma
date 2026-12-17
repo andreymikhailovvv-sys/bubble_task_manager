@@ -2236,6 +2236,7 @@ model OrganizationSocialPost {
   rubric String @default("")
   visual Json?
   visualPhotos Json?
+  contentFileId String?
   status String @default("draft")
   revision Int @default(1)
   contentRevision Int @default(1)
