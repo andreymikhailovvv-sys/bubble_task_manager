@@ -71,9 +71,9 @@ internal data class WorkspaceColors(
     val purple: Color, val selected: Color, val selectedText: Color,
 )
 internal fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark && overview) WorkspaceColors(
-    panel=Color(0xFF222433), card=Color(0xFF222433), panelBorder=Color.Transparent,
+    panel=Color(0xFF17191F), card=Color(0xFF21252F), panelBorder=Color(0xFF343A47),
     field=Color(0xFF1C1E2A), muted=Color(0xFF3B3D4C), text=Color(0xFFF7F7FA),
-    secondaryText=Color(0xFFAAAAB6), purple=Color(0xFF9B86F2),
+    secondaryText=Color(0xFFB8BFCE), purple=Color(0xFF9B86F2),
     selected=Color(0xFF3B3159), selectedText=Color(0xFFD4C8FF),
 ) else if (dark) WorkspaceColors(
     panel=Color(0xFF18243A), card=Color(0xFF1B283D), panelBorder=Color(0xFF35455C),
@@ -85,6 +85,10 @@ internal fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dar
     field=Color(0xFFF8FAFD), muted=Color(0xFFF3F5FB), text=Color(0xFF172238),
     secondaryText=Color(0xFF50627C), purple=Color(0xFF6D28D9),
     selected=Color(0xFFEFE7FF), selectedText=Color(0xFF6D28D9),
+)
+// Cards should stay still during a drag. Clickable retains keyboard and TalkBack actions.
+internal fun Modifier.tileTap(action:()->Unit)=clickable(
+    interactionSource=null,indication=null,onClick=action
 )
 private fun tinted(color: Color, background: Color, fraction: Float) = lerp(background, color, fraction)
 private enum class WorkspaceMode { LIST, TIMELINE }
@@ -318,7 +322,7 @@ fun ModernWorkspace(
     // Mini App's subtly blue-tinted background; task cards remain white.
     Box(Modifier.fillMaxSize()
         .background(Brush.verticalGradient(
-        if(dark && contentMode==WorkspaceMode.LIST) listOf(Color(0xFF151721),Color(0xFF151721))
+        if(dark && contentMode==WorkspaceMode.LIST) listOf(Color.Black,Color.Black)
         else if(dark) listOf(Color(0xFF0E192B),Color(0xFF111C30))
         else listOf(Color(0xFFF3F8FF),Color(0xFFEEF6FF),Color(0xFFF5F9FF))
     ))){
@@ -378,14 +382,10 @@ fun ModernWorkspace(
                 val today=LocalDate.now()
                 val planned=state.tasks.filter { it.taskType==TaskType.TASK && parseDueDate(it.dueDate)?.toLocalDate()==today }
                 val plannedDone=planned.count { it.status==TaskStatus.DONE }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     WorkspaceProgressCard("Все задачи",Icons.Default.CheckCircle,
                         completed,actual.size,colors,Modifier.weight(1f),
-                        sectors=actual.groupBy{it.sphereId}.map{(id,group)->
-                            val sphere=state.spheres.find{it.id==id}
-                            Triple(sphere?.name?:"Без сектора",parseWorkspaceColor(sphere?.color?:"#64748b"),
-                                group.count{it.status==TaskStatus.DONE} to group.size)
-                        },onClick={dashboardDetail=DashboardDetail.ALL})
+                        onClick={dashboardDetail=DashboardDetail.ALL})
                     WorkspaceProgressCard("За сегодня",Icons.Default.Today,
                         plannedDone,planned.size,colors,Modifier.weight(1f),onClick={dashboardDetail=DashboardDetail.TODAY})
                 }
@@ -503,7 +503,7 @@ fun ModernWorkspace(
     }
     when(dashboardDetail) {
         DashboardDetail.ABOUT -> NativeCapabilitiesDialog(CapabilitiesKind.PLANNER,dark){dashboardDetail=null}
-        DashboardDetail.ALL, DashboardDetail.TODAY -> NativeTaskStatisticsDialog(state.tasks,
+        DashboardDetail.ALL, DashboardDetail.TODAY -> NativeTaskStatisticsDialog(state.tasks,spheres=state.spheres,
             todayOnly=dashboardDetail==DashboardDetail.TODAY,dark=dark,onClose={dashboardDetail=null},
             onOpenTask={id->dashboardDetail=null;onOpenTask(id)})
         null -> Unit
@@ -771,7 +771,7 @@ private fun WorkspaceHabitBubble(habit: Habit, dueToday: Boolean, colors: Worksp
         verticalArrangement=Arrangement.spacedBy(5.dp)) {
     Box(Modifier.width(66.dp).height(65.dp), contentAlignment = Alignment.BottomCenter) {
         Box(Modifier.align(Alignment.BottomCenter).size(58.dp).clip(CircleShape)
-            .combinedClickable(onClick=onClick,onLongClick={if(dueToday&&count<target)onLongClick()}), contentAlignment=Alignment.Center) {
+            .combinedClickable(interactionSource=null,indication=null,onClick=onClick,onLongClick={if(dueToday&&count<target)onLongClick()}), contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val ringWidth=5.dp.toPx()
                 val ringBounds=androidx.compose.ui.geometry.Size(
@@ -821,11 +821,8 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
     val todayHabits = habits.filter { habitScheduledToday(it, today) }.sortedBy { isHabitDoneToday(it) }
     val otherHabits = habits.filterNot { habitScheduledToday(it, today) }
     val shape=RoundedCornerShape(23.dp)
-    Surface(modifier=Modifier.shadow(if(dark)2.dp else 5.dp,shape,
-            ambientColor=if(dark)Color(0x15000000) else Color(0x0C394C6A),
-            spotColor=if(dark)Color(0x21000000) else Color(0x10394C6A)),
-        shape=shape,color=colors.panel,
-        border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=0.dp) {
+    Surface(modifier=Modifier.fillMaxWidth(),shape=shape,color=colors.card,
+        border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=4.dp) {
         Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,
                 modifier=Modifier.fillMaxWidth()) {
@@ -979,15 +976,10 @@ private fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:
     showImportance:Boolean,busy:Boolean,onOpen:()->Unit,onComplete:()->Unit){
     val sectorColor=parseWorkspaceColor(sphere?.color ?: "#64748b")
     val isOverdue=task.dueDate!=null && dueMillis(task.dueDate)<System.currentTimeMillis()
-    Surface(modifier=Modifier.shadow(
-            elevation=if(dark)3.dp else 6.dp,
-            shape=RoundedCornerShape(21.dp),
-            ambientColor=if(dark)Color(0x22000000) else Color(0x24394C6A),
-            spotColor=if(dark)Color(0x2B000000) else Color(0x34394C6A)),
-        shape=RoundedCornerShape(21.dp),color=colors.card,
-        border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=0.dp) {
+    Surface(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(21.dp),color=colors.card,
+        border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=4.dp) {
         Box(Modifier.fillMaxWidth().heightIn(min=110.dp)) {
-            Column(Modifier.fillMaxWidth().clickable(onClick=onOpen).padding(15.dp).padding(end=31.dp),
+            Column(Modifier.fillMaxWidth().tileTap(onOpen).padding(15.dp).padding(end=31.dp),
                 verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.widthIn(max=225.dp)
                     .clip(CircleShape).background(tinted(sectorColor,colors.card,if(dark).20f else .14f))
@@ -1150,9 +1142,9 @@ private fun TaskCompletionConfetti() {
 @Composable
 private fun WorkspaceProgressCard(
     label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,
-    completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier,sectors:List<Triple<String,Color,Pair<Int,Int>>> = emptyList(),onClick:()->Unit
+    completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier,onClick:()->Unit
 ) {
-    Surface(modifier=modifier,shadowElevation=4.dp,onClick=onClick,shape=RoundedCornerShape(21.dp),color=colors.card,
+    Surface(modifier=modifier.fillMaxHeight().tileTap(onClick),shadowElevation=4.dp,shape=RoundedCornerShape(21.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,
@@ -1166,17 +1158,7 @@ private fun WorkspaceProgressCard(
                 val progress=if(total>0)(completed.toFloat()/total).coerceIn(0f,1f) else 0f
                 Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.purple,CircleShape))
             }
-            sectors.forEach{(name,tint,counts)->
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Text(name,Modifier.weight(1f),fontSize=12.sp,color=colors.text,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(" ${counts.first}/${counts.second}",fontSize=11.sp,color=colors.secondaryText)
-                    }
-                    Box(Modifier.fillMaxWidth().height(5.dp).background(tint.copy(alpha=.18f),CircleShape)){
-                        Box(Modifier.fillMaxWidth(counts.first.toFloat()/counts.second).fillMaxHeight().background(tint,CircleShape))
-                    }
-                }
-            }
+
         }
     }
 }
@@ -1213,7 +1195,7 @@ private fun WorkspaceSectorsOverview(
                             val chosen=sector.id in selected
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                                 .background(if(chosen)colors.selected else colors.card)
-                                .clickable { onSelect(sector.id) }
+                                .tileTap { onSelect(sector.id) }
                                 .padding(vertical=6.dp,horizontal=2.dp),
                                 horizontalAlignment=Alignment.CenterHorizontally,
                                 verticalArrangement=Arrangement.spacedBy(7.dp)) {

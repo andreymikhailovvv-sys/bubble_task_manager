@@ -100,9 +100,9 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
             }
         }
     }
-    suspend fun equipMascotSkin(id:String) = wardrobeMutex.withLock {
+    suspend fun equipMascotSkin(id:String,variant:String="planner") = wardrobeMutex.withLock {
         val owner=mutable.value.user?.id ?: error("Войдите в аккаунт")
-        val result=repository.equipMascotSkin(id)
+        val result=repository.equipMascotSkin(id,variant)
         check(mutable.value.user?.id==owner&&result.userId==owner){"Аккаунт изменился"}
         wardrobeMutable.value=result
     }

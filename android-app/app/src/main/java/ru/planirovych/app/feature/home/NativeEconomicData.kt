@@ -117,8 +117,8 @@ internal fun ecoColors(dark: Boolean) = if (dark) EcoColors(
     field = Color(0xFF2C323D), bannerStart = Color(0xFF242A35), bannerEnd = Color(0xFF242A35)
 ) else EcoColors(
     background = Color(0xFFF7F8FA), panel = Color.White, panel2 = Color(0xFFF8F9FB),
-    outline = Color(0xFFE2E5EA), text = Color(0xFF202A38), muted = Color(0xFF647181),
-    gold = Color(0xFFDF8B25), goldSoft = Color(0xFFAE681B), green = Color(0xFF23824C),
+    outline = Color(0xFFDCE3ED), text = Color(0xFF202A38), muted = Color(0xFF506076),
+    gold = Color(0xFFDF8B25), goldSoft = Color(0xFF985614), green = Color(0xFF23824C),
     field = Color(0xFFF7F8FA), bannerStart = Color.White, bannerEnd = Color(0xFFFFF9F0)
 )
 
