@@ -99,8 +99,9 @@ export default function WorkSocialVisualEditor({post,organizationId,enabled,canW
  const [photosLoading,setPhotosLoading]=useState(false);
  const [uploads,setUploads]=useState(0),[ready,setReady]=useState(false);
  const editable=canWrite&&enabled&&!photosLoading,valid=validSpaceVisual(value);
- useEffect(()=>{if(post.visual||dirty||!enabled)return;let active=true;void workSocialApi.template(organizationId,rubric).then(({visual})=>{if(active&&visual?.template===templateId)setValue(ensurePassportRows(visual));}).catch(()=>{});return()=>{active=false;};},[organizationId,post.id,post.visual,dirty,enabled,rubric,templateId]);
- useEffect(()=>{if(!dirty){setValue(fresh());setBaseRevision(post.revision);}},[post.visual,post.revision,dirty,templateId,brand]);
+ // Load a reusable template once for a fresh post, without resetting a just uploaded image.
+ useEffect(()=>{if(!open||post.visual||dirty||!enabled)return;let active=true;void workSocialApi.template(organizationId,rubric).then(({visual})=>{if(active&&visual?.template===templateId)setValue(ensurePassportRows(visual));}).catch(()=>{});return()=>{active=false;};},[open,organizationId,post.id,post.visual,dirty,enabled,rubric,templateId]);
+ useEffect(()=>{if(!dirty&&(!open||post.visual)){setValue(fresh());setBaseRevision(post.revision);}},[post.visual,post.revision,dirty,templateId,brand,open]);
  useEffect(()=>{
   if(!open||dirty||!post.visual||hasPhotoPayload(post.visual))return;
   let live=true;setPhotosLoading(true);setError('');
