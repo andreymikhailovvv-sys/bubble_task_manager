@@ -217,3 +217,18 @@ test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
  assert.equal(parseSocialVisual({...input,details:[{...point,markerX:.6}]},'space-v1'),null);
  assert.equal(parseSocialVisual({...input,details:[{...point,markerX:1.2,markerY:.7}]},'space-v1'),null);
  });
+
+ test('guess effect is opt-out and zoom reaches 700 percent without changing other templates',()=>{
+  const base=emptyVisual('space-guess-v1','Космос');
+  if(base.template!=='space-guess-v1')throw Error('wrong template');
+  assert.equal(base.ripple,true);
+  const v={...base,photo:jpeg,options:[{icon:'capsule' as const,label:'Капсула'},{icon:'planet' as const,label:'Планета'},{icon:'station' as const,label:'Станция'}],crop:{zoom:7,x:.5,y:.5},ripple:false};
+  assert.equal(validSpaceVisual(v),true);
+  assert.deepEqual(parseSocialVisual(v,'space-v1','Угадай по детали'),v);
+  assert.equal(validSpaceVisual({...v,crop:{zoom:7.01,x:.5,y:.5}}),false);
+  assert.equal(validSpaceVisual({...v,ripple:'yes' as unknown as boolean}),false);
+  assert.equal(parseSocialVisual({...v,ripple:'yes'},'space-v1'),null);
+  assert.deepEqual(hydrateSocialVisual(splitSocialVisual(v).visual,splitSocialVisual(v).photos),v);
+  assert.equal(parseSocialPhotoCrop({zoom:7,x:.5,y:.5}),null);
+  assert.deepEqual(parseSocialPhotoCrop({zoom:7,x:.5,y:.5},7),v.crop);
+ });
