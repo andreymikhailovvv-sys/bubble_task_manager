@@ -246,6 +246,7 @@ model Organization {
   socialPlans OrganizationSocialPlan[]
   socialVisualPackage String @default("")
   socialVisualBranding Json @default("{}")
+  socialVisualTemplates Json @default("{}")
   socialRubrics OrganizationSocialRubric[]
   storageFolders OrganizationStorageFolder[]
   storageFiles OrganizationStorageFile[]
