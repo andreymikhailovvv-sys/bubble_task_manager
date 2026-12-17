@@ -7,6 +7,7 @@ import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/wor
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
+import {uploadSocialData,readSocialData,removeSocialData} from '../lib/work-social-s3.js';
 import {socialDate,socialWeek,socialMonth,socialAddDays,validSocialAnchor,canSocialReview,socialStatusAfterEdit,canSocialResubmit,canSubmitSocialWeek,canFinishSocialWeek,socialAccess,SOCIAL_ROLES,type SocialRole} from '../lib/work-social.js';
 
 export const workSocialRouter=Router();
@@ -40,6 +41,7 @@ function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Req
  return handle(async(req,res)=>{
   if(!req.is('application/json')){res.status(415).json({error:'Нужен Content-Type: application/json'});return;}
   const result=await prisma.$transaction(async tx=>fn(tx,req,await access(tx,req,permission)),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  if(result&&typeof result==='object'&&'post' in result){const returned=(result as {post?:unknown}).post;if(returned&&typeof returned==='object'&&'id' in returned){const post=returned as {id:string};const latest=await prisma.organizationSocialPost.findFirst({where:{id:post.id,organizationId:req.params.organizationId}});if(latest&&latest.visualPhotos&&!((latest.visualPhotos as Record<string,unknown>).fileId)){await storeSocialVisualAfterCommit(latest,req.user!.id);const next=await prisma.organizationSocialPost.findUniqueOrThrow({where:{organizationId_id:{organizationId:latest.organizationId,id:latest.id}}});res.json({post:await socialPost(next)});return;}}}
   res.json(result);
  });
 }
@@ -62,6 +64,8 @@ function postInput(input:Record<string,unknown>){
 }
 function storedVisual(value:SocialVisual){const {visual,photos}=splitSocialVisual(value);return {visual:visual as Prisma.InputJsonObject,visualPhotos:photos?photos as Prisma.InputJsonObject:Prisma.DbNull};}
 function publicSocialPost<T extends {visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}>(post:T){const {visualPhotos,...rest}=post;return {...rest,visual:hydrateSocialVisual(post.visual,visualPhotos)};}
+async function socialVisual(post:{organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}){const ref=post.visualPhotos;if(ref&&typeof ref==='object'&&!Array.isArray(ref)&&typeof (ref as Record<string,unknown>).fileId==='string'){const payload=await readSocialData(post.organizationId,(ref as {fileId:string}).fileId);return hydrateSocialVisual(post.visual,payload);}return hydrateSocialVisual(post.visual,post.visualPhotos);}
+async function socialPost<T extends {organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue}>(post:T){const {visualPhotos,...rest}=post;return {...rest,visual:await socialVisual(post)};}
 function visualInput(raw:unknown,actor:Actor,rubric:string){
  if(raw===undefined)return {};
  if(raw===null)return {visual:Prisma.DbNull,visualPhotos:Prisma.DbNull};
@@ -132,8 +136,15 @@ workSocialRouter.get(root+'/posts/:postId',handle(async(req,res)=>{
  await access(prisma,req,'social.read');
  const post=await postFor(prisma,req);
  const comments=await prisma.organizationSocialComment.findMany({where:{organizationId:post.organizationId,postId:post.id},orderBy:[{createdAt:'asc'},{id:'asc'}],take:1000});
- res.json({post:publicSocialPost(post),comments});
+ res.json({post:await socialPost(post),comments});
 }));
+async function storeSocialVisualAfterCommit(post:{id:string;organizationId:string;visual:Prisma.JsonValue;visualPhotos:Prisma.JsonValue},userId:string){
+ const photos=post.visualPhotos;
+ if(!photos||typeof photos!=='object'||Array.isArray(photos))return;
+ if('fileId' in photos)return;
+ const item=await uploadSocialData(post.organizationId,'visuals','Визуал '+post.id+'.json',photos,userId);
+ await prisma.organizationSocialPost.update({where:{organizationId_id:{organizationId:post.organizationId,id:post.id}},data:{visualPhotos:{fileId:item.id}}});
+}
 workSocialRouter.post(root+'/posts',write('social.write',async(tx,req,actor)=>{
  const input=postInput(req.body??{}),organizationId=actor.organizationId,weekStart=socialWeek(input.postDate);
  const plan=await ensurePlan(tx,organizationId,weekStart);
