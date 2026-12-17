@@ -140,3 +140,11 @@ test('birthday image upload, white guess cards and social folder nesting remain 
  assert.match(storage,/parentId:socialRootFolderId|parentId,name:socialFolderName/);
  assert.match(storage,/create:\{id:parentId,organizationId,name:'Социальные сети'\}/);
 });
+
+test('birthday photo participates in preview source and readiness',async()=>{
+ const editor=await readFile(new URL('../../client/src/WorkSocialVisualEditor.tsx',import.meta.url),'utf8');
+ for(const name of ['source1','imagesReady']){
+  const line=editor.split('\n').find(line=>line.includes('const '+name+'='));
+  assert.ok(line?.includes("value.template==='space-birthday-v1'"),name+' must track birthday photos');
+ }
+});
