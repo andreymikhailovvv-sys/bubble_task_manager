@@ -247,7 +247,7 @@ workSocialRouter.patch(root+'/posts/:postId',write('social.write',async(tx,req,a
  const input=postInput(req.body??{}),plan=await ensurePlan(tx,old.organizationId,socialWeek(input.postDate));
  if(plan.id!==old.planId&&await tx.organizationSocialPost.count({where:{organizationId:old.organizationId,planId:plan.id}})>=300)return fail(409,'Лимит 300 публикаций в неделю');
  input.rubric=await rememberRubric(tx,old.organizationId,input.rubric,actor.organization.socialVisualPackage);
- const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,...visualInput(req.body?.visual,actor,input.rubric),planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
+ const post=await tx.organizationSocialPost.update({where:{organizationId_id:{organizationId:old.organizationId,id:old.id}},data:{...input,...(staged.planFileId?{contentFileId:staged.planFileId}:{}),...visualInput(req.body?.visual,actor,input.rubric,staged.visualFileId),planId:plan.id,status:socialStatusAfterEdit(old.status),revision:{increment:1},...(old.body!==input.body?{contentRevision:{increment:1}}:{})}});
  await resetPlan(tx,old.organizationId,old.planId);
  if(plan.id!==old.planId)await resetPlan(tx,old.organizationId,plan.id);
  await audit(tx,req,'SOCIAL_POST_UPDATED',post.id,'edited');return {post:publicSocialPost(post)};
