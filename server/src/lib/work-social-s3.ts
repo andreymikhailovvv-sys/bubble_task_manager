@@ -5,6 +5,7 @@ import {workS3Config,workS3Request,readWorkS3File,storageHash,WorkS3Error} from 
 import {assertWorkSharedStorageCapacity} from './shared-storage-capacity.js';
 
 export type SocialArea='plans'|'visuals';
+export const socialRootFolderId=(organizationId:string)=>'work-social-root-'+organizationId;
 export const socialFolderId=(organizationId:string,area:SocialArea)=>'work-social-'+area+'-'+organizationId;
 export const socialFolderName=(area:SocialArea)=>area==='plans'?'Контент-планы':'Визуальный контент';
 export const socialFileKey=(organizationId:string,area:SocialArea)=>'work/v1/'+organizationId+'/social/'+area+'/'+randomUUID();
@@ -13,9 +14,11 @@ export async function ensureSocialFolders(organizationId:string){
  const organization=await prisma.organization.findUnique({where:{id:organizationId},select:{enabledModules:true}});
  if(!organization?.enabledModules.includes('social'))return;
  await prisma.organization.updateMany({where:{id:organizationId,storageQuotaMiB:0},data:{storageQuotaMiB:100}});
+ const parentId=socialRootFolderId(organizationId);
+ await prisma.organizationStorageFolder.upsert({where:{id:parentId},create:{id:parentId,organizationId,name:'Социальные сети'},update:{name:'Социальные сети',parentId:null}});
  for(const area of ['plans','visuals'] as const){
   const id=socialFolderId(organizationId,area);
-  await prisma.organizationStorageFolder.upsert({where:{id},create:{id,organizationId,name:socialFolderName(area)},update:{name:socialFolderName(area)}});
+  await prisma.organizationStorageFolder.upsert({where:{id},create:{id,organizationId,parentId,name:socialFolderName(area)},update:{parentId,name:socialFolderName(area)}});
  }
 }
 export async function uploadSocialData(organizationId:string,area:SocialArea,name:string,content:unknown,actorUserId:string){

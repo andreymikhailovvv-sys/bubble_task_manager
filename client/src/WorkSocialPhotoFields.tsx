@@ -80,8 +80,8 @@ export function ArchivePhotoFields({value,onChange,disabled,onUploadDelta,select
 export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Passport;onChange:(v:Passport)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
  const patch=(i:number,data:Partial<(typeof value.items)[number]>)=>onChange({...value,items:value.items.map((item,j)=>i===j?{...item,...data}:item)});
  return <div className="work-social-photo-fields">
-  <label>Название экспоната<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
-  <PhotoUpload label="Фотография экспоната" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:{...defaultPhotoCrop}})}/>
+  <label>{value.template==='space-birthday-v1'?'ФИО':'Название экспоната'}<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
+  <PhotoUpload label={value.template==='space-birthday-v1'?'Фотография именинника':'Фотография экспоната'} photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:{...defaultPhotoCrop}})}/>
   {value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
   <div className="work-social-inline"><strong>Характеристики · {value.items.length}/6</strong><button type="button" disabled={disabled||value.items.length>=6} onClick={()=>onChange({...value,items:[...value.items,{icon:'info',label:'',value:''}]})}>＋ Добавить пункт</button></div><small>От 3 до 6 характеристик.</small>
   {value.items.map((item,i)=><div className="work-social-photo-detail" key={i}><div className="work-social-inline"><strong>Пункт {i+1}</strong><button type="button" disabled={disabled||value.items.length<=3} aria-label={'Удалить пункт '+(i+1)} onClick={()=>onChange({...value,items:value.items.filter((_,j)=>j!==i)})}><Trash2 size={15}/></button></div>

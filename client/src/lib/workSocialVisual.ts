@@ -185,7 +185,7 @@ function card(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
  rounded(ctx,x,y,w,h);ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='rgba(185,220,246,.23)';ctx.lineWidth=1.5;ctx.stroke();
 }
 function glassAnswerCard(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
- rounded(ctx,x,y,w,h);ctx.fillStyle='rgba(246,250,255,.94)';ctx.fill();ctx.strokeStyle='rgba(224,239,250,.72)';ctx.lineWidth=1.5;ctx.stroke();
+ rounded(ctx,x,y,w,h);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.strokeStyle='rgba(224,239,250,.72)';ctx.lineWidth=1.5;ctx.stroke();
 }
 function whiteCard(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
  rounded(ctx,x,y,w,h);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.strokeStyle='#C9DCEB';ctx.lineWidth=1.5;ctx.stroke();
@@ -282,8 +282,10 @@ function renderDetails(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
   const headerHeight=Math.min(88,Math.max(64,h*.34)),headerY=y+10;
   ctx.fillStyle='#FFFFFF';const label=d.name||'Название детали',labelWidth=w-72,font=count>3?25:29;
   const layout=passportTextLayout(label,labelWidth,headerHeight,font,(text,size)=>{ctx.font='700 '+size+'px Arial, sans-serif';return ctx.measureText(text).width;});
-  if(layout.lines.length===1){ctx.font='700 '+layout.size+'px Arial, sans-serif';ctx.textBaseline='middle';ctx.fillText(layout.lines[0],x+55,y+31,labelWidth);ctx.textBaseline='top';}
-  else centeredText(ctx,label,x+55,headerY,labelWidth,headerHeight,font,700);
+  ctx.font='700 '+layout.size+'px Arial, sans-serif';ctx.textBaseline='middle';
+  // Keep the first line aligned with the number for both single- and multi-line names.
+  layout.lines.forEach((line,lineIndex)=>ctx.fillText(line,x+55,y+31+lineIndex*layout.lineHeight,labelWidth));
+  ctx.textBaseline='top';
   if(d.caption){ctx.fillStyle='#C9DEEE';textBlock(ctx,d.caption,x+18,y+headerHeight+18,w-36,Math.max(20,h-headerHeight-30),count>3?21:26);}
  });
 }
@@ -356,7 +358,6 @@ function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{tem
  const gap=12,half=(920-gap)/2,left=80,right=80+half+gap;
  const photo={x:birthday?right:left,y:170,width:half,height:540};
  drawPhoto(ctx,images.photo,photo,v.crop);photoLabel(ctx,v.title,photo,'title');
- if(birthday){ctx.save();ctx.translate(905,126);ctx.fillStyle='#FFD889';ctx.beginPath();ctx.moveTo(0,-27);ctx.lineTo(-18,10);ctx.lineTo(18,10);ctx.closePath();ctx.fill();ctx.strokeStyle='#F7B96D';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#FFFFFF';ctx.beginPath();ctx.arc(0,-28,6,0,Math.PI*2);ctx.fill();ctx.restore();}
  const count=Math.max(1,v.items.length),height=(540-gap*(count-1))/count;
  v.items.forEach((item,i)=>{const x=birthday?left:right,y=170+i*(height+gap),w=half;rounded(ctx,x,y,w,height);
   ctx.fillStyle='rgba(247,251,255,.91)';ctx.fill();ctx.strokeStyle='rgba(220,237,251,.72)';ctx.lineWidth=1.5;ctx.stroke();

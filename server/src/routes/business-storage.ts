@@ -8,7 +8,7 @@ import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {workDirectoryFolderId} from '../services/work-directory-snapshots.service.js';
-import {ensureSocialFolders,socialFolderId,removeSocialData} from '../lib/work-social-s3.js';
+import {ensureSocialFolders,socialFolderId,socialRootFolderId,removeSocialData} from '../lib/work-social-s3.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {workS3Config,workS3Request,readWorkS3File,storageHash,WorkS3Error,WORK_STORAGE_MAX_FILE,fitsWorkStorage} from '../lib/work-s3.js';
 
@@ -29,7 +29,7 @@ async function access(tx:Prisma.TransactionClient,req:Request,write=false){
 }
 const isDirectory=(organizationId:string,folderId:string|null)=>folderId===workDirectoryFolderId(organizationId);
 const canReadDirectory=(actor:Awaited<ReturnType<typeof access>>)=>workModuleEnabled(actor.organization.enabledModules,'schedule')&&hasWorkPermission(actor,'schedule.read');
-function guardDirectoryWrite(organizationId:string,folderId:string|null){if(folderId===socialFolderId(organizationId,'plans')||folderId===socialFolderId(organizationId,'visuals'))return fail(403,'Системная папка социальных сетей');if(isDirectory(organizationId,folderId))return fail(403,'Папка Данные обновляется автоматически');}
+function guardDirectoryWrite(organizationId:string,folderId:string|null){if(folderId===socialRootFolderId(organizationId)||folderId===socialFolderId(organizationId,'plans')||folderId===socialFolderId(organizationId,'visuals'))return fail(403,'Системная папка социальных сетей');if(isDirectory(organizationId,folderId))return fail(403,'Папка Данные обновляется автоматически');}
 const transaction=<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>)=>prisma.$transaction(fn,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 function respond(res:Response,error:unknown){
  if(error instanceof SharedStorageCapacityError){res.status(409).json({error:error.message});return;}
@@ -65,14 +65,16 @@ workStorageRouter.get('/:organizationId/storage',handle(async(req,res)=>{
   usage(prisma,organizationId)
  ]);
  const sized=await Promise.all(folders.slice(0,500).map(async f=>{
-  const tally=await prisma.organizationStorageFile.aggregate({where:{organizationId,folderId:f.id},_sum:{sizeBytes:true}});
-  return {...f,sizeBytes:tally._sum.sizeBytes??0,protectedSocial:f.id===socialFolderId(organizationId,'plans')||f.id===socialFolderId(organizationId,'visuals')};
+  const socialRoot=f.id===socialRootFolderId(organizationId);
+  const scope=socialRoot?{organizationId,folderId:{in:[socialFolderId(organizationId,'plans'),socialFolderId(organizationId,'visuals')]}}:{organizationId,folderId:f.id};
+  const tally=await prisma.organizationStorageFile.aggregate({where:scope,_sum:{sizeBytes:true}});
+  return {...f,sizeBytes:tally._sum.sizeBytes??0,protectedSocial:f.id===socialFolderId(organizationId,'plans')||f.id===socialFolderId(organizationId,'visuals'),managedSocial:socialRoot};
  }));
  res.json({configured:!!workS3Config(),quotaMiB:actor.organization.storageQuotaMiB,usedBytes,maxFileBytes:WORK_STORAGE_MAX_FILE,folders:sized,files:files.slice(0,500),path,hasMore:folders.length>500||files.length>500});
 }));
 workStorageRouter.post('/:organizationId/storage/folders',handle(async(req,res)=>{
  const organizationId=req.params.organizationId,name=cleanName(req.body?.name),parentId=optionalId(req.body?.parentId);
- const created=await transaction(async tx=>{await access(tx,req,true);guardDirectoryWrite(organizationId,parentId);if(!parentId&&name.toLocaleLowerCase('ru-RU')==='данные')return fail(409,'Название зарезервировано для справочников');const path=await breadcrumbs(tx,organizationId,parentId);if(path.length>=20)return fail(400,'Максимум 20 уровней папок');
+ const created=await transaction(async tx=>{await access(tx,req,true);guardDirectoryWrite(organizationId,parentId);if(!parentId&&['данные','социальные сети'].includes(name.toLocaleLowerCase('ru-RU')))return fail(409,'Название зарезервировано для справочников');const path=await breadcrumbs(tx,organizationId,parentId);if(path.length>=20)return fail(400,'Максимум 20 уровней папок');
  if(await tx.organizationStorageFolder.count({where:{organizationId,parentId}})>=500)return fail(409,'В папке уже 500 подпапок');
  if(await tx.organizationStorageFolder.findFirst({where:{organizationId,parentId,name:{equals:name,mode:'insensitive'}}}))return fail(409,'Папка с таким именем уже есть');
  const item=await tx.organizationStorageFolder.create({data:{organizationId,parentId,name}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_created'});return item;});res.json({folder:created});
