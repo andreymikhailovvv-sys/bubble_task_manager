@@ -42,7 +42,7 @@ jobs:
       - name: Compile native Android Kotlin
         run: |
           chmod +x gradlew
-          ./gradlew :app:compileDebugKotlin --no-daemon --console=plain --stacktrace 2>&1 | tee android-compile.log
+          ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --console=plain --stacktrace 2>&1 | tee android-compile.log
           exit ${PIPESTATUS[0]}
       - name: Check release Lint (the same gate as signed APK generation)
         run: |

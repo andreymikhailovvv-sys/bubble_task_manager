@@ -449,6 +449,8 @@ internal fun NativeEconomicAiProposalCard(
                         }
                         else BasicTextField(value=value,
                             onValueChange={draft[key]=it},
+                            visualTransformation=if(key.endsWith("Minor"))EcoMoneyDisplay
+                                else androidx.compose.ui.text.input.VisualTransformation.None,
                             enabled=editable&&!busy,
                             singleLine=true,textStyle=TextStyle(color=ink,fontSize=11.sp),
                             keyboardOptions=KeyboardOptions(keyboardType=

@@ -58,6 +58,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     // ActivityResult Lint requires Fragment >= 1.3.0 on the resolved release classpath.

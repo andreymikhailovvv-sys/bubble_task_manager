@@ -110,6 +110,11 @@ internal class PlanikAssistantPanel(
     private var entering=false
     private var closing=false
     private var bottomInset=dp(24)
+    private var topInset=dp(16)
+    private var systemBottom=dp(24)
+    private var keyboardBottom=0
+    private val visibleFrame=android.graphics.Rect()
+    private val rootPosition=IntArray(2)
     private var heightAnimation:ValueAnimator?=null
     private var mascotJob:Job?=null
     private var mascotMode="idle"
@@ -281,20 +286,41 @@ internal class PlanikAssistantPanel(
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val safe=insets.getInsets(WindowInsetsCompat.Type.systemBars() or
                 WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.mandatorySystemGestures())
-            bottomInset=maxOf(dp(16),safe.bottom)+dp(12)
-            if(active)applyGeometry()
+            topInset=maxOf(dp(16),safe.top+dp(8))
+            systemBottom=maxOf(dp(16),safe.bottom)+dp(12)
+            keyboardBottom=insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            updateKeyboardBounds()
             insets
         }
         addOnLayoutChangeListener { _,l,t,r,b,ol,ot,orr,ob ->
-            if(active && (r-l!=orr-ol || b-t!=ob-ot))applyGeometry()
+            if(active && (r-l!=orr-ol || b-t!=ob-ot))updateKeyboardBounds()
         }
+        // Some voice-session windows resize their content instead of
+        // dispatching IME insets. Recheck only during actual layout passes.
+        viewTreeObserver.addOnGlobalLayoutListener { if(active)updateKeyboardBounds() }
+    }
+
+    private fun updateKeyboardBounds(){
+        if(!active || closing || !root.isAttachedToWindow)return
+        root.getWindowVisibleDisplayFrame(visibleFrame)
+        root.getLocationOnScreen(rootPosition)
+        val covered=if(visibleFrame.isEmpty)0 else
+            (rootPosition[1]+root.height-visibleFrame.bottom).coerceIn(0,root.height)
+        val ime=if(android.os.Build.VERSION.SDK_INT>=30)maxOf(keyboardBottom,covered) else covered
+        val next=maxOf(systemBottom,ime+dp(10))
+        if(next!=bottomInset){
+            heightAnimation?.cancel()
+            bottomInset=next
+        }
+        applyGeometry()
     }
 
     private fun screenHeight():Int = (root.height.takeIf{it>0}
         ?:context.resources.displayMetrics.heightPixels).coerceAtLeast(dp(160))
     private fun targetHeight(open:Boolean):Int {
-        val available=(screenHeight()-bottomInset-dp(16)).coerceAtLeast(dp(80))
-        val maximum=minOf(available,(screenHeight()*2/3).coerceAtLeast(dp(80)))
+        val available=(screenHeight()-bottomInset-topInset).coerceAtLeast(dp(80))
+        val maximum=if(bottomInset>systemBottom && responseContent!=null)available
+            else minOf(available,(screenHeight()*2/3).coerceAtLeast(dp(80)))
         val compact=dp(if(request?.action=="live")420 else 370).coerceAtMost(maximum)
         return if(open)maximum else compact
     }
@@ -325,6 +351,18 @@ internal class PlanikAssistantPanel(
             addUpdateListener { setPanelHeight((it.animatedValue as Int).coerceAtMost(targetHeight(true))) }
             start()
         }
+    }
+
+    private fun resetPanelSize(){
+        heightAnimation?.cancel()
+        heightAnimation=null
+        expanded=false
+        fittedHeight=null
+        manualSize=false
+        draggingSheet=false
+        responseContent=null
+        responseFooter=null
+        setPanelHeight(targetHeight(false))
     }
 
     private fun settle(open:Boolean) {
@@ -567,10 +605,16 @@ internal class PlanikAssistantPanel(
         scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
         header(if(invocation?.action=="live")"Планик · живое общение" else "Планик",invocation?.account)
         animateIn()
+        ViewCompat.requestApplyInsets(root)
         if(invocation==null) {
             body.addView(label("Включите системный режим в настройках Планировыча. Для вызова устройство должно быть разблокировано.",15f))
             return
         }
+        beginVoice(invocation,token)
+    }
+
+    private fun beginVoice(invocation:PlanikSystemAssistant.Invocation,token:Int){
+        if(!valid(token) || !stillSelected(invocation)){onClose();return}
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
             body.addView(label("Разрешите доступ к микрофону в настройках Android.",15f))
             return
@@ -590,7 +634,7 @@ internal class PlanikAssistantPanel(
                 val current=repository.establishSession()
                 if(!valid(token))return@launch
                 val request=invocation
-                if(current.id!=request.account) {
+                if(current.id!=request.account || !stillSelected(invocation)) {
                     fail("Аккаунт Android изменился. Откройте Планировыч и проверьте вход.")
                     return@launch
                 }
@@ -695,6 +739,7 @@ internal class PlanikAssistantPanel(
     private fun submitQuestion(invocation:PlanikSystemAssistant.Invocation,token:Int,
         output:java.io.File?=null,duration:Double=0.0,typed:String?=null){
         if(!valid(token)){output?.delete();return}
+        resetPanelSize()
         header("Планик",invocation.account)
         addProgress()
         if(typed!=null)updateProgress("analyzing_request")
@@ -767,6 +812,33 @@ internal class PlanikAssistantPanel(
                     inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     setOnFocusChangeListener { _,focused->if(focused)settle(true) }
                 }
+                fun hideKeyboard(){
+                    ViewCompat.getWindowInsetsController(entry)?.hide(WindowInsetsCompat.Type.ime())
+                    entry.clearFocus()
+                }
+                val microphone=android.widget.ImageButton(context).apply {
+                    contentDescription="Ответить голосом"
+                    setImageResource(android.R.drawable.ic_btn_speak_now)
+                    imageTintList=ColorStateList.valueOf(0xff9bf5ef.toInt())
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                    setPadding(dp(11),dp(11),dp(11),dp(11))
+                    background=RippleDrawable(ColorStateList.valueOf(0x447ee8e6),
+                        GradientDrawable().apply {
+                            shape=GradientDrawable.OVAL
+                            setColor(0xff30445b.toInt())
+                        },null)
+                    setOnClickListener {
+                        if(!valid(token) || !stillSelected(invocation))return@setOnClickListener
+                        if(PlanikWakeMicGate.busy){
+                            android.widget.Toast.makeText(context,"Микрофон уже занят",android.widget.Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        hideKeyboard()
+                        resetPanelSize()
+                        header("Планик",invocation.account)
+                        beginVoice(invocation,++generation)
+                    }
+                }
                 val reply=LinearLayout(context).apply {
                     visibility=View.GONE
                     background=GradientDrawable().apply {
@@ -777,10 +849,11 @@ internal class PlanikAssistantPanel(
                     setPadding(dp(4),dp(4),dp(4),dp(4))
                     gravity=Gravity.CENTER_VERTICAL
                     addView(entry,LinearLayout.LayoutParams(0,-2,1f))
+                    addView(microphone,LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(5)})
                     addView(button("Отправить"){
                         val text=entry.text.toString().trim()
                         if(text.isNotEmpty() && valid(token) && stillSelected(invocation)){
-                            androidx.core.view.ViewCompat.getWindowInsetsController(entry)?.hide(WindowInsetsCompat.Type.ime())
+                            hideKeyboard()
                             submitQuestion(invocation,++generation,typed=text)
                         }
                     },LinearLayout.LayoutParams(-2,dp(46)))
@@ -810,8 +883,7 @@ internal class PlanikAssistantPanel(
                         entry.post { if(valid(token) && entry.hasFocus())
                             ViewCompat.getWindowInsetsController(entry)?.show(WindowInsetsCompat.Type.ime()) }
                     }else{
-                        entry.clearFocus()
-                        ViewCompat.getWindowInsetsController(entry)?.hide(WindowInsetsCompat.Type.ime())
+                        hideKeyboard()
                     }
                     panel.doOnPreDraw { fitResponse(content) }
                 }
@@ -961,6 +1033,8 @@ internal class PlanikAssistantPanel(
     fun close(){
         if(!active)return
         active=false
+        keyboardBottom=0
+        bottomInset=systemBottom
         generation++
         handler.removeCallbacksAndMessages(null)
         scope?.cancel();scope=null;work=null

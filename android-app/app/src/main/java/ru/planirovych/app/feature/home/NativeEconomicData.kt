@@ -1,6 +1,10 @@
 package ru.planirovych.app.feature.home
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import kotlinx.serialization.json.*
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -41,7 +45,7 @@ internal fun ecoWholeRubles(minor: String): String {
 internal fun ecoInput(minor: String): String {
     val n = minor.toBigIntegerOrNull() ?: BigInteger.ZERO
     return (if (n.signum() < 0) "-" else "") +
-        ecoGroupMoney(n.abs().divide(BigInteger.valueOf(100)).toString()) + "," +
+        n.abs().divide(BigInteger.valueOf(100)).toString() + "," +
         n.abs().remainder(BigInteger.valueOf(100)).toString().padStart(2, '0')
 }
 internal fun ecoParseMoney(value: String, negative: Boolean = false): String {
@@ -122,14 +126,45 @@ internal fun ecoColors(dark: Boolean) = if (dark) EcoColors(
     field = Color(0xFFF7F8FA), bannerStart = Color.White, bannerEnd = Color(0xFFFFF9F0)
 )
 
-internal fun ecoGroupMoney(value:String):String =
-    value.replace(Regex("[\\s\\u00a0\\u202f]"),"").replace(Regex("\\d+(?:[,.]\\d*)?")) { match ->
-        val token=match.value
-        val separator=token.indexOfFirst{it==','||it=='.'}
-        val whole=if(separator<0)token else token.substring(0,separator)
-        whole.reversed().chunked(3).joinToString(" ").reversed() +
-            if(separator<0)"" else token.substring(separator)
+// Keep the IME's text, selection and composing range untouched. Spaces exist
+// only in the rendered field. Treat each operand as a separate amount.
+internal object EcoMoneyDisplay : VisualTransformation {
+    private val number=Regex("""(\d+)(?:[,.]\d*)?""")
+
+    override fun filter(text:AnnotatedString):TransformedText {
+        val raw=text.text
+        val gaps=BooleanArray(raw.length)
+        for(match in number.findAll(raw)){
+            val start=match.range.first
+            var at=start+match.groupValues[1].length-3
+            while(at>start){
+                gaps[at]=true
+                at-=3
+            }
+        }
+        if(!gaps.any{it})return TransformedText(text,OffsetMapping.Identity)
+        val forward=IntArray(raw.length+1)
+        val reverse=IntArray(raw.length+gaps.count{it}+1)
+        val shown=buildString {
+            raw.forEachIndexed{index,ch->
+                if(gaps[index]){
+                    append(' ')
+                    // Both edges of a virtual space map to the same caret.
+                    reverse[length]=index
+                }
+                forward[index]=length
+                append(ch)
+                reverse[length]=index+1
+            }
+            forward[raw.length]=length
+        }
+        return TransformedText(AnnotatedString(shown),object:OffsetMapping{
+            override fun originalToTransformed(offset:Int)=forward[offset]
+            override fun transformedToOriginal(offset:Int)=reverse[offset]
+        })
     }
+}
+
 internal fun ecoIsExpression(value:String):Boolean =
     Regex("[+*/:xXхХ×÷−-]").containsMatchIn(value.trim().replace(Regex("^[+-]"),""))
 private data class EcoFraction(val n:BigInteger,val d:BigInteger) {
