@@ -51,6 +51,7 @@ function write(permission:WorkPermission,fn:(tx:Prisma.TransactionClient,req:Req
    const needsContent=(req.method==='POST'&&!req.params.postId&&req.path.endsWith('/posts'))||
     (req.method==='PATCH'&&!!req.params.postId&&!req.path.endsWith('/visual'));
    const needsVisual=req.body?.visual!==undefined&&req.body?.visual!==null;
+   if(req.method==='PATCH'&&req.params.postId&&old&&req.body?.revision!==undefined){const oldRevision=await prisma.organizationSocialPost.findFirst({where:{organizationId,id:req.params.postId},select:{revision:true}});if(oldRevision?.revision!==req.body.revision)return conflict();}
    if(needsContent||needsVisual){
     const actor=await access(prisma,req,permission);
     if(needsVisual){
