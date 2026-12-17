@@ -8,6 +8,7 @@ import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
 import {workDirectoryFolderId} from '../services/work-directory-snapshots.service.js';
+import {ensureSocialFolders,socialFolderId,removeSocialData} from '../lib/work-social-s3.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {workS3Config,workS3Request,readWorkS3File,storageHash,WorkS3Error,WORK_STORAGE_MAX_FILE,fitsWorkStorage} from '../lib/work-s3.js';
 
@@ -28,7 +29,7 @@ async function access(tx:Prisma.TransactionClient,req:Request,write=false){
 }
 const isDirectory=(organizationId:string,folderId:string|null)=>folderId===workDirectoryFolderId(organizationId);
 const canReadDirectory=(actor:Awaited<ReturnType<typeof access>>)=>workModuleEnabled(actor.organization.enabledModules,'schedule')&&hasWorkPermission(actor,'schedule.read');
-function guardDirectoryWrite(organizationId:string,folderId:string|null){if(isDirectory(organizationId,folderId))return fail(403,'Папка Данные обновляется автоматически');}
+function guardDirectoryWrite(organizationId:string,folderId:string|null){if(folderId===socialFolderId(organizationId,'plans')||folderId===socialFolderId(organizationId,'visuals'))return fail(403,'Системная папка социальных сетей');if(isDirectory(organizationId,folderId))return fail(403,'Папка Данные обновляется автоматически');}
 const transaction=<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>)=>prisma.$transaction(fn,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 function respond(res:Response,error:unknown){
  if(error instanceof SharedStorageCapacityError){res.status(409).json({error:error.message});return;}
@@ -55,6 +56,7 @@ async function breadcrumbs(tx:Prisma.TransactionClient,organizationId:string,id:
 }
 workStorageRouter.get('/:organizationId/storage',handle(async(req,res)=>{
  const actor=await access(prisma,req),organizationId=req.params.organizationId,folderId=optionalId(req.query.folderId);
+ await ensureSocialFolders(organizationId);
  if(isDirectory(organizationId,folderId)&&!canReadDirectory(actor))return fail(403,'Нет доступа к справочникам');
  const path=await breadcrumbs(prisma,organizationId,folderId);
  const [folders,files,usedBytes]=await Promise.all([
@@ -62,7 +64,11 @@ workStorageRouter.get('/:organizationId/storage',handle(async(req,res)=>{
   prisma.organizationStorageFile.findMany({where:{organizationId,folderId,...(hasWorkPermission(actor,'storage.manage')?{}:{state:'READY'})},select:publicFile,orderBy:{name:'asc'},take:501}),
   usage(prisma,organizationId)
  ]);
- res.json({configured:!!workS3Config(),quotaMiB:actor.organization.storageQuotaMiB,usedBytes,maxFileBytes:WORK_STORAGE_MAX_FILE,folders:folders.slice(0,500),files:files.slice(0,500),path,hasMore:folders.length>500||files.length>500});
+ const sized=await Promise.all(folders.slice(0,500).map(async f=>{
+  const tally=await prisma.organizationStorageFile.aggregate({where:{organizationId,folderId:f.id},_sum:{sizeBytes:true}});
+  return {...f,sizeBytes:tally._sum.sizeBytes??0,protectedSocial:f.id===socialFolderId(organizationId,'plans')||f.id===socialFolderId(organizationId,'visuals')};
+ }));
+ res.json({configured:!!workS3Config(),quotaMiB:actor.organization.storageQuotaMiB,usedBytes,maxFileBytes:WORK_STORAGE_MAX_FILE,folders:sized,files:files.slice(0,500),path,hasMore:folders.length>500||files.length>500});
 }));
 workStorageRouter.post('/:organizationId/storage/folders',handle(async(req,res)=>{
  const organizationId=req.params.organizationId,name=cleanName(req.body?.name),parentId=optionalId(req.body?.parentId);
@@ -78,6 +84,28 @@ workStorageRouter.patch('/:organizationId/storage/folders/:folderId',handle(asyn
 workStorageRouter.delete('/:organizationId/storage/folders/:folderId',handle(async(req,res)=>{
  const organizationId=req.params.organizationId;
  await transaction(async tx=>{await access(tx,req,true);const item=await folder(tx,organizationId,req.params.folderId);if(!item)return missing();guardDirectoryWrite(organizationId,item.id);if(await tx.organizationStorageFolder.count({where:{organizationId,parentId:item.id}})||await tx.organizationStorageFile.count({where:{organizationId,folderId:item.id}}))return fail(409,'Сначала очистите папку');await tx.organizationStorageFolder.delete({where:{id:item.id}});await recordWorkAudit(tx,organizationId,req.user!.id,'STORAGE_UPDATED',item.id,{action:'folder_deleted'});});res.json({ok:true});
+}));
+workStorageRouter.delete('/:organizationId/storage/social/:area',handle(async(req,res)=>{
+ const organizationId=req.params.organizationId,area=req.params.area;
+ if(area!=='plans'&&area!=='visuals')return fail(400,'Неизвестный раздел');
+ const actor=await access(prisma,req,true);
+ if(!hasWorkPermission(actor,'social.review'))return fail(403,'Очистка социального контента доступна только управляющему редактору');
+ if(req.body?.confirm!==true)return fail(400,'Подтвердите очистку папки');
+ await ensureSocialFolders(organizationId);
+ const folderId=socialFolderId(organizationId,area);
+ const files=await prisma.organizationStorageFile.findMany({where:{organizationId,folderId},select:{id:true},take:5000});
+ // Remove S3 bytes first; never leave DB references to deleted content in successful response.
+ for(const item of files)await removeSocialData(organizationId,item.id);
+ if(area==='plans'){
+  await prisma.$transaction(async tx=>{
+   await tx.organizationSocialPost.deleteMany({where:{organizationId}});
+   await tx.organizationSocialPlan.deleteMany({where:{organizationId}});
+  });
+ }else{
+  await prisma.organizationSocialPost.updateMany({where:{organizationId},data:{visual:Prisma.DbNull,visualPhotos:Prisma.DbNull}});
+  await prisma.organization.update({where:{id:organizationId},data:{socialVisualTemplates:{},socialVisualBranding:{}}});
+ }
+ res.json({ok:true});
 }));
 let activeTransfers=0;
 function transferLimit(_req:Request,res:Response,next:NextFunction){if(activeTransfers>=4){res.status(429).json({error:'Слишком много одновременных передач. Повторите позже.'});return;}activeTransfers++;let released=false;const release=()=>{if(!released){released=true;activeTransfers--;}};res.once('finish',release);res.once('close',release);next();}
