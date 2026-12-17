@@ -127,3 +127,14 @@ test('social media picker, saved rubric templates and storage cleanup have expli
  assert.match(post,/presetVisual/);assert.match(storage,/clearSocial/);
  assert.match(storageApi,/storage\/social\/:area/);assert.match(storageApi,/req\.body\?\.confirm!==true/);
 });
+
+test('birthday image upload, white guess cards and social folder nesting remain wired',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [renderer,fields,editor,storage]=await Promise.all([read('lib/workSocialVisual.ts'),read('WorkSocialPhotoFields.tsx'),read('WorkSocialVisualEditor.tsx'),readFile(new URL('../src/lib/work-social-s3.ts',import.meta.url),'utf8')]);
+ assert.match(renderer,/ctx\.fillStyle='#FFFFFF';ctx\.fill\(\);ctx\.strokeStyle='rgba\(224,239,250/);
+ assert.match(renderer,/layout\.lines\.forEach\(\(line,lineIndex\)=>ctx\.fillText/);
+ assert.match(fields,/space-birthday-v1'\?'ФИО'/);
+ assert.match(editor,/if\(!dirty&&\(!open\|\|post\.visual\)\)/);
+ assert.match(storage,/parentId:socialRootFolderId|parentId,name:socialFolderName/);
+ assert.match(storage,/create:\{id:parentId,organizationId,name:'Социальные сети'\}/);
+});
