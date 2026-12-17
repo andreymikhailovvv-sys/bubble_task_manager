@@ -50,7 +50,7 @@ private fun createPalette(dark:Boolean)=if(dark)CreatePalette(
     Color(0xFFD9E2EE),Color(0xFFF8FAFD),Color(0xFF6D28D9),Color(0xFF0891B2))
 private data class DraftChild(
     val id:String=java.util.UUID.randomUUID().toString(),
-    val title:String="",val description:String="",val date:String?=null
+    val title:String="",val description:String="",val date:String?=null,val files:List<TaskCreationFile> = emptyList()
 )
 private fun chooseCreateDate(context:android.content.Context,raw:String?,onDate:(String)->Unit){
     val old=runCatching{
@@ -115,7 +115,7 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
     var location by remember(type){mutableStateOf("")}
     var dueDate by remember(type){mutableStateOf<String?>(null)}
     var sectorId by remember(type){mutableStateOf<String?>(null)}
-    var notifyBefore by remember(type){mutableStateOf<Int?>(null)}
+    var notifyBefore by remember(type){mutableStateOf<Int?>(if(type==TaskType.TASK)0 else null)}
     var importance by remember(type){mutableIntStateOf(3)}
     var sectorOpen by remember{mutableStateOf(false)}
     var notifyOpen by remember{mutableStateOf(false)}
@@ -130,6 +130,7 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
     val children=remember { mutableStateListOf<DraftChild>() }
     val attachments=remember { mutableStateListOf<TaskCreationFile>() }
     val isEvent=type==TaskType.EVENT
+    var fileChild by remember { mutableStateOf<String?>(null) }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(uris.isNotEmpty()){
             scope.launch {
@@ -137,21 +138,15 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
                 try {
                     val added=withContext(Dispatchers.IO){
                         uris.map{uri->
-                            val bytes=ctx.contentResolver.openInputStream(uri)?.use{it.readBytes()}
-                                ?: throw IllegalStateException("Не удалось открыть файл")
-                            if(bytes.isEmpty() || bytes.size>8*1024*1024)
-                                throw IllegalStateException("Файлы должны быть от 1 байта до 8 МБ")
-                            val name=ctx.contentResolver.query(uri,
-                                arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
-                                if(it.moveToFirst())it.getString(0) else null
-                            }?.takeIf{it.isNotBlank()} ?: "Вложение"
-                            if(!Regex("(?i)\\.(pdf|docx|xls|xlsx|png|jpe?g|webp|gif|txt)$").containsMatchIn(name))
-                                throw IllegalStateException("Поддерживаются PDF, DOCX, XLS/XLSX, TXT и изображения")
-                            TaskCreationFile(name,ctx.contentResolver.getType(uri)
-                                ?: "application/octet-stream",bytes)
+                            readCreationFile(ctx,uri)
                         }
                     }
-                    attachments.addAll(added)
+                    val target=fileChild
+                    if(target==null)attachments.addAll(added)
+                    else {
+                        val index=children.indexOfFirst{it.id==target}
+                        if(index>=0)children[index]=children[index].copy(files=children[index].files+added)
+                    }
                 }catch(e:Throwable){
                     Toast.makeText(ctx,e.message ?: "Не удалось прочитать файл",
                         Toast.LENGTH_LONG).show()
@@ -224,13 +219,14 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
                         editorKey="create-task-inline-"+type.name,inline=true,
                         modifier=Modifier.fillMaxWidth().height(126.dp))
                 }
-                if(isEvent){
+                if(isEvent || type==TaskType.TASK){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         CreateRoundIcon(Icons.Default.AttachFile,"Добавить вложение",c){
+                            fileChild=null
                             picker.launch(arrayOf("*/*"))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text("Вложения к событию",fontSize=12.sp,color=c.muted)
+                        Text(if(isEvent)"Вложения к событию" else "Вложения к задаче",fontSize=12.sp,color=c.muted)
                         if(attachmentLoading) {
                             Spacer(Modifier.width(8.dp))
                             CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
@@ -332,6 +328,18 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
                                             tint=c.muted,modifier=Modifier.size(16.dp))
                                     }
                                 }
+                                TextButton(enabled=!attachmentLoading,onClick={
+                                    fileChild=child.id
+                                    picker.launch(arrayOf("*/*"))
+                                }){Text("Прикрепить файл")}
+                                child.files.forEach { file ->
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Text(file.name,Modifier.weight(1f),maxLines=1,color=c.text)
+                                        IconButton(onClick={children[index]=child.copy(files=child.files-file)}){
+                                            Icon(Icons.Default.Close,"Убрать файл")
+                                        }
+                                    }
+                                }
                                 OutlinedButton(onClick={editingChildId=child.id},
                                     modifier=Modifier.fillMaxWidth(),
                                     shape=RoundedCornerShape(10.dp)){
@@ -387,12 +395,12 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
                     put("aiNotificationsEnabled",false)
                     if(!isEvent)put("aiMonitoringEnabled",aiMonitoring)
                 },if(isEvent)emptyList() else children
-                    .filter{it.title.isNotBlank() || it.description.isNotBlank() || it.date!=null}
+                    .filter{it.title.isNotBlank() || it.description.isNotBlank() || it.date!=null || it.files.isNotEmpty()}
                     .map{
                         TaskCreationChild(it.title.trim().ifBlank{"Новая подзадача"},
-                            it.description.trim(),it.date)
+                            it.description.trim(),it.date,it.files)
                     },
-                    if(isEvent)attachments.toList() else emptyList(),onClose)
+                    attachments.toList(),onClose)
             },modifier=Modifier.fillMaxWidth().padding(bottom=12.dp),
                 shape=CircleShape,
                 enabled=!state.taskBusy&&!attachmentLoading&&title.isNotBlank()&&
@@ -467,4 +475,29 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
             confirmButton={TextButton(onClick={settingsOpen=false}){Text("Готово")}}
         )
     }
+}
+
+internal fun readCreationFile(ctx:android.content.Context,uri:android.net.Uri):TaskCreationFile{
+    val bytes=ctx.contentResolver.openInputStream(uri)?.use{input->
+        val out=java.io.ByteArrayOutputStream()
+        val buffer=ByteArray(16384)
+        while(true){
+            val size=input.read(buffer)
+            if(size<0)break
+            require(out.size()+size<=8*1024*1024){"Файл больше 8 МБ"}
+            out.write(buffer,0,size)
+        }
+        out.toByteArray()
+    }
+        ?: throw IllegalStateException("Не удалось открыть файл")
+    if(bytes.isEmpty() || bytes.size>8*1024*1024)
+        throw IllegalStateException("Файлы должны быть от 1 байта до 8 МБ")
+    val name=ctx.contentResolver.query(uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
+        if(it.moveToFirst())it.getString(0) else null
+    }?.takeIf{it.isNotBlank()} ?: "Вложение"
+    if(!Regex("(?i)\\.(pdf|docx|xls|xlsx|png|jpe?g|webp|gif|txt)$").containsMatchIn(name))
+        throw IllegalStateException("Поддерживаются PDF, DOCX, XLS/XLSX, TXT и изображения")
+    return TaskCreationFile(name,ctx.contentResolver.getType(uri)
+        ?: "application/octet-stream",bytes)
 }

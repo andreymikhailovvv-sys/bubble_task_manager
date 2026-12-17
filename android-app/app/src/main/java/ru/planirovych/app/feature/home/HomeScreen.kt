@@ -366,7 +366,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                         NativeHoldAction("Добавить привычку",Icons.Default.AutoAwesome){createHabit=true},
                         NativeHoldAction("Добавить заметку",Icons.Default.StickyNote2){createNote=true},
                         NativeHoldAction("Открыть заметки",Icons.Default.StickyNote2){notesRequest++},
-                        NativeHoldAction("Создать чат с ИИ",Icons.Default.SmartToy){
+                        NativeHoldAction("Создать чат с ИИ",Icons.Default.Forum){
                             requestPersonalChat=true
                             vm.loadGeneralAi(state.user?.id)
                             pagerScope.launch{pagerState.animateScrollToPage(2)}
@@ -382,7 +382,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                 val tabs = listOf(
                     Triple("Общая",Icons.Default.Dashboard,"Общая"),
                     Triple("Таймлайн",Icons.Default.CalendarViewWeek,"Таймлайн"),
-                    Triple("ИИ-чат",Icons.Default.SmartToy,"ИИ-чат"),
+                    Triple("ИИ-чат",Icons.Default.Forum,"ИИ-чат"),
                     Triple("Экономыч",Icons.Default.MonetizationOn,"Экономыч AI, финансы"),
                     Triple("Заметки",Icons.Default.StickyNote2,"Заметки")
                 )
@@ -685,6 +685,7 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
     val opacity=remember { Animatable(0f) }
     var filled by remember(notice.serial){mutableStateOf(false)}
     val fraction by animateFloatAsState((if(filled)notice.after else notice.before).toFloat()/notice.total.coerceAtLeast(1),tween(750),label="completion progress")
+    val rating by animateFloatAsState((if(filled)notice.newScore else notice.oldScore).toFloat().coerceIn(0f,100f),tween(850),label="rating")
     val shine=remember { Animatable(-1f) }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         val view=LocalView.current
@@ -720,6 +721,11 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
                                 startX=x-size.width*.25f,endX=x+size.width*.25f))
                         }
                     }
+                }
+                Text("Рейтинг · %.1f → %.1f%%".format(notice.oldScore,notice.newScore),
+                    color=if(dark)Color(0xFFC4B5FD) else Color(0xFF6D28D9),fontSize=14.sp)
+                Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0x227C55EE),CircleShape)){
+                    Box(Modifier.fillMaxWidth(rating/100f).fillMaxHeight().background(Color(0xFF9469EE),CircleShape))
                 }
             }
         }
@@ -1131,7 +1137,7 @@ private fun SettingsSheet(
                     verticalAlignment=Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable { systemAssistantSettings=true }.padding(vertical=6.dp),
                         verticalAlignment=Alignment.CenterVertically) {
-                        Icon(Icons.Default.SmartToy,null)
+                        Icon(Icons.Default.AutoAwesome,null)
                         Column(Modifier.padding(start=10.dp,end=8.dp).weight(1f)) {
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Text("Системный ассистент")

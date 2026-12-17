@@ -2219,6 +2219,7 @@ export const telegramService = {
         id: true,
         title: true,
         parentTaskId: true,
+        taskType: true,
         dueDate: true,
         notifyBeforeMinutes: true,
         telegramNotifiedAt: true,
@@ -2301,7 +2302,9 @@ export const telegramService = {
           const timeLeft = totalMinutes < 60
             ? `${totalMinutes} мин.`
             : `${Math.floor(totalMinutes / 60)} ч.${totalMinutes % 60 ? ` ${totalMinutes % 60} мин.` : ''}`;
-          const content = notificationKind === 'overdue'
+          const content = task.taskType === 'EVENT'
+            ? (diffMs > 0 ? `Событие «${task.title}» через ${timeLeft}` : `Событие «${task.title}» начинается сейчас`)
+            : notificationKind === 'overdue'
             ? `⏰Напоминание о задаче «${task.title}»`
             : `⏰ До дедлайна задачи «${task.title}» осталось ${timeLeft}`;
           await createSystemNotificationUnlessExists(prisma, existingTaskNotifications, {

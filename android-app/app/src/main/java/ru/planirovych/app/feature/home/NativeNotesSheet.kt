@@ -483,7 +483,7 @@ private fun NoteEditorDialog(note:StandaloneNote?,groups:List<StandaloneNoteGrou
                         modifier=Modifier.weight(1f),fontSize=17.sp,
                         fontWeight=FontWeight.Bold,color=ink)
                     NativeSaveCheck(onClick=closeAndSave,dark=dark)
-                    IconButton(onClick=closeAndSave){
+                    IconButton(onClick=closeAndSave,modifier=Modifier.size(34.dp)){
                         Icon(Icons.Default.Close,"Сохранить и закрыть",tint=ink)
                     }
                 }

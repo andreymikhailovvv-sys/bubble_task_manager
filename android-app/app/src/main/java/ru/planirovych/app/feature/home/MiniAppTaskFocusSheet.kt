@@ -83,6 +83,10 @@ fun MiniAppTaskFocusSheet(
     onDelete: (String, () -> Unit) -> Unit, onClearError: () -> Unit,
     onOpenAiChat:(String)->Unit,
 ) {
+    if(task.status==TaskStatus.DONE){
+        CompletedTaskDialog(task,dark,busy,error,onBack){onChangeStatus(task.id,TaskStatus.TODO,onBack)}
+        return
+    }
     val c=remember(dark){focusColors(dark)}
     // In the light Mini App, editing and adding use teal; the dark theme keeps purple.
     val utilityAccent=if(dark)c.purple else c.teal
@@ -957,3 +961,38 @@ private fun focusReadableDescription(raw: String): String =
     if(Regex("<[a-zA-Z][^>]*>").containsMatchIn(raw))
         Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString().trimEnd()
     else raw
+
+/** Completed records never mount an editor, so IME, accessibility and back cannot save edits. */
+@Composable
+internal fun CompletedTaskDialog(task:Task,dark:Boolean,busy:Boolean,error:String?,close:()->Unit,restore:()->Unit){
+    val c=focusColors(dark)
+    val plain=remember(task.description){
+        android.text.Html.fromHtml(task.description.orEmpty(),android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+    }
+    Dialog(onDismissRequest=close){
+        Surface(shape=RoundedCornerShape(24.dp),color=c.bg,shadowElevation=8.dp){
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(if(task.parentTaskId==null)"Задача выполнена" else "Подзадача выполнена",
+                        Modifier.weight(1f),color=c.muted,fontSize=13.sp)
+                    NativeSaveCheck(close,dark)
+                    FocusRoundIcon(Icons.Default.Close,c,"Закрыть",close)
+                }
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),
+                    verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Text(task.title,color=c.text,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    task.dueDate?.let{Text(focusRelative(it),color=c.muted)}
+                    if(plain.isNotBlank())Text(plain,color=c.muted)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                        IconButton(enabled=false,onClick={}){Icon(Icons.Default.EventAvailable,"Календарь",tint=c.muted)}
+                        IconButton(enabled=false,onClick={}){Icon(Icons.Default.Settings,"Настройки",tint=c.muted)}
+                        IconButton(enabled=false,onClick={}){Icon(Icons.Default.AttachFile,"Вложения",tint=c.muted)}
+                        IconButton(enabled=false,onClick={}){Icon(Icons.Default.DeleteOutline,"Удалить",tint=c.muted)}
+                    }
+                    error?.let{Text(it,color=c.red)}
+                }
+                Button(onClick=restore,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Вернуть в работу")}
+            }
+        }
+    }
+}

@@ -83,6 +83,7 @@ internal fun NativeGeneralAiChatPage(
     onOpenTaskAi:(String)->Unit={}
 ){
     val state by vm.generalAi.collectAsStateWithLifecycle()
+    val showChatMascot=false
     val wardrobe by vm.mascotWardrobe.collectAsStateWithLifecycle()
     var financeVariant by remember(userId){mutableStateOf(false)}
     var financeMode by remember(userId){mutableStateOf("idle")}
@@ -93,7 +94,7 @@ internal fun NativeGeneralAiChatPage(
     val currentPlannerSkin by rememberUpdatedState(plannerSkin)
     val mascotOpacity by animateFloatAsState(if(mascotLeaving)0f else 1f,tween(180),label="finance mascot swap")
     LaunchedEffect(userId,chatVisible){
-        if(!chatVisible)return@LaunchedEffect
+        if(!showChatMascot || !chatVisible)return@LaunchedEffect
         try{
             vm.financialGesture.collect{gesture->
                 mascotLeaving=true;delay(180)
@@ -556,7 +557,7 @@ internal fun NativeGeneralAiChatPage(
 
                 // Identical animated SVG launcher, floating ABOVE the
                 // unchanged native paperclip / dictation / send composer.
-                if (!isTelegram && thread != null) {
+                if (showChatMascot && !isTelegram && thread != null) {
                     val composerHeight = with(LocalDensity.current) {
                         composerHeightPx.toDp()
                     }
