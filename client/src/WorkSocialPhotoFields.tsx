@@ -85,7 +85,7 @@ export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{val
   {value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
   <div className="work-social-inline"><strong>Характеристики · {value.items.length}/6</strong><button type="button" disabled={disabled||value.items.length>=6} onClick={()=>onChange({...value,items:[...value.items,{icon:'info',label:'',value:''}]})}>＋ Добавить пункт</button></div><small>От 3 до 6 характеристик.</small>
   {value.items.map((item,i)=><div className="work-social-photo-detail" key={i}><div className="work-social-inline"><strong>Пункт {i+1}</strong><button type="button" disabled={disabled||value.items.length<=3} aria-label={'Удалить пункт '+(i+1)} onClick={()=>onChange({...value,items:value.items.filter((_,j)=>j!==i)})}><Trash2 size={15}/></button></div>
-   <label>Иконка<WorkSocialIconPicker kind="passport" disabled={disabled} value={item.icon} onChange={icon=>patch(i,{icon:icon as typeof item.icon})}/></label>
+   <div className="work-social-icon-field"><span>Иконка</span><WorkSocialIconPicker kind="passport" disabled={disabled} value={item.icon} onChange={icon=>patch(i,{icon:icon as typeof item.icon})}/></div>
    <div className="work-social-passport-item"><label>Название<input disabled={disabled} maxLength={48} value={item.label} onChange={e=>patch(i,{label:e.target.value})}/></label><label>Пояснение<input disabled={disabled} maxLength={90} value={item.value} onChange={e=>patch(i,{value:e.target.value})}/></label></div>
   </div>)}
   <div className="work-social-inline"><strong>Интересные факты · {value.facts.length}/3</strong><button type="button" disabled={disabled||value.facts.length>=3} onClick={()=>onChange({...value,facts:[...value.facts,'']})}>＋ Добавить факт</button></div>
@@ -104,7 +104,7 @@ export function GuessPhotoFields({value,onChange,disabled,onUploadDelta}:{value:
   <strong>Три варианта ответа</strong>
   {value.options.map((o,i)=><div className="work-social-photo-detail" key={i}>
    <label>Вариант {i+1}<input disabled={disabled} maxLength={48} value={o.label} onChange={e=>patch(i,{label:e.target.value})}/></label>
-   <label>Иконка<WorkSocialIconPicker kind="guess" disabled={disabled} value={o.icon} onChange={icon=>patch(i,{icon:icon as typeof o.icon})}/></label>
+   <div className="work-social-icon-field"><span>Иконка</span><WorkSocialIconPicker kind="guess" disabled={disabled} value={o.icon} onChange={icon=>patch(i,{icon:icon as typeof o.icon})}/></div>
   </div>)}
  </div>;
 }
