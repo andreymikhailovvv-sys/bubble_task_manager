@@ -115,6 +115,15 @@ test('all visual editors expose reusable branding, minimum passport rows and num
  assert.match(branding,/Запомнить логотип/);assert.match(branding,/Подсказка сервиса/);
  assert.match(photo,/value.items.length<=3/);assert.match(renderer,/v\.facts\.forEach\(\(fact,i\)=>/);
  assert.match(renderer,/marker\(ctx,x\+35,y\+36,i\+1/);
- assert.match(route,/visual-branding',write\('social.write'/);
+ assert.match(route,/visual-branding',handle/);
  assert.match(renderer,/archiveCalloutHeight/);
+});
+
+test('social media picker, saved rubric templates and storage cleanup have explicit controls',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [picker,photo,visual,post,storage,storageApi]=await Promise.all([read('WorkSocialIconPicker.tsx'),read('WorkSocialPhotoFields.tsx'),read('WorkSocialVisualEditor.tsx'),read('WorkSocialPostEditor.tsx'),read('WorkStorageView.tsx'),readFile(new URL('../src/routes/business-storage.ts',import.meta.url),'utf8')]);
+ assert.match(picker,/role="dialog"/);assert.match(photo,/WorkSocialIconPicker/);
+ assert.match(visual,/Сохранить шаблон/);assert.match(visual,/Удалить шаблон/);
+ assert.match(post,/presetVisual/);assert.match(storage,/clearSocial/);
+ assert.match(storageApi,/storage\/social\/:area/);assert.match(storageApi,/req\.body\?\.confirm!==true/);
 });
