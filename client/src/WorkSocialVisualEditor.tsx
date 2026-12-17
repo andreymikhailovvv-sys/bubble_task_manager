@@ -5,7 +5,7 @@ import {emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensure
 
 import WorkSocialBrandingFields from './WorkSocialBrandingFields';
 import WorkCreateDialog from './WorkCreateDialog';
-import {DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields,ArchivePhotoFields,PassportPhotoFields} from './WorkSocialPhotoFields';
+import {DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields,ArchivePhotoFields,PassportPhotoFields,GuessPhotoFields} from './WorkSocialPhotoFields';
 
 export function SocialVisualFields({organizationId,value,onChange,disabled=false,date,showDownload=true,onUploadDelta,onReady}:{organizationId:string;value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean;onUploadDelta?:(delta:number)=>void;onReady?:(ready:boolean)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -16,15 +16,15 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  const [imageLoading,setImageLoading]=useState(false);
 
  const [moving,setMoving]=useState<number|null>(null),[selected,setSelected]=useState<number|null>(null),[cursor,setCursor]=useState('crosshair');
- const drag=useRef<{pointerId:number;index:number;kind:'marker'|'box'|'target';dx:number;dy:number;height?:number}|null>(null);
+ const drag=useRef<{pointerId:number;index:number;kind:'marker'|'detail-target'|'box'|'target';dx:number;dy:number;height?:number}|null>(null);
  const hidden=value.template==='space-details-v1'&&images.photo?detailMarkerPositions(value,images.photo).map((p,i)=>p.visible?null:i+1).filter(n=>n!==null):[];
  const canvasPoint=(e:PointerEvent<HTMLCanvasElement>)=>{const r=e.currentTarget.getBoundingClientRect();return {x:(e.clientX-r.left)*1080/r.width,y:(e.clientY-r.top)*1080/r.height};};
  const detailHits=value.template==='space-details-v1'&&images.photo?detailMarkerPositions(value,images.photo):[];
  const archiveHits=value.template==='space-archive-v1'?value.callouts.map(c=>archiveCalloutGeometry(c,canvas.current?.getContext('2d'))):[];
  const selectedPoint=selected!==null?value.template==='space-details-v1'?detailHits[selected]?.visible?detailHits[selected]:null:value.template==='space-archive-v1'&&archiveHits[selected]?{x:archiveHits[selected].box.x+archiveHits[selected].box.width,y:archiveHits[selected].box.y}:null:null;
- function moveMarker(index:number,x:number,y:number){if(value.template!=='space-details-v1'||!images.photo)return;const frame=detailsPhotoFrame(value.details.length),rect=coveredPhotoRect(images.photo.naturalWidth,images.photo.naturalHeight,frame,value.crop);const point=photoCoordinates(rect,Math.max(frame.x+25,Math.min(frame.x+frame.width-25,x)),Math.max(frame.y+25,Math.min(frame.y+frame.height-25,y)));onChange({...value,details:value.details.map((d,i)=>i===index?{...d,...point}:d)});}
+ function moveMarker(index:number,x:number,y:number,target=false){if(value.template!=='space-details-v1'||!images.photo)return;const frame=detailsPhotoFrame(value.details.length),rect=coveredPhotoRect(images.photo.naturalWidth,images.photo.naturalHeight,frame,value.crop);const point=photoCoordinates(rect,Math.max(frame.x+25,Math.min(frame.x+frame.width-25,x)),Math.max(frame.y+25,Math.min(frame.y+frame.height-25,y)));onChange({...value,details:value.details.map((d,i)=>i===index?target?{...d,...point}:{...d,markerX:point.x,markerY:point.y}:d)});}
  function hit(p:{x:number;y:number}){
-  if(value.template==='space-details-v1'){const index=detailHits.findIndex(h=>h.visible&&Math.hypot(h.x-p.x,h.y-p.y)<=33);return index>=0?{index,kind:'marker' as const,dx:p.x-detailHits[index].x,dy:p.y-detailHits[index].y}:null;}
+  if(value.template==='space-details-v1'){const index=detailHits.findIndex(h=>h.visible&&Math.hypot(h.x-p.x,h.y-p.y)<=33);if(index>=0)return {index,kind:'marker' as const,dx:p.x-detailHits[index].x,dy:p.y-detailHits[index].y};const target=detailHits.findIndex(h=>h.visible&&Math.hypot(h.target.x-p.x,h.target.y-p.y)<=20);return target>=0?{index:target,kind:'detail-target' as const,dx:p.x-detailHits[target].target.x,dy:p.y-detailHits[target].target.y}:null;}
   if(value.template==='space-archive-v1'){
    for(let i=archiveHits.length-1;i>=0;i--){const g=archiveHits[i];if(pointInPhotoFrame(g.box,p.x,p.y))return {index:i,kind:'box' as const,dx:p.x-g.box.x-g.box.width/2,dy:p.y-g.box.y-g.box.height/2,height:g.box.height};}
    for(let i=archiveHits.length-1;i>=0;i--){const g=archiveHits[i];if(Math.hypot(g.target.x-p.x,g.target.y-p.y)<=26)return {index:i,kind:'target' as const,dx:p.x-g.target.x,dy:p.y-g.target.y};}
@@ -37,7 +37,7 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
   if(h){e.preventDefault();setSelected(h.index);setMoving(null);drag.current={pointerId:e.pointerId,...h};e.currentTarget.setPointerCapture(e.pointerId);setCursor('grabbing');return;}
   if(value.template==='space-details-v1'){
    const f=detailsPhotoFrame(value.details.length);if(!pointInPhotoFrame(f,p.x,p.y)){setSelected(null);return;}
-   e.preventDefault();if(moving!==null){moveMarker(moving,p.x,p.y);setSelected(moving);setMoving(null);return;}
+   e.preventDefault();if(moving!==null){moveMarker(moving,p.x,p.y,true);setSelected(moving);setMoving(null);return;}
    if(value.details.length<5){const rect=coveredPhotoRect(images.photo.naturalWidth,images.photo.naturalHeight,f,value.crop),coords=photoCoordinates(rect,Math.max(f.x+25,Math.min(f.x+f.width-25,p.x)),Math.max(f.y+25,Math.min(f.y+f.height-25,p.y)));setSelected(value.details.length);onChange({...value,details:addVisualDetail(value.details,coords.x,coords.y)});}
    else setSelected(null);
   }else if(value.template==='space-archive-v1'){setSelected(null);}
@@ -45,14 +45,14 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  function pointerMove(e:PointerEvent<HTMLCanvasElement>){
   if(disabled)return;const p=canvasPoint(e),d=drag.current;
   if(!d||d.pointerId!==e.pointerId){setCursor(hit(p)?'grab':value.template==='space-details-v1'?'crosshair':'default');return;}
-  if(d.kind==='marker')moveMarker(d.index,p.x-d.dx,p.y-d.dy);
+  if(d.kind==='marker'||d.kind==='detail-target')moveMarker(d.index,p.x-d.dx,p.y-d.dy,d.kind==='detail-target');
   else if(value.template==='space-archive-v1')onChange({...value,callouts:value.callouts.map((c,i)=>i===d.index?{...c,...archiveDragCoordinates(d.kind as 'box'|'target',p.x-d.dx,p.y-d.dy,d.height)}:c)});
  }
  function pointerEnd(e:PointerEvent<HTMLCanvasElement>){if(drag.current?.pointerId!==e.pointerId)return;drag.current=null;setCursor('grab');if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
  function removeSelected(){if(selected===null||disabled)return;if(value.template==='space-details-v1')onChange({...value,details:value.details.filter((_,i)=>i!==selected)});else if(value.template==='space-archive-v1')onChange({...value,callouts:value.callouts.filter((_,i)=>i!==selected)});setSelected(null);setMoving(null);}
- const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
+ const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-guess-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
  const source2=value.template==='space-then-now-v1'?value.nowPhoto:'';
- const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
+ const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-guess-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
  const ready=valid&&imagesReady&&(!value.logo||images.logo?.src===value.logo)&&!imageLoading&&!hidden.length;
  useEffect(()=>{onReady?.(ready);},[ready,onReady]);
  useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2,value.logo]);
@@ -70,7 +70,7 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
     <label>Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label>Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
     <label>Дополнительная информация<input disabled={disabled} maxLength={160} placeholder="Первая космическая скорость" value={value.caption} onChange={e=>onChange({...value,caption:e.target.value})}/><small>{value.caption.length}/160</small></label>
-   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} moving={moving} onMoving={setMoving} onSelected={setSelected}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-archive-v1'?<ArchivePhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} selected={selected} onSelected={setSelected}/>:value.template==='space-passport-v1'?<PassportPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:<>
+   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} moving={moving} onMoving={setMoving} onSelected={setSelected}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-archive-v1'?<ArchivePhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} selected={selected} onSelected={setSelected}/>:value.template==='space-guess-v1'?<GuessPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-passport-v1'?<PassportPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:<>
     <label>Название экспоната / темы<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
     {(['detail1','detail2','detail3'] as const).map((key,i)=><label key={key}>Деталь {i+1}<input disabled={disabled} maxLength={130} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value})}/><small>{value[key].length}/130</small></label>)}
    </>}

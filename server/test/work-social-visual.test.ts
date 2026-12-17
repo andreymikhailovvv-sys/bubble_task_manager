@@ -196,3 +196,24 @@ test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
  assert.deepEqual(socialBranding({brand:123,logo:'bad'}),{brand:'',logo:''});
  assert.equal(socialVisualBrand('АО ВДНХ'),'Центр «Космонавтика и авиация»');
 });
+
+ test('guess rubric validates three options and keeps photo separate',()=>{
+ const draft=emptyVisual('space-guess-v1','Космос');
+ if(draft.template!=='space-guess-v1')throw Error('wrong template');
+ assert.equal(draft.crop?.zoom,2);
+ const input={...draft,photo:jpeg,options:[{icon:'suit' as const,label:'Скафандр'},{icon:'engine' as const,label:'Двигатель'},{icon:'satellite' as const,label:'Спутник'}]};
+ assert.equal(templateForRubric('Угадай по детали')?.id,input.template);
+ assert.equal(socialTemplateFor('Угадай по детали'),input.template);
+ assert.equal(validSpaceVisual(input),true);
+ assert.deepEqual(parseSocialVisual(input,'space-v1','Угадай по детали'),input);
+ assert.equal(parseSocialVisual({...input,options:input.options.slice(0,2)},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,options:[{icon:'invalid',label:'X'},...input.options.slice(1)]},'space-v1'),null);
+ const stored=splitSocialVisual(input);assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),input);
+ });
+ test('detail markers preserve independent normalized coordinates',()=>{
+ const input={...details,details:[{...point,markerX:.6,markerY:.7}]};
+ assert.equal(validSpaceVisual(input),true);
+ assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
+ assert.equal(parseSocialVisual({...input,details:[{...point,markerX:.6}]},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,details:[{...point,markerX:1.2,markerY:.7}]},'space-v1'),null);
+ });
