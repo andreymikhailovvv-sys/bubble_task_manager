@@ -82,6 +82,7 @@ export function SocialVisualDraftDialog({organizationId,initial,date,onApply,onC
  const [value,setValue]=useState(()=>ensurePassportRows(initial)),[uploads,setUploads]=useState(0),[dirty,setDirty]=useState(false),[ready,setReady]=useState(false);
  const [preset,setPreset]=useState(false),[presetBusy,setPresetBusy]=useState(false),[presetError,setPresetError]=useState('');
  const rubric=allVisualTemplates.find(t=>t.id===initial.template)?.rubric??'';
+ useEffect(()=>{if(!dirty)setValue(ensurePassportRows(initial));},[initial,dirty]);
  useEffect(()=>{let active=true;void workSocialApi.template(organizationId,rubric).then(result=>{if(active)setPreset(Boolean(result.visual));}).catch(e=>{if(active)setPresetError(e instanceof Error?e.message:'Не удалось загрузить шаблон');});return()=>{active=false;};},[organizationId,rubric]);
  const togglePreset=async()=>{if(presetBusy||uploads)return;setPresetBusy(true);setPresetError('');try{if(preset){if(!window.confirm('Удалить сохранённый шаблон этой рубрики?'))return;await workSocialApi.deleteTemplate(organizationId,rubric);setPreset(false);}else{if(!validSpaceVisual(value))throw Error('Для шаблона сначала заполните все поля');await workSocialApi.saveTemplate(organizationId,rubric,value);setPreset(true);}}catch(e){setPresetError(e instanceof Error?e.message:'Не удалось сохранить шаблон');}finally{setPresetBusy(false);}};
  const close=()=>{if(!dirty||window.confirm('Закрыть без сохранения изменений макета?'))onClose();};
@@ -98,6 +99,7 @@ export default function WorkSocialVisualEditor({post,organizationId,enabled,canW
  const [photosLoading,setPhotosLoading]=useState(false);
  const [uploads,setUploads]=useState(0),[ready,setReady]=useState(false);
  const editable=canWrite&&enabled&&!photosLoading,valid=validSpaceVisual(value);
+ useEffect(()=>{if(post.visual||dirty||!enabled)return;let active=true;void workSocialApi.template(organizationId,rubric).then(({visual})=>{if(active&&visual?.template===templateId)setValue(ensurePassportRows(visual));}).catch(()=>{});return()=>{active=false;};},[organizationId,post.id,post.visual,dirty,enabled,rubric,templateId]);
  useEffect(()=>{if(!dirty){setValue(fresh());setBaseRevision(post.revision);}},[post.visual,post.revision,dirty,templateId,brand]);
  useEffect(()=>{
   if(!open||dirty||!post.visual||hasPhotoPayload(post.visual))return;
