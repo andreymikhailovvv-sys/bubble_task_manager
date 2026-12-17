@@ -103,8 +103,8 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
                 ((if(tomorrow)1L else 0L)..3L).asSequence()
                     .map { now.toLocalDate().plusDays(it).atTime(clock).atZone(zone) }
                     .first { it.toLocalTime()==clock && it.isAfter(now) }
-            api.updateTask(task.id,buildJsonObject { put("dueDate",next.toInstant().toString()) })
-            postponedCount++
+            api.updateTask(task.id, buildJsonObject { put("dueDate",next.toInstant().toString()) })
+            postponedCount += 1
         }
         return postponedCount
     }
@@ -134,12 +134,14 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
 
     suspend fun loadTaskAttachments(taskId: String) = api.taskAttachments(taskId)
     suspend fun addTaskAttachment(taskId: String, name: String, mime: String, bytes: ByteArray) =
-        api.addTaskAttachment(taskId, buildJsonObject {
-            put("name", name)
-            put("mimeType", mime)
-            put("size", bytes.size)
-            put("contentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
-        })
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            api.addTaskAttachment(taskId, buildJsonObject {
+                put("name", name)
+                put("mimeType", mime)
+                put("size", bytes.size)
+                put("contentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+            })
+        }
     suspend fun removeTaskAttachment(taskId: String, attachmentId: String) {
         api.removeTaskAttachment(taskId, attachmentId)
     }

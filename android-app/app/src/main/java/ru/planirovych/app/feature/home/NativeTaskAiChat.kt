@@ -117,7 +117,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
     val ui by vm.taskAi.collectAsStateWithLifecycle()
     val home by vm.state.collectAsStateWithLifecycle()
     val wardrobe by vm.mascotWardrobe.collectAsStateWithLifecycle()
-    LaunchedEffect(home.user?.id){vm.refreshMascotWardrobe(home.user?.id)}
+    LaunchedEffect(home.user?.id){if(showChatMascot)vm.refreshMascotWardrobe(home.user?.id)}
     val taskTitles=remember(home.tasks){home.tasks.associate{it.id to it.title}}
     val completedTaskIds=remember(home.tasks){
         home.tasks.filter{it.status==TaskStatus.DONE}.map{it.id}.toSet()
@@ -516,7 +516,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                 val composerHeight = with(LocalDensity.current) {
                     composerHeightPx.toDp()
                 }
-                PlanikNativeLauncher(
+                if(showChatMascot)PlanikNativeLauncher(
                     enabled = !busy,
                     dark = dark,
                     skinId = wardrobe?.plannerSkin(home.user?.id) ?: "classic",

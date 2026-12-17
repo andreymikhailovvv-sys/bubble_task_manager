@@ -60,7 +60,13 @@ test('Android overdue list excludes events/reminders and exposes a transient top
   assert.match(screen, /Отложено \$\{notice\.count\} просроченных задач/);
   assert.match(vm, /val count = repository\.postponeOverdue/);
   assert.match(vm, /if \(count > 0\) OverduePostponeNotice/);
-  assert.match(repository, /suspend fun postponeOverdue\(tasks: List<Task>\): Int/);
+  assert.match(repository, /suspend fun postponeOverdue\(tasks: List<Task>, timeZone:String\?/);
+  assert.match(repository, /it.status!=TaskStatus.DONE && it.taskType==TaskType.TASK/);
+  assert.match(repository, /now\.toLocalDate\(\)\.plusDays\(it\)\.atTime\(clock\)\.atZone\(zone\)/);
+  assert.match(repository, /it.toLocalTime\(\)==clock && it.isAfter\(now\)/);
+  assert.match(repository, /now.plusMinutes\(minutes.toLong\(\)\)/);
+  assert.match(screen, /vm.postponeOverdue\(task.id,minutes\)/);
+  assert.match(vm, /mutable.value.user\?\.timeZone,minutes,id!=null && minutes==null/);
   assert.match(repository, /api\.updateTask\(task\.id, buildJsonObject/);
   assert.match(repository, /postponedCount \+= 1/);
   assert.match(repository, /return postponedCount/);

@@ -579,7 +579,7 @@ internal fun NativeRichDescriptionDialog(
                             color=if(dark)Color(0xFFA5B4CA) else Color(0xFF64748B))
                     }
                     NativeSaveCheck(onClick=onClose,dark=dark)
-                    IconButton(onClick=onClose){
+                    IconButton(onClick=onClose,modifier=Modifier.size(34.dp)){
                         Icon(Icons.Default.Close,"Закрыть",tint=ink)
                     }
                 }

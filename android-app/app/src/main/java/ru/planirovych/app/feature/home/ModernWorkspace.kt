@@ -70,7 +70,7 @@ internal data class WorkspaceColors(
     val field: Color, val muted: Color, val text: Color, val secondaryText: Color,
     val purple: Color, val selected: Color, val selectedText: Color,
 )
-private fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark && overview) WorkspaceColors(
+internal fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark && overview) WorkspaceColors(
     panel=Color(0xFF222433), card=Color(0xFF222433), panelBorder=Color.Transparent,
     field=Color(0xFF1C1E2A), muted=Color(0xFF3B3D4C), text=Color(0xFFF7F7FA),
     secondaryText=Color(0xFFAAAAB6), purple=Color(0xFF9B86F2),

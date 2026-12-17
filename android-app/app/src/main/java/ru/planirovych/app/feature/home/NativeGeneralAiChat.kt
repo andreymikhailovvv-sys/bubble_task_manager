@@ -83,7 +83,6 @@ internal fun NativeGeneralAiChatPage(
     onOpenTaskAi:(String)->Unit={}
 ){
     val state by vm.generalAi.collectAsStateWithLifecycle()
-    val showChatMascot=false
     val wardrobe by vm.mascotWardrobe.collectAsStateWithLifecycle()
     var financeVariant by remember(userId){mutableStateOf(false)}
     var financeMode by remember(userId){mutableStateOf("idle")}
@@ -107,7 +106,7 @@ internal fun NativeGeneralAiChatPage(
             }
         }finally{financeVariant=false;financeMode="idle";mascotLeaving=false}
     }
-    LaunchedEffect(userId,chatVisible){if(chatVisible)vm.refreshMascotWardrobe(userId)}
+    LaunchedEffect(userId,chatVisible){if(showChatMascot && chatVisible)vm.refreshMascotWardrobe(userId)}
     val c=remember(dark){chatColors(dark)}
     val context=LocalContext.current
     val planikLauncher = rememberLauncherForActivityResult(
@@ -863,3 +862,6 @@ private fun GeneralAiProjectForm(initial:GeneralAiProject?,
         }
     }
 }
+
+// Keep launcher artwork and gesture support available without covering chat messages.
+internal val showChatMascot=false

@@ -106,8 +106,8 @@ fun MiniAppSubtaskEditorSheet(
             closing=true
             keyboard?.hide()
             scope.launch {
-                launch { closingScale.animateTo(.94f,tween(100)) }
-                closingAlpha.animateTo(0f,tween(100))
+                launch { closingScale.animateTo(.94f,tween(160)) }
+                closingAlpha.animateTo(0f,tween(160))
                 onBack()
             }
         }
@@ -117,9 +117,9 @@ fun MiniAppSubtaskEditorSheet(
         if(!busy && !saving && title.isNotBlank()) {
             if(isNew) {
                 saving=true
-                vm.createChildWithFiles(parent,title.trim(),description.trim(),dueDate,pendingFiles.toList()){
-                    saving=false;after()
-                }
+                val created:()->Unit={saving=false;after()}
+                if(pendingFiles.isEmpty())onCreateSubtask(parent.id,title.trim(),description.trim(),dueDate,created)
+                else vm.createChildWithFiles(parent,title.trim(),description.trim(),dueDate,pendingFiles.toList(),created)
             } else if(task!=null) {
                 val changes=buildJsonObject {
                     if(title.trim()!=task.title)put("title",title.trim())
