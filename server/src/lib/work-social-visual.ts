@@ -10,6 +10,8 @@ export const THEN_NOW_TEMPLATE='space-then-now-v1';
 export const ARCHIVE_TEMPLATE='space-archive-v1';
 export const ARCHIVE_RUBRIC='Архивный кадр';
 export const PASSPORT_TEMPLATE='space-passport-v1';
+export const BIRTHDAY_TEMPLATE='space-birthday-v1';
+export const BIRTHDAY_RUBRIC='День рождения';
 export const PASSPORT_RUBRIC='Паспорт экспоната';
 export const GUESS_TEMPLATE='space-guess-v1';
 export const GUESS_RUBRIC='Угадай по детали';
@@ -22,7 +24,7 @@ export function socialVisualBrand(organizationName:string){
  return /(?:^|[^\p{L}\p{N}])вднх(?:$|[^\p{L}\p{N}])/u.test(socialRubricKey(organizationName))?'Центр «Космонавтика и авиация»':'';
 }
 export function canonicalSocialRubric(rubric:string){return socialRubricKey(rubric)===socialRubricKey(THREE_RUBRIC)?DETAILS_RUBRIC:normalizeSocialRubric(rubric);}
-export function socialTemplateFor(rubric:string){const key=socialRubricKey(canonicalSocialRubric(rubric));return key===socialRubricKey(SPACE_RUBRIC)?SPACE_NUMBER_TEMPLATE:key===socialRubricKey(DETAILS_RUBRIC)?DETAILS_TEMPLATE:key===socialRubricKey(THEN_NOW_RUBRIC)?THEN_NOW_TEMPLATE:key===socialRubricKey(ARCHIVE_RUBRIC)?ARCHIVE_TEMPLATE:key===socialRubricKey(PASSPORT_RUBRIC)?PASSPORT_TEMPLATE:key===socialRubricKey(GUESS_RUBRIC)?GUESS_TEMPLATE:null;}
+export function socialTemplateFor(rubric:string){const key=socialRubricKey(canonicalSocialRubric(rubric));return key===socialRubricKey(SPACE_RUBRIC)?SPACE_NUMBER_TEMPLATE:key===socialRubricKey(DETAILS_RUBRIC)?DETAILS_TEMPLATE:key===socialRubricKey(THEN_NOW_RUBRIC)?THEN_NOW_TEMPLATE:key===socialRubricKey(ARCHIVE_RUBRIC)?ARCHIVE_TEMPLATE:key===socialRubricKey(PASSPORT_RUBRIC)?PASSPORT_TEMPLATE:key===socialRubricKey(BIRTHDAY_RUBRIC)?BIRTHDAY_TEMPLATE:key===socialRubricKey(GUESS_RUBRIC)?GUESS_TEMPLATE:null;}
 export const SPACE_BRAND='Центр «Космонавтика и авиация»';
 export const MAX_VISUAL_LOGO_LENGTH=160000;
 export function isSocialLogo(value:unknown):value is string{
@@ -43,7 +45,7 @@ export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;t
 export type SocialArchiveCallout={text:string;x:number;y:number;targetX:number;targetY:number};
 export type SpaceArchiveVisual=CommonVisual&{template:typeof ARCHIVE_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;year:string;callouts:SocialArchiveCallout[];description:string};
 export type SocialPassportIcon=typeof PASSPORT_ICONS[number];
-export type SpacePassportVisual=CommonVisual&{template:typeof PASSPORT_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;items:{icon:SocialPassportIcon;label:string;value:string}[];facts:string[]};
+export type SpacePassportVisual=CommonVisual&{template:typeof PASSPORT_TEMPLATE|typeof BIRTHDAY_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;items:{icon:SocialPassportIcon;label:string;value:string}[];facts:string[]};
 export type SpaceGuessVisual=CommonVisual&{template:typeof GUESS_TEMPLATE;photo:string;crop?:SocialPhotoCrop;ripple?:boolean;question:string;options:{icon:typeof GUESS_ICONS[number];label:string}[]};
 export type SocialVisual=SpaceGuessVisual|SpaceNumberVisual|SpaceThreeVisual|SpaceDetailsVisual|SpaceThenNowVisual|SpaceArchiveVisual|SpacePassportVisual;
 export function isSocialPhoto(value:unknown):value is string{
@@ -125,7 +127,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   }
   return {template:GUESS_TEMPLATE,photo:v.photo,question,options,...common,...(typeof v.ripple==='boolean'?{ripple}:{}),...(crop?{crop}:{})};
  }
- if(v.template===PASSPORT_TEMPLATE){
+ if(v.template===PASSPORT_TEMPLATE||v.template===BIRTHDAY_TEMPLATE){
   const title=field('title',90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
   if(title===null||crop===null||!isSocialPhoto(v.photo)||!Array.isArray(v.items)||v.items.length<3||v.items.length>6||!Array.isArray(v.facts)||v.facts.length<1||v.facts.length>3)return null;
   const items:SpacePassportVisual['items']=[];
@@ -137,7 +139,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
    items.push({icon:icon as SocialPassportIcon,label:label.trim(),value:value.trim()});
   }
   if(!v.facts.every(f=>validText(f,150)))return null;
-  return {template:PASSPORT_TEMPLATE,photo:v.photo,title,items,facts:(v.facts as string[]).map(f=>f.trim()),...common,...(crop?{crop}:{})};
+  return {template:v.template,photo:v.photo,title,items,facts:(v.facts as string[]).map(f=>f.trim()),...common,...(crop?{crop}:{})};
  }
  if(v.template===SPACE_THREE_TEMPLATE){
   const title=field('title',90,true),detail1=field('detail1',130,true),detail2=field('detail2',130,true),detail3=field('detail3',130,true);
@@ -153,14 +155,14 @@ export function splitSocialVisual(input:SocialVisual){
  const {logo,...rest}=input;
  const visual=logo?{...rest,logo:''}:rest;
  const logoPayload=logo?{logo}:{};
- if(visual.template===DETAILS_TEMPLATE||visual.template===ARCHIVE_TEMPLATE||visual.template===PASSPORT_TEMPLATE||visual.template===GUESS_TEMPLATE)return {visual:{...visual,photo:''},photos:{photo:visual.photo,...logoPayload}};
+ if(visual.template===DETAILS_TEMPLATE||visual.template===ARCHIVE_TEMPLATE||visual.template===PASSPORT_TEMPLATE||visual.template===BIRTHDAY_TEMPLATE||visual.template===GUESS_TEMPLATE)return {visual:{...visual,photo:''},photos:{photo:visual.photo,...logoPayload}};
  if(visual.template===THEN_NOW_TEMPLATE)return {visual:{...visual,thenPhoto:'',nowPhoto:''},photos:{thenPhoto:visual.thenPhoto,nowPhoto:visual.nowPhoto,...logoPayload}};
  return {visual,photos:logo?{logo}:null};
 }
 export function hydrateSocialVisual(visual:unknown,photos:unknown){
  if(!visual||typeof visual!=='object'||Array.isArray(visual)||!photos||typeof photos!=='object'||Array.isArray(photos))return visual;
  const v=visual as Record<string,unknown>,p=photos as Record<string,unknown>,common=isSocialLogo(p.logo)?{logo:p.logo}:{};
- if(v.template===DETAILS_TEMPLATE||v.template===ARCHIVE_TEMPLATE||v.template===PASSPORT_TEMPLATE||v.template===GUESS_TEMPLATE)return {...v,...common,photo:typeof p.photo==='string'?p.photo:''};
+ if(v.template===DETAILS_TEMPLATE||v.template===ARCHIVE_TEMPLATE||v.template===PASSPORT_TEMPLATE||v.template===BIRTHDAY_TEMPLATE||v.template===GUESS_TEMPLATE)return {...v,...common,photo:typeof p.photo==='string'?p.photo:''};
  if(v.template===THEN_NOW_TEMPLATE)return {...v,...common,thenPhoto:typeof p.thenPhoto==='string'?p.thenPhoto:'',nowPhoto:typeof p.nowPhoto==='string'?p.nowPhoto:''};
  return {...v,...common};
 }

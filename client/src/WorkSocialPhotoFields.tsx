@@ -6,6 +6,7 @@ import {addVisualDetail,compressVisualPhoto,defaultPhotoCrop,passportIcons,guess
 type Details=Extract<WorkSocialVisual,{template:'space-details-v1'}>;
 type Archive=Extract<WorkSocialVisual,{template:'space-archive-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
+type Passport=Extract<WorkSocialVisual,{template:'space-passport-v1'|'space-birthday-v1'}>;
 
 function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -75,7 +76,7 @@ export function ArchivePhotoFields({value,onChange,disabled,onUploadDelta,select
  </div>;
 }
 
-export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Extract<WorkSocialVisual,{template:'space-passport-v1'}>;onChange:(v:Extract<WorkSocialVisual,{template:'space-passport-v1'}>)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+export function PassportPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Passport;onChange:(v:Passport)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
  const patch=(i:number,data:Partial<(typeof value.items)[number]>)=>onChange({...value,items:value.items.map((item,j)=>i===j?{...item,...data}:item)});
  return <div className="work-social-photo-fields">
   <label>Название экспоната<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
