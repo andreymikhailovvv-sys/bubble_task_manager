@@ -19,18 +19,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import ru.planirovych.app.core.network.NetworkModule
-import ru.planirovych.app.data.model.Task
-import ru.planirovych.app.data.model.Habit
+import androidx.lifecycle.repeatOnLifecycle
 
 @Serializable
 data class PlannerAchievementItem(val key:String="",val title:String="",val target:Int=1,val value:Int=0)
 @Serializable
-data class PlannerAchievementProgress(val level:Int=1,val tasks:Int=0,val subtasks:Int=0,val habitStreak:Int=0,val items:List<PlannerAchievementItem> = emptyList(),val finished:Boolean=false)
+data class PlannerAchievementProgress(val level:Int=1,val tasks:Int=0,val subtasks:Int=0,val habitStreak:Int=0,val items:List<PlannerAchievementItem> = emptyList(),val finished:Boolean=false,
+    val levels:List<AchievementLevel> = emptyList(),val activatedAt:String="")
+@Serializable data class AchievementLevel(val level:Int,val title:String,val items:List<PlannerAchievementItem>,
+    val rewards:List<LevelReward> = emptyList())
+@Serializable data class LevelReward(val variant:String,val kind:String,val name:String)
 
 @Composable
 internal fun NativeSaveCheck(onClick:()->Unit,dark:Boolean,enabled:Boolean=true){
     val green=if(dark)Color(0xFF69DEA1) else Color(0xFF16834E)
-    IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(40.dp)){
+    IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(34.dp)){
         Box(Modifier.size(34.dp).background(green.copy(alpha=.13f),CircleShape),contentAlignment=Alignment.Center){
             Icon(Icons.Default.Check,"Сохранить",tint=if(enabled)green else green.copy(alpha=.4f),modifier=Modifier.size(23.dp))
         }
@@ -39,24 +42,12 @@ internal fun NativeSaveCheck(onClick:()->Unit,dark:Boolean,enabled:Boolean=true)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:List<Habit>,colors:WorkspaceColors,dark:Boolean,active:Boolean,refreshing:Boolean){
-    val context=LocalContext.current
-    val api=remember(context){NetworkModule.api(context)}
-    var progress by remember(userId){mutableStateOf<PlannerAchievementProgress?>(null)}
-    var failed by remember(userId){mutableStateOf(false)}
-    var expanded by remember(userId){mutableStateOf(false)}
-    var retry by remember(userId){mutableIntStateOf(0)}
-    LaunchedEffect(userId,tasks,habits,active,refreshing,retry){
-        if(userId==null || !active || refreshing)return@LaunchedEffect
-        while(true){
-            try{progress=api.plannerAchievements();failed=false}
-            catch(e:CancellationException){throw e}
-            catch(e:Exception){failed=true}
-            delay(30000)
-        }
-    }
+internal fun NativePlannerAchievements(model:PlannerMilestones,colors:WorkspaceColors){
+    val progress=model.progress
+    val failed=model.failed
+    var expanded by remember(model){mutableStateOf(false)}
     val levelTitle=if(progress?.finished==true) "Все достижения выполнены" else "Уровень ${progress?.level ?: 1}"
-    Surface(Modifier.fillMaxWidth().clickable{expanded=true},shape=RoundedCornerShape(20.dp),color=colors.card,
+    Surface(Modifier.fillMaxWidth().clickable{expanded=true},shadowElevation=4.dp,shape=RoundedCornerShape(20.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)){
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -67,6 +58,7 @@ internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:Li
                 Icon(Icons.Default.ChevronRight,null,tint=colors.purple)
             }
             AchievementBars(progress,colors)
+            StrikeRow(model.strike,colors)
             if(failed)Text("Не удалось обновить прогресс",color=colors.secondaryText,fontSize=12.sp)
         }
     }
@@ -75,9 +67,10 @@ internal fun NativePlannerAchievements(userId:String?,tasks:List<Task>,habits:Li
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=32.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
             Text("Достижения · $levelTitle",fontSize=22.sp,fontWeight=FontWeight.Bold,color=colors.text)
             AchievementBars(progress,colors)
+            StrikeRow(model.strike,colors)
             Text(if(progress?.finished==true) "Вы прошли все десять уровней." else "Учитываются новые выполнения после открытия уровня. Непрерывная серия привычки переносится между уровнями.",color=colors.secondaryText,fontSize=13.sp)
             Text("За каждое достижение начисляется рейтинг один раз. После трёх достижений автоматически открывается следующий уровень.",color=colors.text,fontSize=14.sp)
-            if(failed)TextButton(onClick={retry++}){Text("Повторить")}
+            if(failed)TextButton(onClick={model.retry++}){Text("Повторить")}
         }
     }
 }
@@ -99,5 +92,202 @@ private fun AchievementBars(progress:PlannerAchievementProgress?,colors:Workspac
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(accent,CircleShape))
             }
         }
+    }
+}
+
+@Serializable data class StrikeDay(val key:String,val qualified:Boolean)
+@Serializable data class StrikeStatus(val userId:String,val today:String,val qualified:Boolean,val streak:Int,val days:List<StrikeDay>,val checkpoint:Int?=null,val daysUntil:Int?=null)
+@Serializable data class Reward(val id:String,val scope:String,val bonus:Int)
+@Serializable data class HabitReward(val id:String,val title:String)
+@Serializable data class PlannerRewards(val userId:String,val rewards:List<Reward>,val habitCompletions:List<HabitReward> = emptyList())
+@Serializable data class GoalStep(val status:String)
+@Serializable data class GoalSnapshot(val id:String,val title:String,val kind:String,val count:Int=0,val target:Int?=null,val tasks:List<GoalStep> = emptyList()){
+    fun finished()=if(kind=="quantity")count>=(target?:Int.MAX_VALUE) else tasks.isNotEmpty() && tasks.all{it.status=="DONE"}
+}
+
+internal class PlannerMilestones {
+    var progress by mutableStateOf<PlannerAchievementProgress?>(null)
+    var strike by mutableStateOf<StrikeStatus?>(null)
+    var failed by mutableStateOf(false)
+    var retry by mutableIntStateOf(0)
+    var unfinishedGoals:Set<String>?=null
+    var score:Double?=null
+    val queue=mutableStateListOf<PlannerNotice>()
+}
+internal data class PlannerNotice(val title:String,val detail:String,val symbol:String,val manual:Boolean=false,
+    val level:AchievementLevel?=null,val strike:StrikeStatus?=null,
+    val before:Int=0,val after:Int=1,val total:Int=1)
+
+@Composable
+private fun StrikeRow(status:StrikeStatus?,colors:WorkspaceColors){
+    Row(verticalAlignment=Alignment.CenterVertically){
+        Text("Ударный режим",Modifier.weight(1f),fontWeight=FontWeight.Bold,color=colors.text)
+        Text(status?.let{"🔥 ${it.streak} дн. подряд"}?:"—",color=colors.secondaryText,fontSize=12.sp)
+    }
+    if(status!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+        status.days.forEach{day->
+            val label=remember(day.key){runCatching{java.time.LocalDate.parse(day.key).dayOfWeek
+                .getDisplayName(java.time.format.TextStyle.SHORT,java.util.Locale("ru"))}.getOrDefault("·")}
+            Box(Modifier.size(30.dp).background(if(day.qualified)Color(0xFF16834E) else colors.muted,CircleShape),
+                contentAlignment=Alignment.Center){
+                Text(if(day.key==status.today && day.qualified)"✓" else label,fontSize=11.sp,color=if(day.qualified)Color.White else colors.secondaryText)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMilestones{
+    val user=state.user
+    val model=remember(user?.id){PlannerMilestones()}
+    if(user==null)return model
+    val context=LocalContext.current
+    val api=remember(context){NetworkModule.api(context)}
+    val seen=remember(user.id){context.getSharedPreferences("planner-rewards-"+user.id,0)}
+    fun enqueue(key:String,notice:PlannerNotice){
+        if(!seen.contains(key)){
+            seen.edit().putBoolean(key,true).apply()
+            model.queue.add(notice)
+        }
+    }
+    LaunchedEffect(user.efficiencyScore,model){
+        val old=model.score
+        model.score=user.efficiencyScore
+        if(old!=null)listOf(30,50,100).filter{old<it && user.efficiencyScore>=it}.forEach{
+            enqueue("rating-$it",PlannerNotice("Новый рубеж","Рейтинг достиг $it%","⭐"))
+        }
+    }
+    val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model,state.tasks,state.habits,model.retry,lifecycle){
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+        suspend fun refresh(action:suspend ()->Unit){
+            try{action()}catch(e:CancellationException){throw e}catch(_:Exception){ /* retry on next poll */ }
+        }
+        while(true){
+            refresh{
+                val previous=model.progress
+                val next=try{api.plannerAchievements()}catch(e:Exception){model.failed=true;throw e}
+                model.progress=next
+                model.failed=false
+                if(previous!=null){
+                    if(next.level>previous.level || next.finished && !previous.finished){
+                        val level=next.levels.find{it.level==previous.level}
+                        enqueue("level-${previous.level}",PlannerNotice("Уровень ${previous.level} пройден!",
+                            level?.title?:"Все испытания пройдены","🏆",manual=true,level=level))
+                    }else if(previous.level==next.level && previous.activatedAt==next.activatedAt){
+                        next.items.forEach{item->
+                            val old=previous.items.find{it.key==item.key && it.target==item.target}
+                            if(old!=null && item.value>old.value && old.value<item.target){
+                                val value=item.value.coerceAtMost(item.target)
+                                enqueue("achievement-${next.level}-${item.key}-$value",
+                                    PlannerNotice(if(value==item.target)"Новое достижение" else "Прогресс достижения",
+                                        item.title,"🏅",before=old.value,after=value,total=item.target))
+                            }
+                        }
+                    }
+                }
+            }
+            refresh{
+                val status=api.plannerStrike()
+                if(status.userId==user.id){
+                    model.strike=status
+                    if(status.qualified)enqueue("strike-"+status.today,PlannerNotice("Ударный режим","Вы сегодня эффективны, так держать!","🔥",true,strike=status))
+                }
+            }
+            refresh{
+                val result=api.plannerRewards()
+                if(result.userId==user.id){
+                    result.habitCompletions.forEach{enqueue("habit-"+it.id,PlannerNotice("Привычка выполнена!",it.title,"✅"))}
+                    result.rewards.forEach{enqueue("tasks-"+it.id,PlannerNotice(
+                        if(it.scope=="daily")"План на сегодня выполнен!" else "Все задачи выполнены!",
+                        "+${it.bonus} к рейтингу","🎁"))}
+                }
+            }
+            refresh{
+                val allGoals=api.plannerGoals()
+                val goals=allGoals.filter{it.finished()}
+                val previous=model.unfinishedGoals
+                if(previous!=null)goals.filter{it.id in previous}.forEach{enqueue("goal-"+it.id,PlannerNotice("Цель достигнута!",it.title,"🎯"))}
+                model.unfinishedGoals=allGoals.filterNot{it.finished()}.map{it.id}.toSet()
+            }
+            delay(30000)
+        }
+        }
+    }
+    val notice=model.queue.firstOrNull()
+    if(notice!=null && state.completionNotice==null && !state.taskBusy)key(notice){
+        val animation=remember{androidx.compose.animation.core.Animatable(0f)}
+        val fill=remember{androidx.compose.animation.core.Animatable(0f)}
+        val ink=if(dark)Color.White else Color(0xFF19233A)
+        val rows=notice.level?.items.orEmpty()
+        val dismiss:()->Unit={if(model.queue.firstOrNull()===notice)model.queue.removeAt(0)}
+        LaunchedEffect(notice){
+            fill.animateTo(1f,androidx.compose.animation.core.tween(540*rows.size.coerceAtLeast(1)))
+            animation.animateTo(1f,androidx.compose.animation.core.tween(750))
+            if(!notice.manual){delay(2800);dismiss()}
+        }
+        androidx.compose.ui.window.Dialog(onDismissRequest={if(!notice.manual)dismiss()}){
+            Surface(shape=RoundedCornerShape(26.dp),color=if(dark)Color(0xFF252837) else Color.White,shadowElevation=12.dp){
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    IconButton(onClick=dismiss,modifier=Modifier.align(Alignment.End)){
+                        Icon(Icons.Default.Close,"Закрыть",tint=ink)
+                    }
+                    Box(Modifier.fillMaxWidth().height(98.dp),contentAlignment=Alignment.Center){
+                        Canvas(Modifier.fillMaxSize()){
+                            val t=animation.value
+                            if(t<=0f)return@Canvas
+                            repeat(if(notice.strike?.checkpoint!=null)56 else 32){i->
+                                val angle=i*Math.PI/16
+                                val radius=size.minDimension*t*(.55f+i%3*.15f)
+                                drawCircle(if(i%2==0)Color(0xFF9068EF) else Color(0xFFFFB545),4.dp.toPx()*(1-t),
+                                    center+androidx.compose.ui.geometry.Offset(kotlin.math.cos(angle).toFloat()*radius,kotlin.math.sin(angle).toFloat()*radius))
+                            }
+                        }
+                        Text(notice.symbol,fontSize=(27+28*animation.value).sp)
+                    }
+                    Text(notice.title,fontWeight=FontWeight.Bold,fontSize=20.sp,color=if(dark)Color.White else Color(0xFF19233A))
+                    Text(notice.detail,maxLines=4,color=if(dark)Color(0xFFCBC5EF) else Color(0xFF534975))
+                    if(notice.strike!=null){
+                        StrikeRow(notice.strike,workspaceColors(dark))
+                        val days=notice.strike.daysUntil
+                        if(notice.strike.checkpoint!=null)Text("Новый рекорд серии · ${notice.strike.checkpoint} дн.",color=ink)
+                        else if(days!=null)Text("До следующего рубежа · $days дн.",color=ink)
+                    }else if(rows.isNotEmpty()){
+                        rows.forEachIndexed{index,item->
+                            val fraction=(fill.value*rows.size-index).coerceIn(0f,1f)
+                            Text(item.title,color=ink,fontSize=13.sp)
+                            NoticeProgress(fraction)
+                        }
+                        androidx.compose.animation.AnimatedVisibility(visible=fill.value>=1f){
+                            Column{
+                                notice.level?.rewards.orEmpty().forEach{reward->
+                                    val owner=if(reward.variant=="economic")"Экономыч" else "Планик"
+                                    val kind=if(reward.kind=="skin")"образ" else "аксессуар"
+                                    Text("$owner · $kind · ${reward.name}",color=ink,fontSize=14.sp)
+                                }
+                            }
+                        }
+                    }else{
+                        val value=notice.before+(notice.after-notice.before)*fill.value
+                        NoticeProgress(value/notice.total.coerceAtLeast(1))
+                        if(notice.total>1)Text("${value.toInt()} / ${notice.total}",color=ink)
+                    }
+                }
+            }
+        }
+    }
+    return model
+}
+
+@Composable
+private fun NoticeProgress(value:Float){
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Box(Modifier.weight(1f).height(7.dp).background(Color(0x337A62E5),CircleShape)){
+            Box(Modifier.fillMaxWidth(value.coerceIn(0f,1f)).fillMaxHeight().background(
+                if(value>=1f)Color(0xFF32AD75) else Color(0xFF8962E7),CircleShape))
+        }
+        if(value>=1f)Icon(Icons.Default.Check,"Выполнено",tint=Color(0xFF32AD75))
+        else Spacer(Modifier.size(24.dp))
     }
 }

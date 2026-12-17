@@ -29,6 +29,9 @@ interface PlanirovychApi {
     @PATCH("api/spheres/{id}") suspend fun updateSphere(@Path("id") id:String,@Body payload:JsonObject): Sphere
     @DELETE("api/spheres/{id}") suspend fun deleteSphere(@Path("id") id:String): OkResponse
     @GET("api/tasks") suspend fun tasks(): List<Task>
+    @GET("api/planner/strike") suspend fun plannerStrike(): ru.planirovych.app.feature.home.StrikeStatus
+    @GET("api/planner/task-completion-rewards") suspend fun plannerRewards(): ru.planirovych.app.feature.home.PlannerRewards
+    @GET("api/goals") suspend fun plannerGoals(): List<ru.planirovych.app.feature.home.GoalSnapshot>
     @GET("api/planner/achievements") suspend fun plannerAchievements(): ru.planirovych.app.feature.home.PlannerAchievementProgress
     @POST("api/ai/parse-recurrence")
     suspend fun parseRecurrence(@Body payload: JsonObject): RecurrenceParseResponse

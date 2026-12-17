@@ -77,10 +77,16 @@ fun MiniAppSubtaskEditorSheet(
 ) {
     val c=remember(dark){childColors(dark)}
     val ctx=LocalContext.current
+    if(task!=null && task.status==TaskStatus.DONE){
+        CompletedTaskDialog(task,dark,busy,error,onBack){onChangeStatus(task.id,TaskStatus.TODO,onBack)}
+        return
+    }
     val vmState by vm.state.collectAsStateWithLifecycle()
     val scope=rememberCoroutineScope()
     val key=task?.id ?: "new-"+parent.id
     val isNew=task==null
+    val pendingFiles=remember(key){mutableStateListOf<TaskCreationFile>()}
+    var readingFile by remember(key){mutableStateOf(false)}
     val titleFocus=remember(key){FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
     var title by remember(key){mutableStateOf(task?.title.orEmpty())}
@@ -111,9 +117,9 @@ fun MiniAppSubtaskEditorSheet(
         if(!busy && !saving && title.isNotBlank()) {
             if(isNew) {
                 saving=true
-                onCreateSubtask(parent.id,title.trim(),description.trim(),dueDate){
-                    saving=false;after()
-                }
+                val created:()->Unit={saving=false;after()}
+                if(pendingFiles.isEmpty())onCreateSubtask(parent.id,title.trim(),description.trim(),dueDate,created)
+                else vm.createChildWithFiles(parent,title.trim(),description.trim(),dueDate,pendingFiles.toList(),created)
             } else if(task!=null) {
                 val changes=buildJsonObject {
                     if(title.trim()!=task.title)put("title",title.trim())
@@ -147,20 +153,15 @@ fun MiniAppSubtaskEditorSheet(
     }
     LaunchedEffect(task?.id){task?.id?.let(vm::loadTaskAttachments)}
     val filePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null && task!=null)scope.launch{
+        if(uri!=null)scope.launch{
+            readingFile=true
             try{
-                val file=withContext(Dispatchers.IO){
-                    val bytes=ctx.contentResolver.openInputStream(uri)?.use{it.readBytes()}
-                        ?: throw IllegalStateException("Не удалось открыть файл")
-                    val name=ctx.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),
-                        null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}
-                        ?.takeIf{it.isNotBlank()} ?: "Вложение"
-                    Triple(name,ctx.contentResolver.getType(uri) ?: "application/octet-stream",bytes)
-                }
-                vm.uploadTaskAttachment(task.id,file.first,file.second,file.third)
+                val file=withContext(Dispatchers.IO){readCreationFile(ctx,uri)}
+                if(task==null)pendingFiles.add(file)
+                else vm.uploadTaskAttachment(task.id,file.name,file.mime,file.bytes)
             }catch(cause:Throwable){
                 Toast.makeText(ctx,cause.message ?: "Не удалось прочитать файл",Toast.LENGTH_LONG).show()
-            }
+            }finally{readingFile=false}
         }
     }
     Dialog(
@@ -205,7 +206,7 @@ fun MiniAppSubtaskEditorSheet(
                     Column(Modifier.weight(1f,fill=false)
                         .verticalScroll(rememberScrollState())
                         .padding(start=16.dp,end=16.dp,top=18.dp,bottom=4.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     BasicTextField(value=title,onValueChange={title=it;onClearError()},
                         modifier=Modifier.weight(1f)
@@ -236,7 +237,7 @@ fun MiniAppSubtaskEditorSheet(
                             }
                         }
                     }
-                    NativeSaveCheck(onClick={if(title.isNotBlank())saveThen(animatedClose)},dark=dark,enabled=!busy && title.isNotBlank())
+                    if(!isNew)NativeSaveCheck(onClick={if(title.isNotBlank())saveThen(animatedClose)},dark=dark,enabled=!busy && title.isNotBlank())
                     ChildRoundIcon(Icons.Default.Close,c,"Сохранить и закрыть"){
                         if(isNew || title.isBlank())animatedClose() else saveThen(animatedClose)
                     }
@@ -311,8 +312,15 @@ fun MiniAppSubtaskEditorSheet(
                             fontWeight=FontWeight.SemiBold,
                             color=if(dark)c.ink else c.teal)
                     }
-                    if(task!=null)ChildRoundIcon(Icons.Default.AttachFile,c,"Прикрепить файл"){
+                    ChildRoundIcon(Icons.Default.AttachFile,c,"Прикрепить файл"){
                         filePicker.launch(arrayOf("*/*"))
+                    }
+                }
+                if(readingFile)LinearProgressIndicator(Modifier.fillMaxWidth())
+                pendingFiles.forEachIndexed{index,file->
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(file.name,Modifier.weight(1f),color=c.ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        IconButton(onClick={pendingFiles.removeAt(index)}){Icon(Icons.Default.Close,"Убрать файл")}
                     }
                 }
                 if(task!=null && vmState.attachmentTaskId==task.id){
@@ -352,7 +360,7 @@ fun MiniAppSubtaskEditorSheet(
                         if(isNew){
                             ChildAction("Создать подзадачу",Icons.Default.Add,Color(0xFF059669),
                                 Modifier.fillMaxWidth(),
-                                enabled=!busy && title.isNotBlank() && !saving){
+                                enabled=!busy && !readingFile && title.isNotBlank() && !saving){
                                 saveThen(animatedClose)
                             }
                         }else if(task!=null){

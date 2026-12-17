@@ -288,7 +288,7 @@ internal fun EcoEditorSheet(
                         }
                         EcoInput("Название",value("title"),colors,160,
                             placeholder="Что купили или получили") {change("title",it)}
-                        EcoInput("Сумма, ₽",value("amount"),colors,240,
+                        EcoInput("Сумма, ₽",value("amount"),colors,240,decimal=true,
                             placeholder="0,00 или 1 000 + 200"){change("amount",it)}
                         if(ecoIsExpression(value("amount")))Text(
                             runCatching{"= "+ecoRubles(ecoCalculateMoney(value("amount")))}.getOrDefault("Введите корректное выражение"),

@@ -114,7 +114,7 @@ internal class PlanikAssistantPanel(
     private var mascotJob:Job?=null
     private var mascotMode="idle"
     private var mascotFloat:ObjectAnimator?=null
-    private var progressView:ProgressSegments?=null
+    private var thinking=false
     private val markdown by lazy { Markwon.builder(context).usePlugin(TablePlugin.create(context)).build() }
     private val body=LinearLayout(context).apply {
         orientation=LinearLayout.VERTICAL
@@ -123,6 +123,27 @@ internal class PlanikAssistantPanel(
     // Intercept a vertical sheet drag only after touch slop. The original
     // child receives CANCEL, so buttons/links cannot fire on a swipe.
     private val panel:LinearLayout=object:LinearLayout(context) {
+        private val edge=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style=Paint.Style.STROKE
+            strokeWidth=resources.displayMetrics.density*1.5f
+        }
+        private val rotation=android.graphics.Matrix()
+        override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
+            super.onSizeChanged(w,h,oldw,oldh)
+            edge.shader=android.graphics.SweepGradient(w/2f,h/2f,
+                intArrayOf(0x00a99bff,0x99a99bff.toInt(),0xff8ee8e6.toInt(),0x008ee8e6,0x00a99bff),
+                floatArrayOf(0f,48f/360f,73f/360f,118f/360f,1f))
+        }
+        override fun dispatchDraw(canvas:Canvas){
+            super.dispatchDraw(canvas)
+            if(!thinking || !isShown)return
+            rotation.setRotate(25f+SystemClock.uptimeMillis()%4000L*.09f,width/2f,height/2f)
+            edge.shader?.setLocalMatrix(rotation)
+            val pad=edge.strokeWidth/2
+            val radius=dp(28).toFloat()-pad
+            canvas.drawRoundRect(pad,pad,width-pad,height-pad,radius,radius,edge)
+            postInvalidateOnAnimation()
+        }
         private val slop=ViewConfiguration.get(context).scaledTouchSlop
         private var startX=0f
         private var startY=0f
@@ -307,7 +328,9 @@ internal class PlanikAssistantPanel(
                 chrome+=child.measuredHeight+(margins?.topMargin?:0)+(margins?.bottomMargin?:0)
             }
         }
-        responseFooter?.let { footer ->
+        for(index in 0 until body.childCount){
+            val footer=body.getChildAt(index)
+            if(footer is ScrollView)continue
             val margins=footer.layoutParams as? ViewGroup.MarginLayoutParams
             chrome+=footer.measuredHeight+(margins?.topMargin?:0)+(margins?.bottomMargin?:0)
         }
@@ -372,7 +395,7 @@ internal class PlanikAssistantPanel(
 
     private fun header(title:String,account:String?) {
         stopMascot()
-        progressView=null
+        thinking=false
         responseContent=null
         responseFooter=null
         panel.removeAllViews()
@@ -495,7 +518,8 @@ internal class PlanikAssistantPanel(
         addMascot("thinking",compact=true)
         status=label("Распознаю запрос…",17f)
         body.addView(status,LinearLayout.LayoutParams(-1,dp(34)))
-        progressView=ProgressSegments(context).also { body.addView(it,LinearLayout.LayoutParams(-1,dp(18))) }
+        thinking=true
+        panel.invalidate()
     }
 
     private fun requiresChat(response:JsonObject):Boolean {
@@ -646,17 +670,27 @@ internal class PlanikAssistantPanel(
             fail("Запись слишком короткая. Вызовите Планика ещё раз.")
             return
         }
+        submitQuestion(invocation,token,output,duration)
+    }
+
+    private fun submitQuestion(invocation:PlanikSystemAssistant.Invocation,token:Int,
+        output:java.io.File?=null,duration:Double=0.0,typed:String?=null){
+        if(!valid(token)){output?.delete();return}
         header("Планик",invocation.account)
         addProgress()
+        if(typed!=null)updateProgress("analyzing_request")
         work=scope?.launch {
             try {
-                val bytes=withContext(Dispatchers.IO) {
-                    require(output.length() in 100L..6L*1024*1024){"Запись слишком большая"}
-                    output.readBytes()
-                }
                 check(stillSelected(invocation) && repository.establishSession().id==invocation.account)
                 if(!valid(token))return@launch
-                val question=repository.transcribeVoice(bytes,duration.coerceAtMost(120.0))
+                val question=typed ?: run {
+                    val audio=requireNotNull(output)
+                    val bytes=withContext(Dispatchers.IO){
+                        require(audio.length() in 100L..6L*1024*1024){"Запись слишком большая"}
+                        audio.readBytes()
+                    }
+                    repository.transcribeVoice(bytes,duration.coerceAtMost(120.0))
+                }
                 if(!valid(token))return@launch
                 body.addView(label(question,14f,0xffc7c4dd.toInt()).apply {
                     gravity=Gravity.START;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
@@ -703,6 +737,25 @@ internal class PlanikAssistantPanel(
                             telegramRead=approval,onProgress={})
                     })
                 cards.attach(content,response)
+                val entry=EditText(context).apply {
+                    hint="Уточнить у Планика"
+                    setTextColor(0xfff1f3ff.toInt())
+                    setHintTextColor(0xffb5bad5.toInt())
+                    maxLines=4
+                    inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    setOnFocusChangeListener { _,focused->if(focused)settle(true) }
+                }
+                val reply=LinearLayout(context).apply {
+                    gravity=Gravity.CENTER_VERTICAL
+                    addView(entry,LinearLayout.LayoutParams(0,-2,1f))
+                    addView(button("Отправить"){
+                        val text=entry.text.toString().trim()
+                        if(text.isNotEmpty() && valid(token) && stillSelected(invocation)){
+                            androidx.core.view.ViewCompat.getWindowInsetsController(entry)?.hide(WindowInsetsCompat.Type.ime())
+                            submitQuestion(invocation,++generation,typed=text)
+                        }
+                    },LinearLayout.LayoutParams(-2,dp(46)))
+                }
                 responseContent=content
                 // Reset the recording/progress sizing on arrival of a result.
                 expanded=false
@@ -717,6 +770,7 @@ internal class PlanikAssistantPanel(
                     responseFooter=footer
                     body.addView(footer,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
                 }
+                body.addView(reply,LinearLayout.LayoutParams(-1,-2))
                 content.addOnLayoutChangeListener { _,l,t,r,b,ol,ot,orr,ob ->
                     if(r-l!=orr-ol || b-t!=ob-ot)content.post { fitResponse(content) }
                 }
@@ -724,7 +778,7 @@ internal class PlanikAssistantPanel(
                 PlanikLiveUpdates.publish()
             } catch(cancel:CancellationException){throw cancel}
             catch(_:Exception){if(valid(token))fail("Не удалось обработать запрос. Проверьте интернет или откройте чат.")}
-            finally {output.delete()}
+            finally {output?.delete()}
         }
     }
 
@@ -878,29 +932,10 @@ internal class PlanikAssistantPanel(
         panel.visibility=View.INVISIBLE
         panel.removeAllViews()
         body.removeAllViews()
-        progressView=null
+        thinking=false
         responseContent=null;responseFooter=null;fittedHeight=null;manualSize=false;draggingSheet=false
         entering=false;closing=false
         PlanikLiveUpdates.publish()
-    }
-
-    private class ProgressSegments(context:Context):View(context) {
-        private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(canvas:Canvas) {
-            super.onDraw(canvas)
-            val density=resources.displayMetrics.density
-            val bar=30*density;val gap=5*density;val h=4*density
-            val left=(width-(bar*3+gap*2))/2
-            val sweep=(SystemClock.uptimeMillis()%1250L)/1250f*3f
-            for(i in 0..2){
-                val intensity=(1f-kotlin.math.abs(sweep-i)).coerceIn(0f,1f)
-                paint.color=0xff67e8f9.toInt()
-                paint.alpha=(51+204*intensity).toInt()
-                val x=left+i*(bar+gap)
-                canvas.drawRoundRect(x,(height-h)/2,x+bar,(height+h)/2,h/2,h/2,paint)
-            }
-            if(isShown)postInvalidateOnAnimation()
-        }
     }
 
     private class LaunchGlow(context:Context):View(context) {

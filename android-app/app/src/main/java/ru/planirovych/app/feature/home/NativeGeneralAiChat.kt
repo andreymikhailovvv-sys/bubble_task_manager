@@ -93,7 +93,7 @@ internal fun NativeGeneralAiChatPage(
     val currentPlannerSkin by rememberUpdatedState(plannerSkin)
     val mascotOpacity by animateFloatAsState(if(mascotLeaving)0f else 1f,tween(180),label="finance mascot swap")
     LaunchedEffect(userId,chatVisible){
-        if(!chatVisible)return@LaunchedEffect
+        if(!showChatMascot || !chatVisible)return@LaunchedEffect
         try{
             vm.financialGesture.collect{gesture->
                 mascotLeaving=true;delay(180)
@@ -106,7 +106,7 @@ internal fun NativeGeneralAiChatPage(
             }
         }finally{financeVariant=false;financeMode="idle";mascotLeaving=false}
     }
-    LaunchedEffect(userId,chatVisible){if(chatVisible)vm.refreshMascotWardrobe(userId)}
+    LaunchedEffect(userId,chatVisible){if(showChatMascot && chatVisible)vm.refreshMascotWardrobe(userId)}
     val c=remember(dark){chatColors(dark)}
     val context=LocalContext.current
     val planikLauncher = rememberLauncherForActivityResult(
@@ -556,7 +556,7 @@ internal fun NativeGeneralAiChatPage(
 
                 // Identical animated SVG launcher, floating ABOVE the
                 // unchanged native paperclip / dictation / send composer.
-                if (!isTelegram && thread != null) {
+                if (showChatMascot && !isTelegram && thread != null) {
                     val composerHeight = with(LocalDensity.current) {
                         composerHeightPx.toDp()
                     }
@@ -862,3 +862,6 @@ private fun GeneralAiProjectForm(initial:GeneralAiProject?,
         }
     }
 }
+
+// Keep launcher artwork and gesture support available without covering chat messages.
+internal val showChatMascot=false

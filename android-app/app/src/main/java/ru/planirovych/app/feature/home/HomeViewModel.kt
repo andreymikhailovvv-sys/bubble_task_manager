@@ -19,7 +19,7 @@ import ru.planirovych.app.data.repository.userMessage
 import ru.planirovych.app.ui.theme.ThemePreferences
 import ru.planirovych.app.ui.theme.ThemeMode
 
-data class TaskCreationChild(val title:String,val description:String,val dueDate:String?)
+data class TaskCreationChild(val title:String,val description:String,val dueDate:String?,val files:List<TaskCreationFile> = emptyList())
 data class TaskCreationFile(val name:String,val mime:String,val bytes:ByteArray)
 
 
@@ -55,7 +55,7 @@ data class GeneralAiChatState(
 
 data class OverduePostponeNotice(val serial: Long, val count: Int)
 data class TaskCompletionNotice(val serial:Long,val title:String,val subtask:Boolean,
-    val scopeLabel:String,val before:Int,val after:Int,val total:Int)
+    val scopeLabel:String,val before:Int,val after:Int,val total:Int,val oldScore:Double=0.0,val newScore:Double=0.0)
 
 internal fun taskCompletionNotice(previous:List<Task>,updated:List<Task>,task:Task,timeZone:String?):TaskCompletionNotice? {
     if(task.status==TaskStatus.DONE || task.taskType!=TaskType.TASK || updated.none{it.id==task.id && it.status==TaskStatus.DONE})return null
@@ -906,7 +906,30 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
                 mutable.update { it.copy(taskError = "Основная задача не найдена") }
                 return
             }
-        mutateTask({ repository.createSubtask(parent, title, description, dueDate) }, done)
+        createChildWithFiles(parent,title,description,dueDate,emptyList(),done)
+    }
+
+    fun createChildWithFiles(parent:Task,title:String,description:String,dueDate:String?,files:List<TaskCreationFile>,done:()->Unit){
+        if(mutable.value.taskBusy)return
+        val account=mutable.value.user?.id
+        viewModelScope.launch {
+            mutable.update{it.copy(taskBusy=true,taskError=null)}
+            val child=try{repository.createSubtask(parent,title,description,dueDate)}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){
+                mutable.update{it.copy(taskBusy=false,taskError=e.userMessage())}
+                return@launch
+            }
+            if(mutable.value.user?.id!=account)return@launch
+            mutable.update{it.copy(tasks=it.tasks.filterNot{t->t.id==child.id}+child,taskBusy=false)}
+            done()
+            for(file in files){
+                if(mutable.value.user?.id!=account)return@launch
+                try{repository.addTaskAttachment(child.id,file.name,file.mime,file.bytes)}
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(e:Exception){mutable.update{it.copy(taskError="Подзадача создана. Не удалось загрузить "+file.name+": "+e.userMessage())}}
+            }
+        }
     }
 
     fun changeStatus(id: String, status: TaskStatus, done: () -> Unit = {}) {
@@ -915,7 +938,7 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         mutateTask({ repository.updateStatus(id, status) }) {
             if(status==TaskStatus.DONE && task!=null) mutable.update{current->
                 val notice=taskCompletionNotice(previous.tasks,current.tasks,task,previous.user?.timeZone)
-                if(notice==null)current else current.copy(completionNotice=notice)
+                if(notice==null)current else current.copy(completionNotice=notice.copy(oldScore=previous.user?.efficiencyScore?:0.0,newScore=current.user?.efficiencyScore?:0.0))
             }
             done()
         }
@@ -955,7 +978,7 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         mutateTask({ repository.updateStatus(id, status, scope) }) {
             if(status==TaskStatus.DONE && task!=null) mutable.update{current->
                 val notice=taskCompletionNotice(previous.tasks,current.tasks,task,previous.user?.timeZone)
-                if(notice==null)current else current.copy(completionNotice=notice)
+                if(notice==null)current else current.copy(completionNotice=notice.copy(oldScore=previous.user?.efficiencyScore?:0.0,newScore=current.user?.efficiencyScore?:0.0))
             }
             done()
         }
@@ -965,12 +988,12 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
 
 
 
-    fun postponeOverdue() {
+    fun postponeOverdue(id:String?=null,minutes:Int?=null) {
         if (mutable.value.taskBusy) return
         viewModelScope.launch {
             mutable.update { it.copy(taskBusy = true, taskError = null) }
             try {
-                val count = repository.postponeOverdue(mutable.value.tasks)
+                val count = repository.postponeOverdue(mutable.value.tasks.filter{id==null || it.id==id},mutable.value.user?.timeZone,minutes,id!=null && minutes==null)
                 val tasks = repository.loadTasks()
                 mutable.update { it.copy(
                     tasks = tasks, taskBusy = false,
@@ -1036,7 +1059,8 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
                 val created=repository.createTopLevelTask(payload)
                 parent=created
                 for(child in subtasks) {
-                    repository.createDraftSubtask(created,child.title,child.description,child.dueDate)
+                    val subtask=repository.createDraftSubtask(created,child.title,child.description,child.dueDate)
+                    for(file in child.files)repository.addTaskAttachment(subtask.id,file.name,file.mime,file.bytes)
                 }
                 for(file in attachments){
                     repository.addTaskAttachment(created.id,file.name,file.mime,file.bytes)

@@ -115,7 +115,7 @@ internal fun NativeWorkspaceGlobalSearch(
             "Задачи" to sort(active.filter{it.kind=="task"}),
             "Подзадачи" to sort(active.filter{it.kind=="subtask"}),
             "Заметки" to sort(noteHits),
-            "Завершённые задачи и подзадачи" to sort(completed)
+            "Завершённые задачи и подзадачи" to completed.sortedByDescending{it.relevance}
         )
     }
     val count=result.sumOf{it.second.size}

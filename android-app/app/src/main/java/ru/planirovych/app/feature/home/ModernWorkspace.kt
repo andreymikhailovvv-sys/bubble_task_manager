@@ -70,7 +70,7 @@ internal data class WorkspaceColors(
     val field: Color, val muted: Color, val text: Color, val secondaryText: Color,
     val purple: Color, val selected: Color, val selectedText: Color,
 )
-private fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark && overview) WorkspaceColors(
+internal fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark && overview) WorkspaceColors(
     panel=Color(0xFF222433), card=Color(0xFF222433), panelBorder=Color.Transparent,
     field=Color(0xFF1C1E2A), muted=Color(0xFF3B3D4C), text=Color(0xFFF7F7FA),
     secondaryText=Color(0xFFAAAAB6), purple=Color(0xFF9B86F2),
@@ -81,9 +81,9 @@ private fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dark
     secondaryText=Color(0xFFA5B4CA), purple=Color(0xFFA78BFA),
     selected=Color(0xFF352D59), selectedText=Color(0xFFC4B5FD),
 ) else WorkspaceColors(
-    panel=Color.White, card=Color.White, panelBorder=Color(0xFFD8E2EF),
+    panel=Color(0xFFF2F5FB), card=Color.White, panelBorder=Color(0xFFDCE3EF),
     field=Color(0xFFF8FAFD), muted=Color(0xFFF3F5FB), text=Color(0xFF172238),
-    secondaryText=Color(0xFF60718B), purple=Color(0xFF6D28D9),
+    secondaryText=Color(0xFF50627C), purple=Color(0xFF6D28D9),
     selected=Color(0xFFEFE7FF), selectedText=Color(0xFF6D28D9),
 )
 private fun tinted(color: Color, background: Color, fraction: Float) = lerp(background, color, fraction)
@@ -138,6 +138,7 @@ fun ModernWorkspace(
         while(true){delay(60_000);vm.refreshCreditsBalanceNow()}
     }
     val colors = remember(dark) { workspaceColors(dark) }
+    val milestones=rememberPlannerMilestones(state,dark)
     val completionScope=rememberCoroutineScope()
     val completingTaskIds=remember { mutableStateListOf<String>() }
     var period by rememberSaveable { mutableStateOf(PeriodFilter.ALL) }
@@ -293,7 +294,7 @@ fun ModernWorkspace(
             .filter { task ->
                 if (contentMode == WorkspaceMode.LIST) {
                     task.parentTaskId == null && task.taskType == TaskType.TASK &&
-                        (!sectorFilterEnabled || selectedSectors.isEmpty() ||
+                        (!sectorFilterEnabled ||
                             (task.sphereId != null && selectedSectors.contains(task.sphereId)))
                 } else {
                     val sectorId = task.sphereId ?: if(task.parentTaskId!=null)
@@ -379,14 +380,18 @@ fun ModernWorkspace(
                 val plannedDone=planned.count { it.status==TaskStatus.DONE }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     WorkspaceProgressCard("Все задачи",Icons.Default.CheckCircle,
-                        completed,actual.size,colors,Modifier.weight(1f),onClick={dashboardDetail=DashboardDetail.ALL})
+                        completed,actual.size,colors,Modifier.weight(1f),
+                        sectors=actual.groupBy{it.sphereId}.map{(id,group)->
+                            val sphere=state.spheres.find{it.id==id}
+                            Triple(sphere?.name?:"Без сектора",parseWorkspaceColor(sphere?.color?:"#64748b"),
+                                group.count{it.status==TaskStatus.DONE} to group.size)
+                        },onClick={dashboardDetail=DashboardDetail.ALL})
                     WorkspaceProgressCard("За сегодня",Icons.Default.Today,
                         plannedDone,planned.size,colors,Modifier.weight(1f),onClick={dashboardDetail=DashboardDetail.TODAY})
                 }
             }
             item(key="planner-achievements") {
-                NativePlannerAchievements(state.user?.id,state.tasks,state.habits,colors,dark,
-                    active=pagerState.currentPage==0,refreshing=state.workspaceRefreshing)
+                NativePlannerAchievements(milestones,colors)
             }
             item {
                 WorkspaceSectorsOverview(state.spheres,state.tasks,colors,
@@ -409,7 +414,7 @@ fun ModernWorkspace(
             WorkspaceToolbar(colors, dark, mode=contentMode,
                 filtered = period != PeriodFilter.ALL ||
                     sort != SortTasks.URGENCY || sectorFilterEnabled,
-                activeFilterCount=listOf(period != PeriodFilter.ALL, sort != SortTasks.URGENCY, sectorFilterEnabled && selectedSectors.isNotEmpty()).count{it},
+                activeFilterCount=listOf(period != PeriodFilter.ALL, sort != SortTasks.URGENCY, sectorFilterEnabled).count{it},
                 onFilter = { filtersOpen=true },
                 onPostpone = { vm.postponeOverdue() }, canPostpone = overdue && !state.taskBusy,
                 onOpenOverdue = { overdueOpen=true },
@@ -525,7 +530,7 @@ fun ModernWorkspace(
             WorkspaceFilters(colors, if(pagerState.currentPage==1) WorkspaceMode.TIMELINE else WorkspaceMode.LIST, period, onPeriod={period=it}, sort, onSort={sort=it},
                 state.spheres, selectedSectors.toSet(), sectorFilterEnabled,
                 onSectorEnabled={enabled -> sectorFilterEnabled=enabled
-                    if (enabled && selectedSectors.isEmpty()) selectedSectors=state.spheres.map { it.id }
+                    selectedSectors=emptyList()
                 },
                 onToggleSector={id -> selectedSectors= if (id in selectedSectors) selectedSectors-id else selectedSectors+id },
                 timelineSector, onTimelineSector={timelineSector=it},
@@ -579,8 +584,21 @@ fun ModernWorkspace(
                                         Text(friendlyDue(task.dueDate),fontSize=12.sp,
                                             color=if(dark)Color(0xFFFB7185) else Color(0xFFE11D48))
                                     }
-                                    Icon(Icons.Default.ChevronRight,null,
-                                        Modifier.size(18.dp),tint=colors.secondaryText)
+                                    var menu by remember(task.id){mutableStateOf(false)}
+                                    Box {
+                                        TextButton(enabled=!state.taskBusy,onClick={menu=true}){
+                                            Text("Отложить",color=colors.purple)
+                                        }
+                                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                                            listOf(15 to "На 15 минут",30 to "На 30 минут",60 to "На час",
+                                                180 to "На 3 часа",null to "Завтра в то же время").forEach{(minutes,label)->
+                                                DropdownMenuItem(text={Text(label)},onClick={
+                                                    menu=false
+                                                    vm.postponeOverdue(task.id,minutes)
+                                                })
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -803,7 +821,7 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
     val todayHabits = habits.filter { habitScheduledToday(it, today) }.sortedBy { isHabitDoneToday(it) }
     val otherHabits = habits.filterNot { habitScheduledToday(it, today) }
     val shape=RoundedCornerShape(23.dp)
-    Surface(modifier=Modifier.shadow(if(dark)2.dp else 1.dp,shape,
+    Surface(modifier=Modifier.shadow(if(dark)2.dp else 5.dp,shape,
             ambientColor=if(dark)Color(0x15000000) else Color(0x0C394C6A),
             spotColor=if(dark)Color(0x21000000) else Color(0x10394C6A)),
         shape=shape,color=colors.panel,
@@ -962,7 +980,7 @@ private fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:
     val sectorColor=parseWorkspaceColor(sphere?.color ?: "#64748b")
     val isOverdue=task.dueDate!=null && dueMillis(task.dueDate)<System.currentTimeMillis()
     Surface(modifier=Modifier.shadow(
-            elevation=if(dark)3.dp else 4.dp,
+            elevation=if(dark)3.dp else 6.dp,
             shape=RoundedCornerShape(21.dp),
             ambientColor=if(dark)Color(0x22000000) else Color(0x24394C6A),
             spotColor=if(dark)Color(0x2B000000) else Color(0x34394C6A)),
@@ -1132,9 +1150,9 @@ private fun TaskCompletionConfetti() {
 @Composable
 private fun WorkspaceProgressCard(
     label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,
-    completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier,onClick:()->Unit
+    completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier,sectors:List<Triple<String,Color,Pair<Int,Int>>> = emptyList(),onClick:()->Unit
 ) {
-    Surface(modifier=modifier,onClick=onClick,shape=RoundedCornerShape(21.dp),color=colors.card,
+    Surface(modifier=modifier,shadowElevation=4.dp,onClick=onClick,shape=RoundedCornerShape(21.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,
@@ -1148,6 +1166,17 @@ private fun WorkspaceProgressCard(
                 val progress=if(total>0)(completed.toFloat()/total).coerceIn(0f,1f) else 0f
                 Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.purple,CircleShape))
             }
+            sectors.forEach{(name,tint,counts)->
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(name,Modifier.weight(1f),fontSize=12.sp,color=colors.text,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(" ${counts.first}/${counts.second}",fontSize=11.sp,color=colors.secondaryText)
+                    }
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(tint.copy(alpha=.18f),CircleShape)){
+                        Box(Modifier.fillMaxWidth(counts.first.toFloat()/counts.second).fillMaxHeight().background(tint,CircleShape))
+                    }
+                }
+            }
         }
     }
 }
@@ -1157,7 +1186,7 @@ private fun WorkspaceSectorsOverview(
     spheres:List<Sphere>,tasks:List<Task>,colors:WorkspaceColors,
     selected:Set<String>,onSelect:(String?)->Unit,onSettings:()->Unit
 ) {
-    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(23.dp),color=colors.card,
+    Surface(Modifier.fillMaxWidth(),shadowElevation=4.dp,shape=RoundedCornerShape(23.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
