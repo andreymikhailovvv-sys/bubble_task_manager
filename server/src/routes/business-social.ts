@@ -92,6 +92,34 @@ workSocialRouter.patch(root+'/visual-branding',write('social.write',async(tx,req
  await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:saved}});
  await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');return {...saved,suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND};
 }));
+// A saved visual preset belongs to a rubric, not to an individual post.
+workSocialRouter.get(root+'/visual-template',handle(async(req,res)=>{
+ const actor=await access(prisma,req,'social.read'),rubric=string(req.query.rubric,100,true);
+ const row=await prisma.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+ const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?row.socialVisualTemplates as Record<string,unknown>:{};
+ const key=socialRubricKey(rubric),raw=presets[key];
+ const visual=raw&&typeof raw==='object'&&!Array.isArray(raw)?parseSocialVisual(raw,actor.organization.socialVisualPackage,rubric):null;
+ res.json({rubric,visual});
+}));
+workSocialRouter.put(root+'/visual-template',write('social.write',async(tx,req,actor)=>{
+ const rubric=string(req.body?.rubric,100,true);
+ const visual=parseSocialVisual(req.body?.visual,actor.organization.socialVisualPackage,rubric);
+ if(!visual)return fail(400,'Некорректный шаблон рубрики');
+ const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+ const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?row.socialVisualTemplates as Record<string,unknown>:{};
+ await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:{...presets,[socialRubricKey(rubric)]:visual} as Prisma.InputJsonObject}});
+ await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_saved');
+ return {ok:true};
+}));
+workSocialRouter.delete(root+'/visual-template',write('social.write',async(tx,req,actor)=>{
+ const rubric=string(req.body?.rubric,100,true);
+ const row=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualTemplates:true}});
+ const presets=row.socialVisualTemplates&&typeof row.socialVisualTemplates==='object'&&!Array.isArray(row.socialVisualTemplates)?{...row.socialVisualTemplates as Record<string,unknown>}:{};
+ delete presets[socialRubricKey(rubric)];
+ await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualTemplates:presets as Prisma.InputJsonObject}});
+ await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'template_deleted');
+ return {ok:true};
+}));
 workSocialRouter.get(root,handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read'),organizationId=actor.organizationId;
  const range=socialMonth(req.query.month);if(!range)return fail(400,'Укажите месяц в формате ГГГГ-ММ');
