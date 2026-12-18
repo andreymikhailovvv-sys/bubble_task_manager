@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload} from '../../client/src/lib/workSocialVisual.js';
+import {visualPageCount,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -284,4 +284,61 @@ test('question renders the selected page and recomputes the counter',()=>{
  labels.length=0;
  renderSpaceVisual(canvas,{...v,slides:v.slides.slice(1)},{},1);
  assert.ok(labels.includes('2/2')&&labels.includes('Завтра'));
+});
+
+test('optional cover photos and mixed pages survive separate storage',()=>{
+ const cards=[{caption:'Текст'},{caption:'Фото',photo:jpeg},{caption:'',photo:jpeg}];
+ const common={brand:'',season:'normal' as const};
+ const universal={...common,template:'space-universal-v1' as const,title:'Тема',caption:'Текст',cards};
+ const question={...common,template:'space-question-v1' as const,question:'Когда?',slides:[{icon:'none' as const,text:'Сейчас'}]};
+ const birthday={...common,template:'space-birthday-v1' as const,title:'Имя',photo:jpeg,cards,
+  items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт']};
+ for(const v of [universal,{...universal,photo:jpeg,title:'',caption:''},{...universal,photo:jpeg},{...question,photo:jpeg},birthday]){
+  assert.ok(validSpaceVisual(v));
+  assert.deepEqual(parseSocialVisual(v,'space-v1'),v);
+  const packed=splitSocialVisual(v);
+  assert.ok(!JSON.stringify(packed.visual).includes(jpeg));
+  assert.equal(hasPhotoPayload(packed.visual),false);
+  assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),v);
+  assert.equal(visualPageCount(v),'cards' in v?4:2);
+ }
+ for(const bad of [[{caption:''}],[{caption:'x',photo:'bad'}],Array(20).fill(cards[0])]){
+  assert.equal(parseSocialVisual({...universal,cards:bad},'space-v1'),null);
+ }
+});
+test('comparison generates four pages with independent captions and conclusions',()=>{
+ const v={template:'space-then-now-v1' as const,brand:'',season:'normal' as const,thenPhoto:jpeg,nowPhoto:jpeg,thenTitle:'А',nowTitle:'Б',thenCaption:'Раньше',nowCaption:'Сегодня',changed:'Первый',benefit:'Второй',conclusions:['Итог один','Итог два']};
+ assert.equal(visualPageCount(v),4);
+ assert.deepEqual(parseSocialVisual(v,'space-v1'),v);
+ assert.equal(parseSocialVisual({...v,conclusions:[' ']},'space-v1'),null);
+ const labels:string[]=[],photos:unknown[]=[];
+ const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:(s:string)=>({width:s.length*10}),fillText:(s:string)=>labels.push(s),drawImage:(img:unknown)=>photos.push(img)},{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
+ const canvas={getContext:()=>ctx} as unknown as HTMLCanvasElement;
+ const thenPhoto={naturalWidth:400,naturalHeight:400} as HTMLImageElement,nowPhoto={...thenPhoto};
+ for(const [index,expected] of [[v.changed,v.benefit],[v.thenCaption],[v.nowCaption],v.conclusions].entries()){
+  labels.length=photos.length=0;
+  renderSpaceVisual(canvas,v,{thenPhoto,nowPhoto},index);
+  assert.ok(expected.every(s=>labels.includes(s)));
+  assert.ok(labels.includes((index+1)+'/4'));
+  if(index===1||index===2)assert.equal(photos[0],index===1?thenPhoto:nowPhoto);
+ }
+});
+
+test('universal heading is above the image, text-only pages omit it, question overlays the photo',()=>{
+ const events:string[]=[],positions=new Map<string,number>();
+ const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:(s:string)=>({width:s.length*10}),
+  fillText:(s:string,_x:number,y:number)=>{events.push(s);positions.set(s,y);},
+  drawImage:(_img:unknown,_x:number,y:number,_w:number,h:number)=>{events.push('photo');positions.set('photo',y+h/2);}
+ },{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
+ const canvas={getContext:()=>ctx} as unknown as HTMLCanvasElement;
+ const photo={naturalWidth:900,naturalHeight:400} as HTMLImageElement;
+ const v={template:'space-universal-v1' as const,brand:'',photo:jpeg,title:'Тема',caption:'Подпись',cards:[{caption:'Продолжение'}]};
+ renderSpaceVisual(canvas,v,{photo});
+ assert.ok(positions.get('Тема')!<positions.get('photo')!&&positions.get('photo')!<positions.get('Подпись')!);
+ events.length=0;
+ renderSpaceVisual(canvas,v,{photo},1);
+ assert.ok(events.includes('Продолжение')&&!events.includes('photo'));
+ events.length=0;
+ renderSpaceVisual(canvas,{template:'space-question-v1',photo:jpeg,brand:'',question:'Почему?',slides:[{icon:'none',text:'Ответ'}]},{photo});
+ assert.ok(events.includes('photo')&&events.indexOf('Почему?')>events.indexOf('photo'));
 });

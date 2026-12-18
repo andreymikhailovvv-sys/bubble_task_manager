@@ -57,8 +57,10 @@ test('photo layouts preserve source photos outside weekly metadata and expose po
  const [fields,renderer,route]=await Promise.all([read('WorkSocialPhotoFields.tsx'),read('lib/workSocialVisual.ts'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
  assert.match(await read('WorkSocialVisualEditor.tsx'),/getBoundingClientRect/);
  assert.match(fields,/Короткая подпись/);
- assert.match(fields,/Что изменилось/);
- assert.match(fields,/Что это дает/);
+ assert.doesNotMatch(fields+renderer,/Что изменилось|Что это да[её]т/);
+ assert.match(fields,/Описание на сравнении/);
+ assert.match(fields,/Добавить вывод/);
+ assert.match(renderer,/comparisonPage/);
  assert.match(renderer,/containedPhotoRect/);
  assert.match(renderer,/renderWinterOverlay/);
  assert.match(route,/visualPhotos:photos/);
@@ -141,10 +143,17 @@ test('birthday image upload, white guess cards and social folder nesting remain 
  assert.match(storage,/create:\{id:parentId,organizationId,name:'Социальные сети'\}/);
 });
 
-test('birthday photo participates in preview source and readiness',async()=>{
- const editor=await readFile(new URL('../../client/src/WorkSocialVisualEditor.tsx',import.meta.url),'utf8');
- for(const name of ['source1','imagesReady']){
-  const line=editor.split('\n').find(line=>line.includes('const '+name+'='));
-  assert.ok(line?.includes("value.template==='space-birthday-v1'"),name+' must track birthday photos');
- }
+test('birthday preview tracks the cover and every additional photo, including replacements',async()=>{
+ const {emptyVisual,visualSources,loadTemplateImages,visualImagesReady}=await import('../../client/src/lib/workSocialVisual.js');
+ const draft=emptyVisual('space-birthday-v1');
+ if(draft.template!=='space-birthday-v1')throw Error('wrong template');
+ const value={...draft,photo:'cover',cards:[{caption:'A'},{photo:'portrait',caption:'B'}]};
+ const sources=visualSources(value);
+ assert.deepEqual(sources,{photo:'cover',card1:'portrait'});
+ const images=await loadTemplateImages(value,async src=>({src} as HTMLImageElement));
+ assert.ok(visualImagesReady(sources,images));
+ assert.equal(visualImagesReady(sources,{}),false);
+ assert.equal(visualImagesReady({...sources,photo:'replacement'},images),false);
+ assert.equal(visualImagesReady({...sources,card1:'replacement'},images),false);
+ assert.equal(visualImagesReady({photo:'cover'},images),false);
 });
