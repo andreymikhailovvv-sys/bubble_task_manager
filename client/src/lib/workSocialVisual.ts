@@ -470,7 +470,7 @@ function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:
  if(neutral){
   ctx.fillStyle='#162638';ctx.fillRect(0,0,1080,1080);
   ctx.fillStyle='#A8BDCF';ctx.fillRect(68,965,944,1);
-  fit(ctx,brand.trim(),804,28,500);ctx.fillText(brand.trim(),68,1010);
+  fit(ctx,brand.trim(),804,28,500);ctx.fillText(brand.trim(),68,1010,804);
   top=logo?124:58;
   if(heading.trim()){
    ctx.fillStyle='#FFFFFF';ctx.textAlign='center';
@@ -478,7 +478,11 @@ function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:
    centeredText(ctx,heading,540,top,930,h,64,700);
    top+=h+20;
   }
- }else photoBase(canvas,heading,brand);
+ }else{
+  photoBase(canvas,'',brand);
+  ctx.fillStyle='#A8D9EE';
+  centeredText(ctx,heading,80,40,logo?754:920,100,35,700);
+ }
  const hasText=!!caption.trim();
  if(image){
   const bottom=hasText?690:940;

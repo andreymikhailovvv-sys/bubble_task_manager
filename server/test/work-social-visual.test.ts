@@ -293,7 +293,7 @@ test('optional cover photos and mixed pages survive separate storage',()=>{
  const question={...common,template:'space-question-v1' as const,question:'Когда?',slides:[{icon:'none' as const,text:'Сейчас'}]};
  const birthday={...common,template:'space-birthday-v1' as const,title:'Имя',photo:jpeg,cards,
   items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт']};
- for(const v of [universal,{...universal,photo:jpeg},{...question,photo:jpeg},birthday]){
+ for(const v of [universal,{...universal,photo:jpeg,title:'',caption:''},{...universal,photo:jpeg},{...question,photo:jpeg},birthday]){
   assert.ok(validSpaceVisual(v));
   assert.deepEqual(parseSocialVisual(v,'space-v1'),v);
   const packed=splitSocialVisual(v);
@@ -322,4 +322,23 @@ test('comparison generates four pages with independent captions and conclusions'
   assert.ok(labels.includes((index+1)+'/4'));
   if(index===1||index===2)assert.equal(photos[0],index===1?thenPhoto:nowPhoto);
  }
+});
+
+test('universal heading is above the image, text-only pages omit it, question overlays the photo',()=>{
+ const events:string[]=[],positions=new Map<string,number>();
+ const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:(s:string)=>({width:s.length*10}),
+  fillText:(s:string,_x:number,y:number)=>{events.push(s);positions.set(s,y);},
+  drawImage:(_img:unknown,_x:number,y:number,_w:number,h:number)=>{events.push('photo');positions.set('photo',y+h/2);}
+ },{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
+ const canvas={getContext:()=>ctx} as unknown as HTMLCanvasElement;
+ const photo={naturalWidth:900,naturalHeight:400} as HTMLImageElement;
+ const v={template:'space-universal-v1' as const,brand:'',photo:jpeg,title:'Тема',caption:'Подпись',cards:[{caption:'Продолжение'}]};
+ renderSpaceVisual(canvas,v,{photo});
+ assert.ok(positions.get('Тема')!<positions.get('photo')!&&positions.get('photo')!<positions.get('Подпись')!);
+ events.length=0;
+ renderSpaceVisual(canvas,v,{photo},1);
+ assert.ok(events.includes('Продолжение')&&!events.includes('photo'));
+ events.length=0;
+ renderSpaceVisual(canvas,{template:'space-question-v1',photo:jpeg,brand:'',question:'Почему?',slides:[{icon:'none',text:'Ответ'}]},{photo});
+ assert.ok(events.includes('photo')&&events.indexOf('Почему?')>events.indexOf('photo'));
 });

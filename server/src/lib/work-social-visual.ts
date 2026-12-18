@@ -105,7 +105,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:QUESTION_TEMPLATE,question,slides,...common,...(v.photo?{photo:v.photo,...(crop?{crop}:{})}:{})};
  }
  if(v.template===UNIVERSAL_TEMPLATE){
-  const title=field('title',90),caption=field('caption',300,true);
+  const title=field('title',90),caption=field('caption',300);
   const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
   if((v.photo!==undefined&&!isSocialPhoto(v.photo))||title===null||caption===null||(!caption&&!v.photo&&!title)||crop===null)return null;
   return {template:UNIVERSAL_TEMPLATE,...extra,...(v.photo?{photo:v.photo}:{}),title,caption,...common,...(crop?{crop}:{})};
