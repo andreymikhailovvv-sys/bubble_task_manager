@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload} from '../../client/src/lib/workSocialVisual.js';
+import {renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -244,4 +244,44 @@ test('birthday rubric mirrors the passport schema and keeps three characteristic
  assert.deepEqual(parseSocialVisual(visual,'space-v1','День рождения'),visual);
  const stored=splitSocialVisual(visual);
  assert.deepEqual(hydrateSocialVisual(stored.visual,stored.photos),visual);
+});
+
+test('visitor question validates every slide and preserves order',()=>{
+ const rubric='Вопрос от посетителя';
+ const v={...emptyVisual('space-question-v1'),template:'space-question-v1' as const,question:'Почему?',slides:[{icon:'none' as const,text:'Я'.repeat(300)},{icon:'moon' as const,text:'Ответ'}]};
+ assert.equal(templateForRubric(rubric)?.id,v.template);
+ assert.ok(validSpaceVisual(v));
+ assert.deepEqual(parseSocialVisual(v,'space-v1',rubric),v);
+ for(const slides of [[],[{icon:'bad',text:'a'}],[{icon:'none',text:' '}],[{icon:'none',text:'Я'.repeat(301)}],Array(20).fill(v.slides[0])]){
+  assert.equal(parseSocialVisual({...v,slides},'space-v1',rubric),null);
+ }
+});
+test('universal template restores the photo and allows an empty heading',()=>{
+ const rubric='Универсальная';
+ const v={template:'space-universal-v1' as const,brand:'',season:'normal' as const,photo:jpeg,title:'',caption:'Текст'};
+ assert.equal(templateForRubric(rubric)?.id,v.template);
+ assert.ok(validSpaceVisual(v));
+ assert.deepEqual(parseSocialVisual(v,'space-v1',rubric),v);
+ const packed=splitSocialVisual(v);
+ assert.equal(hasPhotoPayload(packed.visual),false);
+ assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),v);
+});
+
+test('question renders the selected page and recomputes the counter',()=>{
+ const labels:string[]=[];
+ const ctx=new Proxy({
+  createLinearGradient:()=>({addColorStop(){}}),
+  measureText:(s:string)=>({width:s.length*10}),
+  fillText:(s:string)=>labels.push(s)
+ },{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
+ const canvas={getContext:()=>ctx} as unknown as HTMLCanvasElement;
+ const v={template:'space-question-v1' as const,brand:'',question:'Когда?',slides:[{icon:'none' as const,text:'Сегодня'},{icon:'moon' as const,text:'Завтра'}]};
+ for(const [index,label] of ['Когда?','Сегодня','Завтра'].entries()){
+  labels.length=0;
+  renderSpaceVisual(canvas,v,{},index);
+  assert.ok(labels.includes(label)&&labels.includes((index+1)+'/3'));
+ }
+ labels.length=0;
+ renderSpaceVisual(canvas,{...v,slides:v.slides.slice(1)},{},1);
+ assert.ok(labels.includes('2/2')&&labels.includes('Завтра'));
 });

@@ -11,7 +11,9 @@ export const passportIcons:readonly {id:WorkSocialPassportIcon;label:string}[]=[
 export const guessTemplate={id:'space-guess-v1',rubric:'Угадай по детали',width:1080,height:1080} as const;
 export const guessPhotoCrop:WorkSocialPhotoCrop={zoom:2,x:.5,y:.5};
 export const guessIcons:readonly {id:WorkSocialGuessIcon;label:string}[]=[{id:'rocket',label:'Ракета'},{id:'ship',label:'Космический корабль'},{id:'station',label:'Орбитальная станция'},{id:'suit',label:'Скафандр'},{id:'satellite',label:'Спутник'},{id:'engine',label:'Ракетный двигатель'},{id:'rover',label:'Планетоход'},{id:'telescope',label:'Телескоп'},{id:'capsule',label:'Спускаемый аппарат'},{id:'antenna',label:'Антенна'},{id:'planet',label:'Планета'},{id:'moon',label:'Луна'},{id:'astronaut',label:'Космонавт'},{id:'module',label:'Космический модуль'},{id:'shuttle',label:'Шаттл'},{id:'probe',label:'Межпланетная станция'},{id:'dish',label:'Радиотелескоп'},{id:'solar',label:'Солнечная батарея'},{id:'orbit',label:'Орбита'},{id:'meteor',label:'Метеорит'},{id:'none',label:'Без иконки'}];
-export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate,archiveTemplate,passportTemplate,birthdayTemplate,guessTemplate] as const;
+export const questionTemplate={id:'space-question-v1',rubric:'Вопрос от посетителя',width:1080,height:1080} as const;
+export const universalTemplate={id:'space-universal-v1',rubric:'Универсальная',width:1080,height:1080} as const;
+export const visualTemplates=[spaceTemplate,detailsTemplate,thenNowTemplate,archiveTemplate,passportTemplate,birthdayTemplate,guessTemplate,questionTemplate,universalTemplate] as const;
 export const allVisualTemplates=[...visualTemplates,threeTemplate] as const;
 export type VisualTemplateId=WorkSocialVisual['template'];
 const rubricKey=(v:string)=>v.trim().replace(/\s+/gu,' ').normalize('NFC').toLocaleLowerCase('ru-RU');
@@ -24,6 +26,8 @@ export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual
  const common={brand,season:'normal' as const};
  switch(template){
   case 'space-guess-v1':return {template,photo:'',crop:{...guessPhotoCrop},ripple:true,question:'Что это за экспонат?',options:[{icon:'suit',label:''},{icon:'engine',label:''},{icon:'satellite',label:''}],...common};
+  case 'space-question-v1':return {template,question:'',slides:[{icon:'none',text:''}],...common};
+  case 'space-universal-v1':return {template,photo:'',title:'',caption:'',...common};
   case 'space-number-v1':return {template,value:'',unit:'',caption:'',...common};
   case 'space-three-v1':return {template,title:'',detail1:'',detail2:'',detail3:'',...common};
   case 'space-details-v1':return {template,photo:'',title:'',details:[],...common};
@@ -36,13 +40,15 @@ export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual
 export const emptySpaceVisual=()=>emptyVisual(spaceTemplate.id);
 export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function isVisualPhoto(s:string){return s.length<=MAX_VISUAL_PHOTO_LENGTH&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(s);}
-export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-guess-v1';}
-export function hasPhotoPayload(v:WorkSocialVisual){if(v.logo==='')return false;return v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-guess-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
+export function isPhotoTemplate(v:WorkSocialVisual){return v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-universal-v1'||v.template==='space-guess-v1';}
+export function hasPhotoPayload(v:WorkSocialVisual){if(v.logo==='')return false;return v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-universal-v1'||v.template==='space-guess-v1'?isVisualPhoto(v.photo):v.template==='space-then-now-v1'?isVisualPhoto(v.thenPhoto)&&isVisualPhoto(v.nowPhoto):true;}
 export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
 export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined,maxZoom=2.5){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=maxZoom&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  const field=(s:string,max:number,required=false)=>s.length<=max&&!/[\r\n\t]/.test(s)&&(!required||!!s.trim());
  if(v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
+ if(v.template==='space-question-v1')return field(v.question,180,true)&&v.slides.length>=1&&v.slides.length<=19&&v.slides.every(s=>guessIcons.some(k=>k.id===s.icon)&&field(s.text,300,true));
+ if(v.template==='space-universal-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90)&&field(v.caption,300,true);
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
  if(v.template==='space-guess-v1')return (v.ripple===undefined||typeof v.ripple==='boolean')&&validPhotoCrop(v.crop,7)&&isVisualPhoto(v.photo)&&field(v.question,90,true)&&v.options.length===3&&v.options.every(o=>guessIcons.some(k=>k.id===o.icon)&&field(o.label,48,true));
@@ -436,12 +442,41 @@ function renderGuess(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{templa
 }
 export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
  const logo=v.logo?await loadVisualPhoto(v.logo):undefined;
- if(v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-guess-v1')return {logo,photo:v.photo?await loadVisualPhoto(v.photo):undefined};
+ if(v.template==='space-details-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-universal-v1'||v.template==='space-guess-v1')return {logo,photo:v.photo?await loadVisualPhoto(v.photo):undefined};
  if(v.template==='space-then-now-v1'){const [thenPhoto,nowPhoto]=await Promise.all([v.thenPhoto?loadVisualPhoto(v.thenPhoto):undefined,v.nowPhoto?loadVisualPhoto(v.nowPhoto):undefined]);return {logo,thenPhoto,nowPhoto};}
  return {logo};
 }
-export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,images:VisualImages={}){
- if(v.template==='space-number-v1')renderNumber(canvas,v);
+export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,images:VisualImages={},page=0){
+ if(v.template==='space-question-v1'){
+  const ctx=photoBase(canvas,questionTemplate.rubric,v.brand);
+  const total=v.slides.length+1,index=Math.max(0,Math.min(page,total-1));
+  ctx.textAlign='center';ctx.fillStyle='#A8D9EE';ctx.font='700 30px Arial, sans-serif';
+  ctx.fillText((index+1)+'/'+total,540,893);
+  const slide=v.slides[index-1];
+  if(!slide){
+   ctx.fillStyle='#FFFFFF';
+   centeredText(ctx,v.question||'Ваш вопрос?',540,180,916,660,88,700);
+  }else{
+   glassAnswerCard(ctx,80,224,920,632);
+   const icon=slide.icon!=='none';
+   if(icon){ctx.save();ctx.translate(540,302);ctx.scale(1.6,1.6);guessIcon(ctx,slide.icon,0,0);ctx.restore();}
+   ctx.fillStyle='#18324B';
+   centeredText(ctx,slide.text||'Текст ответа',540,icon?366:266,820,icon?450:548,56,600);
+  }
+ }else if(v.template==='space-universal-v1'){
+  canvas.width=canvas.height=1080;
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось создать изображение');
+  ctx.fillStyle='#162638';ctx.fillRect(0,0,1080,1080);
+  const top=images.logo?126:56;
+  drawPhoto(ctx,images.photo,{x:56,y:top,width:968,height:626-top},v.crop);
+  ctx.fillStyle='#FFFFFF';
+  const hasTitle=!!v.title.trim();
+  if(hasTitle)centeredText(ctx,v.title,68,642,944,102,50,700);
+  ctx.fillStyle='#E0EAF3';
+  centeredText(ctx,v.caption||'Текст публикации',68,hasTitle?750:650,944,hasTitle?206:306,38);
+  ctx.fillStyle='#A8BDCF';ctx.fillRect(68,978,944,1);
+  fit(ctx,v.brand.trim(),944,28,500);ctx.fillText(v.brand.trim(),68,1024);
+ }else if(v.template==='space-number-v1')renderNumber(canvas,v);
  else if(v.template==='space-three-v1')renderThree(canvas,v);
  else if(v.template==='space-details-v1')renderDetails(canvas,v,images);
  else if(v.template==='space-then-now-v1')renderThenNow(canvas,v,images);

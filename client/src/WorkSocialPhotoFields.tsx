@@ -9,7 +9,7 @@ type Archive=Extract<WorkSocialVisual,{template:'space-archive-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
 type Passport=Extract<WorkSocialVisual,{template:'space-passport-v1'|'space-birthday-v1'}>;
 
-function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
+export function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const live=useRef(true),callback=useRef(onChange);callback.current=onChange;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
