@@ -9,13 +9,13 @@ type Archive=Extract<WorkSocialVisual,{template:'space-archive-v1'}>;
 type Comparison=Extract<WorkSocialVisual,{template:'space-then-now-v1'}>;
 type Passport=Extract<WorkSocialVisual,{template:'space-passport-v1'|'space-birthday-v1'}>;
 
-export function PhotoUpload({label,photo,disabled,onChange,onUploadDelta}:{label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
+export function PhotoUpload({label,photo,disabled,onChange,onUploadDelta,maxLength}:{maxLength?:number;label:string;photo:string;disabled:boolean;onChange:(photo:string)=>void;onUploadDelta?:(delta:number)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const live=useRef(true),callback=useRef(onChange);callback.current=onChange;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  async function upload(e:ChangeEvent<HTMLInputElement>){
   const file=e.target.files?.[0];e.target.value='';if(!file)return;
-  setBusy(true);onUploadDelta?.(1);setError('');try{const result=await compressVisualPhoto(file);if(live.current)callback.current(result);}
+  setBusy(true);onUploadDelta?.(1);setError('');try{const result=await compressVisualPhoto(file,maxLength);if(live.current)callback.current(result);}
   catch(e){if(live.current)setError(e instanceof Error?e.message:'Не удалось загрузить фото');}finally{onUploadDelta?.(-1);if(live.current)setBusy(false);}
  }
  return <div className="work-social-photo-upload"><label><span><Upload size={15}/> {label}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif" disabled={disabled||busy} onChange={e=>void upload(e)}/></label>

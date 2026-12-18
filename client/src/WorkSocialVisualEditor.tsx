@@ -3,7 +3,7 @@ import {socialPngZip} from './lib/socialPngZip';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {Image as ImageIcon,Download,Save,ExternalLink,Sun,Snowflake,Trash2} from 'lucide-react';
 import {workSocialApi,type WorkSocialCard,type WorkSocialPost,type WorkSocialVisual} from './lib/api';
-import {visualPageCount,emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensurePassportRows,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates} from './lib/workSocialVisual';
+import {visualSources,visualImagesReady,visualPageCount,emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensurePassportRows,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates} from './lib/workSocialVisual';
 
 import WorkSocialBrandingFields from './WorkSocialBrandingFields';
 import WorkCreateDialog from './WorkCreateDialog';
@@ -56,16 +56,13 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  const pages=visualPageCount(value);
  const [pending,setPending]=useState(0);
  const cards='cards' in value?value.cards??[]:[];
- const cardSources=cards.map(c=>c.photo??'').join('|');
+ const sources=visualSources(value);
+ const cardSources=cards.map((_,i)=>sources['card'+i]??'').join('|');
  const page=Math.min(selectedPage,pages-1);
  useEffect(()=>setPage(0),[value.template]);
- const source1='photo' in value?value.photo??'':value.template==='space-then-now-v1'?value.thenPhoto:'';
- const source2=value.template==='space-then-now-v1'?value.nowPhoto:'';
- const imagesReady=cards.every((c,i)=>!c.photo||images['card'+i]?.src===c.photo)&&
-  (value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):!source1||images.photo?.src===source1);
- const ready=!pending&&valid&&imagesReady&&(!value.logo||images.logo?.src===value.logo)&&!imageLoading&&!hidden.length;
+ const ready=!pending&&valid&&visualImagesReady(sources,images)&&!imageLoading&&!hidden.length;
  useEffect(()=>{onReady?.(ready);},[ready,onReady]);
- useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2,cardSources,value.logo]);
+ useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,sources.photo,sources.thenPhoto,sources.nowPhoto,cardSources,value.logo]);
  useEffect(()=>{if(canvas.current){try{renderSpaceVisual(canvas.current,value,images,page);}catch(e){setError(e instanceof Error?e.message:'Ошибка предпросмотра');}}},[value,images,page]);
  const download=async(all=false)=>{
   if(!ready||exporting)return;
@@ -86,7 +83,8 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  };
  function optionalPhoto(item:Omit<WorkSocialCard,'caption'>,index:number,patch:(change:Partial<WorkSocialCard>)=>void){
   return <div onFocus={()=>setPage(index)}>
-   <PhotoUpload label={index?'Фото карточки (необязательно)':'Фото обложки (необязательно)'} photo={item.photo??''} disabled={disabled}
+   {/* Keep a full series under the storage object's 10 MiB limit. */}
+   <PhotoUpload maxLength={index?480000:undefined} label={index?'Фото карточки (необязательно)':'Фото обложки (необязательно)'} photo={item.photo??''} disabled={disabled}
     onUploadDelta={delta=>{setPending(n=>n+delta);onUploadDelta?.(delta);}}
     onChange={photo=>{setPage(index);patch({photo,crop:undefined});}}/>
    {item.photo&&<>

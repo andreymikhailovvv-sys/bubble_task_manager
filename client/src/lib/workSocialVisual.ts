@@ -78,7 +78,7 @@ export function containedPhotoRect(iw:number,ih:number,x:number,y:number,w:numbe
 export function loadVisualPhoto(src:string):Promise<HTMLImageElement>{
  return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('Не удалось прочитать фотографию'));image.src=src;});
 }
-export async function compressVisualPhoto(file:File){
+export async function compressVisualPhoto(file:File,maxLength=MAX_VISUAL_PHOTO_LENGTH){
  if(!/^image\/(jpeg|png|webp|avif|gif|heic|heif)$/i.test(file.type)||file.size>25*1024*1024)throw Error('Выберите изображение до 25 МБ (JPEG, PNG, WebP или другой поддерживаемый формат)');
  const url=URL.createObjectURL(file);
  try{
@@ -87,7 +87,7 @@ export async function compressVisualPhoto(file:File){
   for(const max of [1440,1200,960,760,600]){
    const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-   for(const quality of [.86,.74,.62,.48]){const data=canvas.toDataURL('image/jpeg',quality);if(isVisualPhoto(data))return data;}
+   for(const quality of [.86,.74,.62,.48]){const data=canvas.toDataURL('image/jpeg',quality);if(data.length<=maxLength&&isVisualPhoto(data))return data;}
   }
   throw Error('Не удалось уменьшить размер фотографии');
  }finally{URL.revokeObjectURL(url);}
@@ -450,18 +450,24 @@ function renderGuess(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{templa
  const gap=12,w=(920-gap*2)/3;
  v.options.forEach((o,i)=>{const x=80+i*(w+gap);glassAnswerCard(ctx,x,810,w,130);const withIcon=o.icon!=='none';guessIcon(ctx,o.icon,x+42,875);ctx.fillStyle='#18324B';centeredText(ctx,o.label||'Вариант '+(i+1),x+(withIcon?77:14),820,w-(withIcon?91:28),110,30,700);});
 }
-export async function loadTemplateImages(v:WorkSocialVisual):Promise<VisualImages>{
- const logo=v.logo?await loadVisualPhoto(v.logo):undefined;
- if('photo' in v||'cards' in v){
-  const result:Record<string,HTMLImageElement|undefined>={logo};
-  if('photo' in v&&v.photo)result.photo=await loadVisualPhoto(v.photo);
-  if('cards' in v&&v.cards)await Promise.all(v.cards.map(async(c,i)=>{
-   if(c.photo)result['card'+i]=await loadVisualPhoto(c.photo);
-  }));
-  return result;
+export function visualSources(v:WorkSocialVisual){
+ const sources:Record<string,string>={};
+ if(v.logo)sources.logo=v.logo;
+ if('photo' in v&&v.photo)sources.photo=v.photo;
+ if('cards' in v)v.cards?.forEach((c,i)=>{if(c.photo)sources['card'+i]=c.photo;});
+ if(v.template==='space-then-now-v1'){
+  if(v.thenPhoto)sources.thenPhoto=v.thenPhoto;
+  if(v.nowPhoto)sources.nowPhoto=v.nowPhoto;
  }
- if(v.template==='space-then-now-v1'){const [thenPhoto,nowPhoto]=await Promise.all([v.thenPhoto?loadVisualPhoto(v.thenPhoto):undefined,v.nowPhoto?loadVisualPhoto(v.nowPhoto):undefined]);return {logo,thenPhoto,nowPhoto};}
- return {logo};
+ return sources;
+}
+export function visualImagesReady(sources:Record<string,string>,images:VisualImages){
+ return Object.keys(images).length===Object.keys(sources).length&&Object.entries(sources).every(([key,src])=>images[key]?.src===src);
+}
+export async function loadTemplateImages(v:WorkSocialVisual,load=loadVisualPhoto):Promise<VisualImages>{
+ const result:Record<string,HTMLImageElement>={};
+ await Promise.all(Object.entries(visualSources(v)).map(async([key,src])=>{result[key]=await load(src);}));
+ return result;
 }
 function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:string,image:HTMLImageElement|undefined,crop:WorkSocialPhotoCrop|undefined,neutral:boolean,logo:boolean){
  canvas.width=canvas.height=1080;
