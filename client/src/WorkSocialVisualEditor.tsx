@@ -2,8 +2,8 @@ import WorkSocialIconPicker from './WorkSocialIconPicker';
 import {socialPngZip} from './lib/socialPngZip';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {Image as ImageIcon,Download,Save,ExternalLink,Sun,Snowflake,Trash2} from 'lucide-react';
-import {workSocialApi,type WorkSocialPost,type WorkSocialVisual} from './lib/api';
-import {emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensurePassportRows,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates} from './lib/workSocialVisual';
+import {workSocialApi,type WorkSocialCard,type WorkSocialPost,type WorkSocialVisual} from './lib/api';
+import {visualPageCount,emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensurePassportRows,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates} from './lib/workSocialVisual';
 
 import WorkSocialBrandingFields from './WorkSocialBrandingFields';
 import WorkCreateDialog from './WorkCreateDialog';
@@ -53,21 +53,25 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  function pointerEnd(e:PointerEvent<HTMLCanvasElement>){if(drag.current?.pointerId!==e.pointerId)return;drag.current=null;setCursor('grab');if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
  function removeSelected(){if(selected===null||disabled)return;if(value.template==='space-details-v1')onChange({...value,details:value.details.filter((_,i)=>i!==selected)});else if(value.template==='space-archive-v1')onChange({...value,callouts:value.callouts.filter((_,i)=>i!==selected)});setSelected(null);setMoving(null);}
  const [selectedPage,setPage]=useState(0),[exporting,setExporting]=useState(false);
- const pages=value.template==='space-question-v1'?value.slides.length+1:1;
+ const pages=visualPageCount(value);
+ const [pending,setPending]=useState(0);
+ const cards='cards' in value?value.cards??[]:[];
+ const cardSources=cards.map(c=>c.photo??'').join('|');
  const page=Math.min(selectedPage,pages-1);
  useEffect(()=>setPage(0),[value.template]);
- const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-guess-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
+ const source1='photo' in value?value.photo??'':value.template==='space-then-now-v1'?value.thenPhoto:'';
  const source2=value.template==='space-then-now-v1'?value.nowPhoto:'';
- const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-guess-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
- const ready=valid&&imagesReady&&(!value.logo||images.logo?.src===value.logo)&&!imageLoading&&!hidden.length;
+ const imagesReady=cards.every((c,i)=>!c.photo||images['card'+i]?.src===c.photo)&&
+  (value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):!source1||images.photo?.src===source1);
+ const ready=!pending&&valid&&imagesReady&&(!value.logo||images.logo?.src===value.logo)&&!imageLoading&&!hidden.length;
  useEffect(()=>{onReady?.(ready);},[ready,onReady]);
- useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2,value.logo]);
+ useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2,cardSources,value.logo]);
  useEffect(()=>{if(canvas.current){try{renderSpaceVisual(canvas.current,value,images,page);}catch(e){setError(e instanceof Error?e.message:'Ошибка предпросмотра');}}},[value,images,page]);
  const download=async(all=false)=>{
   if(!ready||exporting)return;
   setExporting(true);
   try{
-   const loaded=await loadTemplateImages(value),target=document.createElement('canvas');
+   const loaded=images,target=document.createElement('canvas');
    const render=(index:number)=>new Promise<Blob>((resolve,reject)=>{
     renderSpaceVisual(target,value,loaded,index);
     target.toBlob(blob=>blob?resolve(blob):reject(Error('Не удалось экспортировать PNG')),'image/png');
@@ -80,6 +84,34 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
   }catch(e){setError(e instanceof Error?e.message:'Ошибка экспорта');}
   finally{setExporting(false);}
  };
+ function optionalPhoto(item:Omit<WorkSocialCard,'caption'>,index:number,patch:(change:Partial<WorkSocialCard>)=>void){
+  return <div onFocus={()=>setPage(index)}>
+   <PhotoUpload label={index?'Фото карточки (необязательно)':'Фото обложки (необязательно)'} photo={item.photo??''} disabled={disabled}
+    onUploadDelta={delta=>{setPending(n=>n+delta);onUploadDelta?.(delta);}}
+    onChange={photo=>{setPage(index);patch({photo,crop:undefined});}}/>
+   {item.photo&&<>
+    <PhotoCropFields crop={item.crop} disabled={disabled} onChange={crop=>{setPage(index);patch({crop});}}/>
+    {!disabled&&<button type="button" disabled={!!pending} onClick={()=>patch({photo:undefined,crop:undefined})}>Убрать фото</button>}
+   </>}
+  </div>;
+ }
+ const extraCards=(value.template==='space-birthday-v1'||value.template==='space-universal-v1')&&<>
+  {cards.map((item,i)=>{
+   const patch=(change:Partial<WorkSocialCard>)=>{
+    setPage(i+1);
+    onChange({...value,cards:cards.map((c,j)=>i===j?{...c,...change}:c)});
+   };
+   return <div className="work-social-photo-detail" key={i}>
+    <div className="work-social-inline">
+     <button type="button" aria-pressed={page===i+1} onClick={()=>setPage(i+1)}>Карточка {i+2}/{pages}</button>
+     {!disabled&&<button type="button" disabled={!!pending} aria-label={'Удалить карточку '+(i+2)} onClick={()=>{setPage(Math.min(i+1,pages-2));onChange({...value,cards:cards.filter((_,j)=>i!==j)});}}><Trash2 size={16}/></button>}
+    </div>
+    {optionalPhoto(item,i+1,patch)}
+    <label>Подпись<textarea disabled={disabled} rows={3} maxLength={300} onFocus={()=>setPage(i+1)} value={item.caption} onChange={e=>patch({caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{item.caption.length}/300</small></label>
+   </div>;
+  })}
+  {!disabled&&pages<20&&<button type="button" onClick={()=>{setPage(pages);onChange({...value,cards:[...cards,{caption:''}]});}}>+ Добавить карточку</button>}
+ </>;
  return <div className="work-social-visual-fields">
   <div className="work-social-visual-grid"><div className="work-social-visual-preview"><div className="work-social-visual-stage"><div className="work-social-canvas-wrap"><canvas ref={canvas} width={1080} height={1080} className={(value.template==='space-details-v1'||value.template==='space-archive-v1')&&!disabled?'markable':undefined} style={{cursor:disabled||value.template!=='space-details-v1'&&value.template!=='space-archive-v1'?'default':cursor}} aria-label={'Предпросмотр макета '+template.rubric} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={()=>{drag.current=null;setCursor('grab');}}/>{selectedPoint&&!disabled&&<button type="button" className="work-social-marker-delete" style={{left:Math.min(96,Math.max(4,selectedPoint.x/10.8))+'%',top:Math.min(96,Math.max(4,selectedPoint.y/10.8))+'%'}} title="Удалить выбранную отметку" aria-label="Удалить выбранную отметку" onClick={removeSelected}><Trash2 size={16}/></button>}</div></div>{pages>1&&<div className="work-social-inline">
    <button type="button" disabled={!page} onClick={()=>setPage(page-1)}>← Назад</button>
@@ -91,6 +123,7 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
   {value.template==='space-details-v1'&&<><div className="work-social-inline work-social-visual-season"><strong>Цвет меток</strong><button type="button" disabled={disabled} aria-pressed={(value.markerStyle??'dark')==='dark'} onClick={()=>onChange({...value,markerStyle:'dark'})}><span className="work-social-marker-sample dark">1</span> Тёмные</button><button type="button" disabled={disabled} aria-pressed={value.markerStyle==='light'} onClick={()=>onChange({...value,markerStyle:'light'})}><span className="work-social-marker-sample light">1</span> Светлые</button></div>{value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}</>}
    {value.template==='space-question-v1'?<>
     <label>Вопрос на обложке<input disabled={disabled} maxLength={180} value={value.question} onFocus={()=>setPage(0)} onChange={e=>onChange({...value,question:e.target.value})}/></label>
+    {optionalPhoto(value,0,patch=>onChange({...value,...patch}))}
     {value.slides.map((slide,i)=>{
      const update=(patch:Partial<typeof slide>)=>{
       setPage(i+1);
@@ -107,15 +140,17 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
     })}
     {!disabled&&pages<20&&<button type="button" onClick={()=>{setPage(pages);onChange({...value,slides:[...value.slides,{icon:'none',text:''}]});}}>+ Добавить карточку</button>}
    </>:value.template==='space-universal-v1'?<>
-    <PhotoUpload label="Изображение" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:undefined})}/>
-    {value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
+    <div onFocus={()=>setPage(0)}>
     <label>Заголовок (необязательно)<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
+    {optionalPhoto(value,0,patch=>onChange({...value,...patch}))}
     <label>Текст<textarea disabled={disabled} rows={4} maxLength={300} value={value.caption} onChange={e=>onChange({...value,caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.caption.length}/300</small></label>
+    </div>
+    {extraCards}
    </>:value.template==='space-number-v1'?<>
     <label>Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label>Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
     <label>Дополнительная информация<input disabled={disabled} maxLength={160} placeholder="Первая космическая скорость" value={value.caption} onChange={e=>onChange({...value,caption:e.target.value})}/><small>{value.caption.length}/160</small></label>
-   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} moving={moving} onMoving={setMoving} onSelected={setSelected}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-archive-v1'?<ArchivePhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} selected={selected} onSelected={setSelected}/>:value.template==='space-guess-v1'?<GuessPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:(value.template==='space-passport-v1'||value.template==='space-birthday-v1')?<PassportPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:<>
+   </>:value.template==='space-details-v1'?<DetailsPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} moving={moving} onMoving={setMoving} onSelected={setSelected}/>:value.template==='space-then-now-v1'?<ThenNowPhotoFields onPage={setPage} value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:value.template==='space-archive-v1'?<ArchivePhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta} selected={selected} onSelected={setSelected}/>:value.template==='space-guess-v1'?<GuessPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/>:(value.template==='space-passport-v1'||value.template==='space-birthday-v1')?<><div onFocus={()=>setPage(0)}><PassportPhotoFields value={value} onChange={onChange} disabled={disabled} onUploadDelta={onUploadDelta}/></div>{extraCards}</>:<>
     <label>Название экспоната / темы<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
     {(['detail1','detail2','detail3'] as const).map((key,i)=><label key={key}>Деталь {i+1}<input disabled={disabled} maxLength={130} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value})}/><small>{value[key].length}/130</small></label>)}
    </>}

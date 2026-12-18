@@ -47,7 +47,8 @@ export function DetailsPhotoFields({value,onChange,disabled,onUploadDelta,moving
   </>}
  </div>;
 }
-export function ThenNowPhotoFields({value,onChange,disabled,onUploadDelta}:{value:Comparison;onChange:(v:Comparison)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+export function ThenNowPhotoFields({value,onChange,disabled,onUploadDelta,onPage}:{onPage:(page:number)=>void;value:Comparison;onChange:(v:Comparison)=>void;disabled:boolean;onUploadDelta?:(delta:number)=>void}){
+ const conclusions=value.conclusions??[value.changed,value.benefit];
  return <div className="work-social-photo-fields">
   {([{tag:'Тогда',photo:'thenPhoto',title:'thenTitle',year:'thenYear'},{tag:'Сейчас',photo:'nowPhoto',title:'nowTitle',year:'nowYear'}] as const).map(side=><div className="work-social-photo-detail" key={side.tag}>
    <strong>{side.tag}</strong><PhotoUpload label={'Фото: '+side.tag} photo={value[side.photo]} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,[side.photo]:photo,[side.tag==='Тогда'?'thenCrop':'nowCrop']:{...defaultPhotoCrop}})}/>
@@ -55,8 +56,19 @@ export function ThenNowPhotoFields({value,onChange,disabled,onUploadDelta}:{valu
    <label>Название<input disabled={disabled} maxLength={60} value={value[side.title]} onChange={e=>onChange({...value,[side.title]:e.target.value})}/></label>
    <label>Год<input disabled={disabled} maxLength={16} placeholder="1961" value={value[side.year]??''} onChange={e=>onChange({...value,[side.year]:e.target.value})}/></label>
   </div>)}
-  <label>Что изменилось?<input disabled={disabled} maxLength={150} value={value.changed} onChange={e=>onChange({...value,changed:e.target.value})}/></label>
-  <label>Что это дает?<input disabled={disabled} maxLength={150} value={value.benefit} onChange={e=>onChange({...value,benefit:e.target.value})}/></label>
+  {(['changed','benefit'] as const).map((key,i)=><label key={key}>Описание на сравнении · {i?'Сейчас':'Тогда'}
+   <textarea rows={2} disabled={disabled} onFocus={()=>onPage(0)} maxLength={150} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value.replace(/\s+/g,' ')})}/>
+  </label>)}
+  {(['thenCaption','nowCaption'] as const).map((key,i)=><label key={key}>Подпись на карточке «{i?'Сейчас':'Тогда'}»
+   <textarea disabled={disabled} rows={3} maxLength={300} onFocus={()=>onPage(i+1)} placeholder={i?value.benefit:value.changed} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value.replace(/\s+/g,' ')})}/>
+  </label>)}
+  <small>Без отдельной подписи используется описание со сравнения.</small>
+  <strong>Выводы · карточка 4/4</strong>
+  {conclusions.map((line,i)=><div className="work-social-inline" key={i}>
+   <label>Вывод {i+1}<textarea disabled={disabled} rows={2} maxLength={150} value={line} onFocus={()=>onPage(3)} onChange={e=>onChange({...value,conclusions:conclusions.map((c,j)=>i===j?e.target.value.replace(/\s+/g,' '):c)})}/></label>
+   {!disabled&&conclusions.length>1&&<button type="button" aria-label="Удалить вывод" onClick={()=>{onPage(3);onChange({...value,conclusions:conclusions.filter((_,j)=>i!==j)});}}><Trash2 size={16}/></button>}
+  </div>)}
+  {!disabled&&conclusions.length<6&&<button type="button" onClick={()=>{onPage(3);onChange({...value,conclusions:[...conclusions,'']});}}>+ Добавить вывод</button>}
  </div>;
 }
 

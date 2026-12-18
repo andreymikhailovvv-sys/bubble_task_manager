@@ -43,14 +43,15 @@ export type SocialPhotoCrop={zoom:number;x:number;y:number};
 export type SocialMarkerStyle='dark'|'light';
 export type SocialPhotoDetail={x:number;y:number;markerX?:number;markerY?:number;name:string;caption:string};
 export type SpaceDetailsVisual=CommonVisual&{template:typeof DETAILS_TEMPLATE;photo:string;title?:string;details:SocialPhotoDetail[];crop?:SocialPhotoCrop;markerStyle?:SocialMarkerStyle};
-export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;thenPhoto:string;nowPhoto:string;thenCrop?:SocialPhotoCrop;nowCrop?:SocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;thenYear?:string;nowYear?:string;changed:string;benefit:string};
+type SocialCard={photo?:string;crop?:SocialPhotoCrop;caption:string};
+export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;thenPhoto:string;nowPhoto:string;thenCrop?:SocialPhotoCrop;nowCrop?:SocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;thenYear?:string;nowYear?:string;changed:string;benefit:string;conclusions?:string[]};
 export type SocialArchiveCallout={text:string;x:number;y:number;targetX:number;targetY:number};
 export type SpaceArchiveVisual=CommonVisual&{template:typeof ARCHIVE_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;year:string;callouts:SocialArchiveCallout[];description:string};
 export type SocialPassportIcon=typeof PASSPORT_ICONS[number];
-export type SpacePassportVisual=CommonVisual&{template:typeof PASSPORT_TEMPLATE|typeof BIRTHDAY_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;items:{icon:SocialPassportIcon;label:string;value:string}[];facts:string[]};
+export type SpacePassportVisual=CommonVisual&{template:typeof PASSPORT_TEMPLATE|typeof BIRTHDAY_TEMPLATE;cards?:SocialCard[];photo:string;crop?:SocialPhotoCrop;title:string;items:{icon:SocialPassportIcon;label:string;value:string}[];facts:string[]};
 export type SpaceGuessVisual=CommonVisual&{template:typeof GUESS_TEMPLATE;photo:string;crop?:SocialPhotoCrop;ripple?:boolean;question:string;options:{icon:typeof GUESS_ICONS[number];label:string}[]};
-type QuestionVisual=CommonVisual&{template:typeof QUESTION_TEMPLATE;question:string;slides:{icon:typeof GUESS_ICONS[number];text:string}[]};
-type UniversalVisual=CommonVisual&{template:typeof UNIVERSAL_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;caption:string};
+type QuestionVisual=CommonVisual&{template:typeof QUESTION_TEMPLATE;photo?:string;crop?:SocialPhotoCrop;question:string;slides:{icon:typeof GUESS_ICONS[number];text:string}[]};
+type UniversalVisual=CommonVisual&{template:typeof UNIVERSAL_TEMPLATE;cards?:SocialCard[];photo?:string;crop?:SocialPhotoCrop;title:string;caption:string};
 export type SocialVisual=QuestionVisual|UniversalVisual|SpaceGuessVisual|SpaceNumberVisual|SpaceThreeVisual|SpaceDetailsVisual|SpaceThenNowVisual|SpaceArchiveVisual|SpacePassportVisual;
 export function isSocialPhoto(value:unknown):value is string{
  if(typeof value!=='string'||value.length>MAX_VISUAL_PHOTO_LENGTH||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value))return false;
@@ -77,7 +78,21 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
  const brand=field('brand',60);
  if(brand===null||v.logo!==undefined&&v.logo!==''&&!isSocialLogo(v.logo))return null;
  const common={brand,season,...(typeof v.logo==='string'&&v.logo?{logo:v.logo}:{})} as CommonVisual;
+ const cards:SocialCard[]=[];
+ if(v.cards!==undefined){
+  if((v.template!==BIRTHDAY_TEMPLATE&&v.template!==UNIVERSAL_TEMPLATE)||!Array.isArray(v.cards)||v.cards.length>19)return null;
+  for(const item of v.cards){
+   if(!item||typeof item!=='object'||Array.isArray(item))return null;
+   const {photo,caption}=item,crop=item.crop===undefined?undefined:parseSocialPhotoCrop(item.crop);
+   if(typeof caption!=='string'||caption.length>300||/[\r\n\t]/.test(caption)||(!caption.trim()&&!photo)||crop===null||
+      (photo!==undefined&&!isSocialPhoto(photo)))return null;
+   cards.push({caption:caption.trim(),...(photo?{photo,...(crop?{crop}:{})}:{})});
+  }
+ }
+ const extra=v.cards===undefined?{}:{cards};
  if(v.template===QUESTION_TEMPLATE){
+  const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
+  if(crop===null||v.photo!==undefined&&!isSocialPhoto(v.photo))return null;
   const question=field('question',180,true);
   if(!question||!Array.isArray(v.slides)||!v.slides.length||v.slides.length>19)return null;
   const slides:QuestionVisual['slides']=[];
@@ -87,13 +102,13 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
    if(!GUESS_ICONS.includes(icon)||typeof text!=='string'||!text.trim()||text.length>300||/[\r\n\t]/.test(text))return null;
    slides.push({icon,text:text.trim()});
   }
-  return {template:QUESTION_TEMPLATE,question,slides,...common};
+  return {template:QUESTION_TEMPLATE,question,slides,...common,...(v.photo?{photo:v.photo,...(crop?{crop}:{})}:{})};
  }
  if(v.template===UNIVERSAL_TEMPLATE){
   const title=field('title',90),caption=field('caption',300,true);
   const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
-  if(!isSocialPhoto(v.photo)||title===null||!caption||crop===null)return null;
-  return {template:UNIVERSAL_TEMPLATE,photo:v.photo,title,caption,...common,...(crop?{crop}:{})};
+  if((v.photo!==undefined&&!isSocialPhoto(v.photo))||title===null||caption===null||(!caption&&!v.photo&&!title)||crop===null)return null;
+  return {template:UNIVERSAL_TEMPLATE,...extra,...(v.photo?{photo:v.photo}:{}),title,caption,...common,...(crop?{crop}:{})};
  }
  if(v.template===SPACE_NUMBER_TEMPLATE){
   const value=field('value',14,true),unit=field('unit',48),caption=field('caption',160,true);
@@ -117,12 +132,15 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:DETAILS_TEMPLATE,photo:v.photo,details,...common,...(title!==undefined?{title}:{}),...(crop?{crop}:{}),...(markerStyle?{markerStyle}:{})};
  }
  if(v.template===THEN_NOW_TEMPLATE){
-  const thenTitle=field('thenTitle',60,true),nowTitle=field('nowTitle',60,true),thenCaption=field('thenCaption',100),nowCaption=field('nowCaption',100),changed=field('changed',150,true),benefit=field('benefit',150,true);
+  const thenTitle=field('thenTitle',60,true),nowTitle=field('nowTitle',60,true),thenCaption=field('thenCaption',300),nowCaption=field('nowCaption',300),changed=field('changed',150,true),benefit=field('benefit',150,true);
   if(!isSocialPhoto(v.thenPhoto)||!isSocialPhoto(v.nowPhoto)||thenTitle===null||nowTitle===null||thenCaption===null||nowCaption===null||changed===null||benefit===null)return null;
   const thenCrop=v.thenCrop===undefined?undefined:parseSocialPhotoCrop(v.thenCrop),nowCrop=v.nowCrop===undefined?undefined:parseSocialPhotoCrop(v.nowCrop);
   const thenYear=optional('thenYear',16),nowYear=optional('nowYear',16);
   if(thenCrop===null||nowCrop===null||thenYear===null||nowYear===null)return null;
-  return {template:THEN_NOW_TEMPLATE,thenPhoto:v.thenPhoto,nowPhoto:v.nowPhoto,thenTitle,nowTitle,thenCaption,nowCaption,changed,benefit,...common,...(thenYear!==undefined?{thenYear}:{}),...(nowYear!==undefined?{nowYear}:{}),...(thenCrop?{thenCrop}:{}),...(nowCrop?{nowCrop}:{})};
+  const conclusions=v.conclusions;
+  if(conclusions!==undefined&&(!Array.isArray(conclusions)||!conclusions.length||conclusions.length>6||
+   !conclusions.every(c=>typeof c==='string'&&c.trim()&&c.length<=150&&!/[\r\n\t]/.test(c))))return null;
+  return {template:THEN_NOW_TEMPLATE,...(Array.isArray(conclusions)?{conclusions:conclusions.map(c=>c.trim())}:{}),thenPhoto:v.thenPhoto,nowPhoto:v.nowPhoto,thenTitle,nowTitle,thenCaption,nowCaption,changed,benefit,...common,...(thenYear!==undefined?{thenYear}:{}),...(nowYear!==undefined?{nowYear}:{}),...(thenCrop?{thenCrop}:{}),...(nowCrop?{nowCrop}:{})};
  }
  if(v.template===ARCHIVE_TEMPLATE){
   const title=field('title',90,true),year=field('year',16,true),description=field('description',300,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
@@ -161,7 +179,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
    items.push({icon:icon as SocialPassportIcon,label:label.trim(),value:value.trim()});
   }
   if(!v.facts.every(f=>validText(f,150)))return null;
-  return {template:v.template,photo:v.photo,title,items,facts:(v.facts as string[]).map(f=>f.trim()),...common,...(crop?{crop}:{})};
+  return {template:v.template,...extra,photo:v.photo,title,items,facts:(v.facts as string[]).map(f=>f.trim()),...common,...(crop?{crop}:{})};
  }
  if(v.template===SPACE_THREE_TEMPLATE){
   const title=field('title',90,true),detail1=field('detail1',130,true),detail2=field('detail2',130,true),detail3=field('detail3',130,true);
@@ -174,17 +192,27 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
 /** Image payloads are separated from layout data so the weekly list stays small. */
 
 export function splitSocialVisual(input:SocialVisual){
- const {logo,...rest}=input;
- const visual=logo?{...rest,logo:''}:rest;
- const logoPayload=logo?{logo}:{};
- if(visual.template===DETAILS_TEMPLATE||visual.template===ARCHIVE_TEMPLATE||visual.template===PASSPORT_TEMPLATE||visual.template===BIRTHDAY_TEMPLATE||visual.template===UNIVERSAL_TEMPLATE||visual.template===GUESS_TEMPLATE)return {visual:{...visual,photo:''},photos:{photo:visual.photo,...logoPayload}};
- if(visual.template===THEN_NOW_TEMPLATE)return {visual:{...visual,thenPhoto:'',nowPhoto:''},photos:{thenPhoto:visual.thenPhoto,nowPhoto:visual.nowPhoto,...logoPayload}};
- return {visual,photos:logo?{logo}:null};
+ const media:Record<string,string>={};
+ function separate<T extends {photo?:string}>(item:T,key:string){
+  if(!item.photo)return item;
+  media[key]=item.photo;
+  return {...item,photo:''};
+ }
+ let visual={...input};
+ if(input.logo){media.logo=input.logo;visual.logo='';}
+ if('cards' in visual&&visual.cards)visual.cards=visual.cards.map((c,i)=>separate(c,'card'+i));
+ if('photo' in visual)visual=separate(visual,'photo');
+ if(visual.template===THEN_NOW_TEMPLATE){
+  media.thenPhoto=visual.thenPhoto;media.nowPhoto=visual.nowPhoto;
+  visual.thenPhoto='';visual.nowPhoto='';
+ }
+ return {visual,photos:Object.keys(media).length?media:null};
 }
 export function hydrateSocialVisual(visual:unknown,photos:unknown){
  if(!visual||typeof visual!=='object'||Array.isArray(visual)||!photos||typeof photos!=='object'||Array.isArray(photos))return visual;
- const v=visual as Record<string,unknown>,p=photos as Record<string,unknown>,common=isSocialLogo(p.logo)?{logo:p.logo}:{};
- if(v.template===DETAILS_TEMPLATE||v.template===ARCHIVE_TEMPLATE||v.template===PASSPORT_TEMPLATE||v.template===BIRTHDAY_TEMPLATE||v.template===UNIVERSAL_TEMPLATE||v.template===GUESS_TEMPLATE)return {...v,...common,photo:typeof p.photo==='string'?p.photo:''};
- if(v.template===THEN_NOW_TEMPLATE)return {...v,...common,thenPhoto:typeof p.thenPhoto==='string'?p.thenPhoto:'',nowPhoto:typeof p.nowPhoto==='string'?p.nowPhoto:''};
- return {...v,...common};
+ const v={...visual} as Record<string,unknown>,p=photos as Record<string,unknown>;
+ if(isSocialLogo(p.logo))v.logo=p.logo;
+ for(const key of ['photo','thenPhoto','nowPhoto'])if(v[key]===''&&typeof p[key]==='string')v[key]=p[key];
+ if(Array.isArray(v.cards))v.cards=v.cards.map((c,i)=>c?.photo===''&&typeof p['card'+i]==='string'?{...c,photo:p['card'+i]}:c);
+ return v;
 }
