@@ -1,3 +1,4 @@
+import { proxyDiagnostics } from './openai-proxy-diagnostic.js';
 import { fetch, ProxyAgent } from 'undici';
 
 type OpenAiFetchInput = Parameters<typeof fetch>[0];
@@ -26,6 +27,7 @@ const NETWORK_ERROR_CODES = new Set([
 const RETRY_DELAYS_MS = [500, 1500] as const;
 
 let proxyAgent: ProxyAgent | undefined;
+let diagnoseProxy: (() => void) | undefined;
 let initialized = false;
 let proxyDetails: { enabled: boolean; hostname?: string; port?: string } = { enabled: false };
 
@@ -79,6 +81,7 @@ function initializeProxy(): void {
   const authenticated = Boolean(username && password);
   const token = authenticated ? `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}` : undefined;
   proxyAgent = new ProxyAgent({ uri: parsedUrl.origin, token });
+  diagnoseProxy = proxyDiagnostics(parsedUrl, token, Boolean(username) !== Boolean(password));
   proxyDetails = { enabled: true, hostname: parsedUrl.hostname, port: parsedUrl.port || (parsedUrl.protocol === 'https:' ? '443' : '80') };
   console.info('[AI] OpenAI proxy enabled', { ...proxyDetails, authenticated });
   initialized = true;
@@ -103,7 +106,10 @@ export function createOpenAiFetch(fetchImpl: FetchLike, sleep = (ms: number) => 
         const normalizedError = normalizeOpenAiError(error);
         const retryable = isRetryableOpenAiError(error);
         console.error('[AI] OpenAI network error', { ...options, attempt, maxAttempts: 3, proxy: proxyDetails, retryable, error: normalizedError });
-        if (!retryable || attempt === 3) throw error;
+        if (!retryable || attempt === 3) {
+          if (!init?.signal?.aborted) diagnoseProxy?.();
+          throw error;
+        }
         console.warn('[AI] Retrying OpenAI network error', { ...options, attempt, delayMs: RETRY_DELAYS_MS[attempt - 1] });
       }
       await sleep(RETRY_DELAYS_MS[attempt - 1]);
