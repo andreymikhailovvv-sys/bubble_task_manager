@@ -1,3 +1,5 @@
+import WorkSocialIconPicker from './WorkSocialIconPicker';
+import {socialPngZip} from './lib/socialPngZip';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {Image as ImageIcon,Download,Save,ExternalLink,Sun,Snowflake,Trash2} from 'lucide-react';
 import {workSocialApi,type WorkSocialPost,type WorkSocialVisual} from './lib/api';
@@ -5,7 +7,7 @@ import {emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensure
 
 import WorkSocialBrandingFields from './WorkSocialBrandingFields';
 import WorkCreateDialog from './WorkCreateDialog';
-import {DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields,ArchivePhotoFields,PassportPhotoFields,GuessPhotoFields} from './WorkSocialPhotoFields';
+import {PhotoUpload,DetailsPhotoFields,ThenNowPhotoFields,PhotoCropFields,ArchivePhotoFields,PassportPhotoFields,GuessPhotoFields} from './WorkSocialPhotoFields';
 
 export function SocialVisualFields({organizationId,value,onChange,disabled=false,date,showDownload=true,onUploadDelta,onReady}:{organizationId:string;value:WorkSocialVisual;onChange:(value:WorkSocialVisual)=>void;disabled?:boolean;date:string;showDownload?:boolean;onUploadDelta?:(delta:number)=>void;onReady?:(ready:boolean)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -50,23 +52,66 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
  }
  function pointerEnd(e:PointerEvent<HTMLCanvasElement>){if(drag.current?.pointerId!==e.pointerId)return;drag.current=null;setCursor('grab');if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
  function removeSelected(){if(selected===null||disabled)return;if(value.template==='space-details-v1')onChange({...value,details:value.details.filter((_,i)=>i!==selected)});else if(value.template==='space-archive-v1')onChange({...value,callouts:value.callouts.filter((_,i)=>i!==selected)});setSelected(null);setMoving(null);}
- const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-birthday-v1'||value.template==='space-guess-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
+ const [selectedPage,setPage]=useState(0),[exporting,setExporting]=useState(false);
+ const pages=value.template==='space-question-v1'?value.slides.length+1:1;
+ const page=Math.min(selectedPage,pages-1);
+ useEffect(()=>setPage(0),[value.template]);
+ const source1=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-guess-v1'?value.photo:value.template==='space-then-now-v1'?value.thenPhoto:'';
  const source2=value.template==='space-then-now-v1'?value.nowPhoto:'';
- const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-birthday-v1'||value.template==='space-guess-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
+ const imagesReady=value.template==='space-details-v1'||value.template==='space-archive-v1'||value.template==='space-passport-v1'||value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-guess-v1'?Boolean(images.photo&&images.photo.src===source1):value.template==='space-then-now-v1'?Boolean(images.thenPhoto&&images.nowPhoto&&images.thenPhoto.src===source1&&images.nowPhoto.src===source2):true;
  const ready=valid&&imagesReady&&(!value.logo||images.logo?.src===value.logo)&&!imageLoading&&!hidden.length;
  useEffect(()=>{onReady?.(ready);},[ready,onReady]);
  useEffect(()=>{let live=true;setImages({});setImageLoading(true);setError('');void loadTemplateImages(value).then(result=>{if(live)setImages(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка фотографии');}).finally(()=>{if(live)setImageLoading(false);});return()=>{live=false;};},[value.template,source1,source2,value.logo]);
- useEffect(()=>{if(canvas.current){try{renderSpaceVisual(canvas.current,value,images);}catch(e){setError(e instanceof Error?e.message:'Ошибка предпросмотра');}}},[value,images]);
- const download=async()=>{
-  if(!ready||!canvas.current)return;
-  // Render the exact latest values before export, even if React has not painted yet.
-  try{const loaded=await loadTemplateImages(value);const target=document.createElement('canvas');renderSpaceVisual(target,value,loaded);target.toBlob(blob=>{if(!blob){setError('Не удалось экспортировать PNG');return;}const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=template.id+'-'+date+'-'+(value.season??'normal')+'.png';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');}catch(e){setError(e instanceof Error?e.message:'Ошибка экспорта');}
+ useEffect(()=>{if(canvas.current){try{renderSpaceVisual(canvas.current,value,images,page);}catch(e){setError(e instanceof Error?e.message:'Ошибка предпросмотра');}}},[value,images,page]);
+ const download=async(all=false)=>{
+  if(!ready||exporting)return;
+  setExporting(true);
+  try{
+   const loaded=await loadTemplateImages(value),target=document.createElement('canvas');
+   const render=(index:number)=>new Promise<Blob>((resolve,reject)=>{
+    renderSpaceVisual(target,value,loaded,index);
+    target.toBlob(blob=>blob?resolve(blob):reject(Error('Не удалось экспортировать PNG')),'image/png');
+   });
+   const blob=all?await socialPngZip(pages,render):await render(page);
+   const url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;
+   link.download=template.id+'-'+date+'-'+(value.season??'normal')+(all?'.zip':(pages>1?'-'+(page+1):'')+'.png');
+   link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){setError(e instanceof Error?e.message:'Ошибка экспорта');}
+  finally{setExporting(false);}
  };
  return <div className="work-social-visual-fields">
-  <div className="work-social-visual-grid"><div className="work-social-visual-preview"><div className="work-social-visual-stage"><div className="work-social-canvas-wrap"><canvas ref={canvas} width={1080} height={1080} className={(value.template==='space-details-v1'||value.template==='space-archive-v1')&&!disabled?'markable':undefined} style={{cursor:disabled||value.template!=='space-details-v1'&&value.template!=='space-archive-v1'?'default':cursor}} aria-label={'Предпросмотр макета '+template.rubric} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={()=>{drag.current=null;setCursor('grab');}}/>{selectedPoint&&!disabled&&<button type="button" className="work-social-marker-delete" style={{left:Math.min(96,Math.max(4,selectedPoint.x/10.8))+'%',top:Math.min(96,Math.max(4,selectedPoint.y/10.8))+'%'}} title="Удалить выбранную отметку" aria-label="Удалить выбранную отметку" onClick={removeSelected}><Trash2 size={16}/></button>}</div></div><div className="work-social-inline"><small>1080 × 1080 · PNG</small>{showDownload&&<button type="button" disabled={!ready} onClick={()=>void download()}><Download size={16}/> Скачать PNG</button>}</div>{hidden.length>0&&<p role="alert" className="work-company-error">Метки за пределами кадра: {hidden.join(', ')}. Измените кадрирование или перенесите метки.</p>}</div>
+  <div className="work-social-visual-grid"><div className="work-social-visual-preview"><div className="work-social-visual-stage"><div className="work-social-canvas-wrap"><canvas ref={canvas} width={1080} height={1080} className={(value.template==='space-details-v1'||value.template==='space-archive-v1')&&!disabled?'markable':undefined} style={{cursor:disabled||value.template!=='space-details-v1'&&value.template!=='space-archive-v1'?'default':cursor}} aria-label={'Предпросмотр макета '+template.rubric} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={()=>{drag.current=null;setCursor('grab');}}/>{selectedPoint&&!disabled&&<button type="button" className="work-social-marker-delete" style={{left:Math.min(96,Math.max(4,selectedPoint.x/10.8))+'%',top:Math.min(96,Math.max(4,selectedPoint.y/10.8))+'%'}} title="Удалить выбранную отметку" aria-label="Удалить выбранную отметку" onClick={removeSelected}><Trash2 size={16}/></button>}</div></div>{pages>1&&<div className="work-social-inline">
+   <button type="button" disabled={!page} onClick={()=>setPage(page-1)}>← Назад</button>
+   <strong aria-live="polite">{page+1}/{pages}</strong>
+   <button type="button" disabled={page===pages-1} onClick={()=>setPage(page+1)}>Далее →</button>
+   {showDownload&&<button type="button" disabled={!ready||exporting} onClick={()=>void download(true)}>{exporting?'Экспорт…':'Вся серия ZIP'}</button>}
+  </div>}<div className="work-social-inline"><small>1080 × 1080 · PNG</small>{showDownload&&<button type="button" disabled={!ready||exporting} onClick={()=>void download()}><Download size={16}/> Скачать PNG</button>}</div>{hidden.length>0&&<p role="alert" className="work-company-error">Метки за пределами кадра: {hidden.join(', ')}. Измените кадрирование или перенесите метки.</p>}</div>
   <div className="work-social-visual-controls"><strong>{template.rubric}</strong><div className="work-social-inline work-social-visual-season"><button type="button" disabled={disabled} aria-pressed={(value.season??'normal')==='normal'} onClick={()=>onChange({...value,season:'normal'})}><Sun size={16}/> Обычный</button><button type="button" disabled={disabled} aria-pressed={value.season==='winter'} onClick={()=>onChange({...value,season:'winter'})}><Snowflake size={16}/> Зимний</button></div>
   {value.template==='space-details-v1'&&<><div className="work-social-inline work-social-visual-season"><strong>Цвет меток</strong><button type="button" disabled={disabled} aria-pressed={(value.markerStyle??'dark')==='dark'} onClick={()=>onChange({...value,markerStyle:'dark'})}><span className="work-social-marker-sample dark">1</span> Тёмные</button><button type="button" disabled={disabled} aria-pressed={value.markerStyle==='light'} onClick={()=>onChange({...value,markerStyle:'light'})}><span className="work-social-marker-sample light">1</span> Светлые</button></div>{value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}</>}
-   {value.template==='space-number-v1'?<>
+   {value.template==='space-question-v1'?<>
+    <label>Вопрос на обложке<input disabled={disabled} maxLength={180} value={value.question} onFocus={()=>setPage(0)} onChange={e=>onChange({...value,question:e.target.value})}/></label>
+    {value.slides.map((slide,i)=>{
+     const update=(patch:Partial<typeof slide>)=>{
+      setPage(i+1);
+      onChange({...value,slides:value.slides.map((s,j)=>i===j?{...s,...patch}:s)});
+     };
+     return <div key={i} onFocus={()=>setPage(i+1)}>
+      <div className="work-social-inline">
+       <button type="button" aria-pressed={page===i+1} onClick={()=>setPage(i+1)}>Карточка {i+2}/{pages}</button>
+       <WorkSocialIconPicker kind="guess" disabled={disabled} value={slide.icon} onChange={icon=>update({icon:icon as typeof slide.icon})}/>
+       {!disabled&&value.slides.length>1&&<button type="button" aria-label={'Удалить карточку '+(i+2)} onClick={()=>{setPage(Math.min(i+1,pages-2));onChange({...value,slides:value.slides.filter((_,j)=>i!==j)});}}><Trash2 size={16}/></button>}
+      </div>
+      <label>Подпись<textarea rows={3} disabled={disabled} maxLength={300} value={slide.text} onChange={e=>update({text:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{slide.text.length}/300</small></label>
+     </div>;
+    })}
+    {!disabled&&pages<20&&<button type="button" onClick={()=>{setPage(pages);onChange({...value,slides:[...value.slides,{icon:'none',text:''}]});}}>+ Добавить карточку</button>}
+   </>:value.template==='space-universal-v1'?<>
+    <PhotoUpload label="Изображение" photo={value.photo} disabled={disabled} onUploadDelta={onUploadDelta} onChange={photo=>onChange({...value,photo,crop:undefined})}/>
+    {value.photo&&<PhotoCropFields crop={value.crop} disabled={disabled} onChange={crop=>onChange({...value,crop})}/>}
+    <label>Заголовок (необязательно)<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
+    <label>Текст<textarea disabled={disabled} rows={4} maxLength={300} value={value.caption} onChange={e=>onChange({...value,caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.caption.length}/300</small></label>
+   </>:value.template==='space-number-v1'?<>
     <label>Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label>Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
     <label>Дополнительная информация<input disabled={disabled} maxLength={160} placeholder="Первая космическая скорость" value={value.caption} onChange={e=>onChange({...value,caption:e.target.value})}/><small>{value.caption.length}/160</small></label>
