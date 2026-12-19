@@ -941,6 +941,12 @@ export const api = {
     request<{ unreadCount: number }>(`/api/tasks/${id}/monitoring/statuses/seen`, { method: 'POST' }),
   addTaskMonitoringStatus: (id: string, payload: { label: string; detail?: string }) =>
     request<TaskMonitoringStatus>(`/api/tasks/${id}/monitoring/statuses`, { method: 'POST', body: JSON.stringify(payload) }),
+  exportTaskWord: async (id: string) => {
+    const response = await fetch('/api/tasks/' + encodeURIComponent(id) + '/export.docx', { credentials: 'include' });
+    if (!response.ok) throw new Error(response.status === 404
+      ? 'Задача не найдена или доступ к ней закрыт.' : 'Не удалось выгрузить задачу. Попробуйте ещё раз.');
+    return response.blob();
+  },
   generateTaskCompletionReport: (id: string) => request<{ document: GeneratedDocument; model: string; creditsSpentMilli: number; coveredEvents: number; omittedEvents: number }>(`/api/tasks/${encodeURIComponent(id)}/completion-report`, { method: 'POST' }),
   updateTask: (id: string, payload: Partial<Task> & { collaborationScope?: 'me' | 'all' }) => request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   bubbleAction: (id: string, payload: { action: 'move' | 'link' | 'unlink' | 'nest'; targetTaskId?: string; sphereId?: string | null; mode?: 'global' | 'sectors'; x?: number; y?: number }) =>

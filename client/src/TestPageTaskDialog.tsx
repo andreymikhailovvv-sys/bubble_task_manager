@@ -1,7 +1,8 @@
 import { TestPageTimelinePick } from './TestPageTimelinePick';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useState, type FormEvent } from 'react';
-import { BellRing, Check, Clock3, Loader2, Plus, Trash2, X, Pencil, FileText, FolderKanban, CalendarDays, Flag, Users, Sparkles, Repeat, CircleHelp } from 'lucide-react';
+import { api } from './lib/api';
+import { Download, BellRing, Check, Clock3, Loader2, Plus, Trash2, X, Pencil, FileText, FolderKanban, CalendarDays, Flag, Users, Sparkles, Repeat, CircleHelp } from 'lucide-react';
 import type { Task, Sphere } from './lib/types';
 import { TaskDescriptionInput } from './components/TaskDescriptionInput';
 import { calendarInstant, calendarLocalValue } from './lib/testPageCalendar';
@@ -72,6 +73,28 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
   const [ruleChanged,setRuleChanged]=useState(false);
   const [scope,setScope]=useState<'me'|'all'>('me');
   const [busy,setBusy]=useState(false);
+  const [exportHelp,setExportHelp]=useState(false);
+  const [exporting,setExporting]=useState(false);
+  async function downloadTask() {
+    if (!task || exporting) return;
+    setExporting(true);
+    setError('');
+    try {
+      const file = await api.exportTaskWord(task.id);
+      const url = URL.createObjectURL(file);
+      const anchor = document.createElement('a');
+      anchor.download = (task.title.replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 70) || 'Задача') + '.docx';
+      anchor.href = url;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось выгрузить задачу.');
+    } finally {
+      setExporting(false);
+    }
+  }
   const [error,setError]=useState('');
 
   const editSlot=(index:number,patch:Partial<RecurrenceSlot>)=>{
@@ -215,6 +238,12 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
           {onDelete&&<button type="button" className="tp-task-settings-danger" disabled={busy}
             onClick={()=>void onDelete()}><Trash2 size={15}/> Удалить</button>}
           <span className="tp-task-settings-space"/>
+          {task && !isSubtask && <>
+            <button type="button" className="tp-goal-help-button" aria-label="Что входит в выгрузку?" onClick={()=>setExportHelp(true)}><CircleHelp size={17}/></button>
+            <button type="button" className="tp-secondary" disabled={busy || exporting} onClick={downloadTask}>
+              {exporting ? <Loader2 className="tp-spin" size={16}/> : <Download size={16}/>} Выгрузить
+            </button>
+          </>}
           <button type="button" className="tp-secondary" onClick={onClose}>Отмена</button>
           <button type="submit" className={task?'tp-primary tp-action-complete':'tp-primary tp-action-create'} disabled={busy}>
             {busy?<Loader2 className="tp-spin" size={16}/>:<Check size={16}/>} Сохранить
@@ -225,6 +254,24 @@ export function TestPageTaskDialog({task,initialDueDate,parentTask,spheres,tasks
         value={description} onChange={setDescription} showSaveAction onClose={()=>setNotesOpen(false)}/>}</TestPageWindowPresence>
     </section>
   {monitorWarning&&<ExitWarning key={monitorWarning.id} warning={monitorWarning} theme={theme}/>}
+    <TestPageWindowPresence>{exportHelp &&
+      <div className="tp-overlay tp-goal-help-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setExportHelp(false);}}>
+        <section className="tp-dialog tp-goal-help" role="dialog" aria-modal="true" aria-label="Выгрузка в Word">
+          <header><h2>Выгрузка в Word</h2><button type="button" aria-label="Закрыть" onClick={()=>setExportHelp(false)}><X size={19}/></button></header>
+          <div className="tp-dialog-content">
+            <p>В файл .docx попадут сохранённые параметры и описание задачи, все подзадачи с описаниями, сроками и статусами, комментарии и список вложений.</p>
+            <div className="tp-goal-card tp-goal-demo" aria-label="Пример выгрузки">
+              <div className="tp-goal-title"><span className="tp-goal-icon"><FileText size={23}/></span><strong>Обновить приложение.docx</strong></div>
+              <div className="tp-monitor-demo-flow">
+                <div><Check size={20}/><span><b>1. Проверить календарь</b><small>Проверить перенос задач на другой день.</small></span></div>
+                <div><Clock3 size={20}/><span><b>2. Обновить справку</b><small>Описать новые фильтры до 18:00.</small></span></div>
+              </div>
+            </div>
+            <p>Если вы внесли изменения, сначала сохраните их. Файл формируется без ИИ и расхода кредитов. Переписка с ИИ и сами файлы вложений в документ не входят.</p>
+          </div>
+        </section>
+      </div>}
+    </TestPageWindowPresence>
     <TestPageWindowPresence>{monitorHelp&&<div className="tp-overlay tp-goal-help-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setMonitorHelp(false);}}><section className="tp-dialog tp-goal-help" role="dialog" aria-modal="true" aria-label="Что такое автомониторинг?"><header><h2>Автомониторинг ИИ</h2><button type="button" aria-label="Закрыть" onClick={()=>setMonitorHelp(false)}><X size={19}/></button></header><div className="tp-dialog-content"><p>ИИ самостоятельно помогает продвигать задачу: изучает её контекст, выполняет доступную работу и планирует следующий контакт.</p><div className="tp-goal-card tp-goal-demo" aria-label="Пример автомониторинга"><div className="tp-goal-title"><span className="tp-goal-icon"><Sparkles size={23}/></span><strong>Подготовить презентацию</strong></div><div className="tp-monitor-demo-flow"><div><FileText size={20}/><span><b>Анализ задачи</b><small>Уточнение требований и материалов</small></span></div><div><Check size={20}/><span><b>Полезная работа</b><small>Подготовка структуры презентации</small></span></div><div><BellRing size={20}/><span><b>Следующее действие</b><small>Напомнить проверить черновик</small></span></div></div></div><p>Доступно с активной подпиской Max. Обращения к ИИ расходуют кредиты. Вместо обычных дедлайнов используются запланированные действия и уведомления.</p></div></section></div>}</TestPageWindowPresence>
     </div>;
 }

@@ -47,6 +47,8 @@ import { taskAttachmentController } from '../controllers/task-attachment.control
 import { insightService } from '../services/insight.service.js';
 import { aiController } from '../controllers/ai.controller.js';
 import { aiGeneratedDocumentController } from '../controllers/ai-generated-document.controller.js';
+import { exportTaskWord } from '../services/task-word-export.js';
+import { WORD_DOCUMENT_MIME } from '../services/word-document.service.js';
 import { generateTaskCompletionReport } from '../services/task-completion-report.service.js';
 import { telegramController } from '../controllers/telegram.controller.js';
 import { telegramRelayController } from '../controllers/telegram-relay.controller.js';
@@ -2148,6 +2150,14 @@ apiRouter.post('/tasks/:id/bubble-action', requireAuth, asyncHandler(async (req,
     }
     throw error;
   }
+}));
+apiRouter.get('/tasks/:id/export.docx', requireAuth, asyncHandler(async (req, res) => {
+  const file = await exportTaskWord(req.user!.id, req.params.id);
+  if (!file) {
+    res.status(404).json({ error: 'Задача не найдена или доступ к ней закрыт.' });
+    return;
+  }
+  res.set('Cache-Control', 'private, no-store').attachment('task.docx').type(WORD_DOCUMENT_MIME).send(file);
 }));
 apiRouter.post('/tasks/:id/completion-report', requireAuth, asyncHandler(async (req, res) => {
   const result = await generateTaskCompletionReport({ userId: req.user!.id, taskId: req.params.id });

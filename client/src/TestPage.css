@@ -4067,3 +4067,15 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-chat-message.mine .collapsible-user-message-content{max-height:8.5rem;overflow:hidden}
 .tp-root .tp-chat-message.mine .collapsible-user-message.is-expanded .collapsible-user-message-content{max-height:none}
 .tp-root .tp-chat-message.mine .collapsible-user-message.is-collapsible:not(.is-expanded) .collapsible-user-message-content{mask-image:linear-gradient(to bottom,#000 0%,#000 68%,transparent 100%)}
+
+.tp-root .tp-task-settings-actions:has(.tp-goal-help-button) {gap:7px;}
+.tp-root .tp-task-settings-actions:has(.tp-goal-help-button) > button:not(.tp-goal-help-button) {
+  min-height:37px;padding:9px 12px;border-radius:10px;font-size:12px;
+}
+@media (max-width:560px) {
+  .tp-root .tp-task-settings-actions:has(.tp-goal-help-button) {
+    display:grid;grid-template-columns:1fr auto 1fr;
+  }
+  .tp-task-settings-actions:has(.tp-goal-help-button) .tp-task-settings-space {display:none;}
+  .tp-task-settings-actions:has(.tp-goal-help-button) > button[type="submit"] {grid-column:2 / -1;}
+}

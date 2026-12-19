@@ -307,9 +307,16 @@ export const buildStoredZip = (entries: ZipEntry[]) => {
 
 export function buildWordDocumentBuffer(rawSpec: unknown) {
   const spec = normalizeWordDocumentSpec(rawSpec);
+  const buffer = renderWordDocument(spec);
+  if (buffer.length > MAX_DOCUMENT_BYTES) throw new TypeError('Сгенерированный Word-документ превышает лимит 5 МБ.');
+  return { spec, buffer };
+}
+
+// Only for server-built blocks. AI input must go through buildWordDocumentBuffer.
+export function renderWordDocument(spec: WordDocumentSpec) {
   const title = spec.title || spec.fileName.replace(/\.docx$/i, '');
   const utf8 = (value: string) => Buffer.from(value, 'utf8');
-  const buffer = buildStoredZip([
+  return buildStoredZip([
     { name: '[Content_Types].xml', data: utf8(contentTypesXml) },
     { name: '_rels/.rels', data: utf8(rootRelsXml) },
     { name: 'docProps/core.xml', data: utf8(coreXml(title)) },
@@ -318,8 +325,6 @@ export function buildWordDocumentBuffer(rawSpec: unknown) {
     { name: 'word/styles.xml', data: utf8(stylesXml) },
     { name: 'word/_rels/document.xml.rels', data: utf8(documentRelsXml) }
   ]);
-  if (buffer.length > MAX_DOCUMENT_BYTES) throw new TypeError('Сгенерированный Word-документ превышает лимит 5 МБ.');
-  return { spec, buffer };
 }
 
 export const wordDocumentService = {
