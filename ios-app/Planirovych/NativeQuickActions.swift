@@ -1,5 +1,36 @@
 import SwiftUI
 
+/// The floating menu is above scrolling cards. Keep its full visible circle
+/// interactive, including the background around the icon and the busy state.
+struct NativeQuickActionMenu<Actions: View, MenuLabel: View>: View {
+    let diameter: CGFloat
+    let blocked: Bool
+    @ViewBuilder let actions: () -> Actions
+    @ViewBuilder let label: () -> MenuLabel
+
+    var body: some View {
+        ZStack {
+            Menu(content: actions) {
+                label()
+                    .frame(width: diameter, height: diameter)
+                    .contentShape(.interaction, Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(blocked)
+            if blocked {
+                // A disabled menu must not make the card behind it tappable.
+                Circle()
+                    .fill(Color.clear)
+                    .contentShape(.interaction, Circle())
+                    .onTapGesture {}
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .contentShape(.interaction, Circle())
+    }
+}
+
 enum NativeQuickEntryKind: String, CaseIterable, Identifiable {
     case task = "Задача"
     case reminder = "Напоминание"

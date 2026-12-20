@@ -991,7 +991,7 @@ struct RemoteWorkspaceView: View {
     }
 
     private var quickPlusButton: some View {
-        Menu {
+        NativeQuickActionMenu(diameter: 58, blocked: quickAIWaiting || session.isWorking) {
             Button {
                 showingQuickVoice = true
             } label: {
@@ -1023,7 +1023,6 @@ struct RemoteWorkspaceView: View {
             }
             .shadow(color: Color.purple.opacity(0.25), radius: 12, y: 6)
         }
-        .disabled(quickAIWaiting || session.isWorking)
         .accessibilityLabel(quickAIWaiting ? "Планировыч обрабатывает голосовой запрос" :
                             "Добавить задачу, событие, напоминание или голосовой запрос")
     }
