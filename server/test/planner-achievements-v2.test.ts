@@ -9,10 +9,10 @@ test('v2 catalog has ten named levels and exactly the requested challenges',()=>
   [['workspaceEntry',1],['firstTask',1],['firstHabit',1]],
   [['tasks',3],['subtasks',5],['habitStreak',2]],
   [['tasks',5],['notes',3],['goalCreated',1]],
-  [['aiTaskCreated',1],['focusMinutes',15],['habitStreak',5]],
-  [['notes',10],['rating',40],['habitStreak',7]],
+  [['aiTaskCreated',1],['focusMinutes',15],['habitStreak',3]],
+  [['notes',10],['rating',40],['habitStreak',5]],
   [['rating',60],['tasks',10],['notes',15]],
-  [['habitStreak',10],['goalProgress',1],['rating',80]],
+  [['habitStreak',7],['goalProgress',1],['rating',80]],
   [['strikeStreak',3],['focusMinutes',30],['subtasks',30]],
   [['goalProgress',2],['tasks',15],['strikeStreak',5]],
   [['tasks',30],['habitStreak',14],['strikeStreak',7]]
@@ -23,4 +23,15 @@ test('v2 catalog has ten named levels and exactly the requested challenges',()=>
  }
  assert.ok(ACHIEVEMENT_LEVELS_V2[3].items[1].help);
  assert.ok(ACHIEVEMENT_LEVELS_V2[7].items[1].help);
+});
+
+test('reduced habit challenges keep the reward amounts and use the correct labels',()=>{
+ for(const [level,target,bonus,title] of [
+  [4,3,7,'Серия привычки: 3 дня по расписанию'],
+  [5,5,8,'Серия привычки: 5 дней по расписанию'],
+  [7,7,9,'Серия привычки: 7 дней по расписанию']
+ ] as const){
+  const item=ACHIEVEMENT_LEVELS_V2[level-1].items.find(i=>i.key==='habitStreak');
+  assert.deepEqual(item,{key:'habitStreak',title,target,bonus,bucket:'habit'});
+ }
 });

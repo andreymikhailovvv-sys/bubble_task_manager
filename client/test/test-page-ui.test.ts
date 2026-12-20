@@ -1195,3 +1195,16 @@ test('completed simplified dialogs use a shared read-only control scope',()=>{
  assert.match(lock,/data-completed-task-allow/);
  assert.match(testPage,/completedOccurrence\?<div/);
 });
+
+test('strike celebration leaves today unmarked during entrance, then draws the check before fireworks',()=>{
+ const central=read('../src/components/RatingCentralNotices.tsx');
+ const css=read('../src/components/RatingCentralNotices.css');
+ assert.ok(central.includes("notice.kind==='strike'?[800,1500]:[80,820]"));
+ assert.ok(central.includes('const qualified=day.qualified&&(day.offset!==0||stage>0)'));
+ assert.ok(central.includes('data-qualified={qualified}'));
+ assert.ok(central.includes('qualified?<Check size={19}'));
+ assert.ok(central.includes('stage===2&&notice.status.checkpoint&&<Fireworks'));
+ assert.ok(central.includes("if(reduced)setStage(notice.kind==='level'?4:2)"));
+ assert.match(css,/\.central-strike-check path\{[^}]*animation:central-strike-draw/);
+ assert.match(css,/prefers-reduced-motion:reduce\)\{[^\n]*stroke-dashoffset:0/);
+});
