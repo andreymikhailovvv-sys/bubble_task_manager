@@ -1,3 +1,4 @@
+import { analyzeNotifications, validBatch, models as notificationModels } from '../services/android-notifications.service.js';
 import { createMarketingLink, getMarketingAnalytics } from '../services/marketing-links.service.js';
 import { getDatabaseMonitoring } from '../services/database-monitoring.service.js';
 import { validatePlannerAiText } from '../lib/planner-data-limits.js';
@@ -1628,7 +1629,11 @@ apiRouter.post('/admin/users/:userId/credit-statistics', async (req, res) => {
     return;
   }
   try {
-    res.json({ statistics: await getCreditUsageStatistics(userId) });
+    const [statistics,config,usage]=await Promise.all([
+      getCreditUsageStatistics(userId), prisma.notificationAnalysisSettings.findUnique({where:{id:1}}),
+      prisma.aiUsageEvent.aggregate({where:{userId,feature:'android_notifications',createdAt:{gte:new Date(Date.now()-30*86400000)}},_sum:{totalTokens:true}})
+    ]);
+    res.json({statistics:{...statistics,notificationAnalysis:{models:notificationModels,model:config?.model??notificationModels[0],tokens:usage._sum.totalTokens??0}}});
   } catch (error) {
     if (error instanceof Error && error.message === 'User not found') {
       res.status(404).json({ error: 'Пользователь не найден' });
@@ -2854,6 +2859,25 @@ apiRouter.put('/mascot-wardrobe', requireAuth, taskProposalSameOrigin, asyncHand
 }));
 
 // The same-origin check protects the authenticated cookie from cross-site POSTs.
+apiRouter.post('/android/notification-analysis', requireAuth, taskProposalSameOrigin, asyncHandler(async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!validBatch(req.body,req.user!.id)){res.status(400).json({error:'Некорректный пакет'});return;}
+  try {
+    const result=await analyzeNotifications(req.user!.id,req.body);
+    res.status(result.status).json({ok:result.status===200});
+  } catch {
+    res.status(503).json({error:'Анализ временно недоступен'});
+  }
+}));
+
+apiRouter.post('/admin/notification-analysis',asyncHandler(async(req,res)=>{
+  if(!requireAdminPassword(req,res))return;
+  const model=req.body?.model;
+  if(!notificationModels.includes(model)){res.status(400).json({error:'Неизвестная модель'});return;}
+  await prisma.notificationAnalysisSettings.upsert({where:{id:1},create:{id:1,model},update:{model}});
+  res.json({model});
+}));
+
 apiRouter.post('/ai/checkup/generate', requireAuth, taskProposalSameOrigin, asyncHandler(async (req, res) => {
   try {
     const result = await createAiCheckup({ userId: req.user!.id });

@@ -35,6 +35,7 @@ data class CurrentUser(
     val efficiencyLastActivityAt: String? = null,
     val completedLessonIds: List<String> = emptyList(),
     val hasPassword: Boolean = false,
+    val isGuest: Boolean = false,
 ) {
     val monthlyAiBalanceLabel: String get() = subscriptionLimit?.let { "${100 - it.usedPercent.coerceIn(0,100)}%" } ?: aiCredits.toString()
     // Same server-computed remaining percentage as SubscriptionDailyRing.

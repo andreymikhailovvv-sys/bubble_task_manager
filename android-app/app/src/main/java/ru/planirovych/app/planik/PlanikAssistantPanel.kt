@@ -766,7 +766,10 @@ internal class PlanikAssistantPanel(
                 val history=repository.loadQuickAiHistory()
                 check(stillSelected(invocation) && repository.establishSession().id==invocation.account)
                 if(!valid(token))return@launch
-                val response=repository.askGeneralAi(project,thread,history,UUID.randomUUID().toString(),
+                val searchTerms=NoticeArchive.query(question)
+                val response=if(searchTerms!=null)kotlinx.serialization.json.JsonObject(mapOf(
+                    "answer" to kotlinx.serialization.json.JsonPrimitive(repository.searchNotices(invocation.account,searchTerms))
+                )) else repository.askGeneralAi(project,thread,history,UUID.randomUUID().toString(),
                     question,emptyList(),onProgress={code->
                         // The streaming repository calls this from Dispatchers.IO.
                         handler.post { if(valid(token))updateProgress(code) }
@@ -783,7 +786,7 @@ internal class PlanikAssistantPanel(
                 val readable=answer.replace(Regex("""\[\[task_ref=([^\]]+)\]\]|\[\[task_ref:([^|\]]+)\|([^\]]+)\]\]""")) {
                     it.groups[3]?.value ?: "Задача в чате"
                 }
-                markdown.setMarkdown(result,readable.ifBlank{"Ответ сохранён в чате Планировыча."})
+                if(searchTerms!=null)result.text=answer else markdown.setMarkdown(result,readable.ifBlank{"Ответ сохранён в чате Планировыча."})
                 transcript=result
                 val content=LinearLayout(context).apply {
                     orientation=LinearLayout.VERTICAL

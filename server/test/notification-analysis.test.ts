@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+const notice = { app: 'Bank', text: 'Покупка 123 ₽', id: 'a'.repeat(64), time: Date.now() };
+const money = {
+  index: 0,
+  operation: 'money',
+  kind: 'EXPENSE',
+  title: 'Кофе',
+  amountMinor: '12300',
+  sourceAccountId: 'bank_12345'
+};
+const task = { index: 0, operation: 'create_task', title: 'Проверить бюджет' };
+let calls = 0;
+import { Response } from 'undici';
+import type { openAiFetch } from '../src/lib/openai-fetch.js';
+const provider: typeof openAiFetch = async (_, options) => {
+  calls++;
+  const body = JSON.parse(String(options?.body));
+  assert.equal(body.store, false);
+  assert.equal(body.tools, undefined);
+  const input = JSON.parse(body.input);
+  assert.equal(input.items.length, 1);
+  const actions = [{ ...money, sourceAccountId: input.accounts[0].id }, task];
+  return Response.json({
+    status: 'completed',
+    id: randomUUID(),
+    usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
+    output: [{ content: [{ text: JSON.stringify({ actions }) }] }]
+  });
+};
+const { validBatch, parseSuggestion, analyzeNotifications } =
+  await import('../src/services/android-notifications.service.js');
+const batch = { owner: 'owner', finance: true, tasks: true, items: [notice] };
+test('rejects stale, repeated, wrong-owner and disabled inputs', () => {
+  assert.equal(validBatch(batch, 'owner'), true);
+  assert.equal(validBatch(batch, 'another'), false);
+  assert.equal(validBatch({ ...batch, items: [notice, notice] }, 'owner'), false);
+  assert.equal(validBatch({ ...batch, items: [{ ...notice, time: 0 }] }, 'owner'), false);
+  assert.equal(validBatch({ ...batch, finance: false, tasks: false }, 'owner'), false);
+});
+test('notifications allow only scoped suggestions', () => {
+  const ctx = {
+    accounts: [{ id: 'bank_12345', name: 'Bank', currency: 'RUB' }],
+    tasks: [{ id: 'mine', title: 'Work', parentTaskId: null }]
+  };
+  const parse = (v: Record<string, unknown>) => parseSuggestion(v, ctx, notice);
+  assert.equal(parse(money)?.money?.payload.amountMinor, '12300');
+  assert.equal(parse({ ...money, amountMinor: '0' }), null);
+  assert.equal(parse({ ...money, sourceAccountId: 'foreign' }), null);
+  assert.equal(parse({ operation: 'delete', itemId: 'mine' }), null);
+  assert.equal(parse({ ...task, operation: 'create_event' }), null);
+  assert.equal(parse({ ...task, operation: 'create_subtask', parentTaskId: 'mine' })?.task?.parentTaskId, 'mine');
+  assert.equal(parse({ operation: 'reschedule', itemId: 'other', dueDate: '2027-01-02T10:00:00Z' }), null);
+  assert.equal(
+    parse({ operation: 'reschedule', itemId: 'mine', dueDate: '2027-01-02T10:00:00Z' })?.task?.operation,
+    'reschedule'
+  );
+});
+test(
+  'pending chips survive auto-apply preferences, filter OTP, meter once and replay safely',
+  { skip: process.env.RUN_NOTICE_DB !== '1' },
+  async () => {
+    process.env.OPENAI_API_KEY = 'mock';
+    const { prisma } = await import('../src/db/prisma.js');
+    const { id: userId } = await prisma.user.create({
+      data: { username: randomUUID(), aiTaskAutoApply: true, economicAiAutoApply: true }
+    });
+    try {
+      await prisma.economicAccount.create({ data: { userId, name: 'Bank' } });
+      const body = {
+        ...batch,
+        owner: userId,
+        items: [notice, { ...notice, id: 'b'.repeat(64), text: 'Код подтверждения 123456' }]
+      };
+      assert.equal((await analyzeNotifications(userId, body, provider)).status, 200);
+      assert.equal((await analyzeNotifications(userId, body, provider)).status, 200);
+      assert.equal(calls, 1);
+      const where = { userId };
+      assert.equal(await prisma.task.count({ where }), 0);
+      assert.equal(await prisma.economicOperation.count({ where }), 0);
+      assert.equal(await prisma.generalAiMessage.count({ where }), 1);
+      assert.equal(await prisma.systemNotification.count({ where }), 1);
+      const msg = await prisma.generalAiMessage.findFirstOrThrow({ where });
+      const t = await prisma.aiTaskProposal.findFirstOrThrow({ where });
+      const f = await prisma.economicAiProposal.findFirstOrThrow({ where });
+      assert.equal(msg.aiTaskProposalId, t.id);
+      assert.deepEqual(msg.economicProposalIds, [f.id]);
+      assert.equal(t.status, 'PENDING');
+      assert.equal(f.status, 'PENDING');
+      assert.equal(await prisma.aiUsageEvent.count({ where: { userId, feature: 'android_notifications' } }), 1);
+      const { applyTaskProposal } = await import('../src/services/ai-task-proposal.service.js');
+      const { applyEconomicProposal } = await import('../src/services/economic-ai-proposals.service.js');
+      assert.equal((await applyTaskProposal(userId, t.id)).status, 'APPLIED');
+      assert.equal(await prisma.economicOperation.count({ where }), 0);
+      assert.equal((await applyEconomicProposal(userId, f.id)).status, 'APPLIED');
+      assert.equal(await prisma.task.count({ where }), 1);
+      assert.equal(await prisma.economicOperation.count({ where }), 1);
+      await prisma.notificationAnalysis.createMany({
+        data: Array.from({ length: 23 }, () => ({ id: randomUUID(), batchKey: randomUUID(), userId }))
+      });
+      assert.equal(
+        (await analyzeNotifications(userId, { ...body, items: [{ ...notice, id: 'c'.repeat(64) }] }, provider)).status,
+        429
+      );
+      assert.equal(calls, 1);
+    } finally {
+      await prisma.user.delete({ where: { id: userId } });
+      await prisma.$disconnect();
+    }
+  }
+);

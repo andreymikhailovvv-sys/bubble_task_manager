@@ -29,7 +29,7 @@ object NetworkModule {
                     taskAiSend||generalAiSend ->
                         chain.withReadTimeout(240,TimeUnit.SECONDS)
                             .proceed(chain.request())
-                    voiceTranscription ->
+                    voiceTranscription || chain.request().url.encodedPath.endsWith("/api/android/notification-analysis") ->
                         chain.withReadTimeout(90,TimeUnit.SECONDS)
                             .proceed(chain.request())
                     else -> chain.proceed(chain.request())

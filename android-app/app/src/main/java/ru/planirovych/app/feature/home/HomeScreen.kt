@@ -74,6 +74,12 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
             if(vm.state.value.user?.id==account)vm.syncNotificationHabits()
         }
     }
+    val hits by vm.noticeHits.collectAsStateWithLifecycle()
+    hits?.takeIf{it.first==state.user?.id}?.let { result->
+        AlertDialog(onDismissRequest={vm.noticeHits.value=null},title={Text("Уведомления за неделю")},
+            text={Text(result.second,Modifier.verticalScroll(rememberScrollState()))},
+            confirmButton={TextButton(onClick={vm.noticeHits.value=null}){Text("Закрыть")}})
+    }
     val planikWake=rememberPlanikWake(state.user?.id,!state.loading && state.error==null)
     val context=LocalContext.current
     LaunchedEffect(vm) {
@@ -1064,7 +1070,7 @@ private fun SettingsSheet(
     var planikSettings by remember { mutableStateOf(false) }
     var systemAssistantSettings by remember { mutableStateOf(false) }
     if(systemAssistantSettings) {
-        PlanikSystemSettingsSheet(planikWake) { systemAssistantSettings=false }
+        PlanikSystemSettingsSheet(planikWake,user?.takeUnless{it.isGuest}?.id) { systemAssistantSettings=false }
         return
     }
     if(planikSettings) {
@@ -1267,7 +1273,12 @@ private fun PlanikVoiceSettingsSheet(wake:PlanikWakeControls,close:()->Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,close:()->Unit) {
+private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,close:()->Unit) {
+    var analysis by remember { mutableStateOf(false) }
+    if(analysis && owner!=null){
+        ru.planirovych.app.planik.NoticeSettings(owner){analysis=false}
+        return
+    }
     val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
     ModalBottomSheet(onDismissRequest=close,sheetState=sheetState) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=12.dp),
@@ -1276,6 +1287,11 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,close:()->Unit) {
                 Text("Системный ассистент",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 TextButton(onClick=close){Text("Назад")}
             }
+            OutlinedButton(onClick={analysis=true},enabled=owner!=null,modifier=Modifier.fillMaxWidth()){
+                Text(if(owner==null)"Анализ уведомлений · войдите в аккаунт" else "Анализ уведомлений",Modifier.weight(1f))
+                Text("›")
+            }
+            Text("Голосовой ассистент",style=MaterialTheme.typography.titleMedium)
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Вызов системной кнопкой или жестом")
