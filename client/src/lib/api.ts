@@ -382,6 +382,7 @@ export type CreditPackLinks = Record<CreditPackKey, string>;
 export type CreditPurchase = { id: string; creditPackKey: CreditPackKey; creditsAmount: number; price: number; status: string; credited: boolean };
 export type CreditUsageBreakdownItem = { key: string; label: string; creditsMilli: number; children?: CreditUsageBreakdownItem[] };
 export type CreditUsageStatistics = {
+  notificationAnalysis?: { models:string[]; model:string; tokens:number };
   todayCreditsMilli: number;
   weekCreditsMilli: number;
   monthCreditsMilli: number;
@@ -1236,6 +1237,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ password: payload.password, creditsToAdd: payload.creditsToAdd })
     }),
+  setNotificationModel: (password:string,model:string) =>
+    request<{model:string}>('/api/admin/notification-analysis',{method:'POST',body:JSON.stringify({password,model})}),
   adminGetCreditUsageStatistics: (payload: { password: string; userId: string }) =>
     request<{ statistics: CreditUsageStatistics }>(`/api/admin/users/${payload.userId}/credit-statistics`, {
       method: 'POST',

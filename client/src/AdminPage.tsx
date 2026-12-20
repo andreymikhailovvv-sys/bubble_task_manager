@@ -70,6 +70,7 @@ export default function AdminPage() {
   const [updating, setUpdating] = useState(false);
   const [subscriptionLinks, setSubscriptionLinks] = useState<SubscriptionLinks>({ start: '', pro: '', max: '' });
   const [subscriptionLinksSaving, setSubscriptionLinksSaving] = useState(false);
+  const [savingModel,setSavingModel]=useState(false);
   const [creditUsageStatistics, setCreditUsageStatistics] = useState<CreditUsageStatistics | null>(null);
   const [creditUsageLoading, setCreditUsageLoading] = useState(false);
   const [creditUsageError, setCreditUsageError] = useState<string | null>(null);
@@ -644,6 +645,24 @@ export default function AdminPage() {
                       </button>
                     </div>
                   </div>
+                  {creditUsageStatistics?.notificationAnalysis && <div className="my-3 rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm shadow-sm">
+                    <div>Android · Анализ уведомлений</div>
+                    <p className="my-1 text-slate-300">У пользователя за 30 дней · {creditUsageStatistics.notificationAnalysis.tokens.toLocaleString('ru-RU')} токенов</p>
+                    <label>Модель для всех пользователей
+                      <select className="ml-2 rounded-lg bg-slate-950 p-2" disabled={savingModel} value={creditUsageStatistics.notificationAnalysis.model}
+                        onChange={async event=>{
+                          const next=event.target.value;
+                          setSavingModel(true);
+                          try {
+                            const {model}=await api.setNotificationModel(password,next);
+                            setCreditUsageStatistics(old=>old?.notificationAnalysis?{...old,notificationAnalysis:{...old.notificationAnalysis,model}}:old);
+                          } catch {setCreditUsageError('Не удалось сохранить модель');}
+                          finally {setSavingModel(false);}
+                        }}>
+                        {creditUsageStatistics.notificationAnalysis.models.map(m=><option key={m}>{m}</option>)}
+                      </select>
+                    </label>
+                  </div>}
                   <CreditUsageStats statistics={creditUsageStatistics} loading={creditUsageLoading} error={creditUsageError} />
                 </div>
                 <form onSubmit={addCredits} className="mt-5 flex items-end gap-3 border-t border-slate-700 pt-4">

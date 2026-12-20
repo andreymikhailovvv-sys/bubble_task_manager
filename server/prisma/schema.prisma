@@ -397,6 +397,7 @@ enum HabitCompletionSource {
 }
 
 model User {
+  notificationAnalyses NotificationAnalysis[]
   plannerGoals PlannerGoal[]
   plannerAchievementTasks PlannerAchievementTask[]
   plannerAchievementProgress PlannerAchievementProgress[]
@@ -2444,4 +2445,19 @@ model MarketingDailyClick {
   clicks Int @default(0)
   @@id([slug, day, source])
   @@index([day])
+}
+
+model NotificationAnalysis {
+  id String @id
+  batchKey String
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  finished Boolean @default(false)
+  @@index([userId, createdAt])
+}
+
+model NotificationAnalysisSettings {
+  id Int @id
+  model String
 }

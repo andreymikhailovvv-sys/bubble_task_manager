@@ -1,5 +1,7 @@
 package ru.planirovych.app.data.repository
 
+import ru.planirovych.app.planik.NoticeArchive
+import ru.planirovych.app.planik.NoticeOptions
 import kotlinx.coroutines.async
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -22,7 +24,14 @@ import ru.planirovych.app.core.network.PlanirovychApi
 import ru.planirovych.app.data.model.*
 
 class WorkspaceRepository(private val api: PlanirovychApi,private val context:Context) {
-    suspend fun establishSession() = api.me().user
+    suspend fun establishSession() = api.me().user.also { current->
+        val owner=NoticeArchive.options(context).owner
+        if(owner.isNotBlank() && owner!=current.id)NoticeArchive.configure(context,NoticeOptions())
+    }
+    suspend fun analyzeNotices(payload:JsonObject)=api.analyzeNotices(payload)
+    suspend fun searchNotices(owner:String,terms:List<String>)=withContext(Dispatchers.IO){
+        NoticeArchive.search(context,owner,terms)
+    }
     suspend fun performNotificationAction(id:String,command:String,account:String,replyHash:String?,actionHash:String?):JsonObject =
         api.androidNotificationAction(id,buildJsonObject{put("command",command);put("account",account);replyHash?.let{put("replyHash",it)};actionHash?.let{put("actionHash",it)}})
     suspend fun loadWorkspace() = coroutineScope {
@@ -476,6 +485,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
         return user
     }
     suspend fun logout() {
+        NoticeArchive.configure(context,NoticeOptions())
         AndroidNotificationDelivery.unregisterDevice(context)
         api.logout()
     }

@@ -15,6 +15,8 @@ import okhttp3.ResponseBody
 import ru.planirovych.app.data.model.*
 
 interface PlanirovychApi {
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/android/notification-analysis") suspend fun analyzeNotices(@Body payload:JsonObject):JsonObject
     @GET("api/mascot-wardrobe") suspend fun mascotWardrobe():MascotWardrobeState
     @Headers("Sec-Fetch-Site: same-origin")
     @PUT("api/mascot-wardrobe") suspend fun equipMascotSkin(@Body payload:JsonObject):MascotWardrobeState

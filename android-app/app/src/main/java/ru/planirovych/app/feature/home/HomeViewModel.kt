@@ -380,6 +380,8 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
             }
         }
     }
+    val noticeHits=MutableStateFlow<Pair<String,String>?>(null)
+
     fun sendGeneralAi(
         projectId:String,chatId:String,requestId:String,question:String,
         messageContent:String,files:List<TaskAiFile>,model:String,
@@ -391,6 +393,15 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         val project=current.projects.firstOrNull{it.id==projectId} ?:return
         val thread=project.chats.firstOrNull{it.id==chatId}?:return
         if(current.busy||current.saving)return
+        if(files.isEmpty() && telegramRead==null)ru.planirovych.app.planik.NoticeArchive.query(question)?.let{terms->
+            val owner=mutable.value.user?.id?:return
+            viewModelScope.launch {
+                val result=repository.searchNotices(owner,terms)
+                if(mutable.value.user?.id==owner)noticeHits.value=owner to result
+                onDone()
+            }
+            return
+        }
         val optimistic=buildJsonObject{
             put("id",requestId);put("role","user");put("content",messageContent)
             put("createdAt",java.time.Instant.now().toString())
