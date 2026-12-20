@@ -35,6 +35,7 @@ const MODEL_LABELS: Record<string, string> = {
   'gpt-5-mini': 'GPT-5 Mini',
   'gpt-5-nano': 'GPT-5 Nano',
   'gpt-transcribe': 'GPT Transcribe',
+  'qwen-audio-3.1-asr-flash': 'Qwen Audio 3.1 ASR',
   'gpt-realtime-2.1-mini': 'GPT Realtime 2.1 Mini',
   'gpt-4o-mini-transcribe': 'GPT-4o Mini Transcribe',
   'gpt-4o-transcribe': 'GPT-4o Transcribe',

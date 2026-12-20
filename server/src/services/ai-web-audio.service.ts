@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { FormData, WebSocket, ProxyAgent } from 'undici';
 import { openAiFetch } from '../lib/openai-fetch.js';
+import { prisma } from '../db/prisma.js';
+import { QWEN_SHORT_ASR, QWEN_PRICING_VERSION, QwenAsrError, qwenConfig, qwenPilotEnabledFor, transcribeQwenShort } from '../lib/qwen-asr.js';
 import { reserveAiCreditsMilli, settleAiCreditReservation, refundAiCreditReservation } from './ai-credit-wallet.service.js';
 import { calculateOpenAiTranscriptionUsageCost, providerNanoUsdToMilliCredits, recordAiCreditCharge, recordOpenAiTranscriptionUsage } from './ai-usage-metering.service.js';
 
@@ -33,6 +35,58 @@ function decodeRecording(base64: unknown, mime: unknown) {
   return { buffer, mimeType, extension };
 }
 
+// Explicit owner-only canary; no traffic is mirrored or sent to both providers.
+async function transcribePilotAudio(userId: string, buffer: Buffer, mimeType: string) {
+  let config;
+  try { config = qwenConfig(); }
+  catch (error) { throw new WebAudioError('Qwen: проверьте настройки API на сервере.', 503); }
+  const reservation = await reserveAiCreditsMilli(userId, 16_000, undefined, 'basic');
+  const requestId = crypto.randomUUID();
+  const started = Date.now();
+  let finalized = false;
+  try {
+    const result = await transcribeQwenShort(config, { buffer, mimeType });
+    const usage = result.usage;
+    // Keep the existing conservative pilot reservation (no client-reported
+    // duration in pricing). If actual provider costs exceed the reserve,
+    // the pilot absorbs the excess; do not make a second billable call.
+    const charge = Math.min(usage.estimatedCreditsMilli, reservation.totalMilli);
+    const settled = await settleAiCreditReservation(reservation, charge, undefined, {
+      requestId: requestId + ':charge', actionId: requestId, providerCallIndex: 1,
+      feature: 'audio_transcription', model: QWEN_SHORT_ASR
+    });
+    finalized = true;
+    try {
+      await prisma.aiUsageEvent.create({ data: {
+        userId, requestId, actionId: requestId, providerCallIndex: 1,
+        feature: 'audio_transcription', model: QWEN_SHORT_ASR, openAiResponseId: null,
+        inputTokens: usage.inputTokens, cachedInputTokens: 0, cacheWriteTokens: 0,
+        outputTokens: usage.outputTokens, reasoningTokens: 0, totalTokens: usage.totalTokens,
+        providerCostNanoUsd: usage.providerCostNanoUsd, estimatedCreditsMilli: usage.estimatedCreditsMilli,
+        billingMode: 'DYNAMIC', pricingVersion: QWEN_PRICING_VERSION
+      } });
+    } catch { console.warn('[Qwen ASR pilot] usage event unavailable', { requestId }); }
+    console.info('[Qwen ASR pilot] completed', {
+      requestId, model: QWEN_SHORT_ASR, elapsedMs: Date.now() - started, durationSeconds: usage.durationSeconds,
+      inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, providerCostNanoUsd: usage.providerCostNanoUsd.toString(),
+      creditsSpentMilli: settled.chargedMilli, exceededReserve: usage.estimatedCreditsMilli > reservation.totalMilli
+    });
+    if (usage.durationSeconds !== null && usage.durationSeconds > MAX_RECORDING_SECONDS) {
+      throw new WebAudioError('Продолжительность записи превышает допустимую.', 422);
+    }
+    if (!result.text) throw new WebAudioError('Не удалось разобрать речь. Кредиты списаны только за фактическое распознавание.', 422);
+    return { text: result.text, creditsSpentMilli: settled.chargedMilli };
+  } catch (error) {
+    // When the provider call fails or omits usage, do not bill the pilot
+    // user an invented estimate or automatically send their audio elsewhere.
+    if (!finalized) await refundAiCreditReservation(reservation);
+    if (error instanceof WebAudioError) throw error;
+    console.warn('[Qwen ASR pilot] failed', { requestId, elapsedMs: Date.now() - started,
+      category: error instanceof QwenAsrError ? error.message : 'internal' });
+    throw new WebAudioError('Не удалось распознать речь через Qwen. Повторите попытку.', 502);
+  }
+}
+
 /** A separate web STT entry point; legacy Telegram OGG remains on its compatible codec path. */
 export async function transcribeWebAudio(userId: string, input: { audioBase64?: unknown; mimeType?: unknown; durationSeconds?: unknown }) {
   const { buffer, mimeType, extension } = decodeRecording(input.audioBase64, input.mimeType);
@@ -40,6 +94,7 @@ export async function transcribeWebAudio(userId: string, input: { audioBase64?: 
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_RECORDING_SECONDS) {
     throw new WebAudioError('Продолжительность записи должна быть не больше двух минут.');
   }
+  if (qwenPilotEnabledFor(userId)) return transcribePilotAudio(userId, buffer, mimeType);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new WebAudioError('Сервис распознавания временно недоступен.', 503);
   // Worst-case reserve for the hard recording limit, then settle from provider duration.
