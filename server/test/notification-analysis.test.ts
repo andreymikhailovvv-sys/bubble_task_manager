@@ -74,7 +74,7 @@ test(
         owner: userId,
         items: [notice, { ...notice, id: 'b'.repeat(64), text: 'Код подтверждения 123456' }]
       };
-      assert.equal((await analyzeNotifications(userId, body, provider)).status, 200);
+      assert.deepEqual(await analyzeNotifications(userId, body, provider), { status: 200, analyzed: 1, proposals: 2 });
       assert.equal((await analyzeNotifications(userId, body, provider)).status, 200);
       assert.equal(calls, 1);
       const where = { userId };

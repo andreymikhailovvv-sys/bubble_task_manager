@@ -420,7 +420,7 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { memoryContext?:{scope:string;question:string}; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
@@ -438,6 +438,8 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
   const availableTools=AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled);
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
+  const afterDeviceRead = new Set(['search_workspace','search_tasks','list_tasks','get_task','search_notes','read_note','task_action','task_actions',
+    'read_economic_overview','find_economic_records','propose_economic_changes']);
   const pilotTools=[...availableTools,...assistantReplyTools,PILOT_SUMMARY_TOOL,PRODUCTION_RUN_CODE_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
   let pilotExpanded=false;
   let pilotDiscoveryCalls=0;
@@ -545,10 +547,12 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
           // Keep the existing forced read-only lookup and single-note guard.
           && !(pilotSelected?.has('run_code')&&input.requiredLookupTool==='create_note')
           ? input.requiredLookupTool : null;
-        const includeWebSearch = !input.numberedImageEdit && !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
+        const includeWebSearch = !input.device?.privateRead && !input.numberedImageEdit && !isForcedFinalRound && !requiredLookup && webSearchAvailable && !webSearchUsed;
         const originalTools = [...availableTools, ...assistantReplyTools];
         const eligiblePilotTools=codeFallback?pilotTools.filter(t=>t.name!=='run_code'):pilotTools;
-        const functionTools = pilotSelected ? (pilotExpanded ? eligiblePilotTools : pilotToolSelection(eligiblePilotTools,pilotSelected)) : originalTools;
+        const selectedFunctions = input.device?.privateRead ? availableTools.filter(tool=>afterDeviceRead.has(tool.name))
+          : pilotSelected ? (pilotExpanded ? eligiblePilotTools : pilotToolSelection(eligiblePilotTools,pilotSelected)) : originalTools;
+        const functionTools = [...selectedFunctions, ...(input.device?.tools ?? [])];
         const tools = includeWebSearch ? [...functionTools, AI_CHAT_WEB_SEARCH_TOOL] : functionTools;
         const toolChoice = input.numberedImageEdit && providerCallIndex === 1 && !isForcedFinalRound
           ? { type: 'function' as const, name: 'generate_image' as const }
@@ -611,6 +615,9 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
         return payload;
       },
       executeTool: async function executeTool(name:string, value:unknown, round:number, nested=false):Promise<unknown> {
+        if(name==='android_device' && input.device && !nested)return input.device.execute(value);
+        if(input.device?.privateRead && !afterDeviceRead.has(name))
+          return {ok:false,code:'PRIVATE_DEVICE_DATA'};
         if(name==='remember_chat_information'){
           if(!memoryEnabled||nested||!input.memoryContext)return {ok:false,code:'EXPLICIT_MEMORY_REQUEST_REQUIRED'};
           const result=await rememberChatInformation({userId:input.userId,...input.memoryContext,value});
@@ -1270,7 +1277,8 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
         where:{id:input.userId},select:{economicAiAutoApply:true}
       }))?.economicAiAutoApply===true;
       let applied=0,failed=0;
-      if(autoApply){
+      const applyNow=autoApply && !input.device?.privateRead;
+      if(applyNow){
         for(const proposal of saved){
           if(proposal.action==='delete'){failed++;continue;}
           try{
@@ -1290,10 +1298,10 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
       // must travel with this exact general-chat reply, not as a link to Overview.
       // Read again after auto-apply so the inline chips have authoritative status.
       economicProposals=saved[0]?.messageId?await listEconomicProposalViews(input.userId,saved[0].messageId):[];
-      financialResult=autoApply&&failed===0
+      financialResult=applyNow&&failed===0
         ? 'Финансовые изменения внесены: '+applied+'. Карточки доступны прямо под ответом.'
         : 'Подготовлено финансовых изменений: '+saved.length+
-          (autoApply ? ' (применено '+applied+', осталось '+failed+').' : '.')+
+          (applyNow ? ' (применено '+applied+', осталось '+failed+').' : '.')+
           ' Карточки для проверки и подтверждения находятся прямо под этим ответом.';
     }
     if (input.lab) input.lab.onPreview([...preparedTaskActions]);
@@ -1303,7 +1311,7 @@ export async function askAiChatWithTools(input: { memoryContext?:{scope:string;q
           userId: input.userId, requestId: input.actionRequestId, source: input.autoApplyTaskActions ? 'telegram_bot' : 'planner',
           actions: preparedTaskActions as unknown as Record<string, unknown>[],
           resolvedItemIds: [...resolvedItemIds], resolvedSphereIds: [...resolvedSphereIds],
-          autoApply: input.autoApplyTaskActions === true ? true : undefined,
+          autoApply: input.device?.privateRead ? false : input.autoApplyTaskActions === true ? true : undefined,
           userTimeZone: input.userTimeZone
         })
       : null;

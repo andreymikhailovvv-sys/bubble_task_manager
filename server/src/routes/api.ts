@@ -1,3 +1,4 @@
+import { acceptDeviceResult } from '../services/android-device-tools.service.js';
 import { analyzeNotifications, validBatch, models as notificationModels } from '../services/android-notifications.service.js';
 import { createMarketingLink, getMarketingAnalytics } from '../services/marketing-links.service.js';
 import { getDatabaseMonitoring } from '../services/database-monitoring.service.js';
@@ -2859,12 +2860,16 @@ apiRouter.put('/mascot-wardrobe', requireAuth, taskProposalSameOrigin, asyncHand
 }));
 
 // The same-origin check protects the authenticated cookie from cross-site POSTs.
+apiRouter.post('/android/tool-result', requireAuth, taskProposalSameOrigin, (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  res.status(acceptDeviceResult(req.user!.id, req.body) ? 200 : 404).json({});
+});
 apiRouter.post('/android/notification-analysis', requireAuth, taskProposalSameOrigin, asyncHandler(async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   if(!validBatch(req.body,req.user!.id)){res.status(400).json({error:'Некорректный пакет'});return;}
   try {
     const result=await analyzeNotifications(req.user!.id,req.body);
-    res.status(result.status).json({ok:result.status===200});
+    res.status(result.status).json({ok:result.status===200,...result});
   } catch {
     res.status(503).json({error:'Анализ временно недоступен'});
   }

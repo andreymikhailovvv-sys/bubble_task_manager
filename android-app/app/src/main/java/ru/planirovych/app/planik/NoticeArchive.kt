@@ -93,14 +93,18 @@ internal object NoticeArchive {
         if(!settings.active || settings!=options(c) || !granted(c))return
         val pkg=posted.packageName
         if(pkg==c.packageName || pkg !in settings.apps)return
+        fun received(reason:String){
+            prefs(c).edit().putString("received",stamp(posted.postTime)+" · "+reason).apply()
+        }
         val n=posted.notification
         if(posted.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY!=0 ||
-            n.category in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_PROGRESS,Notification.CATEGORY_TRANSPORT))return
-        val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            n.category in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_PROGRESS,Notification.CATEGORY_TRANSPORT))return received("Служебное уведомление пропущено")
+        val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.takeIf{it.isNotBlank()}
             ?:n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
         val title=n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text=listOf(title,body).distinct().joinToString(" ").trim()
-        if(body.isBlank() || sensitive.containsMatchIn(text) || sensitive.containsMatchIn(body))return
+        if(body.isBlank())return received("Уведомление без текста пропущено")
+        if(sensitive.containsMatchIn(text) || sensitive.containsMatchIn(body))return received("Пропущено фильтром конфиденциальности")
         val label=runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault(pkg)
         val time=posted.postTime
         if(time !in (System.currentTimeMillis()-week+1)..System.currentTimeMillis()+300000L)return
@@ -118,17 +122,18 @@ internal object NoticeArchive {
         }
         val db=db(c)
         db.execSQL("INSERT OR IGNORE INTO notices(id,pkg,posted,body) VALUES(?,?,?,?)",arrayOf(id,pkg,time,encrypted))
+        received("Получено от "+label.take(60))
         db.execSQL("DELETE FROM notices WHERE rowid IN (SELECT rowid FROM notices ORDER BY rowid DESC LIMIT -1 OFFSET 4000)")
     }
 
-    @Synchronized fun read(c:Context,settings:NoticeOptions,terms:List<String>?=null):List<JsonObject>{
+    @Synchronized fun read(c:Context,settings:NoticeOptions,terms:List<String>?=null,from:Long=0L,until:Long=Long.MAX_VALUE):List<JsonObject>{
         if(!settings.active || settings!=options(c))return emptyList()
         if(!granted(c)){configure(c,NoticeOptions());return emptyList()}
         val db=db(c)
         db.delete("notices","posted<=?",arrayOf((System.currentTimeMillis()-week).toString()))
-        val clause=if(terms==null)"WHERE sent=0 ORDER BY posted LIMIT 20" else "ORDER BY posted DESC"
+        val clause=if(terms==null)"WHERE sent=0 ORDER BY posted LIMIT 20" else "WHERE posted>=? AND posted<? ORDER BY posted DESC"
         val rows=mutableListOf<JsonObject>()
-        db.rawQuery("SELECT body,pkg FROM notices $clause",null).use { cursor->
+        db.rawQuery("SELECT body,pkg FROM notices $clause",if(terms==null)null else arrayOf(from.toString(),until.toString())).use { cursor->
             while(cursor.moveToNext()){
                 if(cursor.getString(1) !in settings.apps)continue
                 val bytes=cursor.getBlob(0)
@@ -138,7 +143,7 @@ internal object NoticeArchive {
                     Json.parseToJsonElement(String(cipher.doFinal(bytes,12,bytes.size-12),Charsets.UTF_8)).jsonObject
                 }.getOrNull()?:continue
                 val line=entry["app"].toString()+" "+entry["text"].toString()
-                if(terms==null || terms.all{line.contains(it,true)})rows.add(entry)
+                if(terms==null || matchesNotice(line,terms))rows.add(entry)
                 if(terms!=null && rows.size>=8)break
             }
         }
@@ -147,55 +152,93 @@ internal object NoticeArchive {
     @Synchronized fun mark(c:Context,settings:NoticeOptions,rows:List<JsonObject>){
         if(options(c)==settings)rows.forEach { db(c).execSQL("UPDATE notices SET sent=1 WHERE id=?",arrayOf(it.getValue("id").jsonPrimitive.content)) }
     }
-    fun query(question:String):List<String>? {
-        val match=Regex("""^(?:вспомни|найди|покажи|поиск)\s+(?:в\s+|по\s+)?уведомлен[а-яё]*[\s:,.—-]*(.*)$""",RegexOption.IGNORE_CASE).matchEntire(question.trim())?:return null
-        return Regex("""[\p{L}\d]+""").findAll(match.groupValues[1]).map{it.value.lowercase()}
-            .filter{it !in setOf("про","от","о","об","по","из","с","со","словом")}.take(6).toList()
-    }
-    fun search(c:Context,owner:String,terms:List<String>):String {
+    @Volatile var connected=false
+    private fun stamp(time:Long)=java.text.SimpleDateFormat("dd.MM HH:mm",java.util.Locale.getDefault())
+        .format(java.util.Date(time))
+
+    @Synchronized fun status(c:Context,owner:String):String {
         val settings=options(c)
-        if(settings.owner!=owner || !settings.active)return "Анализ уведомлений выключен."
-        val format=java.text.SimpleDateFormat("dd.MM HH:mm",java.util.Locale.getDefault())
-        return read(c,settings,terms).joinToString("\n\n"){ row->
-            val date=format.format(java.util.Date(row.getValue("time").jsonPrimitive.long))
-            "$date · "+row.getValue("app").jsonPrimitive.content+"\n"+row.getValue("text").jsonPrimitive.content
-        }.ifBlank{"За последние 7 дней совпадений нет."}
+        if(!granted(c))return "Нет доступа Android к уведомлениям"
+        if(settings.owner!=owner || !settings.active)return "Выберите приложения и включите хотя бы один вид анализа"
+        val since=(System.currentTimeMillis()-week).toString()
+        return db(c).rawQuery("SELECT count(*),sum(1-sent),max(posted) FROM notices WHERE posted>?",arrayOf(since)).use {
+            it.moveToFirst()
+            val listener=if(connected)"Служба подключена" else "Служба не подключена. Проверьте доступ Android"
+            val last=if(it.isNull(2))"Пока нет подходящих уведомлений" else "Последнее уведомление · "+stamp(it.getLong(2))
+            val received=prefs(c).getString("received",null)?.let{line->"\n$line"}.orEmpty()
+            val report=prefs(c).getString("report",null)?:"Анализ ещё не запускался"
+            "$listener\nЗа 7 дней · ${it.getInt(0)}   В очереди · ${it.getInt(1)}\n$last$received\n$report"
+        }
+    }
+
+    @Synchronized fun report(c:Context,settings:NoticeOptions,message:String){
+        if(settings==options(c))prefs(c).edit().putString("report",stamp(System.currentTimeMillis())+" · "+message).apply()
+    }
+
+    fun checkNow(c:Context){
+        WorkManager.getInstance(c).enqueueUniqueWork("$name-manual",androidx.work.ExistingWorkPolicy.KEEP,
+            androidx.work.OneTimeWorkRequestBuilder<NoticeWorker>().addTag("manual").build())
     }
 }
 
+internal fun matchesNotice(line:String,terms:List<String>)=terms.all{line.contains(it,true)}
+
 class PlanikNoticeListener:NotificationListenerService(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    override fun onListenerConnected(){ NoticeArchive.connected=true }
+    override fun onListenerDisconnected(){ NoticeArchive.connected=false }
     override fun onNotificationPosted(sbn:StatusBarNotification){
         val settings=NoticeArchive.options(this)
         if(settings.active && sbn.packageName in settings.apps)
-            scope.launch { runCatching{ NoticeArchive.collect(this@PlanikNoticeListener,sbn,settings) } }
+            scope.launch { runCatching{ NoticeArchive.collect(this@PlanikNoticeListener,sbn,settings) }.onFailure{
+                Diagnostics.record(Stage.NOTIFICATION_BATCH,it)
+                NoticeArchive.report(this@PlanikNoticeListener,settings,"Ошибка сохранения уведомления")
+            } }
     }
-    override fun onDestroy(){scope.cancel();super.onDestroy()}
+    override fun onDestroy(){NoticeArchive.connected=false;scope.cancel();super.onDestroy()}
 }
 
 class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
     override suspend fun doWork():Result=withContext(Dispatchers.IO){
         val c=applicationContext
         val settings=NoticeArchive.options(c)
-        val rows=NoticeArchive.read(c,settings)
-        if(rows.isEmpty())return@withContext Result.success()
-        val repo=(c as PlanirovychApplication).repository
+        fun report(message:String)=NoticeArchive.report(c,settings,message)
+        if(!settings.active)return@withContext Result.success()
         try {
+            val rows=NoticeArchive.read(c,settings)
+            if(rows.isEmpty()){
+                if(tags.contains("manual"))report("Новых уведомлений для анализа нет")
+                return@withContext Result.success()
+            }
+            val repo=(c as PlanirovychApplication).repository
             if(repo.establishSession().id!=settings.owner || settings!=NoticeArchive.options(c) ||
                 !NoticeArchive.granted(c))return@withContext Result.success()
             ensureActive()
-            repo.analyzeNotices(buildJsonObject {
+            report("Идёт анализ · ${rows.size}")
+            val response=repo.analyzeNotices(buildJsonObject {
                 put("owner",settings.owner);put("finance",settings.finance);put("tasks",settings.tasks)
                 put("items",JsonArray(rows))
             })
+            check(response["ok"]?.jsonPrimitive?.booleanOrNull==true)
             NoticeArchive.mark(c,settings,rows)
+            val count=response["analyzed"]?.jsonPrimitive?.intOrNull
+            val proposals=response["proposals"]?.jsonPrimitive?.intOrNull
+            report(if(count==null)"Сервер подтвердил обработку · ${rows.size}"
+                else "Проанализировано · $count   Предложений · $proposals")
         } catch(e:CancellationException){throw e}
         catch(e:retrofit2.HttpException){
             Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
-            if(e.code()==403)NoticeArchive.configure(c,NoticeOptions())
-            return@withContext Result.success()
+            report(when(e.code()){
+                401,403->"Проверьте вход в аккаунт и доступ к анализу"
+                409->"Пакет уже обрабатывается"
+                429->"Достигнут лимит анализа за 24 часа"
+                else->"Ошибка сервера ${e.code()}. Очередь сохранена"
+            })
         }
-        catch(e:Exception){Diagnostics.record(Stage.NOTIFICATION_BATCH,e);return@withContext Result.success()}
+        catch(e:Exception){
+            Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
+            report("Не удалось обработать уведомления. Проверьте подключение и журнал ошибок")
+        }
         Result.success()
     }
 }

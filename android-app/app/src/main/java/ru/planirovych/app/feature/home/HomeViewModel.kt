@@ -1,5 +1,7 @@
 package ru.planirovych.app.feature.home
 
+import ru.planirovych.app.planik.phoneCommands
+import ru.planirovych.app.planik.PhoneCommand
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -380,7 +382,13 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
             }
         }
     }
-    val noticeHits=MutableStateFlow<Pair<String,String>?>(null)
+    internal val deviceActions=MutableStateFlow<Pair<String,List<PhoneCommand>>?>(null)
+    internal fun verifyDevice(owner:String,done:(Boolean)->Unit){
+        viewModelScope.launch {
+            val verified=runCatching{repository.establishSession().id==owner}.getOrDefault(false)
+            done(verified && mutable.value.user?.id==owner)
+        }
+    }
 
     fun sendGeneralAi(
         projectId:String,chatId:String,requestId:String,question:String,
@@ -393,15 +401,7 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         val project=current.projects.firstOrNull{it.id==projectId} ?:return
         val thread=project.chats.firstOrNull{it.id==chatId}?:return
         if(current.busy||current.saving)return
-        if(files.isEmpty() && telegramRead==null)ru.planirovych.app.planik.NoticeArchive.query(question)?.let{terms->
-            val owner=mutable.value.user?.id?:return
-            viewModelScope.launch {
-                val result=repository.searchNotices(owner,terms)
-                if(mutable.value.user?.id==owner)noticeHits.value=owner to result
-                onDone()
-            }
-            return
-        }
+        val owner=mutable.value.user?.id
         val optimistic=buildJsonObject{
             put("id",requestId);put("role","user");put("content",messageContent)
             put("createdAt",java.time.Instant.now().toString())
@@ -415,13 +415,15 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
             try{
                 val response=repository.askGeneralAi(project,
                     thread.copy(model=model),thread.messages,requestId,question,files,
-                    telegramRead=telegramRead,onText={text->generalAiMutable.update{state->
+                    deviceOwner=owner,telegramRead=telegramRead,onText={text->generalAiMutable.update{state->
                         if(state.busy)state.copy(streamText=text)else state
                     }}){status->
                     generalAiMutable.update{state->
                         if(state.busy)state.copy(progressStatus=status)else state
                     }
                 }
+                val commands=response.phoneCommands()
+                if(owner!=null && mutable.value.user?.id==owner && commands.isNotEmpty())deviceActions.value=owner to commands
                 val answer=response.aiString("answer")
                 (response["economicProposals"] as? JsonArray).orEmpty()
                     .mapNotNull{it as? JsonObject}.forEach(::announceAppliedFinancial)
