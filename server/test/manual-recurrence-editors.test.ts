@@ -116,3 +116,23 @@ test('yearly rules preserve the selected calendar date and local time',()=>{
  assert.deepEqual(annual.schedule.slots,[{time:'09:15',monthDay:15,month:12}]);
  assert.throws(()=>buildManualRecurrence('YEARLY',[{time:'09:00',month:4,monthDay:31}],'Europe/Moscow'));
 });
+
+test('Android annual editor uses exact calendar month, day, time and does not rewrite a saved rule on open',async()=>{
+ const [editor,annual,create,focus]=await Promise.all([
+  read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/NativeTaskRecurrenceEditor.kt'),
+  read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/NativeAnnualRecurrence.kt'),
+  read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/NativeDetailedTaskCreateSheet.kt'),
+  read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/MiniAppTaskFocusSheet.kt')
+ ]);
+ assert.match(editor,/"YEARLY" to "В год"/);
+ assert.match(editor,/if\(mode!="manual" \|\| !edited\)return@LaunchedEffect/);
+ assert.match(editor,/var edited by remember\{mutableStateOf\(rule==null\)\}/);
+ assert.match(editor,/currentAnnualSlots.map\{it.json\(\)\}/);
+ assert.match(annual,/put\("month",month\)/);
+ assert.match(annual,/put\("monthDay",day\)/);
+ assert.match(annual,/Month.of\(month\).maxLength\(\)/);
+ assert.match(editor,/if\(existingAnnual && !existingZone.isNullOrBlank\(\)\)put\("timezone",existingZone\)/);
+ assert.match(create,/isEvent=isEvent,dark=dark,timeZone=state.user\?\.timeZone/);
+ assert.match(focus,/timeZone=state.user\?\.timeZone/);
+ assert.match(focus,/if\(recurrenceRule != rule\)dueDate=null\s*recurrenceRule=rule/);
+});

@@ -8,7 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.serialization.json.*
 import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Month
+import java.util.Locale
 
 /**
  * Manual recurrence uses exactly the same FREQ/slots/Timezone JSON as desktop.
@@ -43,7 +46,7 @@ internal fun NativeTaskRecurrenceEditor(
     val savedPeriod=remember(rule){
         (rule?.get("rrule") as? JsonPrimitive)?.contentOrNull
             ?.substringAfter("FREQ=")?.substringBefore(';')
-            ?.takeIf{it in listOf("DAILY","WEEKLY","MONTHLY")}
+            ?.takeIf{it in listOf("DAILY","WEEKLY","MONTHLY","YEARLY")}
             ?:"DAILY"
     }
     var mode by remember{mutableStateOf(if(manualOnly||savedSlots.isNotEmpty())"manual"
@@ -62,6 +65,26 @@ internal fun NativeTaskRecurrenceEditor(
             (it[field] as? JsonPrimitive)?.intOrNull
         }.ifEmpty{listOf(1)})
     }}
+    val annualSlots=remember {
+        val zone=runCatching{ZoneId.of(timeZone.orEmpty())}.getOrDefault(ZoneId.systemDefault())
+        val today=LocalDate.now(zone)
+        mutableStateListOf<NativeAnnualSlot>().apply {
+            addAll(loadNativeAnnualSlots(rule).ifEmpty{listOf(NativeAnnualSlot(today.monthValue,today.dayOfMonth,"09:00"))})
+        }
+    }
+    // Opening an existing rule must not rewrite its slots, timezone, deadline or summary.
+    var edited by remember{mutableStateOf(rule==null)}
+    var annualError by remember{mutableStateOf<String?>(null)}
+    fun updateAnnual(index:Int,slot:NativeAnnualSlot){
+        if(index !in annualSlots.indices || annualSlots[index]==slot)return
+        if(annualSlots.withIndex().any{it.index!=index&&it.value==slot}){
+            annualError="Повторение с этой датой и временем уже есть"
+            return
+        }
+        annualError=null
+        edited=true
+        annualSlots[index]=slot
+    }
     val activeOnManual by rememberUpdatedState(onManual)
     val slate=accent ?: if(dark)Color(0xFF466875)else Color(0xFFDDEAF0)
     val selectedText=if(accent!=null)Color(0xFF291400) else if(dark)Color.White else Color(0xFF234B59)
@@ -69,9 +92,11 @@ internal fun NativeTaskRecurrenceEditor(
     val outline=if(dark)Color(0xFF516674)else Color(0xFFD2DEE5)
     val currentTimes=times.toList()
     val currentDays=days.toList()
-    LaunchedEffect(mode,period,currentTimes,currentDays){
-        if(mode!="manual")return@LaunchedEffect
-        val slots=if(period=="DAILY")currentTimes.map{t->
+    val currentAnnualSlots=annualSlots.toList()
+    LaunchedEffect(mode,period,currentTimes,currentDays,currentAnnualSlots,edited){
+        if(mode!="manual" || !edited)return@LaunchedEffect
+        val slots=if(period=="YEARLY")currentAnnualSlots.map{it.json()}
+        else if(period=="DAILY")currentTimes.map{t->
             buildJsonObject{put("time",t)}
         }else currentDays.sorted().map{day->
             buildJsonObject{
@@ -85,11 +110,14 @@ internal fun NativeTaskRecurrenceEditor(
         })return@LaunchedEffect
         val result=buildJsonObject{
             put("rrule","FREQ="+period)
-            put("timezone",timeZone?.takeIf{it.isNotBlank()} ?: ZoneId.systemDefault().id)
-            put("until",JsonNull)
+            val existingZone=(rule?.get("timezone") as? JsonPrimitive)?.contentOrNull
+            val existingAnnual=period=="YEARLY" && savedPeriod=="YEARLY"
+            if(existingAnnual && !existingZone.isNullOrBlank())put("timezone",existingZone)
+            else put("timezone",timeZone?.takeIf{it.isNotBlank()} ?: ZoneId.systemDefault().id)
+            put("until",if(existingAnnual)rule?.get("until") ?: JsonNull else JsonNull)
             put("slots",JsonArray(slots))
         }
-        val unit=when(period){"DAILY"->"день";"WEEKLY"->"неделю";else->"месяц"}
+        val unit=when(period){"DAILY"->"день";"WEEKLY"->"неделю";"YEARLY"->"год";else->"месяц"}
         activeOnManual(result,slots.size.toString()+" раз в "+unit)
     }
     val selectedColors=ButtonDefaults.buttonColors(
@@ -98,7 +126,19 @@ internal fun NativeTaskRecurrenceEditor(
     Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
         if(!manualOnly)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf("manual" to "Вручную","ai" to "Через ИИ").forEach{(key,label)->
-                OutlinedButton(onClick={mode=key},
+                OutlinedButton(onClick={
+                    if(mode!=key){
+                        if(key=="manual"){
+                            val restored=loadNativeAnnualSlots(rule)
+                            if(restored.isNotEmpty()){
+                                period="YEARLY"
+                                annualSlots.clear();annualSlots.addAll(restored)
+                                edited=false
+                            }else edited=true
+                        }
+                        mode=key
+                    }
+                },
                     modifier=Modifier.weight(1f),shape=RoundedCornerShape(10.dp),
                     border=BorderStroke(1.dp,outline),
                     colors=if(mode==key)selectedColors else quietColors,
@@ -110,10 +150,16 @@ internal fun NativeTaskRecurrenceEditor(
         if(mode=="manual"){
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 listOf("DAILY" to "В день","WEEKLY" to "В неделю",
-                    "MONTHLY" to "В месяц").forEach{(key,label)->
+                    "MONTHLY" to "В месяц","YEARLY" to "В год").forEach{(key,label)->
                     OutlinedButton(onClick={
+                        if(period==key)return@OutlinedButton
                         period=key
-                        if(key!="DAILY" && days.isEmpty())days.add(1)
+                        edited=true
+                        annualError=null
+                        if(key=="WEEKLY" || key=="MONTHLY"){
+                            val valid=days.filter{it in (if(key=="WEEKLY")1..7 else 1..31)}.distinct()
+                            days.clear();days.addAll(valid.ifEmpty{listOf(1)})
+                        }
                         if(key=="DAILY" && times.size>1) {
                             val first=times.first()
                             times.clear();times.add(first)
@@ -131,11 +177,51 @@ internal fun NativeTaskRecurrenceEditor(
                 val current=times.getOrNull(index)?:"09:00"
                 val parts=current.split(":").mapNotNull{it.toIntOrNull()}
                 TimePickerDialog(ctx,{_,h,m->
-                    if(index in times.indices)
-                        times[index]="%02d:%02d".format(h,m)
+                    if(index in times.indices){
+                        edited=true
+                        times[index]=String.format(Locale.ROOT,"%02d:%02d",h,m)
+                    }
                 },parts.getOrElse(0){9},parts.getOrElse(1){0},true).show()
             }
-            if(period=="DAILY"){
+            if(period=="YEARLY"){
+                val months=listOf("Январь","Февраль","Март","Апрель","Май","Июнь",
+                    "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь")
+                annualSlots.forEachIndexed{index,slot->
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text("Дата "+(index+1),fontSize=12.sp,color=muted,modifier=Modifier.weight(1f))
+                            if(annualSlots.size>1) TextButton(onClick={
+                                edited=true;annualError=null;annualSlots.removeAt(index)
+                            }){Text("×",fontSize=17.sp)}
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            AnnualChoice(months[slot.month-1],months,Modifier.weight(1f)){month->
+                                updateAnnual(index,slot.inMonth(month+1))
+                            }
+                            AnnualChoice(slot.day.toString(),(1..Month.of(slot.month).maxLength()).map{it.toString()},
+                                Modifier.width(72.dp)){day->updateAnnual(index,slot.copy(day=day+1))}
+                            OutlinedButton(onClick={
+                                val parts=slot.time.split(":").map{it.toInt()}
+                                TimePickerDialog(ctx,{_,h,m->
+                                    annualSlots.getOrNull(index)?.let{current->
+                                        updateAnnual(index,current.copy(time=String.format(Locale.ROOT,"%02d:%02d",h,m)))
+                                    }
+                                },parts[0],parts[1],true).show()
+                            },shape=RoundedCornerShape(9.dp),contentPadding=PaddingValues(horizontal=10.dp)){
+                                Text(slot.time,fontSize=12.sp)
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(onClick={
+                    nextNativeAnnualSlot(annualSlots)?.let{edited=true;annualError=null;annualSlots.add(it)}
+                },enabled=annualSlots.size<31,shape=RoundedCornerShape(10.dp)){
+                    Text("＋ Добавить дату",fontSize=12.sp)
+                }
+                if(annualSlots.any{it.month==2&&it.day==29})
+                    Text("29 февраля — только в високосные годы",fontSize=11.sp,color=muted)
+                annualError?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=11.sp)}
+            }else if(period=="DAILY"){
                 times.forEachIndexed{index,time->
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement=Arrangement.SpaceBetween){
@@ -146,7 +232,7 @@ internal fun NativeTaskRecurrenceEditor(
                                 shape=RoundedCornerShape(9.dp)){
                                 Text(time,fontSize=12.sp)
                             }
-                            if(times.size>1)TextButton(onClick={times.removeAt(index)}){
+                            if(times.size>1)TextButton(onClick={edited=true;times.removeAt(index)}){
                                 Text("×",fontSize=17.sp)
                             }
                         }
@@ -157,7 +243,7 @@ internal fun NativeTaskRecurrenceEditor(
                         val next=(0 until 24*60).map{i->
                             "%02d:%02d".format((i+540)/60%24,(i+540)%60)
                         }.firstOrNull{it !in times}
-                        if(next!=null)times.add(next)
+                        if(next!=null){edited=true;times.add(next)}
                     }
                 },enabled=times.size<31,shape=RoundedCornerShape(10.dp)){
                     Text("＋ Добавить время",fontSize=12.sp)
@@ -179,8 +265,8 @@ internal fun NativeTaskRecurrenceEditor(
                         week.forEach{day->
                             val selected=day in days
                             OutlinedButton(onClick={
-                                if(selected){if(days.size>1)days.remove(day)}
-                                else days.add(day)
+                                if(selected){if(days.size>1){edited=true;days.remove(day)}}
+                                else {edited=true;days.add(day)}
                             },modifier=Modifier.weight(1f),
                                 shape=RoundedCornerShape(8.dp),
                                 border=BorderStroke(1.dp,outline),
@@ -213,5 +299,21 @@ internal fun NativeTaskRecurrenceEditor(
             Text(it,fontSize=12.sp,color=muted,fontWeight=FontWeight.Medium)
         }
         error?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=11.sp)}
+    }
+}
+
+@Composable
+private fun AnnualChoice(value:String,choices:List<String>,modifier:Modifier=Modifier,onSelect:(Int)->Unit){
+    var open by remember{mutableStateOf(false)}
+    Box(modifier){
+        OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth(),
+            shape=RoundedCornerShape(9.dp),contentPadding=PaddingValues(horizontal=6.dp)){
+            Text(value,fontSize=12.sp,maxLines=1)
+        }
+        DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.heightIn(max=300.dp)){
+            choices.forEachIndexed{index,label->
+                DropdownMenuItem(text={Text(label)},onClick={open=false;onSelect(index)})
+            }
+        }
     }
 }

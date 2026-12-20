@@ -467,7 +467,7 @@ fun NativeDetailedTaskCreateSheet(type:TaskType,vm:HomeViewModel,dark:Boolean,on
                             },
                             parsing=state.recurrenceLoading,
                             error=state.recurrenceError,
-                            isEvent=isEvent,dark=dark
+                            isEvent=isEvent,dark=dark,timeZone=state.user?.timeZone
                         )
                     }
                 }
