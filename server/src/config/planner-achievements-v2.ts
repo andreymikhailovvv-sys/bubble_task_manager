@@ -17,9 +17,9 @@ export const ACHIEVEMENT_LEVELS_V2:readonly AchievementLevelV2[]=[
  {level:2,title:'Укротитель задач',items:[tasks(3,3),subtasks(5,4),habit(2,5)]},
  {level:3,title:'Знаток дедлайнов',items:[tasks(5,4),notes(3,5),item('goalCreated','Создать 1 цель',1,6)]},
  {level:4,title:'Мастер концентрации',items:[item('aiTaskCreated','Создать задачу через ИИ',1,5,'ai'),focus(15,6),habit(3,7)]},
- {level:5,title:'Хранитель порядка',items:[notes(10,6),rating(40,7),habit(5,8)]},
- {level:6,title:'Виртуоз продуктивности',items:[rating(60,7),tasks(10,8),notes(15,9)]},
- {level:7,title:'Архитектор успеха',items:[habit(7,9),goal(1,10),rating(80,11)]},
+ {level:5,title:'Хранитель порядка',items:[notes(10,6),rating(60,7),habit(5,8)]},
+ {level:6,title:'Виртуоз продуктивности',items:[rating(80,7),tasks(10,8),notes(15,9)]},
+ {level:7,title:'Архитектор успеха',items:[habit(7,9),goal(1,10),rating(100,11)]},
  {level:8,title:'Гроссмейстер эффективности',items:[strike(3,11),focus(30,12),subtasks(30,13)]},
  {level:9,title:'Повелитель времени',items:[goal(2,13),tasks(15,14),strike(5,15)]},
  {level:10,title:'Легенда продуктивности',items:[tasks(30,15),habit(14,16),strike(7,17)]}
