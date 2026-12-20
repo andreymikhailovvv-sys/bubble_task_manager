@@ -7,6 +7,18 @@ import java.time.LocalDateTime
 class PhoneCommandTest {
     private val now=LocalDateTime.of(2026,12,31,16,0)
     private fun one(text:String)=PhoneParser.parse(text,now)?.single()
+    @Test fun androidIcuTimeSeparators(){
+        // Reproduces the ambiguous combination in 1.0.33 even on desktop Java.
+        assertNull(PhoneParser.pattern("[:. ]([0-5][0-9])[,:]?"))
+        assertNull(PhoneParser.pattern("("))
+        for(time in listOf("14:30","14.30","14 30")){
+            val event=one("Добавь в календарь завтра в $time: встреча") as PhoneCommand.Event
+            assertEquals("встреча",event.title)
+            assertEquals(30,event.at.minute)
+            assertEquals(30,(one("Будильник на $time") as PhoneCommand.Alarm).minute)
+        }
+        assertNull(one("Какие у меня планы на завтра?"))
+    }
     @Test fun clock(){
         assertEquals(30,(one("Поставь будильник на 7:30.") as PhoneCommand.Alarm).minute)
         assertEquals(600,(one("Таймер на 10 минут") as PhoneCommand.Timer).seconds)
