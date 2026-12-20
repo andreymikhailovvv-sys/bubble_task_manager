@@ -1,5 +1,8 @@
 package ru.planirovych.app.planik
 
+import ru.planirovych.app.diagnostics.Diagnostics
+import ru.planirovych.app.diagnostics.Stage
+
 import android.Manifest
 import android.animation.ValueAnimator
 import android.animation.ObjectAnimator
@@ -602,6 +605,7 @@ internal class PlanikAssistantPanel(
         manualSize=false
         draggingSheet=false
         closing=false
+        Diagnostics.record(if(invocation?.action=="live") Stage.LIVE_OPEN else Stage.VOICE_OPEN)
         scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
         header(if(invocation?.action=="live")"Планик · живое общение" else "Планик",invocation?.account)
         animateIn()
@@ -616,11 +620,13 @@ internal class PlanikAssistantPanel(
     private fun beginVoice(invocation:PlanikSystemAssistant.Invocation,token:Int){
         if(!valid(token) || !stillSelected(invocation)){onClose();return}
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+            Diagnostics.record(Stage.MIC_DENIED)
             body.addView(label("Разрешите доступ к микрофону в настройках Android.",15f))
             return
         }
         // The Vosk listener and native chat must not compete with this session.
         if(PlanikWakeMicGate.busy) {
+            Diagnostics.record(Stage.MIC_BUSY)
             body.addView(label("Микрофон уже используется Плаником. Завершите другой голосовой сеанс.",15f))
             return
         }
@@ -631,6 +637,7 @@ internal class PlanikAssistantPanel(
         body.addView(loading,LinearLayout.LayoutParams(-1,dp(40)))
         work=scope?.launch {
             try {
+                Diagnostics.record(Stage.SESSION)
                 val current=repository.establishSession()
                 if(!valid(token))return@launch
                 val request=invocation
@@ -643,7 +650,7 @@ internal class PlanikAssistantPanel(
                 if(invocation.action=="voice")startDictation(invocation,token)
                 else startLive(invocation,token)
             } catch(cancel:CancellationException) { throw cancel }
-            catch(_:Exception) {if(valid(token))fail("Не удалось подключиться к аккаунту. Проверьте интернет.")}
+            catch(e:Exception) {Diagnostics.record(Stage.SESSION,e);if(valid(token))fail("Не удалось подключиться к аккаунту. Проверьте интернет.")}
         }
     }
 
@@ -656,6 +663,7 @@ internal class PlanikAssistantPanel(
 
     @Suppress("DEPRECATION")
     private fun startDictation(invocation:PlanikSystemAssistant.Invocation,token:Int) {
+        Diagnostics.record(Stage.MIC_START)
         addMascot("idle")
         status=label("Слушаю…",19f)
         body.addView(status)
@@ -682,7 +690,8 @@ internal class PlanikAssistantPanel(
             native.start()
             startedAt=SystemClock.elapsedRealtime()
             playVoiceInputStarted(context)
-        } catch(_:Exception) {
+        } catch(e:Exception) {
+            Diagnostics.record(Stage.MIC_START,e)
             fail("Не удалось запустить микрофон.")
             return
         }
@@ -716,7 +725,7 @@ internal class PlanikAssistantPanel(
     private fun stopRecorder():Boolean {
         val native=recorder ?: return false
         recorder=null
-        val stopped=runCatching{native.stop()}.isSuccess
+        val stopped=runCatching{native.stop()}.onFailure{Diagnostics.record(Stage.MIC_STOP,it)}.isSuccess
         runCatching {native.release()}
         return stopped
     }
@@ -726,6 +735,7 @@ internal class PlanikAssistantPanel(
         val duration=(SystemClock.elapsedRealtime()-startedAt)/1000.0
         val output=file
         file=null
+        Diagnostics.record(Stage.MIC_STOP)
         val stopped=stopRecorder()
         releaseGate()
         if(!stopped || output==null || duration<.25) {
@@ -766,12 +776,13 @@ internal class PlanikAssistantPanel(
                 if(valid(token) && stillSelected(invocation) && confirm.isEnabled){
                     confirm.isEnabled=false
                     scope?.launch {
-                        val verified=runCatching{repository.establishSession().id==invocation.account}.getOrDefault(false)
+                        val verified=runCatching{repository.establishSession().id==invocation.account}.onFailure{Diagnostics.record(Stage.SESSION,it)}.getOrDefault(false)
                         if(!valid(token))return@launch
                         if(!verified || !stillSelected(invocation) ||
                             commands.any{!PhoneActions.enabled(context,invocation.account,it.group)}){
                             info.text="Не удалось подтвердить доступ. Повторите команду."
                         }else{
+                            Diagnostics.record(Stage.PHONE_ACTION)
                             val error=PhoneActions.run(context,commands)
                             if(error==null)onClose() else info.text=error
                         }
@@ -802,11 +813,13 @@ internal class PlanikAssistantPanel(
                 check(stillSelected(invocation) && repository.establishSession().id==invocation.account)
                 if(!valid(token))return@launch
                 val question=typed ?: run {
+                    Diagnostics.record(Stage.AUDIO_FILE)
                     val audio=requireNotNull(output)
                     val bytes=withContext(Dispatchers.IO){
                         require(audio.length() in 100L..6L*1024*1024){"Запись слишком большая"}
                         audio.readBytes()
                     }
+                    Diagnostics.record(Stage.TRANSCRIPTION)
                     repository.transcribeVoice(bytes,duration.coerceAtMost(120.0))
                 }
                 if(!valid(token))return@launch
@@ -814,18 +827,23 @@ internal class PlanikAssistantPanel(
                     gravity=Gravity.START;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
                 },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
                 updateProgress("analyzing_request")
+                Diagnostics.record(Stage.PARSE)
                 val phoneCommands=PhoneParser.parse(question)
                 if(phoneCommands!=null){
+                    Diagnostics.record(Stage.PHONE_PREVIEW)
                     if(stillSelected(invocation))showPhoneCommands(invocation,token,phoneCommands)
                     return@launch
                 }
+                Diagnostics.record(Stage.PROJECTS)
                 val project=repository.loadGeneralAiProjects().firstOrNull { it.chats.any { chat -> chat.id==QUICK_AI_THREAD_ID } }
                     ?: error("Откройте Планировыч один раз, чтобы создать быстрый чат")
                 val thread=project.chats.first { it.id==QUICK_AI_THREAD_ID }
+                Diagnostics.record(Stage.HISTORY)
                 val history=repository.loadQuickAiHistory()
                 check(stillSelected(invocation) && repository.establishSession().id==invocation.account)
                 if(!valid(token))return@launch
                 val searchTerms=NoticeArchive.query(question)
+                Diagnostics.record(if(searchTerms!=null) Stage.ARCHIVE else Stage.AI_REQUEST)
                 val response=if(searchTerms!=null)kotlinx.serialization.json.JsonObject(mapOf(
                     "answer" to kotlinx.serialization.json.JsonPrimitive(repository.searchNotices(invocation.account,searchTerms))
                 )) else repository.askGeneralAi(project,thread,history,UUID.randomUUID().toString(),
@@ -835,6 +853,7 @@ internal class PlanikAssistantPanel(
                     })
                 if(!valid(token))return@launch
                 header("Планик",invocation.account)
+                Diagnostics.record(Stage.RENDER)
                 val answer=response["answer"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val result=label("",15f).apply {
                     gravity=Gravity.START
@@ -956,9 +975,10 @@ internal class PlanikAssistantPanel(
                     if(r-l!=orr-ol || b-t!=ob-ot)content.post { fitResponse(content) }
                 }
                 panel.doOnPreDraw { fitResponse(content) }
+                Diagnostics.record(Stage.RESPONSE_READY)
                 PlanikLiveUpdates.publish()
             } catch(cancel:CancellationException){throw cancel}
-            catch(_:Exception){if(valid(token))fail("Не удалось обработать запрос. Проверьте интернет или откройте чат.")}
+            catch(e:Exception){Diagnostics.record(Stage.PANEL_ERROR,e);if(valid(token))fail("Не удалось обработать запрос. Проверьте интернет или откройте чат.")}
             finally {output?.delete()}
         }
     }
@@ -1022,13 +1042,14 @@ internal class PlanikAssistantPanel(
                 when {
                     value=="live" -> {
                         missing=0
-                        if(!ready){ready=true;waiting.visibility=View.GONE;view.animate().alpha(1f).setDuration(180).start()}
+                        if(!ready){Diagnostics.record(Stage.LIVE_READY);ready=true;waiting.visibility=View.GONE;view.animate().alpha(1f).setDuration(180).start()}
                     }
-                    value=="ended" -> {onClose();return@evaluateJavascript}
+                    value=="ended" -> {Diagnostics.record(Stage.LIVE_ENDED);onClose();return@evaluateJavascript}
                     value=="error" || (!ready && SystemClock.elapsedRealtime()>deadline) -> {
+                        Diagnostics.record(if(value=="error") Stage.LIVE_ERROR else Stage.LIVE_TIMEOUT)
                         fail("Не удалось подключить живое общение.");return@evaluateJavascript
                     }
-                    ready && ++missing>=4 -> {onClose();return@evaluateJavascript}
+                    ready && ++missing>=4 -> {Diagnostics.record(Stage.LIVE_MISSING);onClose();return@evaluateJavascript}
                 }
                 handler.postDelayed({watch()},350L)
             }
@@ -1038,12 +1059,15 @@ internal class PlanikAssistantPanel(
                 r.url.scheme!="https" || r.url.host!=base.host ||
                     (r.isForMainFrame && r.url.encodedPath!="/android-planik")
             override fun onReceivedError(v:WebView?,r:WebResourceRequest?,e:WebResourceError?){
+                Diagnostics.record(Stage.WEB_NETWORK,code=e?.errorCode)
                 if(r?.isForMainFrame==true && valid(token))fail("Ошибка соединения с Плаником.")
             }
             override fun onReceivedHttpError(v:WebView?,r:WebResourceRequest?,e:WebResourceResponse?){
+                Diagnostics.record(Stage.WEB_HTTP,code=e?.statusCode)
                 if(r?.isForMainFrame==true && valid(token))fail("Сервер не открыл голосовой диалог.")
             }
             override fun onRenderProcessGone(v:WebView?,detail:RenderProcessGoneDetail?):Boolean{
+                Diagnostics.record(Stage.WEB_RENDERER)
                 if(browser===v){browser=null;frame.removeView(v);v?.destroy();if(valid(token))fail("Голосовой компонент остановился.")}
                 return true
             }
@@ -1083,6 +1107,7 @@ internal class PlanikAssistantPanel(
         runCatching {view.stopLoading();view.loadUrl("about:blank");view.destroy()}
     }
     private fun fail(message:String) {
+        Diagnostics.record(Stage.PANEL_ERROR,code=Throwable().stackTrace.getOrNull(1)?.lineNumber)
         handler.removeCallbacksAndMessages(null)
         stopRecorder()
         file?.delete();file=null
@@ -1094,6 +1119,7 @@ internal class PlanikAssistantPanel(
 
     fun close(){
         if(!active)return
+        Diagnostics.record(Stage.PANEL_CLOSE)
         active=false
         keyboardBottom=0
         bottomInset=systemBottom

@@ -11,6 +11,7 @@ class PlanirovychApplication : Application() {
     val themePreferences by lazy { ThemePreferences(this) }
     override fun onCreate(){
         super.onCreate()
+        ru.planirovych.app.diagnostics.Diagnostics.install(this)
         AndroidNotificationDelivery.schedule(this)
     }
 }
