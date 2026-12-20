@@ -57,6 +57,7 @@ private val ECON_INCOME_CATEGORIES=listOf(
     "Зарплата","Подработка","Бизнес","Подарки","Проценты","Другое")
 
 internal fun economicDraft(p:JsonObject):Map<String,String>{
+    if (p.ecoText("action") == "delete") return emptyMap()
     val source=p["payload"] as? JsonObject ?:return emptyMap()
     val before=p["before"] as? JsonObject
     val operation=(p["entity"] as? JsonPrimitive)?.contentOrNull=="operation"
@@ -192,7 +193,7 @@ internal fun NativeEconomicAiProposalCard(
         .mapNotNull{item->
             val row=item as? JsonObject ?:return@mapNotNull null
             val key=(row["id"] as? JsonPrimitive)?.contentOrNull?:return@mapNotNull null
-            key to ((row["name"] as? JsonPrimitive)?.contentOrNull?:key)
+            key to ((row["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Выбранный счёт")
         }
     val kind=draft["kind"]?:"EXPENSE"
     val categoryChoices=(listOf("" to "Без категории")+
@@ -290,19 +291,26 @@ internal fun NativeEconomicAiProposalCard(
                         fontWeight=FontWeight.Bold)
                 }
             if(draft.isNotEmpty()){
-                draft.entries.take(6).forEach{(key,value)->
+                draft.entries.filterIndexed { index, field -> index < 6 || field.key in setOf("sourceAccountId","targetAccountId","accountId") }.forEach{(key,value)->
                     val label=ECON_FIELDS[key]?:return@forEach
                     val shown=when(key){
                         "kind"->when(value){"EXPENSE"->"Расход";"INCOME"->"Доход";"TRANSFER"->"Перевод";else->value}
                         "direction"->if(value=="OWE")"Я должен" else "Мне должны"
                         "accountType"->if(value=="CREDIT_CARD")"Кредитная карта" else "Денежный счёт"
-                        "sourceAccountId","targetAccountId","accountId"->accountChoices.firstOrNull{it.first==value}?.second?:"Выбранный счёт"
+                        "sourceAccountId","targetAccountId","accountId"->{
+                            fun name(id:String) = if(id.isBlank()) "Не указано"
+                                else accountChoices.firstOrNull { it.first==id }?.second ?: "Выбранный счёт"
+                            val before=proposal.ecoObject("before")
+                            val old=before.ecoText(key)
+                            if(proposal.ecoText("action")=="update" && before?.containsKey(key)==true && old!=value)
+                                name(old)+" → "+name(value) else name(value)
+                        }
                         "isClosed","remindersEnabled","postedToAccount"->if(value=="true")"Да" else "Нет"
                         else->if(key.endsWith("Minor"))value+" ₽" else value
                     }
                     if(shown.isNotBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         Text(label,Modifier.weight(.45f),color=muted,fontSize=10.sp)
-                        Text(shown,Modifier.weight(.55f),color=ink,fontSize=11.sp,maxLines=2)
+                        Text(shown,Modifier.weight(.55f),color=ink,fontSize=11.sp)
                     }
                 }
                 val receipt=(proposal["payload"] as? JsonObject)?.get("positionsJson") as? JsonPrimitive
@@ -317,7 +325,7 @@ internal fun NativeEconomicAiProposalCard(
                     }
                     if(positions.size>30)Text("Ещё "+(positions.size-30)+" поз.",color=muted,fontSize=10.sp)
                 }
-            }else (proposal["details"] as? JsonArray).orEmpty().take(3).forEach{entry->
+            }else (proposal["details"] as? JsonArray).orEmpty().forEach{entry->
                 (entry as? JsonPrimitive)?.contentOrNull?.let{Text(it,color=muted,fontSize=11.sp)}
             }
         }

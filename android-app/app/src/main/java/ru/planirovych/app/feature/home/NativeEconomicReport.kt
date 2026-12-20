@@ -75,6 +75,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(api,revision,preview,period,offset,start,end) {
+        report=null
         busy=true
         error=""
         try {
@@ -82,7 +83,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
                 if(preview)0 else offset,
                 if(!preview && period=="custom")start else null,
                 if(!preview && period=="custom")end else null)
-        } catch(cause:Exception) {
+        } catch(cancel:kotlinx.coroutines.CancellationException) { throw cancel } catch(cause:Exception) {
             error=cause.localizedMessage ?: "Не удалось загрузить отчёт"
         } finally { busy=false }
     }
@@ -194,22 +195,31 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
         selection.forEach { (name,amount,color) ->
             val ratio=if(total==BigInteger.ZERO)0f else
                 (amount.toDouble()/total.toDouble()).toFloat().coerceIn(0f,1f)
-            Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).background(color, RoundedCornerShape(9.dp)))
-                Spacer(Modifier.width(8.dp))
-                Text(name,Modifier.weight(1f),color=colors.muted,fontSize=11.sp,
-                    maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(ecoRubles(amount.toString()),color=colors.text,fontSize=12.sp,
-                    fontWeight=FontWeight.Medium)
+            key(kind,name,first,last,revision) {
+                var open by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .then(if(preview) Modifier else Modifier.clickable { open=!open }.padding(5.dp))) {
+                    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        if(!preview) Icon(if(open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            if(open) "Свернуть" else "Показать операции", tint=colors.muted)
+                        Box(Modifier.size(9.dp).background(color, RoundedCornerShape(9.dp)))
+                        Spacer(Modifier.width(8.dp))
+                        Text(name,Modifier.weight(1f),color=colors.muted,fontSize=11.sp,
+                            maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(ecoRubles(amount.toString()),color=colors.text,fontSize=12.sp,
+                            fontWeight=FontWeight.Medium)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    // Material3's determinate progress has an end dot; a flat track is deliberate here.
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(8.dp))
+                        .background(colors.outline)) {
+                        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color))
+                    }
+                    Text("${"%.1f".format(Locale.US,ratio*100)}%",color=colors.muted,
+                        modifier=Modifier.fillMaxWidth(),fontSize=10.sp)
+                }
+                if(open) ReportOperations(api,colors,report.ecoText("start"),report.ecoText("end"),kind,name)
             }
-            Spacer(Modifier.height(5.dp))
-            // Material3's determinate progress has an end dot; a flat track is deliberate here.
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(8.dp))
-                .background(colors.outline)) {
-                Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color))
-            }
-            Text("${"%.1f".format(Locale.US,ratio*100)}%",color=colors.muted,
-                modifier=Modifier.fillMaxWidth(),fontSize=10.sp)
         }
         }
     }
@@ -242,5 +252,48 @@ private fun EcoReportDonut(total:BigInteger,selection:List<Triple<String,BigInte
             max=if(compact) 90.dp else 164.dp),
             color=colors.text,fontSize=if(compact) 15.sp else 23.sp,
             fontWeight=FontWeight.ExtraBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ReportOperations(api:PlanirovychApi, colors:EcoColors, start:String, end:String, kind:String, name:String) {
+    var rows by remember { mutableStateOf(emptyList<JsonObject>()) }
+    var cursor by remember { mutableStateOf("") }
+    var request by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        try {
+            val page=api.reportOperations(start,end,kind.uppercase(Locale.ROOT),name,cursor.ifBlank { null })
+            check(page["operations"] != null)
+            rows=rows+page.ecoItems("operations")
+            cursor=page.ecoText("nextCursor")
+            failed=false
+        } catch(cancel:kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch(e:Exception) {
+            failed=true
+        } finally { busy=false }
+    }
+    Column(Modifier.fillMaxWidth().background(colors.field,RoundedCornerShape(12.dp)).padding(10.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        rows.forEach { op ->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end=6.dp)) {
+                    Text(op.ecoText("title"),fontSize=13.sp,color=colors.text)
+                    Text(reportDate(op.ecoText("occurredAt"))+" · "+op.ecoText("accountName"),
+                        fontSize=11.sp,color=colors.muted)
+                }
+                Text((if(kind=="expense") "−" else "+")+ecoRubles(op.ecoText("amountMinor")),
+                    fontSize=12.sp,color=colors.text)
+            }
+        }
+        when {
+            busy -> LinearProgressIndicator(Modifier.fillMaxWidth(),color=colors.gold)
+            failed || cursor.isNotEmpty() -> TextButton(onClick={busy=true;request++}) {
+                Text(if(failed) "Не удалось загрузить. Повторить" else "Показать ещё",color=colors.goldSoft)
+            }
+            rows.isEmpty() -> Text("Операций нет",color=colors.muted)
+        }
     }
 }

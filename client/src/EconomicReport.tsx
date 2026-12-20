@@ -39,7 +39,7 @@ export default function EconomicReport({ preview = false, collapsedByDefault = f
     const abort = new AbortController();
     const params = new URLSearchParams({period:preview?'month':period,offset:String(preview?0:offset)});
     if (!preview && period === 'custom') { params.set('start',start);params.set('end',end); }
-    setBusy(true);setError('');
+    setData(null);setBusy(true);setError('');
     fetch('/api/economic/report?' + params, {
       signal: abort.signal, credentials:'include', cache:'no-store'
     }).then(async response => {
@@ -66,8 +66,8 @@ export default function EconomicReport({ preview = false, collapsedByDefault = f
     return `${seg.color} ${first}% ${position}%`;
   }).join(',') + ')' : 'conic-gradient(var(--ec-border) 0% 100%)';
   const range = data && !preview
-    ? new Date(data.start).toLocaleDateString('ru-RU') + ' – ' +
-      new Date(Date.parse(data.end)-86400000).toLocaleDateString('ru-RU')
+    ? new Date(data.start).toLocaleDateString('ru-RU', {timeZone:'UTC'}) + ' – ' +
+      new Date(Date.parse(data.end)-86400000).toLocaleDateString('ru-RU', {timeZone:'UTC'})
     : 'Текущий месяц';
   const ring = <div className="econ-report-ring" style={{background:gradient}} aria-label="Распределение по категориям">
     <div className="econ-report-ring-center">
@@ -117,15 +117,68 @@ export default function EconomicReport({ preview = false, collapsedByDefault = f
         <div className="econ-report-breakdown-title">
           <span>Категории</span><small>{preview?'Текущий месяц':range}</small>
         </div>
-        {segments.length ? segments.map(seg=><div className="econ-report-category" key={seg.name}>
-          <div className="econ-report-category-row">
-            <span><i style={{background:seg.color}}/>{seg.name}</span>
-            <strong>{formatMinorRub(seg.amountMinor)}</strong>
-          </div>
-          <div className="econ-report-category-track"><div style={{width:seg.pct+'%',background:seg.color}}/></div>
-          <small>{seg.pct.toLocaleString('ru-RU',{maximumFractionDigits:2})}%</small>
-        </div>) : <p className="econ-report-empty">{busy?'Загрузка…':'За выбранный период операций нет'}</p>}
+        {segments.length ? segments.map(seg=>
+          <ReportCategory key={JSON.stringify([kind,seg.name,data?.start,data?.end,revision])}
+            segment={seg} kind={kind} report={data!} preview={preview}/>) : <p className="econ-report-empty">{busy?'Загрузка…':'За выбранный период операций нет'}</p>}
       </div>
     </div>}
   </section>;
+}
+
+type Operation = { id:string; title:string; amountMinor:string; occurredAt:string; accountName:string };
+type Page = { operations:Operation[]; nextCursor:string|null };
+const operationDate = new Intl.DateTimeFormat('ru-RU', {timeZone:'UTC'});
+
+function ReportCategory({segment,kind,report,preview}: {
+  segment:Category & {color:string;pct:number}; kind:Kind; report:Report; preview:boolean
+}) {
+  const [open,setOpen] = useState(false);
+  const [page,setPage] = useState<Page>();
+  const [request,setRequest] = useState<{cursor:string|null}>();
+  const [failed,setFailed] = useState(false);
+  const {name,amountMinor,pct,color} = segment;
+  const {start,end} = report;
+  useEffect(()=>{
+    if (!request) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({start,end,category:name,kind:kind.toUpperCase()});
+    if (request.cursor) params.set('cursor',request.cursor);
+    fetch('/api/economic/report/operations?'+params, {
+      signal:controller.signal,credentials:'include',cache:'no-store'
+    }).then(async response=>{
+      if (!response.ok) throw new Error();
+      const result:Page = await response.json();
+      if (!controller.signal.aborted) setPage(prev=>({
+        operations:[...(prev?.operations ?? []),...result.operations], nextCursor:result.nextCursor
+      }));
+    }).catch(()=>{if (!controller.signal.aborted) setFailed(true);})
+      .finally(()=>{if (!controller.signal.aborted) setRequest(undefined);});
+    return ()=>controller.abort();
+  },[request,name,kind,start,end]);
+  function load() {
+    setFailed(false);
+    setRequest({cursor:page?.nextCursor ?? null});
+  }
+  const summary = <>
+    <span className="econ-report-category-row">
+      <span><i style={{background:color}}/>{name}</span>
+      <strong>{formatMinorRub(amountMinor)}</strong>
+      {!preview && <ChevronRight size={16} aria-hidden="true"/>}
+    </span>
+    <span className="econ-report-category-track"><span style={{width:pct+'%',background:color}}/></span>
+    <small>{pct.toLocaleString('ru-RU',{maximumFractionDigits:2})}%</small>
+  </>;
+  return <div className="econ-report-category">
+    {preview ? summary : <button type="button" className="econ-report-toggle" aria-expanded={open}
+      onClick={()=>{if (!open && !page && !request) load(); setOpen(!open);}}>{summary}</button>}
+    {open && <div className="econ-report-lines" aria-busy={!!request}>
+      {page?.operations.map(op=><div key={op.id}>
+        <span>{op.title}<small>{operationDate.format(new Date(op.occurredAt))} · {op.accountName}</small></span>
+        <strong>{kind==='expense'?'−':'+'}{formatMinorRub(op.amountMinor)}</strong>
+      </div>)}
+      {request ? <span role="status">Загрузка…</span> : failed || page?.nextCursor ?
+        <button type="button" onClick={load}>{failed?'Не удалось загрузить. Повторить':'Показать ещё'}</button> :
+        !page?.operations.length && 'Операций нет'}
+    </div>}
+  </div>;
 }

@@ -282,3 +282,11 @@ struct EcoRepeatNotice: Decodable, Identifiable {
     let content: String
     let readAt: String?
 }
+
+struct EcoReportPage: Decodable {
+    struct Entry: Decodable, Identifiable {
+        let id, title, occurredAt, amountMinor, accountName: String
+    }
+    let operations: [Entry]
+    let nextCursor: String?
+}

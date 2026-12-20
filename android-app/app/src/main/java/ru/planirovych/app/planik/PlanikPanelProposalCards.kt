@@ -303,8 +303,13 @@ internal class PlanikPanelProposalCards(
             tile.addText(statusText,12f,if(state=="APPLIED")0xff82e6b3.toInt() else muted)
             if(economic){
                 tile.addText(data.string("description"),14f)
-                economicDraft(data).filterKeys{it !in setOf("sourceAccountId","targetAccountId","accountId")}.forEach{(key,value)->
-                    if(value.isNotBlank())tile.addText((ECON_FIELDS[key]?:key)+": "+value)
+                val details=(data["details"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                if(details.isNotEmpty()){
+                    details.forEach { tile.addText(it) }
+                }else{
+                    economicDraft(data).filterKeys{it !in setOf("sourceAccountId","targetAccountId","accountId")}.forEach{(key,value)->
+                        if(value.isNotBlank())tile.addText((ECON_FIELDS[key]?:key)+": "+value)
+                    }
                 }
             }else{
                 val checkup=data.string("source")=="daily_checkup"

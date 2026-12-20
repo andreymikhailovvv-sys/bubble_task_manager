@@ -289,11 +289,17 @@ export function economicProposalView(row:{
       return (Number(BigInt(value))/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽';
     return String(value);
   };
-  const details=Object.entries(row.action==='delete'?old:d).filter(([k])=>fieldNames[k]).map(([key,value])=>
+  const accountKeys = ['sourceAccountId','targetAccountId','accountId'];
+  const fields = { ...(row.action==='delete'?old:d) };
+  if (row.action==='update') {
+    for (const key of accountKeys) if (!(key in fields) && old[key] != null) fields[key] = old[key];
+  }
+  const details=Object.entries(fields).filter(([k])=>fieldNames[k])
+    .filter(([key],index)=>index<8 || accountKeys.includes(key)).map(([key,value])=>
     (fieldNames[key]??key)+': '+
-      (row.action==='update'&&old[key]!==undefined?display(key,old[key])+' → ':'')+
+      (row.action==='update'&&old[key]!==undefined&&old[key]!==value?display(key,old[key])+' → ':'')+
       display(key,value)
-  ).slice(0,8);
+  );
   return {id:row.id,messageId:row.messageId,entity:row.entity,action:row.action,
     status:row.status,autoApplied:row.autoApplied,error:row.error,description,
     payload:d,before:old,

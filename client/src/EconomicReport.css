@@ -22,9 +22,9 @@
 .econ-report-category-row span{display:flex;align-items:center;min-width:0;gap:8px;color:var(--ec-muted);overflow-wrap:anywhere}
 .econ-report-category-row i{width:10px;height:10px;border-radius:50%;flex:none}
 .econ-report-category-row strong{font-size:12px;font-weight:650;white-space:nowrap}
-.econ-report-category-track{height:4px;margin:7px 0 2px;background:var(--ec-border);border-radius:30px;overflow:hidden}
-.econ-report-category-track div{height:100%;border-radius:30px}
-.econ-report-category>small{display:block;text-align:right;color:var(--ec-muted);font-size:10px}
+.econ-report-category-track{display:block;height:4px;margin:7px 0 2px;background:var(--ec-border);border-radius:30px;overflow:hidden}
+.econ-report-category-track>span{display:block;height:100%;border-radius:30px}
+.econ-report-category>small,.econ-report-toggle>small{display:block;text-align:right;color:var(--ec-muted);font-size:10px}
 .econ-report-empty,.econ-report-error{color:var(--ec-muted);font-size:13px}
 .econ-report-error{color:#e78378}
 .econ-report-preview .econ-report-body{grid-template-columns:minmax(125px,190px) minmax(0,1fr);gap:18px}
@@ -52,3 +52,16 @@
  .econ-report-compact .econ-report-ring{width:min(100%,145px)}
  .econ-report-compact .econ-report-ring-center strong{font-size:clamp(13px,3.5vw,17px)}
 }
+
+.econ-report-toggle{display:block;width:100%;text-align:left;color:var(--ec-text);border:none;background:none;border-radius:10px;padding:6px;min-height:44px}
+.econ-report-toggle:is(:hover,:active){background:var(--ec-panel2)}
+.econ-report-toggle:focus-visible{outline:2px solid var(--ec-orange)}
+.econ-report-toggle strong{margin-left:auto}
+.econ-report-toggle svg{flex:none;color:var(--ec-muted)}
+.econ-report-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
+.econ-report-lines{background:var(--ec-panel2);border-radius:12px;padding:6px 12px;color:var(--ec-text);font-size:12px}
+.econ-report-lines>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;overflow-wrap:anywhere}
+.econ-report-lines>div+div{border-top:1px solid var(--ec-border)}
+.econ-report-lines small{display:block;color:var(--ec-muted);margin-top:4px;font-size:11px}
+.econ-report-lines strong{flex:none;font-variant-numeric:tabular-nums}
+.econ-report-lines button{background:none;border:none;color:var(--ec-text);padding:10px}
