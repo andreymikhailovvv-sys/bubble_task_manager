@@ -130,3 +130,74 @@ test('a late manual habit completion fills a missed calendar day in the achievem
    }
  }finally{await prisma.user.delete({where:{id:user.id}});await prisma.$disconnect();}
 });
+
+test('shorter habit series unlock levels 4, 5 and 7 at their new targets, exactly once',async()=>{
+ const cases=[
+   {level:4,target:3,other:{aiTaskCreated:1,focusMinutes:15}},
+   {level:5,target:5,other:{notes:10,rating:60}},
+   {level:7,target:7,other:{goalProgress:1,rating:100}}
+ ];
+ try{
+   for(const {level,target,other} of cases){
+     const user=await prisma.user.create({data:{email:'reduced-streak-'+randomUUID()+'@example.test',timeZone:'UTC'}});
+     try{
+       const date=(offset:number)=>new Date(Date.now()-offset*86400000);
+       await prisma.plannerAchievementProgress.create({data:{userId:user.id,level,startedAt:date(target+3),values:other}});
+       const habit=await prisma.habit.create({data:{userId:user.id,name:'Daily habit',targetCount:1,createdAt:date(target+2)}});
+       const addDay=async(offset:number)=>{
+         const completedAt=date(offset);
+         await prisma.habitCompletion.create({data:{userId:user.id,habitId:habit.id,dateKey:completedAt.toISOString().slice(0,10),amount:1,targetAtCompletion:1,createdAt:completedAt,completedAt}});
+       };
+       for(let offset=target;offset>1;offset--)await addDay(offset);
+       const key='achievement:'+(level-1)+':habit-streak';
+       const before=await getPlannerAchievements(user.id);
+       assert.equal(before.level,level);
+       assert.equal(before.items.find(i=>i.key==='habitStreak')?.target,target);
+       assert.equal(before.items.find(i=>i.key==='habitStreak')?.value,target-1);
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:key}}),0);
+       await addDay(1);
+       const after=await getPlannerAchievements(user.id);
+       assert.equal(after.level,level+1);
+       assert.equal(after.previousCompleted?.items.find(i=>i.key==='habitStreak')?.value,target);
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:key}}),1);
+       // Removing a habit later cannot revoke a completed level or reissue the reward.
+       await prisma.habit.update({where:{id:habit.id},data:{isArchived:true}});
+       const repeated=await getPlannerAchievements(user.id);
+       assert.equal(repeated.levels[level-1].status,'completed');
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:key}}),1);
+     }finally{await prisma.user.delete({where:{id:user.id}});}
+   }
+ }finally{await prisma.$disconnect();}
+});
+
+
+test('raised rating targets respect historical progress and previously granted rewards',async()=>{
+ const cases=[
+   {level:5,old:40,target:60,other:{notes:10,habitStreak:5}},
+   {level:6,old:60,target:80,other:{tasks:10,notes:15}},
+   {level:7,old:80,target:100,other:{habitStreak:7,goalProgress:1}}
+ ];
+ try{
+   for(const {level,old,target,other} of cases){
+     const user=await prisma.user.create({data:{email:'raised-rating-'+randomUUID()+'@example.test',timeZone:'UTC'}});
+     try{
+       const key='achievement:'+(level-1)+':rating';
+       await prisma.plannerAchievementProgress.create({data:{userId:user.id,level,values:{...other,rating:old},peakRating:old}});
+       // Users who already received the earlier rating reward keep that grant.
+       await prisma.aiRequestRatingGrant.create({data:{userId:user.id,requestKey:key}});
+       const before=await getPlannerAchievements(user.id);
+       assert.equal(before.level,level);
+       assert.equal(before.items.find(i=>i.key==='rating')?.value,old);
+       assert.equal(before.items.find(i=>i.key==='rating')?.target,target);
+       await prisma.plannerAchievementProgress.update({where:{userId_level:{userId:user.id,level}},data:{peakRating:target}});
+       const after=await getPlannerAchievements(user.id);
+       assert.equal(after.level,level+1);
+       assert.equal(after.previousCompleted?.items.find(i=>i.key==='rating')?.value,target);
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:key}}),1);
+       const repeated=await getPlannerAchievements(user.id);
+       assert.equal(repeated.levels[level-1].status,'completed');
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:key}}),1);
+     }finally{await prisma.user.delete({where:{id:user.id}});}
+   }
+ }finally{await prisma.$disconnect();}
+});
