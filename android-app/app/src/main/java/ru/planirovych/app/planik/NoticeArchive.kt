@@ -2,6 +2,8 @@ package ru.planirovych.app.planik
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import android.content.ComponentName
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -39,8 +41,15 @@ internal object NoticeArchive {
         NoticeOptions(it.getString("owner",null).orEmpty(),it.getBoolean("money",false),
             it.getBoolean("tasks",false),it.getStringSet("apps",null).orEmpty().toSet())
     }
-    fun granted(c:Context)=c.getSystemService(NotificationManager::class.java)
-        .isNotificationListenerAccessGranted(ComponentName(c,PlanikNoticeListener::class.java))
+    fun granted(c: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            c.getSystemService(NotificationManager::class.java)
+                .isNotificationListenerAccessGranted(ComponentName(c, PlanikNoticeListener::class.java))
+        } else {
+            // Android 8.0 only exposes the enabled listener packages through AndroidX.
+            c.packageName in NotificationManagerCompat.getEnabledListenerPackages(c)
+        }
+    }
 
     private var helper:SQLiteOpenHelper?=null
     private fun db(c:Context):SQLiteDatabase {
