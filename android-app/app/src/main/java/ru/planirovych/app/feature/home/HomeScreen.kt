@@ -1167,6 +1167,7 @@ private fun SettingsSheet(
                 Text("›")
             }
             OutlinedButton(onClick=onOpenWardrobe,enabled=user?.id!=null,modifier=Modifier.fillMaxWidth()){Text("Аксессуары и скины Планика")}
+            ru.planirovych.app.diagnostics.DiagnosticSettings()
             OutlinedButton(onClick=onCheckUpdates,modifier=Modifier.fillMaxWidth()){
                 Icon(Icons.Default.SystemUpdate,null)
                 Spacer(Modifier.width(8.dp))

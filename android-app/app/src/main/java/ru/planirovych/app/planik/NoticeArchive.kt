@@ -1,5 +1,8 @@
 package ru.planirovych.app.planik
 
+import ru.planirovych.app.diagnostics.Diagnostics
+import ru.planirovych.app.diagnostics.Stage
+
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
@@ -188,10 +191,11 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             NoticeArchive.mark(c,settings,rows)
         } catch(e:CancellationException){throw e}
         catch(e:retrofit2.HttpException){
+            Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
             if(e.code()==403)NoticeArchive.configure(c,NoticeOptions())
             return@withContext Result.success()
         }
-        catch(_:Exception){return@withContext Result.success()}
+        catch(e:Exception){Diagnostics.record(Stage.NOTIFICATION_BATCH,e);return@withContext Result.success()}
         Result.success()
     }
 }

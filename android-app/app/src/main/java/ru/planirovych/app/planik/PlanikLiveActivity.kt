@@ -1,5 +1,8 @@
 package ru.planirovych.app.planik
 
+import ru.planirovych.app.diagnostics.Diagnostics
+import ru.planirovych.app.diagnostics.Stage
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -120,6 +123,7 @@ class PlanikLiveActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Diagnostics.record(Stage.LIVE_ACTIVITY)
         super.onCreate(savedInstanceState)
         PlanikWakeMicGate.acquire(this)
         window.statusBarColor = Color.rgb(13, 19, 38)
@@ -194,6 +198,7 @@ class PlanikLiveActivity : ComponentActivity() {
             ) {
                 val assetPath = request?.url?.path.orEmpty()
                 if (request?.isForMainFrame == true) {
+                    Diagnostics.record(Stage.WEB_NETWORK,code=error?.errorCode)
                     Log.e(TAG, "Main document load failed: code=${error?.errorCode}")
                     showFailure("Не удалось получить страницу Планика (сетевая ошибка ${error?.errorCode}).")
                 } else if (assetPath.startsWith("/assets/") &&
@@ -208,6 +213,7 @@ class PlanikLiveActivity : ComponentActivity() {
             ) {
                 val assetPath = request?.url?.path.orEmpty()
                 if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                    Diagnostics.record(Stage.WEB_HTTP,code=errorResponse?.statusCode)
                     Log.e(TAG, "Planik page HTTP ${errorResponse?.statusCode}")
                     showFailure("Сервер не открыл экран Планика (HTTP ${errorResponse?.statusCode}).")
                 } else if ((errorResponse?.statusCode ?: 0) >= 400 &&
@@ -221,6 +227,7 @@ class PlanikLiveActivity : ComponentActivity() {
             override fun onRenderProcessGone(
                 view: WebView?, detail: RenderProcessGoneDetail?
             ): Boolean {
+                Diagnostics.record(Stage.WEB_RENDERER)
                 Log.e(TAG, "WebView renderer exited. crashed=${detail?.didCrash()}")
                 browser = null
                 root.removeView(view)
@@ -232,6 +239,7 @@ class PlanikLiveActivity : ComponentActivity() {
         view.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                 if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    Diagnostics.record(Stage.WEB_SCRIPT,code=consoleMessage.lineNumber())
                     lastConsoleError = true
                     Log.e(TAG, "Web runtime error at line ${consoleMessage.lineNumber()}: " +
                         consoleMessage.message().take(200))
@@ -464,6 +472,7 @@ class PlanikLiveActivity : ComponentActivity() {
     }
 
     private fun showFailure(message: String) {
+        Diagnostics.record(Stage.LIVE_ERROR)
         if (isFinishing || isDestroyed || loaded) return
         failed = true
         handler.removeCallbacksAndMessages(null)

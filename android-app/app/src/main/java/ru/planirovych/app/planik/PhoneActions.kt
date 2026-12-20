@@ -1,5 +1,8 @@
 package ru.planirovych.app.planik
 
+import ru.planirovych.app.diagnostics.Diagnostics
+import ru.planirovych.app.diagnostics.Stage
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -76,6 +79,7 @@ internal object PhoneActions {
             if(next!=null)c.startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
         } catch(e:Exception){
+            Diagnostics.record(Stage.PHONE_ACTION,e)
             (if(changed)"Громкость изменена. " else "")+
                 (if(e is IllegalStateException)e.message else null).orEmpty().ifBlank{"Действие недоступно на этом устройстве."}
         }
