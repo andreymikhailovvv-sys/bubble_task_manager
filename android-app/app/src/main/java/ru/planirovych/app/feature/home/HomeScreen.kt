@@ -54,6 +54,8 @@ import java.util.Locale
 import java.util.UUID
 import ru.planirovych.app.data.model.*
 import ru.planirovych.app.ui.theme.ThemeMode
+import ru.planirovych.app.planik.PhoneActions
+import ru.planirovych.app.planik.PhoneGroup
 import ru.planirovych.app.planik.PlanikWakeControls
 import ru.planirovych.app.planik.rememberPlanikWake
 
@@ -1274,6 +1276,8 @@ private fun PlanikVoiceSettingsSheet(wake:PlanikWakeControls,close:()->Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,close:()->Unit) {
+    var phone by remember(owner){mutableStateOf(false)}
+    val context=LocalContext.current
     var analysis by remember { mutableStateOf(false) }
     if(analysis && owner!=null){
         ru.planirovych.app.planik.NoticeSettings(owner){analysis=false}
@@ -1290,6 +1294,34 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
             OutlinedButton(onClick={analysis=true},enabled=owner!=null,modifier=Modifier.fillMaxWidth()){
                 Text(if(owner==null)"Анализ уведомлений · войдите в аккаунт" else "Анализ уведомлений",Modifier.weight(1f))
                 Text("›")
+            }
+            if(owner!=null){
+                OutlinedButton(onClick={phone=!phone},modifier=Modifier.fillMaxWidth()){
+                    Text("Управление телефоном",Modifier.weight(1f))
+                    Text(if(phone)"Свернуть" else "›")
+                }
+                if(phone){
+                    Text("Выберите «Голосовой ввод» и вызовите Планика системной кнопкой. Сначала вы увидите команду. Звонок, отправку и сохранение события подтвердите в открывшемся приложении.",
+                        style=MaterialTheme.typography.bodySmall)
+                    PhoneGroup.entries.forEach { group->
+                        var enabled by remember(owner,group){mutableStateOf(PhoneActions.enabled(context,owner,group))}
+                        Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shadowElevation=2.dp,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
+                            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f).padding(end=8.dp)){
+                                    Text(group.label)
+                                    Text(group.example,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked=enabled,onCheckedChange={value->
+                                    PhoneActions.set(context,owner,group,value)
+                                    enabled=value
+                                })
+                            }
+                        }
+                    }
+                    Text("Два действия подряд · «Громкость на 30 процентов, затем открой приложение Telegram».",
+                        style=MaterialTheme.typography.bodySmall)
+                }
             }
             Text("Голосовой ассистент",style=MaterialTheme.typography.titleMedium)
             Row(verticalAlignment=Alignment.CenterVertically) {
