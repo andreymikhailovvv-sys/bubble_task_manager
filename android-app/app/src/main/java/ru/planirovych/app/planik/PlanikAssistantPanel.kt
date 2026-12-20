@@ -736,6 +736,60 @@ internal class PlanikAssistantPanel(
         submitQuestion(invocation,token,output,duration)
     }
 
+    private fun showPhoneCommands(invocation:PlanikSystemAssistant.Invocation,token:Int,commands:List<PhoneCommand>){
+        header("Управление телефоном",null)
+        val content=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+        val preview=commands.mapIndexed { i,cmd->
+            (if(commands.size>1)"${i+1}. " else "")+cmd.preview
+        }.joinToString("\n\n")
+        val info=label(preview,16f).apply {
+            gravity=Gravity.START
+            setPadding(dp(6),dp(10),dp(6),dp(10))
+        }
+        content.addView(info,LinearLayout.LayoutParams(-1,-2))
+        responseContent=content
+        body.addView(ScrollView(context).apply { addView(content,FrameLayout.LayoutParams(-1,-2)) },
+            LinearLayout.LayoutParams(-1,0,1f))
+        val disabled=commands.firstOrNull{!PhoneActions.enabled(context,invocation.account,it.group)}
+        if(disabled!=null){
+            info.text="Включите «${disabled.group.label}» в настройках системного ассистента."
+        }else{
+            val caption=when(commands.last()){
+                is PhoneCommand.Mail,is PhoneCommand.Sms->"Открыть черновик"
+                is PhoneCommand.Dial->"Открыть набор номера"
+                is PhoneCommand.Event->"Открыть в календаре"
+                is PhoneCommand.Timer,is PhoneCommand.Alarm->"Передать часам"
+                else->"Выполнить"
+            }
+            lateinit var confirm:Button
+            confirm=button(caption){
+                if(valid(token) && stillSelected(invocation) && confirm.isEnabled){
+                    confirm.isEnabled=false
+                    scope?.launch {
+                        val verified=runCatching{repository.establishSession().id==invocation.account}.getOrDefault(false)
+                        if(!valid(token))return@launch
+                        if(!verified || !stillSelected(invocation) ||
+                            commands.any{!PhoneActions.enabled(context,invocation.account,it.group)}){
+                            info.text="Не удалось подтвердить доступ. Повторите команду."
+                        }else{
+                            val error=PhoneActions.run(context,commands)
+                            if(error==null)onClose() else info.text=error
+                        }
+                    }
+                }
+            }
+            body.addView(confirm,LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
+        }
+        body.addView(button("Повторить голосом"){
+            if(valid(token)&&stillSelected(invocation)&&!PlanikWakeMicGate.busy){
+                resetPanelSize()
+                header("Планик",invocation.account)
+                beginVoice(invocation,++generation)
+            }
+        },LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8)})
+        panel.doOnPreDraw { fitResponse(content) }
+    }
+
     private fun submitQuestion(invocation:PlanikSystemAssistant.Invocation,token:Int,
         output:java.io.File?=null,duration:Double=0.0,typed:String?=null){
         if(!valid(token)){output?.delete();return}
@@ -760,6 +814,11 @@ internal class PlanikAssistantPanel(
                     gravity=Gravity.START;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
                 },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
                 updateProgress("analyzing_request")
+                val phoneCommands=PhoneParser.parse(question)
+                if(phoneCommands!=null){
+                    if(stillSelected(invocation))showPhoneCommands(invocation,token,phoneCommands)
+                    return@launch
+                }
                 val project=repository.loadGeneralAiProjects().firstOrNull { it.chats.any { chat -> chat.id==QUICK_AI_THREAD_ID } }
                     ?: error("Откройте Планировыч один раз, чтобы создать быстрый чат")
                 val thread=project.chats.first { it.id==QUICK_AI_THREAD_ID }
