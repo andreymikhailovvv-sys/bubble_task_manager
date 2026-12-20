@@ -221,6 +221,12 @@ interface PlanirovychApi {
     // authentication cookie jar, and validation with the website and Mini App.
     @GET("api/economic/session") suspend fun economicSession(): JsonObject
     @GET("api/economic/snapshot") suspend fun economicSnapshot(): JsonObject
+    @GET("api/economic/report/operations")
+    suspend fun reportOperations(
+        @Query("start") start: String, @Query("end") end: String,
+        @Query("kind") kind: String, @Query("category") category: String,
+        @Query("cursor") cursor: String?
+    ): JsonObject
     @GET("api/economic/report")
     suspend fun economicReport(
         @Query("period") period: String = "month",

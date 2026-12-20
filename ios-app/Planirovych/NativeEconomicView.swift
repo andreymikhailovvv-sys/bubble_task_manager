@@ -31,6 +31,7 @@ struct NativeEconomicView: View {
     @State private var snapshot: EcoSnapshot?
     @State private var operations: [EcoOperation] = []
     @State private var nextCursor: String?
+    @State private var reportRequest = UUID()
     @State private var report: EcoReport?
     @State private var serverUser: EcoServerUser?
     @State private var section: EcoSection = .overview
@@ -796,14 +797,14 @@ struct NativeEconomicView: View {
                     Text(EcoMoney.formatted(report.expense.totalMinor))
                         .font(.title2.bold())
                     reportMini(report.expense)
-                    categoryDetails(report.expense)
+                    categoryDetails(report.expense, report: report, kind: "EXPENSE")
                 }
                 card {
                     Text("Доходы").font(.headline)
                     Text(EcoMoney.formatted(report.income.totalMinor))
                         .font(.title2.bold())
                     reportMini(report.income)
-                    categoryDetails(report.income)
+                    categoryDetails(report.income, report: report, kind: "INCOME")
                 }
             } else {
                 ProgressView("Загрузка отчёта…")
@@ -858,16 +859,10 @@ struct NativeEconomicView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func categoryDetails(_ group: EcoReportGroup) -> some View {
+    private func categoryDetails(_ group: EcoReportGroup, report: EcoReport, kind: String) -> some View {
         ForEach(group.categories) { item in
-            HStack {
-                Text(item.name).font(.subheadline)
-                Spacer(minLength: 5)
-                Text(EcoMoney.formatted(item.amountMinor))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
+            EconomicReportDisclosure(report: report, kind: kind, item: item)
+        }.id(reportRequest)
     }
 
     private func showEditor<T: Encodable>(_ item: T, resource: EcoResource) {
@@ -956,11 +951,17 @@ struct NativeEconomicView: View {
     }
 
     private func loadReport() async {
+        let token = UUID()
+        reportRequest = token
+        report = nil
         do {
-            report = try await NativeAPI().economicReport(
+            let value = try await NativeAPI().economicReport(
                 period: section == .overview ? "month" : reportPeriod,
                 offset: section == .overview ? 0 : reportOffset)
-        } catch { if !NativeCancellation.isExpected(error) { errorText = error.localizedDescription } }
+            if reportRequest == token { report = value }
+        } catch {
+            if reportRequest == token && !NativeCancellation.isExpected(error) { errorText = error.localizedDescription }
+        }
     }
 
     private func fetchOperations() async {
@@ -1032,4 +1033,69 @@ private struct EcoMoneyMascotView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+private struct EconomicReportDisclosure: View {
+    let report: EcoReport
+    let kind: String
+    let item: EcoReportCategory
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            if expanded { EconomicReportRows(report: report, kind: kind, name: item.name) }
+        } label: {
+            HStack {
+                Text(item.name)
+                Spacer(minLength: 5)
+                Text(EcoMoney.formatted(item.amountMinor)).monospacedDigit().foregroundStyle(.secondary)
+            }.font(.subheadline)
+        }
+    }
+}
+
+private struct EconomicReportRows: View {
+    let report: EcoReport
+    let kind: String
+    let name: String
+    @State private var entries: [EcoReportPage.Entry] = []
+    @State private var cursor: String?
+    @State private var busy = true
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(entries) { entry in
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.title)
+                        Text(entry.occurredAt.prefix(10).split(separator: "-").reversed().joined(separator: ".") + " · " + entry.accountName)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 5)
+                    Text((kind == "EXPENSE" ? "−" : "+") + EcoMoney.formatted(entry.amountMinor))
+                        .monospacedDigit().layoutPriority(1)
+                }.font(.footnote)
+            }
+            if busy { ProgressView() }
+            else if failed || cursor != nil {
+                Button(failed ? "Не удалось загрузить. Повторить" : "Показать ещё") {
+                    busy = true
+                    attempt += 1
+                }
+            } else if entries.isEmpty { Text("Операций нет").font(.caption) }
+        }
+        .padding(10).background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .task(id: attempt) {
+            do {
+                let page = try await NativeAPI().reportOperations(report: report, kind: kind, category: name, cursor: cursor)
+                try Task.checkCancellation()
+                entries += page.operations
+                cursor = page.nextCursor
+                failed = false
+            } catch { failed = true }
+            busy = false
+        }
+    }
 }

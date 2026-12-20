@@ -704,6 +704,17 @@ final class NativeAPI {
         return result.user
     }
 
+    func reportOperations(report: EcoReport, kind: String, category: String, cursor: String?) async throws -> EcoReportPage {
+        var query = URLComponents()
+        query.queryItems = [
+            URLQueryItem(name: "start", value: report.start), URLQueryItem(name: "end", value: report.end),
+            URLQueryItem(name: "kind", value: kind), URLQueryItem(name: "category", value: category)
+        ]
+        if let cursor { query.queryItems?.append(URLQueryItem(name: "cursor", value: cursor)) }
+        let encoded = (query.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        return try await request("economic/report/operations?" + encoded)
+    }
+
     func economicReport(period: String, offset: Int = 0,
                         start: String? = nil, end: String? = nil) async throws -> EcoReport {
         guard ["week", "month", "year", "all", "custom"].contains(period),

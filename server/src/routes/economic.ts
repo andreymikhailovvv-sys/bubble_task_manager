@@ -211,6 +211,37 @@ economicRouter.get('/report', asyncHandler(async (req, res) => {
     expense: collect('EXPENSE'), income: collect('INCOME') });
 }));
 
+// The summary supplies exact UTC boundaries, including for relative periods.
+economicRouter.get('/report/operations', asyncHandler(async (req, res) => {
+  const owner = userId(req);
+  const { kind, cursor } = req.query;
+  const name = text(req.query.category, 160);
+  const start = toDate(req.query.start), end = toDate(req.query.end);
+  if (!name || !start || !end || start >= end || (kind !== 'INCOME' && kind !== 'EXPENSE') ||
+      (cursor !== undefined && (typeof cursor !== 'string' || !text(cursor)))) {
+    error(res, 'Некорректные параметры категории'); return;
+  }
+  const scope = { userId: owner, kind, isAdjustment: false, occurredAt: { gte: start, lt: end } };
+  // Match the summary even for legacy whitespace, null and a literal «Без категории».
+  const groups = await prisma.economicOperation.groupBy({ by: ['category'], where: scope });
+  const matches = groups.filter(g => (g.category?.trim() || 'Без категории') === name);
+  if (!matches.length) { res.json({ operations: [], nextCursor: null }); return; }
+  const where = { ...scope, OR: matches.map(({ category }) => ({ category })) };
+  if (cursor && !await prisma.economicOperation.findFirst({ where: { ...where, id: cursor }, select: { id: true } })) {
+    error(res, 'Обновите отчёт', 409); return;
+  }
+  const rows = await prisma.economicOperation.findMany({
+    where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 51,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    select: { id: true, title: true, occurredAt: true, amountMinor: true, sourceAccount: { select: { name: true } } }
+  });
+  res.json({
+    operations: rows.slice(0, 50).map(({ sourceAccount, ...row }) =>
+      ({ ...row, amountMinor: row.amountMinor.toString(), accountName: sourceAccount.name })),
+    nextCursor: rows.length > 50 ? rows[49].id : null
+  });
+}));
+
 economicRouter.post('/accounts', asyncHandler(async (req, res) => {
   const name = text(req.body?.name, 60);
   if (req.body?.balanceMinor !== undefined && req.body?.openingBalanceMinor !== undefined) {

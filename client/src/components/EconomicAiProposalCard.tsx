@@ -169,10 +169,16 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     : proposal.entity==='loan'?(proposal.action==='create'?'Новый кредит':'Изменение кредита')
     : proposal.entity==='debt'?(proposal.action==='create'?'Новый долг':'Изменение долга')
     : (proposal.action==='create'?'Новая запись':'Изменение записи');
+  const accountKeys = ['sourceAccountId','targetAccountId','accountId'];
   const previewValue=(key:string,value:Value)=>{
+    if(accountKeys.includes(key)){
+      const name=(id:unknown)=>id ? options?.accounts.find(account=>account.id===id)?.name || 'Выбранный счёт' : 'Не указано';
+      const old=proposal.before?.[key];
+      return proposal.action==='update' && old!==undefined && old!==value
+        ? name(old)+' → '+name(value) : name(value);
+    }
     if(value==null||value==='')return 'Не указано';
-    if(['sourceAccountId','targetAccountId','accountId'].includes(key))
-      return options?.accounts.find(account=>account.id===value)?.name??'Выбранный счёт';
+
     if(key==='kind')return ({EXPENSE:'Расход',INCOME:'Доход',TRANSFER:'Перевод'} as Record<string,string>)[String(value)]??String(value);
     if(key==='direction')return value==='OWE'?'Я должен':'Мне должны';
     if(key==='accountType')return value==='CREDIT_CARD'?'Кредитная карта':'Денежный счёт';
@@ -251,7 +257,7 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
       ? <div className="econ-finance-proposal-details econ-finance-proposal-inner">
         <span className="econ-finance-inner-label">{innerLabel}</span>
         {proposal.description&&<p className="econ-finance-description">{proposal.description}</p>}
-        {entries.length>0 ? <div className="econ-finance-summary-fields">{entries.slice(0,5).map(([key,value])=><div key={key} className="econ-finance-summary-row"><span>{LABELS[key]}</span><strong>{previewValue(key,value)}</strong></div>)}</div>
+        {entries.length>0 ? <div className="econ-finance-summary-fields">{entries.filter(([key],index)=>index<5||accountKeys.includes(key)).map(([key,value])=><div key={key} className="econ-finance-summary-row"><span>{LABELS[key]}</span><strong>{previewValue(key,value)}</strong></div>)}</div>
           : proposal.details?.map((item,index)=><div key={index}>{item}</div>)}
         {readEconomicPositions(String(draft.positionsJson??'[]')).map((position,index)=><div key={index} className="econ-finance-summary-row"><span>{position.name}</span><strong>{formatMinorRub(position.amountMinor)}</strong></div>)}
       </div> : null}
