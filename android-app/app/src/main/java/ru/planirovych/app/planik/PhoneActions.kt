@@ -80,7 +80,7 @@ internal object PhoneActions {
         return buildJsonArray {
             checkNotNull(c.contentResolver.query(uri.build(),fields,"visible=1 AND begin<? AND end>?",
                 arrayOf(to.toString(),from.toString()),"begin ASC")).use { rows->
-                while(size<20 && rows.moveToNext()){
+                while(rows.position<19 && rows.moveToNext()){
                     val day=rows.getInt(3)==1
                     fun stamp(i:Int)=java.time.Instant.ofEpochMilli(rows.getLong(i))
                         .atZone(if(day)java.time.ZoneOffset.UTC else ZoneId.systemDefault()).toOffsetDateTime().toString()
