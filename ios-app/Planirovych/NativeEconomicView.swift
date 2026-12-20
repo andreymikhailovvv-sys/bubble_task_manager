@@ -232,7 +232,7 @@ struct NativeEconomicView: View {
 
     @ViewBuilder
     private var quickActionMenu: some View {
-        Menu {
+        NativeQuickActionMenu(diameter: 59, blocked: awaitingVoice || isSaving) {
             Button(action: onVoiceRequested) {
                 Label("Голосовой ввод", systemImage: "mic.fill")
             }
@@ -260,7 +260,6 @@ struct NativeEconomicView: View {
             }
             .shadow(color: gold.opacity(0.22), radius: 13, y: 5)
         }
-        .disabled(awaitingVoice || isSaving)
         .accessibilityLabel("Добавить финансовую операцию, счёт, долг, кредит или голосовой ввод")
     }
 
