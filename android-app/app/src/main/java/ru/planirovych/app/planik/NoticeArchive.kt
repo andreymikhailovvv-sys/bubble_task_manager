@@ -76,7 +76,7 @@ internal object NoticeArchive {
         }
     }
     private fun cipher()=Cipher.getInstance("AES/GCM/NoPadding")
-    private val sensitive=Regex("""(?i)одноразов|парол|\b(otp|pin|cvv|cvc|password|code|код|пин)\b|никому не сообщ|\d(?:[ -]?\d){12,18}|^\d{4,8}$""")
+    private val sensitive=Regex("""одноразов|парол|\b(otp|pin|cvv|cvc|password|code|код|пин)\b|никому не сообщ|\d(?:[ -]?\d){12,18}|^\d{4,8}$""",RegexOption.IGNORE_CASE)
     @Synchronized fun collect(c:Context,posted:StatusBarNotification,settings:NoticeOptions){
         if(!settings.active || settings!=options(c) || !granted(c))return
         val pkg=posted.packageName
@@ -136,7 +136,7 @@ internal object NoticeArchive {
         if(options(c)==settings)rows.forEach { db(c).execSQL("UPDATE notices SET sent=1 WHERE id=?",arrayOf(it.getValue("id").jsonPrimitive.content)) }
     }
     fun query(question:String):List<String>? {
-        val match=Regex("""(?i)^(?:вспомни|найди|покажи|поиск)\s+(?:в\s+|по\s+)?уведомлен[а-яё]*[\s:,.—-]*(.*)$""").matchEntire(question.trim())?:return null
+        val match=Regex("""^(?:вспомни|найди|покажи|поиск)\s+(?:в\s+|по\s+)?уведомлен[а-яё]*[\s:,.—-]*(.*)$""",RegexOption.IGNORE_CASE).matchEntire(question.trim())?:return null
         return Regex("""[\p{L}\d]+""").findAll(match.groupValues[1]).map{it.value.lowercase()}
             .filter{it !in setOf("про","от","о","об","по","из","с","со","словом")}.take(6).toList()
     }
