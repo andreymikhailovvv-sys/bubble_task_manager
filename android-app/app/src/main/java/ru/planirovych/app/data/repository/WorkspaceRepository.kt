@@ -1,5 +1,7 @@
 package ru.planirovych.app.data.repository
 
+import ru.planirovych.app.planik.PhoneActions
+import ru.planirovych.app.planik.PhoneGroup
 import ru.planirovych.app.planik.NoticeArchive
 import ru.planirovych.app.planik.NoticeOptions
 import kotlinx.coroutines.async
@@ -29,9 +31,6 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
         if(owner.isNotBlank() && owner!=current.id)NoticeArchive.configure(context,NoticeOptions())
     }
     suspend fun analyzeNotices(payload:JsonObject)=api.analyzeNotices(payload)
-    suspend fun searchNotices(owner:String,terms:List<String>)=withContext(Dispatchers.IO){
-        NoticeArchive.search(context,owner,terms)
-    }
     suspend fun performNotificationAction(id:String,command:String,account:String,replyHash:String?,actionHash:String?):JsonObject =
         api.androidNotificationAction(id,buildJsonObject{put("command",command);put("account",account);replyHash?.let{put("replyHash",it)};actionHash?.let{put("actionHash",it)}})
     suspend fun loadWorkspace() = coroutineScope {
@@ -264,9 +263,16 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
         project:GeneralAiProject,thread:GeneralAiThread,
         history:List<JsonObject>,requestId:String,question:String,
         attachments:List<TaskAiFile>,telegramRead:JsonObject?=null,
-        onText:(String)->Unit={},onProgress:(String)->Unit
+        deviceOwner:String?=null,onText:(String)->Unit={},onProgress:(String)->Unit
     ):JsonObject {
+        val owner=deviceOwner?.takeIf{telegramRead==null}
+        val actions=mutableListOf<JsonObject>()
         val payload=buildJsonObject {
+            if(owner!=null)put("androidDevice",buildJsonObject {
+                put("owner",owner)
+                put("now",java.time.OffsetDateTime.now().toString())
+                put("groups",JsonArray(PhoneGroup.entries.filter{PhoneActions.enabled(context,owner,it)}.map{JsonPrimitive(it.name)}))
+            })
             put("clientRequestId",requestId)
             put("question",question)
             put("model",thread.model ?: "gpt-6-luna")
@@ -298,11 +304,20 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
             var result:JsonObject?=null
             var preview=""
             api.streamGeneralAi(payload).use{body->
-                body.charStream().buffered().forEachLine{line->
-                    if(line.isBlank())return@forEachLine
+                val reader=body.charStream().buffered()
+                while(true){
+                    val line=reader.readLine()?:break
+                    if(line.isBlank())continue
                     val event=Json.parseToJsonElement(line) as? JsonObject
                         ?:throw IllegalStateException("Некорректное событие ИИ")
                     when(event.aiString("type")){
+                        "android_tool"->{
+                            check(owner!=null && owner==event.aiString("owner") && api.me().user.id==owner)
+                            val reply=PhoneActions.invoke(context,owner,event.getValue("args").jsonObject,actions)
+                            api.deviceResult(buildJsonObject {
+                                put("owner",owner);put("id",event.aiString("id"));put("result",reply)
+                            })
+                        }
                         "status"->event.aiString("status").takeIf{it.isNotBlank()}
                             ?.let(onProgress)
                         "delta"->{preview+=event.aiString("text");onText(preview)}
@@ -313,7 +328,8 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
                     }
                 }
             }
-            result?:throw IllegalStateException("Сервер не вернул ответ ИИ")
+            val answer=result?:throw IllegalStateException("Сервер не вернул ответ ИИ")
+            JsonObject(answer+("androidActions" to JsonArray(actions)))
         }
     }
 

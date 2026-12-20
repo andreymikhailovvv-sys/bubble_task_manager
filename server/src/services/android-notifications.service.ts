@@ -169,7 +169,7 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   if (isGuestAccount(user)) return { status: 403 };
   const items = b.items.filter((n) => !secret.test(n.app + ' ' + n.text));
-  if (!items.length) return { status: 200 };
+  if (!items.length) return { status: 200, analyzed: 0, proposals: 0 };
   if (!process.env.OPENAI_API_KEY) return { status: 503 };
   const config = await prisma.notificationAnalysisSettings.findUnique({ where: { id: 1 } });
   const model = config && models.includes(config.model) ? config.model : models[0];
@@ -218,6 +218,7 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     t.title = t.title.slice(0, 120);
   });
   const zone = user.timeZone || 'Europe/Moscow';
+  let proposals = 0;
   const actions = await classify(userId, requestId, model, ctx, items, zone, b.tasks, provider);
   const operationNames: Record<string, string> = {
     create_task: 'Новая задача',
@@ -299,7 +300,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       }
       await tx.systemNotification.create({ data: { userId, eventKey, content: content.slice(0, 450) } });
     });
+    proposals += tasks.length + prepared.length;
   }
   await prisma.notificationAnalysis.update({ where: { id: requestId }, data: { finished: true } });
-  return { status: 200 };
+  return { status: 200, analyzed: items.length, proposals };
 }

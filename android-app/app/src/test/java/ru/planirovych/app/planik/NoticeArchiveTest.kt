@@ -12,10 +12,9 @@ class NoticeArchiveTest {
         assertTrue(basic.copy(finance=true).active)
         assertTrue(basic.copy(tasks=true).active)
     }
-    @Test fun explicitSearchOnly(){
-        assertEquals(listOf("банк","кофе"),NoticeArchive.query("Найди в уведомлениях: Банк кофе"))
-        assertEquals(listOf("договор"),NoticeArchive.query("Вспомни уведомление про договор"))
-        assertNull(NoticeArchive.query("Поставь уведомление на 10"))
-        assertNull(NoticeArchive.query("Найди договор"))
+    @Test fun archiveMatchesModelTerms(){
+        assertTrue(matchesNotice("Банк Покупка кофе",listOf("банк","КОФ")))
+        assertTrue(matchesNotice("Последнее",emptyList()))
+        assertFalse(matchesNotice("Банк",listOf("банк","кофе")))
     }
 }

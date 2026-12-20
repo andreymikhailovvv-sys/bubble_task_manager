@@ -1,3 +1,4 @@
+import { createDeviceTools } from '../services/android-device-tools.service.js';
 import { SubscriptionAccessError } from '../services/subscription-access.service.js';
 import { normalizeSelectableAiChatModel } from '../lib/ai-chat-model.js';
 import { startAiIntroOverlay } from '../services/ai-quick-intro.service.js';
@@ -181,7 +182,9 @@ export const aiController = {
       });
       const telegramContext = telegramContinuation
         ? await consumeTelegramAiReadRequest(req.user!.id, null, req.body.telegramRead) : null;
-      const result = await aiAssistantService.askAiChat({ userId: req.user!.id, question: telegramContext ?? question, history: promptHistory,
+      const device = streaming && !telegramContinuation
+        ? createDeviceTools(req.user!.id, req.body?.androidDevice, writeStreamEvent) : undefined;
+      const result = await aiAssistantService.askAiChat({ device, userId: req.user!.id, question: telegramContext ?? question, history: promptHistory,
         model: requestedModel, userTimeZone, projectTitle, chatTitle, projectId, chatId, clientSurface, simpleWorkspace,
         requestId, attachments: Array.isArray(req.body?.attachments) ? req.body.attachments : [],
         fileReferences: isQuickChat ? [...fileReferences, ...serverQuickHistory].slice(-50) : fileReferences, currentMessageId: messageId,

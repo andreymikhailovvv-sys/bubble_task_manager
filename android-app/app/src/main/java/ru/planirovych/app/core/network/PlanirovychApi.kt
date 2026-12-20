@@ -16,6 +16,8 @@ import ru.planirovych.app.data.model.*
 
 interface PlanirovychApi {
     @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/android/tool-result") suspend fun deviceResult(@Body payload:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
     @POST("api/android/notification-analysis") suspend fun analyzeNotices(@Body payload:JsonObject):JsonObject
     @GET("api/mascot-wardrobe") suspend fun mascotWardrobe():MascotWardrobeState
     @Headers("Sec-Fetch-Site: same-origin")

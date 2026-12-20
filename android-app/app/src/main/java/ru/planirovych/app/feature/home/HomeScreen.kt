@@ -76,11 +76,32 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
             if(vm.state.value.user?.id==account)vm.syncNotificationHabits()
         }
     }
-    val hits by vm.noticeHits.collectAsStateWithLifecycle()
-    hits?.takeIf{it.first==state.user?.id}?.let { result->
-        AlertDialog(onDismissRequest={vm.noticeHits.value=null},title={Text("Уведомления за неделю")},
-            text={Text(result.second,Modifier.verticalScroll(rememberScrollState()))},
-            confirmButton={TextButton(onClick={vm.noticeHits.value=null}){Text("Закрыть")}})
+    val pending by vm.deviceActions.collectAsStateWithLifecycle()
+    pending?.takeIf{it.first==state.user?.id}?.let { request->
+        val ctx=LocalContext.current
+        var checking by remember(request){mutableStateOf(false)}
+        var error by remember(request){mutableStateOf<String?>(null)}
+        AlertDialog(onDismissRequest={vm.deviceActions.value=null},title={Text("Действия на телефоне")},
+            text={Column(Modifier.verticalScroll(rememberScrollState())){
+                error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+                request.second.forEach { command->
+                    Text(command.preview)
+                    OutlinedButton(enabled=!checking,onClick={
+                        checking=true
+                        vm.verifyDevice(request.first){ok->
+                            checking=false
+                            if(vm.deviceActions.value===request){
+                                error=if(ok)PhoneActions.run(ctx,request.first,command) else "Проверьте аккаунт"
+                                if(error==null){
+                                    val left=request.second-command
+                                    vm.deviceActions.value=if(left.isEmpty())null else request.first to left
+                                }
+                            }
+                        }
+                    }){Text("Открыть в приложении")}
+                }
+            }},
+            confirmButton={TextButton(onClick={vm.deviceActions.value=null}){Text("Закрыть")}})
     }
     val planikWake=rememberPlanikWake(state.user?.id,!state.loading && state.error==null)
     val context=LocalContext.current
@@ -1302,7 +1323,7 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                     Text(if(phone)"Свернуть" else "›")
                 }
                 if(phone){
-                    Text("Выберите «Голосовой ввод» и вызовите Планика системной кнопкой. Сначала вы увидите команду. Звонок, отправку и сохранение события подтвердите в открывшемся приложении.",
+                    Text("Скажите своими словами в голосовом вводе или напишите в общем чате. Планик подготовит действие. Для звонков и SMS укажите номер. Звонок, отправку и сохранение события подтвердите в открывшемся приложении.",
                         style=MaterialTheme.typography.bodySmall)
                     PhoneGroup.entries.forEach { group->
                         var enabled by remember(owner,group){mutableStateOf(PhoneActions.enabled(context,owner,group))}
@@ -1320,8 +1341,14 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                             }
                         }
                     }
-                    Text("Два действия подряд · «Громкость на 30 процентов, затем открой приложение Telegram».",
+                    var granted by remember{mutableStateOf(PhoneActions.calendarAccess(context))}
+                    val permission=androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){granted=it}
+                    Text("Для переноса встреч в Планировыч по запросу модель получит названия и время событий. Для добавления в календарь телефона доступ на чтение не нужен.",
                         style=MaterialTheme.typography.bodySmall)
+                    if(!granted)OutlinedButton(onClick={permission.launch(android.Manifest.permission.READ_CALENDAR)}){
+                        Text("Разрешить чтение календаря")
+                    } else Text("Чтение календаря разрешено",style=MaterialTheme.typography.bodySmall)
                 }
             }
             Text("Голосовой ассистент",style=MaterialTheme.typography.titleMedium)

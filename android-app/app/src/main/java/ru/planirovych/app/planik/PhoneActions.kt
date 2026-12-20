@@ -6,13 +6,12 @@ import ru.planirovych.app.diagnostics.Stage
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
-import android.provider.Settings
 import java.time.ZoneId
-import kotlin.math.roundToInt
+import java.time.LocalDateTime
+import kotlinx.serialization.json.*
 
 internal object PhoneActions {
     private fun prefs(c:Context)=c.getSharedPreferences("planik_phone_actions",Context.MODE_PRIVATE)
@@ -24,7 +23,7 @@ internal object PhoneActions {
     private fun launcher(c:Context,name:String):Intent {
         val pm=c.packageManager
         val query=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches=pm.queryIntentActivities(query,0).filter{it.loadLabel(pm).toString().equals(name,true)}
+        val matches=pm.queryIntentActivities(query,0).filterNot{it.activityInfo.packageName=="com.android.settings"}.filter{it.loadLabel(pm).toString().equals(name,true)}
             .map{ComponentName(it.activityInfo.packageName,it.activityInfo.name)}.distinct()
         check(matches.size==1){
             if(matches.isEmpty())"Приложение не найдено. Назовите его как на рабочем столе."
@@ -33,8 +32,7 @@ internal object PhoneActions {
         return Intent.makeMainActivity(matches.single())
     }
 
-    private fun intent(c:Context,cmd:PhoneCommand):Intent?=when(cmd){
-        is PhoneCommand.Volume->null
+    private fun intent(c:Context,cmd:PhoneCommand):Intent=when(cmd){
         is PhoneCommand.App->launcher(c,cmd.name)
         is PhoneCommand.Alarm->Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR,cmd.hour).putExtra(AlarmClock.EXTRA_MINUTES,cmd.minute)
@@ -47,41 +45,107 @@ internal object PhoneActions {
             Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
                 .putExtra(CalendarContract.Events.TITLE,cmd.title)
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,start)
-                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME,start+3600000L)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME,start+cmd.minutes*60000L)
         }
         is PhoneCommand.Dial->Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",cmd.number,null))
         is PhoneCommand.Sms->Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",cmd.number,null))
             .putExtra("sms_body",cmd.body)
         is PhoneCommand.Mail->Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"+Uri.encode(cmd.address,"@")+"?body="+Uri.encode(cmd.body)))
             .putExtra(Intent.EXTRA_EMAIL,arrayOf(cmd.address)).putExtra(Intent.EXTRA_TEXT,cmd.body)
-        is PhoneCommand.Settings->Intent(when(cmd.section){
-            "Wi-Fi"->Settings.ACTION_WIFI_SETTINGS
-            "Bluetooth"->Settings.ACTION_BLUETOOTH_SETTINGS
-            "Звук"->Settings.ACTION_SOUND_SETTINGS
-            "Экран"->Settings.ACTION_DISPLAY_SETTINGS
-            else->Settings.ACTION_SETTINGS
-        })
     }
 
-    // Only called from the user's confirm button. A handoff is never reported as a sent message.
-    fun run(c:Context,commands:List<PhoneCommand>):String? {
-        var changed=false
+    private fun unlocked(c:Context)=!c.getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
+    fun run(c:Context,owner:String,command:PhoneCommand):String? {
         return try {
-            val next=intent(c,commands.last())
-            (commands.first() as? PhoneCommand.Volume)?.let { volume->
-                val audio=c.getSystemService(AudioManager::class.java)
-                check(!audio.isVolumeFixed){"Устройство не разрешает менять громкость."}
-                val stream=AudioManager.STREAM_MUSIC
-                val value=(audio.getStreamMaxVolume(stream)*volume.percent/100.0).roundToInt()
-                audio.setStreamVolume(stream,value,AudioManager.FLAG_SHOW_UI)
-                changed=true
-            }
-            if(next!=null)c.startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            check(unlocked(c) && enabled(c,owner,command.group)){"Разблокируйте телефон и проверьте доступ."}
+            c.startActivity(intent(c,command).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
         } catch(e:Exception){
             Diagnostics.record(Stage.PHONE_ACTION,e)
-            (if(changed)"Громкость изменена. " else "")+
-                (if(e is IllegalStateException)e.message else null).orEmpty().ifBlank{"Действие недоступно на этом устройстве."}
+            (if(e is IllegalStateException)e.message else null).orEmpty().ifBlank{"Действие недоступно на этом устройстве."}
+        }
+    }
+
+    fun calendarAccess(c:Context)=c.checkSelfPermission(android.Manifest.permission.READ_CALENDAR)==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun events(c:Context,from:Long,to:Long):JsonArray {
+        check(calendarAccess(c)){"Разрешите чтение календаря в настройках системного ассистента."}
+        require(to>from && to-from<=32*86400000L)
+        val uri=CalendarContract.Instances.CONTENT_URI.buildUpon()
+        android.content.ContentUris.appendId(uri,from)
+        android.content.ContentUris.appendId(uri,to)
+        val fields=arrayOf(CalendarContract.Instances.TITLE,CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,CalendarContract.Instances.ALL_DAY)
+        return buildJsonArray {
+            checkNotNull(c.contentResolver.query(uri.build(),fields,"visible=1 AND begin<? AND end>?",
+                arrayOf(to.toString(),from.toString()),"begin ASC")).use { rows->
+                while(size<20 && rows.moveToNext()){
+                    val day=rows.getInt(3)==1
+                    fun stamp(i:Int)=java.time.Instant.ofEpochMilli(rows.getLong(i))
+                        .atZone(if(day)java.time.ZoneOffset.UTC else ZoneId.systemDefault()).toOffsetDateTime().toString()
+                    add(buildJsonObject {
+                        put("title",rows.getString(0).orEmpty().take(180))
+                        put("start",stamp(1));put("end",stamp(2));put("allDay",day)
+                    })
+                }
+            }
+        }
+    }
+
+    fun invoke(c:Context,owner:String,args:JsonObject,queue:MutableList<JsonObject>):JsonObject {
+        return try {
+            check(unlocked(c)){"Разблокируйте телефон."}
+            fun time(key:String,default:Long)=args.field(key).takeIf{it.isNotEmpty()}?.let{
+                LocalDateTime.parse(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }?:default
+            val query=args.field("target").take(150)
+            buildJsonObject {
+                when(args.field("kind")){
+                    "notification_status","notifications"->{
+                        val settings=NoticeArchive.options(c)
+                        put("status",NoticeArchive.status(c,owner))
+                        if(args.field("kind")=="notifications"){
+                            check(settings.owner==owner && settings.active && NoticeArchive.granted(c)){"Нет доступа к архиву уведомлений."}
+                            val terms=query.split(' ').filter{it.isNotBlank()}.take(6)
+                            put("items",JsonArray(NoticeArchive.read(c,settings,terms,time("start",0L),time("end",Long.MAX_VALUE))))
+                            put("limit",8)
+                        }
+                    }
+                    "events"->{
+                        check(enabled(c,owner,PhoneGroup.CALENDAR)){"Календарь выключен."}
+                        val start=time("start",System.currentTimeMillis())
+                        put("items",events(c,start,time("end",start+604800000L)))
+                        put("limit",20)
+                    }
+                    "apps"->{
+                        check(enabled(c,owner,PhoneGroup.APPS)){"Запуск приложений выключен."}
+                        require(query.isNotBlank())
+                        val pm=c.packageManager
+                        val request=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        val names=pm.queryIntentActivities(request,0).filter{
+                            it.activityInfo.packageName!="com.android.settings" &&
+                                (it.loadLabel(pm).toString().contains(query,true)||it.activityInfo.packageName.contains(query,true))
+                        }.take(12).map{JsonPrimitive(it.loadLabel(pm).toString().take(100))}
+                        put("matches",JsonArray(names))
+                    }
+                    else->{
+                        val command=decodePhoneAction(args)
+                        check(enabled(c,owner,command.group)){"Категория выключена в настройках ассистента."}
+                        intent(c,command)
+                        check(queue.size<5){"За раз можно подготовить до пяти действий."}
+                        if(args !in queue)queue.add(args)
+                        put("status","Ожидает подтверждения пользователя")
+                    }
+                }
+                put("ok",true)
+            }
+        } catch(e:Exception){
+            buildJsonObject {
+                put("ok",false)
+                put("error",if(e is IllegalStateException && e.message?.firstOrNull()?.let{it in 'А'..'Я'}==true)
+                    e.message else "Проверьте параметры команды и доступ к данным.")
+            }
         }
     }
 }

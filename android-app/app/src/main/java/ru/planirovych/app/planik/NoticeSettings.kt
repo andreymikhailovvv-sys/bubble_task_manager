@@ -41,6 +41,15 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
     val c=LocalContext.current
     var access by remember { mutableStateOf(NoticeArchive.granted(c)) }
     var options by remember(owner){mutableStateOf(NoticeArchive.options(c).takeIf{it.owner==owner}?:NoticeOptions(owner))}
+    var status by remember(owner,options,access){mutableStateOf("")}
+    LaunchedEffect(owner,options,access){
+        while(access && options.active){
+            status=withContext(Dispatchers.IO){
+                runCatching{NoticeArchive.status(c,owner)}.getOrDefault("Архив недоступен")
+            }
+            kotlinx.coroutines.delay(2500)
+        }
+    }
     var query by remember {mutableStateOf("")}
     var apps by remember {mutableStateOf(emptyList<Pair<String,String>>())}
     fun save(next:NoticeOptions){
@@ -78,11 +87,23 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
                 }
             }
             if(access){
+                if(options.active)item {
+                    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
+                        Column(Modifier.fillMaxWidth().padding(12.dp)){
+                            Text("Состояние анализа",style=MaterialTheme.typography.titleMedium)
+                            Text(status,style=MaterialTheme.typography.bodyMedium)
+                            Text("Фоновая проверка примерно каждые 15 минут, до 20 новых записей за раз. Предложения появятся в чате.",style=MaterialTheme.typography.bodySmall)
+                            TextButton(onClick={NoticeArchive.checkNow(c);status="Проверка запрошена"}){
+                                Text("Проверить сейчас")
+                            }
+                        }
+                    }
+                }
                 item {NoticeOption("Учёт финансов",options.finance){save(options.copy(finance=it))}}
                 item {NoticeOption("Задачи и события",options.tasks){save(options.copy(tasks=it))}}
                 item {
                     Text("Приложения · "+options.apps.size,style=MaterialTheme.typography.titleMedium)
-                    Text("Обе функции используют этот список. Отключите обе, чтобы очистить архив. Для поиска скажите «Найди в уведомлениях договор».",style=MaterialTheme.typography.bodySmall)
+                    Text("Обе функции используют этот список. Отключите обе, чтобы очистить архив. По вашему вопросу модель может получить до 8 совпадений за один поиск в архиве. Ответ остаётся в чате.",style=MaterialTheme.typography.bodySmall)
                 }
                 item {OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})}
                 items(apps.filter{it.second.contains(query,true)||it.first.contains(query,true)},key={it.first}){(pkg,label)->
