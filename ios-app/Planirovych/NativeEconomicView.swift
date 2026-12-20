@@ -862,7 +862,7 @@ struct NativeEconomicView: View {
     private func categoryDetails(_ group: EcoReportGroup, report: EcoReport, kind: String) -> some View {
         ForEach(group.categories) { item in
             EconomicReportDisclosure(report: report, kind: kind, item: item)
-        }.id(reportRequest)
+        }.id(kind + reportRequest.uuidString)
     }
 
     private func showEditor<T: Encodable>(_ item: T, resource: EcoResource) {

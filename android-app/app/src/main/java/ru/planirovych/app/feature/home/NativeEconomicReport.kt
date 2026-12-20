@@ -195,7 +195,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
         selection.forEach { (name,amount,color) ->
             val ratio=if(total==BigInteger.ZERO)0f else
                 (amount.toDouble()/total.toDouble()).toFloat().coerceIn(0f,1f)
-            key(kind,name) {
+            key(kind,name,first,last,revision) {
                 var open by remember { mutableStateOf(false) }
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .then(if(preview) Modifier else Modifier.clickable { open=!open }.padding(5.dp))) {

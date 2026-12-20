@@ -57,6 +57,7 @@ private val ECON_INCOME_CATEGORIES=listOf(
     "Зарплата","Подработка","Бизнес","Подарки","Проценты","Другое")
 
 internal fun economicDraft(p:JsonObject):Map<String,String>{
+    if (p.ecoText("action") == "delete") return emptyMap()
     val source=p["payload"] as? JsonObject ?:return emptyMap()
     val before=p["before"] as? JsonObject
     val operation=(p["entity"] as? JsonPrimitive)?.contentOrNull=="operation"
@@ -324,7 +325,7 @@ internal fun NativeEconomicAiProposalCard(
                     }
                     if(positions.size>30)Text("Ещё "+(positions.size-30)+" поз.",color=muted,fontSize=10.sp)
                 }
-            }else (proposal["details"] as? JsonArray).orEmpty().take(3).forEach{entry->
+            }else (proposal["details"] as? JsonArray).orEmpty().forEach{entry->
                 (entry as? JsonPrimitive)?.contentOrNull?.let{Text(it,color=muted,fontSize=11.sp)}
             }
         }

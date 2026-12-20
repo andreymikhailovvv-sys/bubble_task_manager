@@ -226,7 +226,7 @@ struct NativeAIChipEditorSheet: View {
             let rows = options["accounts"] as? [[String: Any]] ?? []
             return [Choice(id: "", title: "Выбрать счёт")] + rows.compactMap { row in
                 guard let id = row["id"] as? String else { return nil }
-                return Choice(id: id, title: row["name"] as? String ?? id)
+                return Choice(id: id, title: row["name"] as? String ?? "Выбранный счёт")
             }
         case "category":
             let selectedKind = financeDraft["kind"] ?? "EXPENSE"
