@@ -95,3 +95,17 @@ test('task creation recurrence layout retains scrollable content and independent
   assert.match(styles, /\.task-create-save-footer \{\s*position: relative/);
   assert.match(clientRule, /new Set\(checked\.map/);
 });
+
+test('yearly native schedule chooses real local month/day including leap day and distinct times',()=>{
+ const schedule=makeManualRecurrenceSchedule('YEARLY',[
+   {month:12,monthDay:19,time:'18:00'},{month:12,monthDay:19,time:'09:00'}
+ ],'Europe/Moscow');
+ assert.equal(computeNextRecurringDueDate(schedule,new Date('2026-12-19T00:00:00Z'))?.toISOString(),'2026-12-19T06:00:00.000Z');
+ assert.equal(computeNextRecurringDueDate(schedule,new Date('2026-12-19T06:00:00Z'))?.toISOString(),'2026-12-19T15:00:00.000Z');
+ assert.equal(computeNextRecurringDueDate(schedule,new Date('2026-12-19T15:00:00Z'))?.toISOString(),'2027-12-19T06:00:00.000Z');
+ const leap=makeManualRecurrenceSchedule('YEARLY',[{month:2,monthDay:29,time:'09:00'}],'Europe/Moscow');
+ assert.equal(computeNextRecurringDueDate(leap,new Date('2028-02-29T06:00:00Z'))?.toISOString(),'2032-02-29T06:00:00.000Z');
+ const summer=makeManualRecurrenceSchedule('YEARLY',[{month:7,monthDay:1,time:'09:00'}],'Europe/Berlin');
+ assert.equal(computeNextRecurringDueDate(summer,new Date('2026-12-19T06:00:00Z'))?.toISOString(),'2027-07-01T07:00:00.000Z');
+ assert.throws(()=>makeManualRecurrenceSchedule('YEARLY',[{month:4,monthDay:31,time:'09:00'}],'Europe/Moscow'));
+});

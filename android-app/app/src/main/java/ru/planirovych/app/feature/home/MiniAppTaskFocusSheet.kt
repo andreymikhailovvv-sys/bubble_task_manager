@@ -589,9 +589,9 @@ fun MiniAppTaskFocusSheet(
         recurrenceError=recurrenceError,
         onRecurrenceText={recurrenceText=it;recurrenceError=null},
         onManualRecurrence={rule,summary->
-            recurrenceRule=rule;recurrenceText=summary
-            recurrenceSummary=summary;recurrenceUntil=null
             if(recurrenceRule != rule)dueDate=null
+            recurrenceRule=rule;recurrenceText=summary
+            recurrenceSummary=summary;recurrenceUntil=(rule["until"] as? JsonPrimitive)?.contentOrNull
             recurrenceError=null
         },
         onParseRecurrence={
@@ -604,6 +604,7 @@ fun MiniAppTaskFocusSheet(
             }
         },
         recurrenceBusy=state.recurrenceLoading,
+        timeZone=state.user?.timeZone,
         dark=dark,
         importance=importance,
         onImportance={importance=it},
@@ -671,6 +672,7 @@ private fun FocusTaskSettingsDialog(
     onManualRecurrence:(JsonObject,String)->Unit,
     onParseRecurrence:()->Unit,
     recurrenceBusy:Boolean,
+    timeZone:String?,
     dark:Boolean,
     importance: Int,
     onImportance: (Int) -> Unit,
@@ -791,7 +793,7 @@ private fun FocusTaskSettingsDialog(
                             prompt=recurrenceText,onPrompt=onRecurrenceText,
                             onManual=onManualRecurrence,onParse=onParseRecurrence,
                             parsing=recurrenceBusy,error=recurrenceError,
-                            isEvent=task.taskType==TaskType.EVENT,dark=dark
+                            isEvent=task.taskType==TaskType.EVENT,dark=dark,timeZone=timeZone
                         )
                     }
                     if(task.taskType!=TaskType.EVENT) {
