@@ -1273,11 +1273,12 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
         }});
         return saveEconomicProposals(tx,input.userId,message.id,preparedFinancialActions);
       });
-      const autoApply=input.device?.privateRead ? false : input.autoApplyEconomicActions === true || (await prisma.user.findUnique({
+      const autoApply=input.autoApplyEconomicActions === true || (await prisma.user.findUnique({
         where:{id:input.userId},select:{economicAiAutoApply:true}
       }))?.economicAiAutoApply===true;
       let applied=0,failed=0;
-      if(autoApply){
+      const applyNow=autoApply && !input.device?.privateRead;
+      if(applyNow){
         for(const proposal of saved){
           if(proposal.action==='delete'){failed++;continue;}
           try{
@@ -1297,10 +1298,10 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
       // must travel with this exact general-chat reply, not as a link to Overview.
       // Read again after auto-apply so the inline chips have authoritative status.
       economicProposals=saved[0]?.messageId?await listEconomicProposalViews(input.userId,saved[0].messageId):[];
-      financialResult=autoApply&&failed===0
+      financialResult=applyNow&&failed===0
         ? 'Финансовые изменения внесены: '+applied+'. Карточки доступны прямо под ответом.'
         : 'Подготовлено финансовых изменений: '+saved.length+
-          (autoApply ? ' (применено '+applied+', осталось '+failed+').' : '.')+
+          (applyNow ? ' (применено '+applied+', осталось '+failed+').' : '.')+
           ' Карточки для проверки и подтверждения находятся прямо под этим ответом.';
     }
     if (input.lab) input.lab.onPreview([...preparedTaskActions]);
