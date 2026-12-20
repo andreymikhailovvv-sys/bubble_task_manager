@@ -3740,7 +3740,12 @@ body[data-theme='light'] .notes-editor-list-option:hover {
 
 /* The real time control occupies the pill's hit area. Unlike a sr-only input
    opened via showPicker(), direct touch opens iOS Safari/Telegram's native picker. */
-.miniapp-habit-add-reminder .miniapp-habit-native-time-input {
+.miniapp-habit-reminder-clock {
+  margin: -8px 0 -8px -12px;
+  padding: 8px 0 8px 12px;
+}
+
+.miniapp-habit-reminder-clock .miniapp-habit-native-time-input {
   min-width: 0;
   max-width: 100%;
   margin: 0;
@@ -3751,7 +3756,8 @@ body[data-theme='light'] .notes-editor-list-option:hover {
   touch-action: manipulation;
 }
 
-.miniapp-habit-add-reminder:focus-within {
+.miniapp-habit-reminder-chip:focus-within,
+.miniapp-habit-add-reminder:focus-visible {
   outline: 2px solid rgba(14, 165, 233, 0.7);
   outline-offset: 2px;
 }

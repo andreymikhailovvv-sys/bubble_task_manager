@@ -19,6 +19,7 @@ import { TaskCompletionReportDialog } from './components/TaskCompletionReportDia
 import { TaskAiEmptyState } from './components/TaskAiEmptyState';
 import { AiChatWelcome } from './components/AiChatWelcome';
 import { MiniAppHabitTracker } from './components/MiniAppHabitTracker';
+import { addHabitReminderSlot, habitReminderSlotsFromTimes, normalizeHabitReminderTimes, removeHabitReminderSlot, updateHabitReminderSlot, type HabitReminderSlot } from './lib/habitReminderSlots';
 
 import { TaskMonitoringStatuses } from './components/TaskMonitoringStatuses';
 import { projectMonitoringTimeline, timelineProjectionKey } from './lib/monitoringTimeline';
@@ -316,8 +317,7 @@ type HabitDraft = {
   recurrenceType: HabitRecurrenceType;
   intervalDays: number;
   weekdays: number[];
-  reminderTime: string;
-  reminderTimes: string[];
+  reminderSlots: HabitReminderSlot[];
   durationMode: HabitDurationMode;
   endDate: string;
   totalRepeatTarget: string;
@@ -371,8 +371,7 @@ function createEmptyHabitDraft(): HabitDraft {
     recurrenceType: 'DAILY',
     intervalDays: 2,
     weekdays: [1, 2, 3, 4, 5],
-    reminderTime: '',
-    reminderTimes: [],
+    reminderSlots: [],
     durationMode: 'FOREVER',
     endDate: '',
     totalRepeatTarget: '7'
@@ -388,8 +387,7 @@ function habitToDraft(habit: Habit): HabitDraft {
     recurrenceType: habit.recurrenceType || 'DAILY',
     intervalDays: habit.intervalDays || 2,
     weekdays: habit.weekdays?.length ? habit.weekdays : [1, 2, 3, 4, 5],
-    reminderTime: (habit.reminderTimes?.[0] ?? habit.reminderTime) ?? '',
-    reminderTimes: habit.reminderTimes?.length ? habit.reminderTimes : (habit.reminderTime ? [habit.reminderTime] : []),
+    reminderSlots: habitReminderSlotsFromTimes(habit.reminderTimes?.length ? habit.reminderTimes : (habit.reminderTime ? [habit.reminderTime] : [])),
     durationMode: habit.durationMode || 'FOREVER',
     endDate: habit.endDate ? habit.endDate.slice(0, 10) : '',
     totalRepeatTarget: String(habit.totalRepeatTarget || 7)
@@ -461,10 +459,6 @@ function parseHabitTotalRepeatTarget(value: string) {
 
 function normalizeCustomHabitIcon(value: string) {
   return Array.from(value.trim()).slice(0, 2).join('');
-}
-
-function normalizeHabitReminderTimes(times: string[]) {
-  return Array.from(new Set(times.filter((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)))).sort((a, b) => a.localeCompare(b));
 }
 
 function formatHabitDurationRemaining(draft: HabitDraft, habit?: Habit | null) {
@@ -2735,6 +2729,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     setSavingHabit(true);
     setError(null);
     try {
+      const reminderTimes = normalizeHabitReminderTimes(habitDraft.reminderSlots.map((slot) => slot.time));
       const payload: Partial<Habit> = {
         name: habitDraft.name.trim() || 'Новая привычка',
         icon: habitDraft.icon,
@@ -2743,8 +2738,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
         recurrenceType: habitDraft.recurrenceType,
         intervalDays: habitDraft.recurrenceType === 'INTERVAL' ? habitDraft.intervalDays : null,
         weekdays: habitDraft.recurrenceType === 'WEEKDAYS' ? habitDraft.weekdays : [],
-        reminderTime: normalizeHabitReminderTimes(habitDraft.reminderTimes)[0] ?? null,
-        reminderTimes: normalizeHabitReminderTimes(habitDraft.reminderTimes),
+        reminderTime: reminderTimes[0] ?? null,
+        reminderTimes,
         durationMode: habitDraft.durationMode,
         endDate: habitDraft.durationMode === 'UNTIL_DATE' ? habitDraft.endDate || null : null,
         totalRepeatTarget: habitDraft.durationMode === 'REPEAT_COUNT' ? parseHabitTotalRepeatTarget(habitDraft.totalRepeatTarget) : null
@@ -3006,46 +3001,51 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               <div className="space-y-2">
                 <label className="block text-xs text-slate-300">Уведомления</label>
                 <div className="flex flex-wrap items-center gap-2">
-                  {habitDraft.reminderTimes.map((time) => (
-                    <span key={time} className="miniapp-habit-reminder-chip inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium text-slate-200">
-                      {time}
+                  {habitDraft.reminderSlots.map((slot) => (
+                    <span key={slot.id} className="miniapp-habit-reminder-chip inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium text-slate-200">
+                      <span className="miniapp-habit-reminder-clock relative inline-flex cursor-pointer items-center">
+                        <span aria-hidden="true">{slot.time}</span>
+                        {/* Direct touch on the native input works in iOS Safari/Telegram.
+                            The slot key never changes as the wheel scrolls. */}
+                        <input
+                          type="time"
+                          value={slot.time}
+                          onChange={(event) => {
+                            const nextTime = event.currentTarget.value;
+                            setHabitDraft((prev) => ({
+                              ...prev,
+                              reminderSlots: updateHabitReminderSlot(prev.reminderSlots, slot.id, nextTime)
+                            }));
+                          }}
+                          className="miniapp-habit-native-time-input absolute inset-0 z-10 h-full w-full cursor-pointer"
+                          aria-label={`Изменить время уведомления ${slot.time}`}
+                        />
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setHabitDraft((prev) => {
-                          const reminderTimes = prev.reminderTimes.filter((item) => item !== time);
-                          return { ...prev, reminderTimes, reminderTime: reminderTimes[0] ?? '' };
-                        })}
+                        onClick={() => setHabitDraft((prev) => ({
+                          ...prev,
+                          reminderSlots: removeHabitReminderSlot(prev.reminderSlots, slot.id)
+                        }))}
                         className="text-slate-400 hover:text-rose-200"
-                        aria-label={`Удалить уведомление ${time}`}
+                        aria-label={`Удалить уведомление ${slot.time}`}
                       >
                         <X size={12} />
                       </button>
                     </span>
                   ))}
-                  <label
+                  <button
+                    type="button"
+                    onClick={() => setHabitDraft((prev) => ({
+                      ...prev,
+                      reminderSlots: addHabitReminderSlot(prev.reminderSlots)
+                    }))}
                     className="miniapp-habit-add-reminder relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-full border px-4 py-2 text-xs font-semibold"
+                    aria-label="Добавить уведомление"
                   >
                     <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
-                    {!habitDraft.reminderTimes.length ? <span aria-hidden="true">Добавить уведомление</span> : null}
-                    {/* iOS Safari/Telegram must receive the tap on the native time input.
-                        A programmatic showPicker()/click() on a visually hidden input
-                        is not reliable inside an iPhone WebView. */}
-                    <input
-                      type="time"
-                      value={habitDraft.reminderTime}
-                      onChange={(event) => {
-                        const nextTime = event.currentTarget.value;
-                        if (!nextTime) return;
-                        setHabitDraft((prev) => ({
-                          ...prev,
-                          reminderTime: nextTime,
-                          reminderTimes: normalizeHabitReminderTimes([...prev.reminderTimes, nextTime])
-                        }));
-                      }}
-                      className="miniapp-habit-native-time-input absolute inset-0 z-10 h-full w-full cursor-pointer"
-                      aria-label="Добавить уведомление: выбрать время"
-                    />
-                  </label>
+                    {!habitDraft.reminderSlots.length ? <span>Добавить уведомление</span> : null}
+                  </button>
                 </div>
               </div>
 

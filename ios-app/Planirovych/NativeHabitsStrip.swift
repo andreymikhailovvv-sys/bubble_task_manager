@@ -223,6 +223,11 @@ private struct NativeHabitStripItem: View {
     }
 }
 
+private struct NativeHabitReminderSlot: Identifiable {
+    let id = UUID()
+    var date: Date
+}
+
 struct NativeHabitEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var session: NativeWorkspaceSession
@@ -235,7 +240,7 @@ struct NativeHabitEditor: View {
     @State private var intervalDays: Int
     @State private var weekdays: Set<Int>
     @State private var reminderEnabled: Bool
-    @State private var reminderDates: [Date]
+    @State private var reminderSlots: [NativeHabitReminderSlot]
     @State private var showNotificationWarning = false
 
     private let emojiOptions = ["✨","💪","🏃","📚","📖","🧘","💧","🥗","😴","🚴","🎯","💻","📝","🎨","🎹","☀️","🌱","❤️","🧠","🦷","🚶","🏊","🏋️","☕️","💊","🧹","💰","📅","🐶","⛳️","🚗","🌙","🔥","🎵","📵","🫶"]
@@ -255,10 +260,11 @@ struct NativeHabitEditor: View {
         let times = (habit?.reminderTimes?.isEmpty == false ? habit?.reminderTimes : habit?.reminderTime.map { [$0] }) ?? []
         _reminderEnabled = State(initialValue: !times.isEmpty)
         let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
         parser.dateFormat = "HH:mm"
         let parsed = times.compactMap(parser.date(from:))
-        _reminderDates = State(initialValue: parsed.isEmpty
-            ? [parser.date(from: "09:00") ?? Date()] : parsed)
+        let dates = parsed.isEmpty ? [parser.date(from: "09:00") ?? Date()] : parsed
+        _reminderSlots = State(initialValue: dates.map { NativeHabitReminderSlot(date: $0) })
     }
 
     var body: some View {
@@ -334,30 +340,39 @@ struct NativeHabitEditor: View {
                 Section("Уведомления") {
                     Toggle("Напоминать о привычке", isOn: $reminderEnabled)
                     if reminderEnabled {
-                        ForEach(reminderDates.indices, id: \.self) { index in
+                        // Each picker retains its row identity while its time changes.
+                        ForEach($reminderSlots) { $slot in
+                            let slotID = slot.id
+                            let index = reminderSlots.firstIndex { $0.id == slotID } ?? 0
                             HStack(spacing: 8) {
-                                DatePicker("Напоминание \(index + 1)", selection: $reminderDates[index],
+                                DatePicker("Напоминание \(index + 1)", selection: $slot.date,
                                            displayedComponents: .hourAndMinute)
                                     .datePickerStyle(.compact)
-                                if reminderDates.count > 1 {
+                                if reminderSlots.count > 1 {
                                     Button(role: .destructive) {
-                                        reminderDates.remove(at: index)
+                                        reminderSlots.removeAll { $0.id == slotID }
                                     } label: {
                                         Image(systemName: "minus.circle.fill")
                                     }
+                                    .buttonStyle(.borderless)
                                     .accessibilityLabel("Удалить напоминание \(index + 1)")
                                 }
                             }
                         }
                         Button {
-                            guard reminderDates.count < 12 else { return }
-                            let next = Calendar.current.date(byAdding: .hour, value: 1,
-                                                             to: reminderDates.last ?? Date()) ?? Date()
-                            reminderDates.append(next)
+                            guard reminderSlots.count < 12 else { return }
+                            let calendar = Calendar.current
+                            let used = Set(reminderSlots.map { calendar.dateComponents([.hour, .minute], from: $0.date) })
+                            let last = reminderSlots.last?.date ?? Date()
+                            // At most 12 slots: there is always a free time within 24 hours.
+                            if let next = (1...24).compactMap({ calendar.date(byAdding: .hour, value: $0, to: last) })
+                                .first(where: { !used.contains(calendar.dateComponents([.hour, .minute], from: $0)) }) {
+                                reminderSlots.append(NativeHabitReminderSlot(date: next))
+                            }
                         } label: {
                             Label("Добавить напоминание", systemImage: "plus.circle.fill")
                         }
-                        .disabled(reminderDates.count >= 12)
+                        .disabled(reminderSlots.count >= 12)
                         Text("Можно назначить до 12 напоминаний в разное время.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -380,7 +395,7 @@ struct NativeHabitEditor: View {
                             clock.dateFormat = "HH:mm"
                             clock.locale = Locale(identifier: "en_US_POSIX")
                             let times = reminderEnabled
-                                ? Array(Set(reminderDates.map(clock.string(from:)))).sorted()
+                                ? Array(Set(reminderSlots.map { clock.string(from: $0.date) })).sorted()
                                 : []
                             let ok = await session.upsertHabit(
                                 id: habit?.id, name: name, icon: icon, color: color,

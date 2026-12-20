@@ -169,7 +169,7 @@ jobs:
         run: node --import tsx --test server/test/miniapp-search-bar-workspace-visibility.test.ts
       - name: Verify habit reminders respect scheduled days on all clients
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/habit-notification-schedule.test.ts
+        run: node --import tsx --test server/test/habit-notification-schedule.test.ts server/test/miniapp-habit-ios-reminders.test.ts
       - name: Verify AI-created habits, native day layout and voice transcription defaults
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test server/test/ai-create-habit.test.ts server/test/miniapp-android-day-habits-voice.test.ts
