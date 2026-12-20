@@ -93,14 +93,18 @@ internal object NoticeArchive {
         if(!settings.active || settings!=options(c) || !granted(c))return
         val pkg=posted.packageName
         if(pkg==c.packageName || pkg !in settings.apps)return
+        fun received(reason:String){
+            prefs(c).edit().putString("received",stamp(posted.postTime)+" · "+reason).apply()
+        }
         val n=posted.notification
         if(posted.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY!=0 ||
-            n.category in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_PROGRESS,Notification.CATEGORY_TRANSPORT))return
-        val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            n.category in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_PROGRESS,Notification.CATEGORY_TRANSPORT))return received("Служебное уведомление пропущено")
+        val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.takeIf{it.isNotBlank()}
             ?:n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
         val title=n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text=listOf(title,body).distinct().joinToString(" ").trim()
-        if(body.isBlank() || sensitive.containsMatchIn(text) || sensitive.containsMatchIn(body))return
+        if(body.isBlank())return received("Уведомление без текста пропущено")
+        if(sensitive.containsMatchIn(text) || sensitive.containsMatchIn(body))return received("Пропущено фильтром конфиденциальности")
         val label=runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault(pkg)
         val time=posted.postTime
         if(time !in (System.currentTimeMillis()-week+1)..System.currentTimeMillis()+300000L)return
@@ -118,6 +122,7 @@ internal object NoticeArchive {
         }
         val db=db(c)
         db.execSQL("INSERT OR IGNORE INTO notices(id,pkg,posted,body) VALUES(?,?,?,?)",arrayOf(id,pkg,time,encrypted))
+        received("Получено от "+label.take(60))
         db.execSQL("DELETE FROM notices WHERE rowid IN (SELECT rowid FROM notices ORDER BY rowid DESC LIMIT -1 OFFSET 4000)")
     }
 
@@ -160,8 +165,9 @@ internal object NoticeArchive {
             it.moveToFirst()
             val listener=if(connected)"Служба подключена" else "Служба не подключена. Проверьте доступ Android"
             val last=if(it.isNull(2))"Пока нет подходящих уведомлений" else "Последнее уведомление · "+stamp(it.getLong(2))
+            val received=prefs(c).getString("received",null)?.let{line->"\n$line"}.orEmpty()
             val report=prefs(c).getString("report",null)?:"Анализ ещё не запускался"
-            "$listener\nЗа 7 дней · ${it.getInt(0)}   В очереди · ${it.getInt(1)}\n$last\n$report"
+            "$listener\nЗа 7 дней · ${it.getInt(0)}   В очереди · ${it.getInt(1)}\n$last$received\n$report"
         }
     }
 

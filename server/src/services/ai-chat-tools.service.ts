@@ -438,7 +438,7 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
   const availableTools=AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled);
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
-  const afterDeviceRead = new Set(['search_workspace','search_notes','task_action','task_actions',
+  const afterDeviceRead = new Set(['search_workspace','search_tasks','list_tasks','get_task','search_notes','read_note','task_action','task_actions',
     'read_economic_overview','find_economic_records','propose_economic_changes']);
   const pilotTools=[...availableTools,...assistantReplyTools,PILOT_SUMMARY_TOOL,PRODUCTION_RUN_CODE_TOOL,...(isBroadPilotReschedule(input.pilotQuestion??'')?[PILOT_BULK_TOOL]:[])];
   let pilotExpanded=false;

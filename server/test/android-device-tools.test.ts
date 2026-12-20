@@ -28,3 +28,29 @@ test('scoped, one-time replies, no unsolicited archive upload',async()=>{
   assert.equal(acceptDeviceResult('me',body),false);
   assert.deepEqual(await pending,{ok:true});
 });
+
+test('calendar results reach the next model round before the task proposal',async()=>{
+  const {runAiChatToolLoop}=await import('../src/services/ai-chat-tools.service.js');
+  const device=createDeviceTools('me',{owner:'me',groups:['CALENDAR']},event=>{
+    const {id,owner}=event as {id:string;owner:string};
+    acceptDeviceResult(owner,{id,owner,result:{items:[{title:'Планёрка'}]}});
+  })!;
+  const calls:string[]=[];
+  const result=await runAiChatToolLoop({
+    initialInput:[{role:'user',content:'Перенеси встречу с телефона в задачи'}],
+    request:async input=>{
+      if(!calls.length)return {output:[{type:'function_call',name:'android_device',arguments:'{"kind":"events"}',call_id:'1'}]};
+      if(calls.length===1){
+        assert.match(JSON.stringify(input.at(-1)),/Планёрка/);
+        return {output:[{type:'function_call',name:'task_actions',arguments:'{}',call_id:'2'}]};
+      }
+      return {output:[],output_text:'Подтвердите изменение'};
+    },
+    executeTool:async(name,args)=>{
+      calls.push(name);
+      return name==='android_device'?device.execute(args):{ok:true};
+    }
+  });
+  assert.equal(result.answer,'Подтвердите изменение');
+  assert.deepEqual(calls,['android_device','task_actions']);
+});
