@@ -277,3 +277,31 @@ test('two banks produce one pending chip per transfer, including separate batche
       await prisma.$disconnect();
     }
   });
+
+test('empty balance pauses before calling the model and allows retry after top-up',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),subscriptionPlan:'free'}});
+    try{
+      const payload={...batch,owner:userId,finance:false};
+      let attempts=0;
+      const mock:typeof openAiFetch=async()=>{
+        attempts++;
+        return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:50,total_tokens:150},
+          output:[{content:[{text:'{"actions":[]}'}]}]});
+      };
+      await assert.rejects(analyzeNotifications(userId,payload,mock),/Недостаточно AI кредитов/);
+      assert.equal(attempts,0);
+      assert.equal(await prisma.notificationAnalysis.count({where:{userId}}),0);
+      await prisma.user.update({where:{id:userId},data:{aiPurchasedCreditsMilli:1000000}});
+      assert.equal((await analyzeNotifications(userId,payload,mock)).status,200);
+      assert.equal(attempts,1);
+      const wallet=await prisma.user.findUniqueOrThrow({where:{id:userId}});
+      const charge=await prisma.aiUsageEvent.findFirstOrThrow({where:{userId,billingMode:'CHARGE'}});
+      assert.equal(1000000-wallet.aiPurchasedCreditsMilli,charge.estimatedCreditsMilli);
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });

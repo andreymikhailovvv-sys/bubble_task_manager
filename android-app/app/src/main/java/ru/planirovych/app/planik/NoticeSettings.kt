@@ -58,6 +58,7 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
             kotlinx.coroutines.delay(2500)
         }
     }
+    var privacy by remember(owner){mutableStateOf(false)}
     var editing by remember(owner){mutableStateOf(false)}
     var source by remember(owner){mutableStateOf<Pair<String,String>?>(null)}
     val scope=rememberCoroutineScope()
@@ -159,41 +160,45 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
                     if(guidance.isBlank())"Стандартные правила" else "Дополнены вашими правилами",!saving){editing=true}
                 if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
-                Text("Анализ расходует общие ИИ-кредиты. Android даёт доступ ко всем уведомлениям. Планик хранит выбранные на телефоне до 7 дней (до 4 000 записей). Через сервер в OpenAI передаются название приложения, текст и "+
-                    (if(money)"названия рублёвых счетов." else "названия текущих задач.")+
-                    " Предложения остаются в чате до удаления. Фильтры переписок общие. Отключение обоих разделов очистит архив.",
+                Text("Расходуются общие ИИ-кредиты. Планик передаёт в OpenAI текст выбранных уведомлений и "+
+                    (if(money)"названия рублёвых счетов." else "названия текущих задач."),
                     Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick={privacy=!privacy}){Text(if(privacy)"Скрыть подробности" else "Какие данные хранятся")}
+                if(privacy)Text("Android даёт доступ ко всем уведомлениям. Планик хранит выбранные на телефоне до 7 дней (до 4 000 записей). Название приложения и данные для анализа передаются через сервер. Предложения остаются в чате до удаления. Фильтры переписок общие. Отключение обоих разделов очистит архив.",
+                    style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick={c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}){
-                    Text(if(access)"Управлять доступом Android" else "Разрешить доступ в Android")
+                    Text(if(access)"Управлять доступом Android" else "Разрешить доступ ко всем уведомлениям Android")
                 }
             }
             if(access){
-            item {
-                Text("Приложения · выбрано ${selected.size}",style=MaterialTheme.typography.titleMedium)
-                if(money)Text("В режиме «Авто» Планик сопоставляет названия счетов. Можно выбрать счёт для каждого банка.",style=MaterialTheme.typography.bodySmall)
-                if(money && accountError)Text("Не удалось загрузить счета. Откройте раздел ещё раз.")
-                if(money && accounts?.isEmpty()==true)Text("Создайте рублёвый счёт в Экономыче.",color=MaterialTheme.colorScheme.error)
-                if(enabled && selected.isEmpty())Text("Выберите хотя бы одно приложение.")
-                if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
-                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})
-            }
-            items(apps.filter{it.second.contains(query,true)||it.first.contains(query,true)}.sortedByDescending{it.first in selected},key={it.first}){(pkg,label)->
-                NoticeOption(label,pkg in selected,pkg){checked->
-                    val next=if(checked)selected+pkg else selected-pkg
-                    save(if(money)options.copy(financeApps=next,accounts=if(checked)options.accounts else options.accounts-pkg)
-                        else options.copy(taskApps=next))
+                item {
+                    Text("Приложения · выбрано ${selected.size}",style=MaterialTheme.typography.titleMedium)
+                    if(money)Text("В режиме «Авто» Планик сопоставляет названия счетов. Можно выбрать счёт для каждого банка.",style=MaterialTheme.typography.bodySmall)
+                    if(money && accountError)Text("Не удалось загрузить счета. Откройте раздел ещё раз.")
+                    if(money && accounts?.isEmpty()==true)Text("Создайте рублёвый счёт в Экономыче.",color=MaterialTheme.colorScheme.error)
+                    if(enabled && selected.isEmpty())Text("Выберите хотя бы одно приложение.")
+                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})
                 }
-                if(pkg in selected){
-                    if(money){
-                        val id=options.accounts[pkg]
-                        val title=if(id==null)"Авто" else accounts?.find{it.first==id}?.second?:"Проверьте счёт"
-                        TextButton(onClick={pick=pkg},enabled=!saving){Text("Счёт · $title  ›")}
+                val visible=apps.filter{it.second.contains(query,true)||it.first.contains(query,true)}
+                    .sortedByDescending{it.first in selected}
+                if(visible.isEmpty() && query.isNotBlank())item{Text("Приложения не найдены")}
+                items(visible,key={it.first}){(pkg,label)->
+                    NoticeOption(label,pkg in selected,pkg){checked->
+                        val next=if(checked)selected+pkg else selected-pkg
+                        save(if(money)options.copy(financeApps=next,accounts=if(checked)options.accounts else options.accounts-pkg)
+                            else options.copy(taskApps=next))
                     }
-                    TextButton(onClick={source=pkg to label},enabled=!saving){
-                        Text(if(pkg in options.rules)"Фильтр переписок настроен  ›" else "Выбрать переписки  ›")
+                    if(pkg in selected){
+                        if(money){
+                            val id=options.accounts[pkg]
+                            val title=if(id==null)"Авто" else accounts?.find{it.first==id}?.second?:"Проверьте счёт"
+                            TextButton(onClick={pick=pkg},enabled=!saving){Text("Счёт · $title  ›")}
+                        }
+                        TextButton(onClick={source=pkg to label},enabled=!saving){
+                            Text(if(pkg in options.rules)"Фильтр переписок настроен  ›" else "Выбрать переписки  ›")
+                        }
                     }
                 }
-            }
             }
         }
     }

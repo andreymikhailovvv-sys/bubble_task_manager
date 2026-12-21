@@ -187,7 +187,9 @@ object AndroidNotificationDelivery {
             it.isNotBlank()&&!it.contains("Напоминание о привычке",ignoreCase=true)&&!it.contains("Сегодня:")&&!it.startsWith("⏰")
         }?.take(100) ?: "Привычка" else null
         val finance=eventKey?.startsWith("money-notice:")==true && content.contains(" · ") && content.contains("Подтвердите в чате")
-        val headline=if(finance)content.substringBefore(" · ")+ " · Подтвердите" else if(habitName!=null) "$habitName · ${spec.progress}/${spec.max}" else if(monitoring)lines[0].trim() else "Планировыч"
+        val headline=if(habitName!=null) "$habitName · ${spec.progress}/${spec.max}"
+            else if(finance)content.substringBefore(" · ")+" · Подтвердите"
+            else if(monitoring)lines[0].trim() else "Планировыч"
         val displayContent=content+listOfNotNull(spec.status,spec.preview).joinToString("\n",prefix=if(spec.status!=null||spec.preview!=null)"\n\n" else "")
         val contextLine=if(finance)content.substringAfter(" · ") else if(monitoring)lines[1].trim() else displayContent
         val notification=Notification.Builder(context,CHANNEL_ID)
