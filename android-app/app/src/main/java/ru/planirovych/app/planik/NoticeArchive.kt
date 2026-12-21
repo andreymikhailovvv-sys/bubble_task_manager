@@ -246,7 +246,7 @@ class PlanikNoticeListener:NotificationListenerService(){
         scope.launch {
             runCatching{
                 val channel=if(ranked)ranking.channel else null
-                val shortcut=if(ranked && Build.VERSION.SDK_INT>=30)ranking.conversationShortcutInfo else null
+                val shortcut=if(ranked && Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)ranking.conversationShortcutInfo else null
                 val base=sbn.notification.conversation().withChannel(channel?.name?.toString())
                 val chat=base.copy(
                     title=shortcut?.shortLabel?.toString()?.trim()?.takeIf{it.isNotBlank()}?.take(160)?:base.title,
