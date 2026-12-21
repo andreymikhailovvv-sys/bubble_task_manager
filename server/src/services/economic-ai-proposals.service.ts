@@ -372,7 +372,7 @@ export async function getEconomicProposalView(owner:string,id:string){
 export async function economicProposalOptions(owner:string){
   const [accounts,categories]=await Promise.all([
     prisma.economicAccount.findMany({where:{userId:owner},orderBy:[{isPrimary:'desc'},{createdAt:'asc'}],
-      select:{id:true,name:true,isPrimary:true}}),
+      select:{id:true,name:true,isPrimary:true,currency:true}}),
     prisma.economicCategory.findMany({where:{userId:owner},orderBy:{createdAt:'asc'},
       select:{name:true,kind:true}})
   ]);

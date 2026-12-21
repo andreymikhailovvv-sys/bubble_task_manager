@@ -94,7 +94,7 @@ internal object PhoneActions {
         }
     }
 
-    fun invoke(c:Context,owner:String,args:JsonObject,queue:MutableList<JsonObject>,archive:ArchiveWindow,launched:MutableSet<String>):JsonObject {
+    fun invoke(c:Context,owner:String,args:JsonObject,queue:MutableList<JsonObject>,archive:ArchiveWindow,launched:MutableSet<String>,contacts:DeviceContacts):JsonObject {
         return try {
             check(unlocked(c)){"Разблокируйте телефон."}
             fun time(key:String,default:Long)=args.field(key).takeIf{it.isNotEmpty()}?.let{
@@ -126,6 +126,10 @@ internal object PhoneActions {
                         put("items",events(c,start,time("end",start+604800000L)))
                         put("limit",20)
                     }
+                    "contacts"->{
+                        check(enabled(c,owner,PhoneGroup.PHONE)){"Звонки и SMS выключены."}
+                        contacts.lookup(c,query).forEach{(key,value)->put(key,value)}
+                    }
                     "apps"->{
                         check(enabled(c,owner,PhoneGroup.APPS)){"Запуск приложений выключен."}
                         require(query.isNotBlank())
@@ -138,11 +142,13 @@ internal object PhoneActions {
                         put("matches",JsonArray(names))
                     }
                     else->{
-                        val command=decodePhoneAction(args)
+                        val resolved=contacts.resolve(JsonObject(args-"recipient"))
+                        if("recipient" in resolved)check(DeviceContacts.granted(c)){"Доступ к контактам отозван."}
+                        val command=decodePhoneAction(resolved)
                         check(enabled(c,owner,command.group)){"Категория выключена в настройках ассистента."}
                         if(command.requiresConfirmation()){
                             check(queue.size<5){"За раз можно подготовить до пяти действий."}
-                            if(args !in queue)queue.add(args)
+                            if(resolved !in queue)queue.add(resolved)
                             put("status","Ожидает подтверждения пользователя")
                         }else{
                             if(command.preview !in launched){

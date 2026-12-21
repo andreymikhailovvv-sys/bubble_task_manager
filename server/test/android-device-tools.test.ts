@@ -80,3 +80,15 @@ test('large searches reduce completed pages and report partial coverage at budge
   assert.equal(result.loaded,8);
   assert.deepEqual(result.summaries,['первая часть']);
 });
+
+test('contact lookups require a new client and the phone group',async()=>{
+  for(const [version,groups,enabled] of [[2,['PHONE'],false],[3,[],false],[3,['PHONE'],true]] as const){
+    const device=createDeviceTools('me',{owner:'me',groups,version},event=>{
+      const {id,owner}=event as {id:string;owner:string};
+      acceptDeviceResult(owner,{id,owner,result:{ok:true,matches:[]}});
+    })!;
+    assert.equal(device.tools[0].parameters.properties.kind.enum.includes('contacts'),enabled);
+    assert.equal((await device.execute({kind:'contacts',target:'Оля'})).ok,enabled);
+    assert.equal(device.privateRead,enabled);
+  }
+});

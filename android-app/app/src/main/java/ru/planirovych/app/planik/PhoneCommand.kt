@@ -8,7 +8,7 @@ internal enum class PhoneGroup(val label:String,val example:String){
     CLOCK("Будильники и таймеры","Поставь будильник на 7:30 · Таймер на 10 минут"),
     APPS("Запуск приложений","Открой приложение Telegram"),
     CALENDAR("Системный календарь","Добавь в календарь завтра в 14:30 встречу с командой"),
-    PHONE("Звонки и SMS","Позвони +79001234567 · СМС на номер +79001234567: Я в пути"),
+    PHONE("Звонки и SMS","Позвони Андрею · Напиши Оле SMS, что я в пути"),
     EMAIL("Электронная почта","Напиши письмо на mail@example.com: Буду в офисе")
 }
 
@@ -21,8 +21,8 @@ internal sealed class PhoneCommand(val group:PhoneGroup,val preview:String){
     class Calendar:PhoneCommand(PhoneGroup.CALENDAR,"Открыть календарь телефона")
     class Event(val at:LocalDateTime,val title:String,val minutes:Long):PhoneCommand(PhoneGroup.CALENDAR,
         "Событие · "+at.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))+" · $minutes мин\n$title")
-    class Dial(val number:String):PhoneCommand(PhoneGroup.PHONE,"Набрать номер · $number")
-    class Sms(val number:String,val body:String):PhoneCommand(PhoneGroup.PHONE,"Черновик SMS · $number\n$body")
+    class Dial(val number:String,name:String=""):PhoneCommand(PhoneGroup.PHONE,"Набрать номер · "+listOf(name,number).filter{it.isNotBlank()}.joinToString(" · "))
+    class Sms(val number:String,val body:String,name:String=""):PhoneCommand(PhoneGroup.PHONE,"Черновик SMS · "+listOf(name,number).filter{it.isNotBlank()}.joinToString(" · ")+"\n$body")
     class Mail(val address:String,val body:String):PhoneCommand(PhoneGroup.EMAIL,"Черновик письма · $address\n$body")
 }
 
@@ -41,8 +41,8 @@ internal fun decodePhoneAction(args:JsonObject):PhoneCommand {
             .withResolverStyle(java.time.format.ResolverStyle.STRICT)).let{PhoneCommand.Alarm(it.hour,it.minute)}
         "timer"->PhoneCommand.Timer(args.field("seconds").toInt().also{require(it in 1..86400)})
         "app"->PhoneCommand.App(target.also{require(it.isNotBlank())})
-        "dial"->PhoneCommand.Dial(number())
-        "sms"->PhoneCommand.Sms(number(),body())
+        "dial"->PhoneCommand.Dial(number(),args.field("recipient"))
+        "sms"->PhoneCommand.Sms(number(),body(),args.field("recipient"))
         "mail"->PhoneCommand.Mail(target.also{require(it.matches(Regex("""[^\s@,;?&#]+@[^\s@,;?&#]+\.[^\s@,;?&#]+""")))},body())
         "calendar"->PhoneCommand.Calendar()
         "event"->{

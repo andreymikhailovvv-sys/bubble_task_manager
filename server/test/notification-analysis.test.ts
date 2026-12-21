@@ -116,3 +116,44 @@ test(
     }
   }
 );
+
+test('finance accepts numeric minor units, explicit binding and primary account fallback',()=>{
+  const ctx={tasks:[],accounts:[{id:'bank_11111',currency:'RUB',name:'A'},{id:'bank_22222',name:'B',currency:'RUB',isPrimary:true}]};
+  const action={...money,amountMinor:12300,sourceAccountId:null};
+  assert.equal(parseSuggestion(action,ctx,notice)?.money?.payload.sourceAccountId,'bank_22222');
+  assert.equal(parseSuggestion(action,ctx,{...notice,accountId:'bank_11111'})?.money?.payload.sourceAccountId,'bank_11111');
+  assert.equal(parseSuggestion(action,ctx,{...notice,accountId:'foreign'}),null);
+  assert.equal(parseSuggestion({...action,amountMinor:3.5},ctx,notice),null);
+});
+
+test('same notice can produce independent pending chips with an exhausted task budget',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),economicAiAutoApply:true}});
+    try{
+      const payload={...batch,owner:userId,finance:false,guidance:'Учитывай покупки'};
+      const finance={...payload,finance:true,tasks:false};
+      assert.equal((await analyzeNotifications(userId,finance,provider)).status,422);
+      const account=await prisma.economicAccount.create({data:{userId,name:'Мой банк'}});
+      const taskProvider:typeof openAiFetch=async(_,options)=>{
+        const request=JSON.parse(String(options?.body));
+        assert.match(request.instructions,/конкретная просьба/);
+        assert.equal(JSON.parse(request.input).accounts.length,0);
+        return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:10,output_tokens:10,total_tokens:20},
+          output:[{content:[{text:JSON.stringify({actions:[task]})}]}]});
+      };
+      assert.equal((await analyzeNotifications(userId,{...payload,guidance:''},taskProvider)).proposals,1);
+      await prisma.notificationAnalysis.createMany({data:Array.from({length:23},()=>({id:randomUUID(),batchKey:randomUUID(),userId}))});
+      const bound={...finance,items:[{...notice,accountId:account.id}]};
+      assert.equal((await analyzeNotifications(userId,bound,provider)).proposals,1);
+      assert.equal((await analyzeNotifications(userId,bound,provider)).status,200);
+      assert.equal(await prisma.generalAiMessage.count({where:{userId}}),2);
+      assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'PENDING'}}),1);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),0);
+      assert.equal((await analyzeNotifications(userId,{...finance,items:[{...notice,text:'Без суммы'}]},provider)).analyzed,0);
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });
