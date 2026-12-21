@@ -24,4 +24,13 @@ class PhoneCommandTest {
         for(kind in listOf("volume","settings","Открой Gmail","dial","sms","mail","timer","alarm","event"))
             assertTrue(runCatching{action(kind,"*100#",start="24:60",seconds=-5)}.isFailure)
     }
+    @Test fun onlyCommunicationsRequireConfirmation(){
+        listOf(action("dial","123"),action("sms","123"),action("mail","me@example.com")).forEach{
+            assertTrue(it.requiresConfirmation())
+        }
+        listOf(action("calendar"),action("event",start="2027-01-02T09:00"),action("app","Gmail"),
+            action("timer",seconds=30),action("alarm",start="07:00")).forEach{
+            assertFalse(it.requiresConfirmation())
+        }
+    }
 }
