@@ -62,31 +62,45 @@ private fun ReportDatePicker(label:String,date:String,colors:EcoColors,onChange:
     }
 }
 
-/** Fully native Compose report. Its amounts come from the same server aggregation as the web app. */
+// Keep the report outside the recycled LazyColumn item. Retrofit proxies are
+// not value keys: only a changed query or an explicit refresh should load data.
+internal class EcoReportState(val preview:Boolean) {
+    var period by mutableStateOf("month")
+    var kind by mutableStateOf("expense")
+    var expanded by mutableStateOf(!preview)
+    var offset by mutableIntStateOf(0)
+    var start by mutableStateOf(LocalDate.now().withDayOfMonth(1).toString())
+    var end by mutableStateOf(LocalDate.now().toString())
+    var report by mutableStateOf<JsonObject?>(null)
+    var busy by mutableStateOf(true)
+    var error by mutableStateOf("")
+    var loadedRevision=-1
+    var loadedQuery:List<String>?=null
+}
+
 @Composable
-internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, preview:Boolean = false, onOpenReport:(()->Unit)?=null) {
-    var period by remember { mutableStateOf("month") }
-    var kind by remember { mutableStateOf("expense") }
-    var expanded by remember { mutableStateOf(!preview) }
-    var offset by remember { mutableIntStateOf(0) }
-    var start by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
-    var end by remember { mutableStateOf(LocalDate.now().toString()) }
-    var report by remember { mutableStateOf<JsonObject?>(null) }
-    var busy by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(api,revision,preview,period,offset,start,end) {
-        report=null
+internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int) {
+    val query=listOf(period,offset.toString(),start,end)
+    LaunchedEffect(this,revision,query) {
+        if(loadedRevision==revision && loadedQuery==query && error.isEmpty())return@LaunchedEffect
+        if(loadedQuery!=query){report=null;loadedQuery=null}
         busy=true
         error=""
         try {
-            report=api.economicReport(if(preview)"month" else period,
-                if(preview)0 else offset,
-                if(!preview && period=="custom")start else null,
-                if(!preview && period=="custom")end else null)
-        } catch(cancel:kotlinx.coroutines.CancellationException) { throw cancel } catch(cause:Exception) {
+            val result=api.economicReport(period,offset,
+                start.takeIf{period=="custom"},end.takeIf{period=="custom"})
+            report=result
+            loadedQuery=query
+            loadedRevision=revision
+        } catch(cancel:kotlinx.coroutines.CancellationException) { throw cancel }
+        catch(cause:Exception) {
             error=cause.localizedMessage ?: "Не удалось загрузить отчёт"
         } finally { busy=false }
     }
+}
+
+@Composable
+internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, onOpenReport:(()->Unit)?=null) {
     val selected=report.ecoObject(kind)
     val total=selected.ecoText("totalMinor").toBigIntegerOrNull() ?: BigInteger.ZERO
     val rows=selected.ecoItems("categories")
@@ -157,7 +171,7 @@ internal fun EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, 
             Spacer(Modifier.height(9.dp))
             Text(error,color=Color(0xFFE99D75),fontSize=12.sp)
         }
-        if(busy && report==null) {
+        if(!preview && busy && report==null) {
             Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth(),color=colors.gold)
         }

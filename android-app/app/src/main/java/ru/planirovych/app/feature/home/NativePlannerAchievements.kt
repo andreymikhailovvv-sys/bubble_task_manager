@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import ru.planirovych.app.core.network.NetworkModule
 import androidx.lifecycle.repeatOnLifecycle
+import ru.planirovych.app.data.model.Habit
+import java.time.LocalDate
 
 @Serializable
 data class PlannerAchievementItem(val key:String="",val title:String="",val target:Int=1,val value:Int=0)
@@ -38,6 +40,7 @@ internal fun NativeSaveCheck(onClick:()->Unit,dark:Boolean,enabled:Boolean=true)
             Icon(Icons.Default.Check,"Сохранить",tint=if(enabled)green else green.copy(alpha=.4f),modifier=Modifier.size(23.dp))
         }
     }
+    Spacer(Modifier.width(14.dp))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -149,11 +152,41 @@ internal class PlannerMilestones {
     var retry by mutableIntStateOf(0)
     var unfinishedGoals:Set<String>?=null
     var score:Double?=null
+    var previousHabits:List<Habit>?=null
     val queue=mutableStateListOf<PlannerNotice>()
 }
 internal data class PlannerNotice(val title:String,val detail:String,val symbol:String,val manual:Boolean=false,
     val level:AchievementLevel?=null,val strike:StrikeStatus?=null,
     val before:Int=0,val after:Int=1,val total:Int=1)
+
+// Compare accepted snapshots. Opening the app, editing a target or ticking
+// yesterday in the calendar must not count as a completion today.
+internal fun dailyHabitNotices(previous:List<Habit>?, current:List<Habit>, today:LocalDate):List<Pair<String,PlannerNotice>> {
+    if(previous.isNullOrEmpty())return emptyList()
+    val key=today.toString()
+    fun Habit.amount()=stats.filter{it.dateKey==key}.sumOf{it.amount}
+    fun Habit.done()=amount()>=targetCount.coerceAtLeast(1)
+    val old=previous.associateBy{it.id}
+    val crossed=current.filter { habit ->
+        val before=old[habit.id] ?: return@filter false
+        habitScheduledToday(before,today) && !habit.isArchived &&
+            (habit.isAutoCompleted || habitScheduledToday(habit,today)) &&
+            before.targetCount==habit.targetCount && !before.done() && habit.done() &&
+            habit.stats.none{it.dateKey==key && it.autoCompleted}
+    }
+    if(crossed.isEmpty())return emptyList()
+    val notices=crossed.map { habit ->
+        "habit-day-$key-${habit.id}" to PlannerNotice("Привычка на сегодня выполнена!",habit.name,"✅",
+            before=old.getValue(habit.id).amount(),after=habit.targetCount,total=habit.targetCount)
+    }.toMutableList()
+    // A final repetition can retire a habit in the same response.
+    val planned=current.filter{habitScheduledToday(it,today) || it in crossed}
+    if(planned.isNotEmpty() && planned.all{it.done()}){
+        notices.add("habits-all-$key" to PlannerNotice("Все привычки на сегодня выполнены!",
+            "Дневной план закрыт","🏆",before=planned.size-crossed.size,after=planned.size,total=planned.size))
+    }
+    return notices
+}
 
 @Composable
 private fun StrikeRow(status:StrikeStatus?,colors:WorkspaceColors){
@@ -185,6 +218,12 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
         if(!seen.contains(key)){
             seen.edit().putBoolean(key,true).apply()
             model.queue.add(notice)
+        }
+    }
+    LaunchedEffect(model,state.habits,state.loading){
+        if(!state.loading){
+            dailyHabitNotices(model.previousHabits,state.habits,LocalDate.now()).forEach{(key,notice)->enqueue(key,notice)}
+            model.previousHabits=state.habits
         }
     }
     LaunchedEffect(user.efficiencyScore,model){
@@ -234,7 +273,7 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
             refresh{
                 val result=api.plannerRewards()
                 if(result.userId==user.id){
-                    result.habitCompletions.forEach{enqueue("habit-"+it.id,PlannerNotice("Привычка выполнена!",it.title,"✅"))}
+                    result.habitCompletions.forEach{enqueue("habit-"+it.id,PlannerNotice("Привычка завершена!",it.title,"✅"))}
                     result.rewards.forEach{enqueue("tasks-"+it.id,PlannerNotice(
                         if(it.scope=="daily")"План на сегодня выполнен!" else "Все задачи выполнены!",
                         "+${it.bonus} к рейтингу","🎁"))}

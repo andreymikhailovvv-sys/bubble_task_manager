@@ -97,7 +97,7 @@ private enum class PeriodFilter(val label: String) {
 }
 private enum class SortTasks(val label: String) { URGENCY("По срочности"), IMPORTANCE("По важности") }
 private enum class TimelineScale(val label: String) { DAY("День"), WEEK("Неделя"), MONTH("Месяц") }
-private fun habitScheduledToday(habit: Habit, today: LocalDate): Boolean {
+internal fun habitScheduledToday(habit: Habit, today: LocalDate): Boolean {
     if (habit.isAutoCompleted || habit.isArchived) return false
     val created = habit.createdAt?.let { raw ->
         runCatching { OffsetDateTime.parse(raw).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }
@@ -174,13 +174,14 @@ fun ModernWorkspace(
         if(state.query.isNotBlank()) vm.loadNotes()
         else searchExpanded=false
     }
-    var selectedHabitId by remember { mutableStateOf<String?>(null) }
+    var allHabitsOpen by remember(state.user?.id){mutableStateOf(false)}
+    var selectedHabitId by remember(state.user?.id) { mutableStateOf<String?>(null) }
     var createHabitOpen by remember { mutableStateOf(false) }
     LaunchedEffect(quickAiMode,quickAiRequestId) {
         if(quickAiMode=="assistant_chat") {
             filtersOpen=false;overdueOpen=false;sectorSettingsOpen=false
             notesVisible=false;scoreOpen=false;creditsOpen=false;searchExpanded=false
-            searchOpenedOnPage=-1;searchNoteTarget=null;selectedHabitId=null;createHabitOpen=false
+            searchOpenedOnPage=-1;searchNoteTarget=null;selectedHabitId=null;createHabitOpen=false;allHabitsOpen=false
         }
     }
     val sectors = remember(state.spheres) { state.spheres.associateBy { it.id } }
@@ -363,18 +364,15 @@ fun ModernWorkspace(
                             searchNoteTarget=id;notesVisible=true;searchExpanded=false
                         },onDismiss={searchExpanded=false})
                 }
-                // Match the visual rhythm between Habits and Statistics.
-                if(contentMode==WorkspaceMode.LIST) Spacer(Modifier.height(5.dp))
             }
         }
         if (contentMode == WorkspaceMode.LIST) {
             item {
-                HabitsStrip(habits, colors, dark, onHabitClick = { selectedHabitId = it.id },
+                HabitsStrip(habits, colors, dark, onShowAll={allHabitsOpen=true}, onHabitClick = { selectedHabitId = it.id },
                     onAdd = { createHabitOpen = true }, onHabitComplete={habit -> if(!state.habitBusy)vm.recordHabitDay(habit.id,LocalDate.now().toString(),1)})
             }
             item {
-                Text("Статистика выполнения",fontSize=24.sp,fontWeight=FontWeight.Bold,
-                    color=colors.text,modifier=Modifier.padding(top=8.dp))
+                Text("Статистика выполнения",fontSize=24.sp,fontWeight=FontWeight.Bold,color=colors.text)
             }
             item {
                 val actual=state.tasks.filter { it.taskType==TaskType.TASK && it.parentTaskId==null }
@@ -404,8 +402,7 @@ fun ModernWorkspace(
                     },onSettings={sectorSettingsOpen=true})
             }
             item {
-                Text("Ваши задачи",fontSize=24.sp,fontWeight=FontWeight.Bold,
-                    color=colors.text,modifier=Modifier.padding(top=7.dp))
+                Text("Ваши задачи",fontSize=24.sp,fontWeight=FontWeight.Bold,color=colors.text)
             }
         }
         // Timeline already has its navigation immediately beneath the top search bar.
@@ -633,6 +630,9 @@ fun ModernWorkspace(
             }
         }
     }
+    if(allHabitsOpen)key(state.user?.id){
+        AllHabitsSheet(vm,state.habits,dark,colors){allHabitsOpen=false}
+    }
     selectedHabitId?.let { id ->
         state.habits.firstOrNull { it.id == id }?.let {habit->
             NativeHabitDetailSheet(vm=vm,habit=habit,dark=dark,
@@ -816,12 +816,12 @@ private fun WorkspaceHabitBubble(habit: Habit, dueToday: Boolean, colors: Worksp
 
 @Composable
 private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean,
-    onHabitClick:(Habit)->Unit, onAdd:()->Unit,onHabitComplete:(Habit)->Unit) {
+    onShowAll:()->Unit, onHabitClick:(Habit)->Unit, onAdd:()->Unit,onHabitComplete:(Habit)->Unit) {
     val today = LocalDate.now()
     val todayHabits = habits.filter { habitScheduledToday(it, today) }.sortedBy { isHabitDoneToday(it) }
     val otherHabits = habits.filterNot { habitScheduledToday(it, today) }
     val shape=RoundedCornerShape(23.dp)
-    Surface(modifier=Modifier.fillMaxWidth(),shape=shape,color=colors.card,
+    Surface(onClick=onShowAll,modifier=Modifier.fillMaxWidth(),shape=shape,color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=4.dp) {
         Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,
@@ -829,6 +829,8 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
                 Icon(Icons.Default.AutoAwesome,null,tint=colors.text,modifier=Modifier.size(18.dp))
                 Spacer(Modifier.width(9.dp))
                 Text("Привычки",fontSize=18.sp,fontWeight=FontWeight.Bold,color=colors.text,modifier=Modifier.weight(1f))
+                Icon(Icons.Default.ChevronRight,"Все привычки",tint=colors.secondaryText,modifier=Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
                 val habitGreen=if(dark)Color(0xFF86EFAC) else Color(0xFF15803D)
                 Surface(shape=CircleShape,color=if(dark)Color.Transparent else Color(0xFFE7F6EF)) {
                     Text("${todayHabits.count(::isHabitDoneToday)}/${todayHabits.size}",

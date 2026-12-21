@@ -587,8 +587,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                     ) {
                         AiChatMicrophoneButton(
                             enabled=!busy&&!attaching,
-                            background=Color.Transparent,
-                            border=Color.Transparent,tint=c.accent,onClick=speechInput
+                            dark=dark,onClick=speechInput
                         )
                         val canSend=!busy&&!attaching&&(draft.isNotBlank()||files.isNotEmpty())
                         Box(Modifier.size(44.dp).clip(CircleShape)

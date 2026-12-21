@@ -66,12 +66,27 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     val scope = rememberCoroutineScope()
     var snapshot by remember(userId) { mutableStateOf<JsonObject?>(null) }
     var economicUser by remember(userId) { mutableStateOf<JsonObject?>(null) }
+    var pulling by remember(userId){mutableStateOf(false)}
     var loading by remember(userId) { mutableStateOf(true) }
     var error by remember(userId) { mutableStateOf("") }
     var adjustmentNotice by remember(userId){mutableStateOf("")}
     LaunchedEffect(adjustmentNotice){if(adjustmentNotice.isNotBlank()){kotlinx.coroutines.delay(5000);adjustmentNotice=""}}
     var revision by remember(userId) { mutableIntStateOf(0) }
     var section by remember(userId) { mutableStateOf("overview") }
+    val summaryReport=remember(userId){EcoReportState(preview=true)}
+    val fullReport=remember(userId){EcoReportState(preview=false)}
+    LaunchedEffect(active,userId){
+        if(!active){
+            summaryReport.loadedRevision=-1
+            fullReport.loadedRevision=-1
+        }
+    }
+    if(active && snapshot!=null){
+        when(section){
+            "overview"->summaryReport.LoadReport(api,revision)
+            "report"->fullReport.LoadReport(api,revision)
+        }
+    }
     var showAbout by remember(userId){mutableStateOf(false)}
     var metricDetail by remember(userId){mutableStateOf<EconomicMetricKind?>(null)}
     var editor by remember(userId) { mutableStateOf<EcoEditorRequest?>(null) }
@@ -115,11 +130,14 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             // Same first-party OkHttp cookie jar as all other native screens.
             val result = api.economicSnapshot()
             snapshot = result
-            economicUser = runCatching { api.economicSession().ecoObject("user") }.getOrNull()
+            economicUser = try { api.economicSession().ecoObject("user") }
+                catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
+                catch(_:Exception){null}
             error = ""
-        } catch (cause: Exception) {
+        } catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
+        catch (cause: Exception) {
             error = readableEconomicError(cause)
-        } finally { loading = false }
+        } finally { loading = false;pulling=false }
     }
     LaunchedEffect(userId, active, revision, section, kindFilter, accountFilter, categoryFilter) {
         if (!active || userId.isNullOrBlank() || section !in listOf("operations","overview")) return@LaunchedEffect
@@ -205,7 +223,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 },
                 label="Economic tab transition"
             ) { visibleSection ->
-            PullToRefreshBox(isRefreshing=loading,onRefresh={refresh()},modifier=Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing=pulling,onRefresh={if(!loading){pulling=true;refresh()}},modifier=Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().pointerInput(visibleSection) {
                     // Horizontal drags switch tabs; vertical drags remain with LazyColumn.
@@ -323,9 +341,9 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 EcoInlineAction("Добавить счёт",colors){editor=EcoEditorRequest("accounts")}
                             }
                         }
-                        item {
+                        item(key="overview-report") {
                             Box(Modifier.padding(top=8.dp)) {
-                                EcoReportPanel(api,colors,revision,preview=true,onOpenReport={section="report"})
+                                summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"})
                             }
                         }
                         item {
@@ -379,7 +397,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                     }
                     "report" -> {
-                        item { EcoReportPanel(api,colors,revision) }
+                        item(key="full-report") { fullReport.EcoReportPanel(api,colors,revision) }
                     }
                     "accounts" -> {
                         item {

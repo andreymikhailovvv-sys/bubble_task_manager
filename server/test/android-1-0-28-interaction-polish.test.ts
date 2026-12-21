@@ -49,7 +49,7 @@ test('finance hero cannot remain hidden by legacy preference and skeleton repres
   const financeSkeleton=read('feature/home/NativeEconomicPage.kt');
   assert.match(finance,/"overview" -> \{\s*item \{ EcoHero\(colors\) \}/);
   assert.doesNotMatch(finance,/bannerHidden/);
-  assert.match(finance,/PullToRefreshBox\(isRefreshing=loading/);
+  assert.match(finance,/PullToRefreshBox\(isRefreshing=pulling/);
   assert.match(skeleton,/repeat\(2\)\{[\s\S]*?RoundedCornerShape\(21\.dp\)/);
   assert.match(financeSkeleton,/repeat\(2\)\{[\s\S]*?136\.dp/);
 });

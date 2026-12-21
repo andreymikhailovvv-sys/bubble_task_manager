@@ -4,6 +4,9 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import ru.planirovych.app.core.network.NetworkModule
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,72 @@ private fun habitCreated(habit:Habit):LocalDate {
     }.recoverCatching { OffsetDateTime.parse(raw).toLocalDate() }
         .getOrDefault(LocalDate.now())
 }
+private val Habit.finished get()=isArchived || isAutoCompleted || finishedAt!=null
+
+private fun Habit.finishDay():LocalDate? {
+    val raw=finishedAt ?: autoCompletedAt ?: return null
+    return runCatching { Instant.parse(raw).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AllHabitsSheet(vm:HomeViewModel,active:List<Habit>,dark:Boolean,colors:WorkspaceColors,close:()->Unit){
+    val context=LocalContext.current
+    val api=remember(context){NetworkModule.api(context)}
+    var archived by remember{mutableStateOf<List<Habit>?>(null)}
+    var selected by remember{mutableStateOf<Habit?>(null)}
+    var retry by remember{mutableIntStateOf(0)}
+    var failed by remember{mutableStateOf(false)}
+    LaunchedEffect(retry,active.map{it.id to it.finished}){
+        failed=false
+        try { archived=api.allHabits().filter{it.finished} }
+        catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
+        catch(_:Exception){failed=true}
+    }
+    val current=active.filterNot{it.finished}
+    val activeIds=current.map{it.id}.toSet()
+    val history=(active.filter{it.finished}+archived.orEmpty()).distinctBy{it.id}.filterNot{it.id in activeIds}
+    ModalBottomSheet(onDismissRequest=close,containerColor=colors.card,
+        sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("Все привычки",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,
+                fontWeight=FontWeight.Bold,color=colors.text)
+            IconButton(onClick=close){Icon(Icons.Default.Close,"Закрыть",tint=colors.text)}
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false),
+            contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            listOf("Активные" to current,"Завершённые" to history).forEach { (title,group)->
+                val loading=title=="Завершённые" && archived==null
+                item {
+                    Text(if(loading)title else "$title · ${group.size}",style=MaterialTheme.typography.titleMedium,
+                        color=colors.text,fontWeight=FontWeight.SemiBold)
+                    if(group.isEmpty() && !loading)Text("Нет привычек",color=colors.secondaryText)
+                    if(title=="Завершённые" && failed)TextButton(onClick={retry++}){Text("Не удалось загрузить историю. Повторить")}
+                    else if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                items(group,key={it.id}){habit->
+                    Surface(onClick={selected=habit},shape=RoundedCornerShape(16.dp),
+                        color=colors.muted,border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=2.dp){
+                        Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                            Text(habit.icon.ifBlank{"✓"},fontSize=24.sp,color=colors.text)
+                            Column(Modifier.weight(1f)){
+                                Text(habit.name,color=colors.text,fontWeight=FontWeight.SemiBold)
+                                Text("Выполнений · ${habit.completedTotal}",color=colors.secondaryText,fontSize=13.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight,"Статистика",tint=colors.secondaryText)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    selected?.let{chosen->
+        val habit=active.find{it.id==chosen.id} ?: chosen.takeIf{it.finished}
+        if(habit!=null)NativeHabitDetailSheet(vm,habit,dark){selected=null}
+    }
+}
+
 private fun habitScheduled(habit:Habit,date:LocalDate,created:LocalDate):Boolean {
     if(date.isBefore(created))return false
     if(habit.durationMode==HabitDurationMode.UNTIL_DATE &&
@@ -65,7 +134,7 @@ private fun habitAmount(date:LocalDate,counts:Map<String,Int>)=counts[date.toStr
 private data class HabitMetrics(val completed:Int,val eligible:Int,val percent:Int,
     val currentStreak:Int,val longestStreak:Int)
 private fun habitMetrics(habit:Habit,yearMonth:YearMonth,counts:Map<String,Int>):HabitMetrics {
-    val today=LocalDate.now()
+    val today=habit.finishDay() ?: LocalDate.now()
     val created=habitCreated(habit)
     var eligible=0;var completed=0
     for(day in 1..yearMonth.lengthOfMonth()){
@@ -113,7 +182,7 @@ fun NativeHabitDetailSheet(vm:HomeViewModel,habit:Habit,dark:Boolean,onClose:()-
         habit.stats.forEach{stats[it.dateKey]=it.amount}
         stats
     }
-    var month by remember(habit.id){mutableStateOf(YearMonth.now())}
+    var month by remember(habit.id){mutableStateOf(YearMonth.from(habit.finishDay() ?: today))}
     var settingsOpen by remember(habit.id){mutableStateOf(false)}
     var confirm by remember(habit.id){mutableStateOf<String?>(null)}
     val metrics=remember(habit,month,counts){habitMetrics(habit,month,counts)}
@@ -142,7 +211,7 @@ fun NativeHabitDetailSheet(vm:HomeViewModel,habit:Habit,dark:Boolean,onClose:()-
                 Text("ПРИВЫЧКА",color=c.primary,fontSize=11.sp,
                     fontWeight=FontWeight.Bold,letterSpacing=2.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                    HabitCircleIcon(Icons.Default.Settings,c,"Настройки привычки"){
+                    if(!habit.finished)HabitCircleIcon(Icons.Default.Settings,c,"Настройки привычки"){
                         settingsOpen=true
                     }
                     HabitCircleIcon(Icons.Default.Close,c,"Закрыть",onClose)
@@ -160,9 +229,10 @@ fun NativeHabitDetailSheet(vm:HomeViewModel,habit:Habit,dark:Boolean,onClose:()-
                 }
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(habit.name,fontSize=18.sp,fontWeight=FontWeight.Bold,color=c.text)
-                    Text("Сегодня выполнено: "+amount+" из "+habit.targetCount,
+                    if(habit.finished)Text("Завершена · выполнений ${habit.completedTotal}",color=c.muted,fontSize=13.sp)
+                    else Text("Сегодня выполнено: "+amount+" из "+habit.targetCount,
                         color=c.muted,fontSize=12.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(11.dp),
+                    if(!habit.finished)Row(horizontalArrangement=Arrangement.spacedBy(11.dp),
                         verticalAlignment=Alignment.CenterVertically){
                         HabitCounterButton(Icons.Default.Remove,c,
                             enabled=amount>0&&!state.habitBusy){
@@ -229,10 +299,10 @@ fun NativeHabitDetailSheet(vm:HomeViewModel,habit:Habit,dark:Boolean,onClose:()-
                             repeat(7){index->
                                 val day=start.plusDays((week*7+index).toLong())
                                 val inside=YearMonth.from(day)==month
-                                val planned=habitScheduled(habit,day,created)
+                                val planned=habitScheduled(habit,day,created) && habit.finishDay()?.isBefore(day)!=true
                                 val count=habitAmount(day,counts)
                                 val complete=planned&&count>=habit.targetCount
-                                val editable=inside&&planned&&!day.isAfter(today)&&history!=null&&!state.habitBusy
+                                val editable=!habit.finished&&inside&&planned&&!day.isAfter(today)&&history!=null&&!state.habitBusy
                                 Box(Modifier.weight(1f).aspectRatio(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(c.bg)
@@ -277,7 +347,7 @@ fun NativeHabitDetailSheet(vm:HomeViewModel,habit:Habit,dark:Boolean,onClose:()-
                 HabitStatCard("Выполнение за месяц",metrics.percent.toString()+"%",
                     metrics.completed.toString()+" из "+metrics.eligible,c,dark,accent,
                     Icons.Default.TrackChanges,Modifier.weight(1f),featured=true)
-                HabitStatCard("Текущая серия",metrics.currentStreak.toString(),
+                HabitStatCard(if(habit.finished)"Серия к завершению" else "Текущая серия",metrics.currentStreak.toString(),
                     "плановых дней подряд",c,dark,accent,
                     Icons.Default.LocalFireDepartment,Modifier.weight(1f))
             }
