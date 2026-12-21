@@ -8,6 +8,7 @@ const money = {
   operation: 'money',
   kind: 'EXPENSE',
   title: 'Кофе',
+  category: 'Кафе',
   amountMinor: '12300',
   sourceAccountId: 'bank_12345'
 };
@@ -69,7 +70,7 @@ test(
     process.env.OPENAI_API_KEY = 'mock';
     const { prisma } = await import('../src/db/prisma.js');
     const { id: userId } = await prisma.user.create({
-      data: { username: randomUUID(), aiTaskAutoApply: true, economicAiAutoApply: true }
+      data: { aiPurchasedCreditsMilli: 1000000, username: randomUUID(), aiTaskAutoApply: true, economicAiAutoApply: true }
     });
     try {
       await prisma.economicAccount.create({ data: { userId, name: 'Bank' } });
@@ -90,11 +91,15 @@ test(
       const msg = await prisma.generalAiMessage.findFirstOrThrow({ where });
       const t = await prisma.aiTaskProposal.findFirstOrThrow({ where });
       const f = await prisma.economicAiProposal.findFirstOrThrow({ where });
+      assert.match(msg.content!,/^Расход 123 ₽ · Кофе · Кафе. Подтвердите в чате/);
+      const {getCreditUsageStatistics}=await import("../src/services/ai-credit-statistics.service.js");
+      const stats=await getCreditUsageStatistics(userId);
+      assert.ok(stats.byFeature.some(f=>f.label==="Анализ уведомлений Android" && f.creditsMilli>0));
       assert.equal(msg.aiTaskProposalId, t.id);
       assert.deepEqual(msg.economicProposalIds, [f.id]);
       assert.equal(t.status, 'PENDING');
       assert.equal(f.status, 'PENDING');
-      assert.equal(await prisma.aiUsageEvent.count({ where: { userId, feature: 'android_notifications' } }), 1);
+      assert.equal(await prisma.aiUsageEvent.count({ where: { userId, feature: 'android_notifications', billingMode: 'CHARGE' } }), 1);
       const { applyTaskProposal } = await import('../src/services/ai-task-proposal.service.js');
       const { applyEconomicProposal } = await import('../src/services/economic-ai-proposals.service.js');
       assert.equal((await applyTaskProposal(userId, t.id)).status, 'APPLIED');
@@ -103,7 +108,7 @@ test(
       assert.equal(await prisma.task.count({ where }), 1);
       assert.equal(await prisma.economicOperation.count({ where }), 1);
       await prisma.notificationAnalysis.createMany({
-        data: Array.from({ length: 23 }, () => ({ id: randomUUID(), batchKey: randomUUID(), userId }))
+        data: Array.from({ length: 95 }, () => ({ id: randomUUID(), batchKey: randomUUID(), userId }))
       });
       assert.equal(
         (await analyzeNotifications(userId, { ...body, items: [{ ...notice, id: 'c'.repeat(64) }] }, provider)).status,
@@ -130,7 +135,7 @@ test('same notice can produce independent pending chips with an exhausted task b
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),economicAiAutoApply:true}});
+    const {id:userId}=await prisma.user.create({data:{aiPurchasedCreditsMilli:1000000,username:randomUUID(),economicAiAutoApply:true}});
     try{
       const payload={...batch,owner:userId,finance:false,guidance:'Учитывай покупки'};
       const finance={...payload,finance:true,tasks:false};
@@ -144,7 +149,7 @@ test('same notice can produce independent pending chips with an exhausted task b
           output:[{content:[{text:JSON.stringify({actions:[task]})}]}]});
       };
       assert.equal((await analyzeNotifications(userId,{...payload,guidance:''},taskProvider)).proposals,1);
-      await prisma.notificationAnalysis.createMany({data:Array.from({length:23},()=>({id:randomUUID(),batchKey:randomUUID(),userId}))});
+      await prisma.notificationAnalysis.createMany({data:Array.from({length:95},()=>({id:randomUUID(),batchKey:randomUUID(),userId}))});
       const bound={...finance,items:[{...notice,accountId:account.id}]};
       assert.equal((await analyzeNotifications(userId,bound,provider)).proposals,1);
       assert.equal((await analyzeNotifications(userId,bound,provider)).status,200);
@@ -162,7 +167,7 @@ test('rejected nano request recovers via compatible Luna request, with a single 
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),economicAiAutoApply:true}});
+    const {id:userId}=await prisma.user.create({data:{aiPurchasedCreditsMilli:1000000,username:randomUUID(),economicAiAutoApply:true}});
     try{
       const account=await prisma.economicAccount.create({data:{userId,name:'Bank'}});
       const body={...batch,owner:userId,tasks:false};
@@ -207,7 +212,7 @@ test('auth errors do not switch models or acknowledge the notification',
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{username:randomUUID()}});
+    const {id:userId}=await prisma.user.create({data:{aiPurchasedCreditsMilli:1000000,username:randomUUID()}});
     try{
       let calls=0;
       const reject:typeof openAiFetch=async()=>{
@@ -218,7 +223,83 @@ test('auth errors do not switch models or acknowledge the notification',
       await assert.rejects(analyzeNotifications(userId,body,reject),/Provider unavailable/);
       assert.equal((await analyzeNotifications(userId,body,reject)).status,409);
       assert.equal(calls,1);
+      assert.equal(await prisma.aiUsageEvent.count({where:{userId,billingMode:"CHARGE"}}),0);
       assert.equal(await prisma.notificationAnalysis.count({where:{userId,finished:true}}),0);
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });
+
+test('incoming transfer respects the receiving app and resolves unique account names',()=>{
+  const accounts=[{id:'bank_11111',name:'Т-Банк',currency:'RUB'},{id:'bank_22222',name:'Сбер',currency:'RUB'}];
+  const ctx={tasks:[],accounts};
+  const action={...money,kind:'TRANSFER',side:'incoming',sourceAccountId:'т банк',targetAccountId:'Сбер'};
+  const incoming={...notice,accountId:accounts[1].id};
+  const parsed=parseSuggestion(action,ctx,incoming)?.money?.payload;
+  assert.equal(parsed?.sourceAccountId,accounts[0].id);
+  assert.equal(parsed?.targetAccountId,accounts[1].id);
+  assert.equal(parseSuggestion({...action,side:'outgoing'},ctx,incoming),null);
+  for(const sourceAccountId of [null,'Сбер','Чужой'])
+    assert.equal(parseSuggestion({...action,sourceAccountId},ctx,incoming),null);
+  accounts.push({...accounts[0],id:'bank_33333'});
+  assert.equal(parseSuggestion(action,ctx,incoming),null);
+});
+
+test('two banks produce one pending chip per transfer, including separate batches',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),aiPurchasedCreditsMilli:1000000}});
+    try{
+      const from=await prisma.economicAccount.create({data:{userId,name:'Сбер'}});
+      const to=await prisma.economicAccount.create({data:{userId,name:'Т-Банк'}});
+      async function send(letter:string,incoming:boolean){
+        const item={...notice,id:letter.repeat(64),accountId:incoming?to.id:from.id,text:'Перевод себе 123 ₽'};
+        const action={...money,kind:'TRANSFER',sourceAccountId:from.id,targetAccountId:to.id,
+          side:incoming?'incoming':'outgoing',title:'Перевод себе',category:null};
+        return analyzeNotifications(userId,{...batch,owner:userId,tasks:false,items:[item]},async()=>Response.json({
+          status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:100,total_tokens:200},
+          output:[{content:[{text:JSON.stringify({actions:[action]})}]}]
+        }));
+      }
+      assert.equal((await send('a',true)).proposals,1);
+      assert.equal((await send('b',false)).proposals,0);
+      assert.equal((await send('c',false)).proposals,1);
+      assert.equal((await send('d',true)).proposals,0);
+      const messages=await prisma.systemNotification.findMany({where:{userId}});
+      assert.equal(messages.length,2);
+      assert.match(messages[0].content,/^Перевод 123 ₽ · Сбер → Т-Банк. Подтвердите в чате/);
+      assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'PENDING'}}),2);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),0);
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });
+
+test('empty balance pauses before calling the model and allows retry after top-up',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),subscriptionPlan:'free'}});
+    try{
+      const payload={...batch,owner:userId,finance:false};
+      let attempts=0;
+      const mock:typeof openAiFetch=async()=>{
+        attempts++;
+        return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:50,total_tokens:150},
+          output:[{content:[{text:'{"actions":[]}'}]}]});
+      };
+      await assert.rejects(analyzeNotifications(userId,payload,mock),/Недостаточно AI кредитов/);
+      assert.equal(attempts,0);
+      assert.equal(await prisma.notificationAnalysis.count({where:{userId}}),0);
+      await prisma.user.update({where:{id:userId},data:{aiPurchasedCreditsMilli:1000000}});
+      assert.equal((await analyzeNotifications(userId,payload,mock)).status,200);
+      assert.equal(attempts,1);
+      const wallet=await prisma.user.findUniqueOrThrow({where:{id:userId}});
+      const charge=await prisma.aiUsageEvent.findFirstOrThrow({where:{userId,billingMode:'CHARGE'}});
+      assert.equal(1000000-wallet.aiPurchasedCreditsMilli,charge.estimatedCreditsMilli);
     }finally{
       await prisma.user.delete({where:{id:userId}});
       await prisma.$disconnect();

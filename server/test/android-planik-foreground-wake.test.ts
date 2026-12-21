@@ -34,7 +34,7 @@ test('Planik foreground activation is opt-in, local and lifecycle bound', async 
   assert.match(manifest, /FOREGROUND_SERVICE_MICROPHONE/);
   assert.doesNotMatch(manifest, /BOOT_COMPLETED/);
   assert.match(home, /rememberPlanikWake\(state\.user\?\.id/);
-  assert.match(home, /Text\("Эй, Планик"\)/);
+  assert.ok(home.includes('SettingsLink(Icons.Default.Mic,"Эй, Планик"'));
 });
 
 test('Every native dictation releases wake microphone before MediaRecorder and resumes afterwards', async () => {

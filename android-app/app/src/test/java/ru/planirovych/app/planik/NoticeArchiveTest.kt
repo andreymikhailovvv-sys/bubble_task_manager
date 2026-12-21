@@ -5,6 +5,12 @@ import org.junit.Test
 import kotlinx.serialization.json.*
 
 class NoticeArchiveTest {
+    @Test fun instructionsAreIndependent(){
+        val options=NoticeOptions(guidance="tasks",financeGuidance="money")
+        assertEquals("tasks",options.instructions(false))
+        assertEquals("money",options.copy(guidance="").instructions(true))
+        assertEquals("",options.copy(financeGuidance="").instructions(true))
+    }
     @Test fun requiresExplicitOptIn(){
         val basic=NoticeOptions(owner="owner",taskApps=setOf("bank"),financeApps=setOf("bank"))
         assertFalse(basic.active)

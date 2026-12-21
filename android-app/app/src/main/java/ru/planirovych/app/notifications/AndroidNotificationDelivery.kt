@@ -174,7 +174,7 @@ object AndroidNotificationDelivery {
             flags=Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_NOTIFICATION_TASK_ID,taskId)
             putExtra(MainActivity.EXTRA_NOTIFICATION_ID,id)
-            if(spec.openAi || eventKey?.startsWith("notice:")==true)
+            if(spec.openAi || eventKey?.startsWith("notice:")==true || eventKey?.startsWith("money-notice:")==true)
                 putExtra(MainActivity.EXTRA_OPEN_GENERAL_AI,true)
         }
         val requestCode=(account+":"+id).hashCode()
@@ -186,9 +186,12 @@ object AndroidNotificationDelivery {
         val habitName=if(spec.habitId!=null) lines.map{it.trim()}.firstOrNull{
             it.isNotBlank()&&!it.contains("Напоминание о привычке",ignoreCase=true)&&!it.contains("Сегодня:")&&!it.startsWith("⏰")
         }?.take(100) ?: "Привычка" else null
-        val headline=if(habitName!=null) "$habitName · ${spec.progress}/${spec.max}" else if(monitoring)lines[0].trim() else "Планировыч"
+        val finance=eventKey?.startsWith("money-notice:")==true && content.contains(" · ") && content.contains("Подтвердите в чате")
+        val headline=if(habitName!=null) "$habitName · ${spec.progress}/${spec.max}"
+            else if(finance)content.substringBefore(" · ")+" · Подтвердите"
+            else if(monitoring)lines[0].trim() else "Планировыч"
         val displayContent=content+listOfNotNull(spec.status,spec.preview).joinToString("\n",prefix=if(spec.status!=null||spec.preview!=null)"\n\n" else "")
-        val contextLine=if(monitoring)lines[1].trim() else displayContent
+        val contextLine=if(finance)content.substringAfter(" · ") else if(monitoring)lines[1].trim() else displayContent
         val notification=Notification.Builder(context,CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_planirovych)
             .setContentTitle(headline)

@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
 import { isGuestAccount } from '../lib/guest-account.js';
-import { recordOpenAiUsageShadow } from './ai-usage-metering.service.js';
+import { modelCreditWindowMode, reserveAiCreditsMilli, settleAiCreditReservation, refundAiCreditReservation } from './ai-credit-wallet.service.js';
+import { calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordOpenAiUsageShadow } from './ai-usage-metering.service.js';
 import { prepareTaskProposal } from './ai-task-proposal.service.js';
 import { normalizeMonitorTaskAction } from './telegram-ai-monitor-summary.service.js';
 import { canonicalEconomicAction } from './economic-ai-action-validation.service.js';
@@ -58,20 +59,34 @@ export function parseSuggestion(raw: Record<string, unknown>, ctx: Context, noti
     kind,
     amountMinor,
     sourceAccountId: requestedAccount,
-    targetAccountId,
+    targetAccountId: requestedTarget,
     category
   } = raw;
   if (operation === 'money') {
-    // Explicit app binding wins. Unknown IDs must never be treated as an automatic selection.
-    const sourceAccountId = notice.accountId || requestedAccount ||
-      ctx.accounts.find(a=>a.isPrimary)?.id || ctx.accounts[0]?.id;
-    if (
-      !ctx.accounts.some((a) => a.id === sourceAccountId) ||
-      (kind === 'TRANSFER' && !ctx.accounts.some((a) => a.id === targetAccountId))
-    )
-      return null;
+    const resolve = (value: unknown) => {
+      if (typeof value !== 'string' || !value.trim()) return undefined;
+      const exact = ctx.accounts.find(a => a.id === value);
+      if (exact) return exact.id;
+      const normalize = (v:string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      const name = normalize(value);
+      const matches = ctx.accounts.filter(a => name && normalize(a.name) === name);
+      return matches.length === 1 ? matches[0].id : undefined;
+    };
+    const transfer = kind === 'TRANSFER';
+    const targetAccountId = resolve(requestedTarget);
+    const sourceAccountId = transfer ? resolve(requestedAccount) : notice.accountId ||
+      (requestedAccount ? resolve(requestedAccount) : ctx.accounts.find(a=>a.isPrimary)?.id || ctx.accounts[0]?.id);
+    if (!sourceAccountId || !ctx.accounts.some(a => a.id === sourceAccountId)) return null;
+    if (transfer) {
+      if (!targetAccountId || sourceAccountId === targetAccountId) return null;
+      if (notice.accountId && notice.accountId !== sourceAccountId && notice.accountId !== targetAccountId) return null;
+      if (notice.accountId && raw.side === 'incoming' && notice.accountId !== targetAccountId) return null;
+      if (notice.accountId && raw.side === 'outgoing' && notice.accountId !== sourceAccountId) return null;
+    }
     try {
       return {
+        incoming: transfer && notice.accountId ? notice.accountId === targetAccountId :
+          raw.side === 'incoming' ? true : raw.side === 'outgoing' ? false : undefined,
         money: canonicalEconomicAction({
           entity: 'operation',
           action: 'create',
@@ -115,6 +130,7 @@ function noticeFormat(tasks:boolean, finance:boolean) {
   }));
   if(finance) variants.push(objectSchema({
     index,operation:{type:'string',enum:['money']},kind:{type:'string',enum:['INCOME','EXPENSE','TRANSFER']},
+    side:{type:['string','null'],enum:['incoming','outgoing',null]},
     title:{type:'string'},amountMinor:{type:'string'},sourceAccountId:nullable,targetAccountId:nullable,category:nullable
   }));
   return {type:'json_schema',name:'notification_actions',strict:true,
@@ -124,20 +140,49 @@ function noticeFormat(tasks:boolean, finance:boolean) {
 // Never log the body or message: provider errors can echo the original notification.
 const safeField=(v:unknown)=>typeof v==='string' && /^[a-zA-Z_][a-zA-Z_.0-9[\]-]{0,80}$/.test(v)?v:undefined;
 
-async function requestAnalysis(provider:typeof openAiFetch, requestId:string, selected:string,
+async function requestAnalysis(userId:string,size:number,provider:typeof openAiFetch, requestId:string, selected:string,
   instructions:string, input:string, tasks:boolean, finance:boolean){
   const signal=AbortSignal.timeout(60000);
   for(const compatibility of [false,true]){
     const model=compatibility?'gpt-6-luna':selected;
-    const response=await provider('https://api.openai.com/v1/responses',{
-      method:'POST',signal,
-      headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({
-        model,store:false,instructions,max_output_tokens:6000,
-        ...(compatibility?{}:{text:{format:noticeFormat(tasks,finance)}}),input
-      })
-    },{requestId,model});
-    if(response.ok)return {response,model};
+    const maxOutputTokens=Math.min(6000,1800+size*210);
+    const payload=JSON.stringify({
+      model,store:false,instructions,max_output_tokens:maxOutputTokens,
+      ...(compatibility?{}:{text:{format:noticeFormat(tasks,finance)}}),input
+    });
+    const estimate=calculateMaximumRequestCreditsMilli({
+      model,inputTokens:Buffer.byteLength(payload,'utf8')+200,maxOutputTokens
+    }).totalCreditsMilli;
+    const reservation=await reserveAiCreditsMilli(userId,Math.max(1,estimate),undefined,modelCreditWindowMode(model));
+    let response:Awaited<ReturnType<typeof openAiFetch>>;
+    let settled=false;
+    try {
+      response=await provider('https://api.openai.com/v1/responses',{
+        method:'POST',signal,body:payload,
+        headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'}
+      },{requestId,model});
+      if(response.ok){
+        const data=await response.json() as {
+          id:string; usage:import('./ai-usage-metering.service.js').OpenAiUsage;
+          status:string; output:{content?:{text?:string}[]}[];
+        };
+        if(data.status!=='completed' || typeof data.usage?.input_tokens!=='number' ||
+          typeof data.usage.output_tokens!=='number') throw Error('Incomplete response');
+        const result=JSON.parse(data.output.flatMap(o=>o.content??[]).map(c=>c.text)
+          .join('').trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
+        if(!Array.isArray(result.actions))throw Error('Invalid response');
+        const cost=calculateOpenAiUsageCost(model,data.usage).estimatedCreditsMilli;
+        if(cost===null)throw Error('Unknown model pricing');
+        const tracking={actionId:requestId,providerCallIndex:1,feature:'android_notifications',model};
+        await settleAiCreditReservation(reservation,cost,undefined,{...tracking,requestId:requestId+':charge'});
+        settled=true;
+        await recordOpenAiUsageShadow({...tracking,userId,requestId,usage:data.usage,
+          openAiResponseId:data.id,billingMode:'DYNAMIC'});
+        return result.actions.slice(0,40) as Record<string,unknown>[];
+      }
+    } finally {
+      if(!settled)await refundAiCreditReservation(reservation);
+    }
     const body=await response.json().catch(()=>null) as {error?:{code?:unknown;type?:unknown;param?:unknown}}|null;
     const code=safeField(body?.error?.code);
     const param=safeField(body?.error?.param);
@@ -173,43 +218,17 @@ async function classify(
       ? 'Если есть конкретная просьба или обязательство, предложи задачу. Если согласованы время и встреча, предложи событие. Для явного напоминания предложи напоминание. Не выдумывай сроки. Доступны create_task, create_event, create_reminder, create_subtask (parentTaskId), reschedule или rename (itemId). Сопоставляй с текущими задачами. dueDate в ISO со смещением относительно времени уведомления. Только ID из данных.'
       : '',
     ctx.accounts.length
-      ? 'Для каждой подтверждённой рублёвой покупки или списания предложи EXPENSE, для зачисления или возврата INCOME. Пропусти отклонённые платежи, запросы, лимиты, рекламу и сообщения только об остатке. Не путай сумму с балансом и кэшбэком. Перевод между двумя своими известными счетами — TRANSFER с targetAccountId. Укажи accountId уведомления как sourceAccountId, иначе выбери подходящий счёт, при сомнении первый из accounts. Из-за отсутствия привязки не пропускай операцию. Для покупки 123,45 ₽ пример JSON {"index":0,"operation":"money","kind":"EXPENSE","amountMinor":"12345","title":"Покупка","sourceAccountId":"ID из accounts"}. amountMinor — положительная сумма в копейках строкой. При отсутствии продавца используй краткое назначение.'
+      ? 'Для каждой подтверждённой рублёвой покупки или списания предложи EXPENSE, для зачисления или возврата INCOME. Пропусти отклонённые платежи, запросы, лимиты, рекламу и сообщения только об остатке. Не путай сумму с балансом и кэшбэком. Сначала проверь TRANSFER между своими счетами. Сопоставь app, банк, сокращения, последние цифры карты и текст с названиями accounts. Признаки — «себе», «между своими», пополнение своей карты из другого своего банка, встречные списание и зачисление близко по времени с совпадающими реквизитами. Одного совпадения сумм, СБП или имени чужого получателя недостаточно. Для TRANSFER укажи разные ID из accounts: sourceAccountId откуда, targetAccountId куда. side — outgoing при списании, incoming при зачислении, иначе null. Привязка accountId задаёт сторону уведомления: для входящего перевода это targetAccountId. Например «Зачислено себе из Т-Банка» в Сбере — Т-Банк → Сбер. Для пары уведомлений верни TRANSFER на каждый индекс с одинаковым направлением и разными side, сервер объединит. Когда очевидно, что перевод свой, но один счёт неоднозначен, пропусти его. Для обычных доходов и расходов используй accountId как sourceAccountId или выбери по названию, при сомнении основной. Для покупки 123,45 ₽ пример JSON {"index":0,"operation":"money","kind":"EXPENSE","amountMinor":"12345","title":"Покупка","sourceAccountId":"ID из accounts"}. amountMinor — положительная сумма в копейках строкой. В title укажи продавца или краткое назначение, в category — подходящую краткую категорию покупки, если понятна.'
       : ''
   ].join(' ');
   const input=JSON.stringify({
     responseFormat:'JSON',zone,guidance,...ctx,
     items:items.map(({app,text,time,accountId},index)=>({index,app,text,accountId,time:new Date(time)}))
   });
-  const resultCall=await requestAnalysis(provider,requestId,model,instructions+
+  return requestAnalysis(userId,items.length,provider,requestId,model,instructions+
     ' Верни только JSON без Markdown. Для отсутствующих полей используй null, при отсутствии предложений {"actions":[]}.',
     input,includeTasks,ctx.accounts.length>0);
-  const response=resultCall.response;
-  const data = (await response.json()) as {
-    id: string;
-    usage: import('./ai-usage-metering.service.js').OpenAiUsage;
-    status: string;
-    output: { content?: { text?: string }[] }[];
-  };
-  await recordOpenAiUsageShadow({
-    userId,
-    requestId,
-    model:resultCall.model,
-    feature: 'android_notifications',
-    usage: data.usage,
-    openAiResponseId: data.id
-  });
-  if (data.status !== 'completed') {
-    console.warn('[Android notices] incomplete',{requestId,model:resultCall.model,status:safeField(data.status)});
-    throw Error('Incomplete response');
-  }
-  const result = JSON.parse(
-    data.output
-      .flatMap((o) => o.content ?? [])
-      .map((c) => c.text)
-      .join('').trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')
-  );
-  if (!Array.isArray(result.actions)) throw Error('Invalid response');
-  return result.actions.slice(0, 40) as Record<string, unknown>[];
+
 }
 
 export async function analyzeNotifications(userId: string, b: Batch, provider = openAiFetch) {
@@ -241,23 +260,24 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
   const status = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
     await tx.notificationAnalysis.deleteMany({ where: { userId, createdAt: { lt: new Date(Date.now() - 8 * day) } } });
+    await tx.notificationTransfer.deleteMany({where:{userId,postedAt:{lt:new Date(Date.now()-7*day)}}});
     const previous = await tx.notificationAnalysis.findFirst({
       where: { userId, batchKey },
       orderBy: { createdAt: 'desc' }
     });
     if (previous?.finished) return 200;
-    if (previous && previous.createdAt.getTime() > Date.now() - 120000) return 409;
+    if (previous && previous.createdAt.getTime() > Date.now() - 90000) return 409;
     const recent=await tx.notificationAnalysis.findMany({
       where:{userId,batchKey:financeOnly?{startsWith:'money-notice:'}:{not:{startsWith:'money-notice:'}},
-        createdAt:{gt:new Date(Date.now()-day)}},select:{id:true,finished:true,createdAt:true},take:120
+        createdAt:{gt:new Date(Date.now()-day)}},select:{id:true,finished:true,createdAt:true},take:360
     });
-    if(recent.length>=120)return 429;
-    const expired=recent.filter(row=>!row.finished && row.createdAt.getTime()<=Date.now()-120000);
+    if(recent.length>=360)return 429;
+    const expired=recent.filter(row=>!row.finished && row.createdAt.getTime()<=Date.now()-90000);
     const charged=expired.length ? await tx.aiUsageEvent.findMany({
       where:{userId,feature:'android_notifications',requestId:{in:expired.map(row=>row.id)}},
       select:{requestId:true},distinct:['requestId']
     }) : [];
-    if(recent.length-expired.length+charged.length>=24)return 429;
+    if(recent.length-expired.length+charged.length>=96)return 429;
     await tx.notificationAnalysis.create({ data: { id: requestId, userId, batchKey } });
     return 201;
   });
@@ -283,7 +303,12 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
   });
   const zone = user.timeZone || 'Europe/Moscow';
   let proposals = 0;
-  const actions = await classify(userId, requestId, model, ctx, items, zone, b.tasks, b.guidance?.trim() ?? '', provider);
+  const actions = await classify(userId, requestId, model, ctx, items, zone, b.tasks, b.guidance?.trim() ?? '', provider)
+    .catch(async error=>{
+      if(error instanceof Error && error.message==='Недостаточно AI кредитов')
+        await prisma.notificationAnalysis.delete({where:{id:requestId}});
+      throw error;
+    });
   const operationNames: Record<string, string> = {
     create_task: 'Новая задача',
     create_event: 'Новое событие',
@@ -308,7 +333,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     if (await prisma.generalAiMessage.findUnique({ where: { monitoringEventKey: eventKey } })) continue;
     const parsed = actions.filter((a) => a?.index === index || a?.index===String(index)).map((a) => parseSuggestion(a, ctx, n));
     const tasks = parsed.flatMap((a) => (b.tasks && a?.task ? [a.task] : [])).slice(0, 5);
-    const money = parsed.flatMap((a) => (b.finance && a?.money ? [a.money] : [])).slice(0, 1);
+    const candidate = b.finance ? parsed.find(a=>a?.money) : null;
+    const money = candidate?.money ? [candidate.money] : [];
     if (!tasks.length && !money.length) continue;
     const proposal = tasks.length
       ? await prepareTaskProposal({
@@ -322,36 +348,46 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
         })
       : null;
     const prepared = money.length ? await prepareEconomicProposals(userId, money) : [];
+    const clean = (text:string) => text.replace(/[\r\n\[\]<>]/g,' ').replace(/\s+/g,' ').trim();
+    const short = (value:unknown, limit:number) => {
+      const text=clean(String(value??''));
+      return text.length>limit ? text.slice(0,limit-1)+'…' : text;
+    };
+    const accountName=(id:unknown)=>short(ctx.accounts.find(a=>a.id===id)?.name,36);
     const labels = [
-      ...tasks.map(
-        (t) =>
-          operationNames[t.operation] +
-          ' · ' +
-          (t.title || ctx.tasks.find((x) => x.id === t.itemId)?.title) +
-          (t.dueDate ? ' на ' + date(Date.parse(t.dueDate)) : '')
-      ),
-      ...money.map(
-        ({ payload: a }) =>
-          operationNames[String(a.kind)] +
-          ' · ' +
-          a.title +
-          ' · ' +
-          (Number(a.amountMinor) / 100).toLocaleString('ru-RU') +
-          ' ' +
-          ctx.accounts.find((x) => x.id === a.sourceAccountId)?.currency +
-          ' · ' + ctx.accounts.find((x) => x.id === a.sourceAccountId)?.name
-      )
+      ...money.map(({payload:a})=>{
+        const amount=(Number(a.amountMinor)/100).toLocaleString('ru-RU');
+        const details=a.kind==='TRANSFER'
+          ? accountName(a.sourceAccountId)+' → '+accountName(a.targetAccountId)
+          : [short(a.title,40),short(a.category,24)].filter(Boolean).join(' · ');
+        return operationNames[String(a.kind)]+' '+amount+' ₽ · '+details;
+      }),
+      ...tasks.map(t=>operationNames[t.operation]+' · '+
+        short(t.title || ctx.tasks.find(x=>x.id===t.itemId)?.title,80)+
+        (t.dueDate ? ' на '+date(Date.parse(t.dueDate)) : ''))
     ];
-    const clean = (text: string) => text.replace(/[\r\n\[\]<>]/g, ' ');
-    const content =
-      'По уведомлению из «' +
-      clean(n.app) +
-      '» от ' +
-      date(n.time) +
-      ' предлагаю изменения. ' +
-      clean(labels.join(', ')) +
-      '. Требуется подтверждение.';
-    await prisma.$transaction(async (tx) => {
+    const content=labels[0]+'. Подтвердите в чате.'+
+      (labels.length>1 ? ' Ещё: '+labels.slice(1).join(', ')+'.' : '')+
+      ' '+clean(n.app)+' · '+date(n.time);
+    const saved=await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+      if(await tx.generalAiMessage.findUnique({where:{monitoringEventKey:eventKey}}))return false;
+      const transfer=money[0]?.payload;
+      if(financeOnly && transfer?.kind==='TRANSFER' && candidate?.incoming!==undefined && prepared.length){
+        // Pair only opposite sides, once each. No raw bank text in the matching index.
+        const fingerprint=digest(JSON.stringify([userId,transfer.sourceAccountId,transfer.targetAccountId,transfer.amountMinor]));
+        if(await tx.notificationTransfer.findUnique({where:{counterpart:eventKey}}))return false;
+        const other=await tx.notificationTransfer.findFirst({
+          where:{userId,fingerprint,incoming:!candidate.incoming,counterpart:null,
+            postedAt:{gte:new Date(n.time-90000),lte:new Date(n.time+90000)}},
+          orderBy:{postedAt:'asc'}
+        });
+        if(other){
+          await tx.notificationTransfer.update({where:{eventKey:other.eventKey},data:{counterpart:eventKey}});
+          return false;
+        }
+        await tx.notificationTransfer.create({data:{eventKey,userId,fingerprint,incoming:candidate.incoming,postedAt:new Date(n.time)}});
+      }
       const msg = await tx.generalAiMessage.create({
         data: { userId, role: 'assistant', content, monitoringEventKey: eventKey, aiTaskProposalId: proposal?.id }
       });
@@ -364,8 +400,9 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
         });
       }
       await tx.systemNotification.create({ data: { userId, eventKey, content: content.slice(0, 450) } });
+      return true;
     });
-    proposals += tasks.length + prepared.length;
+    if(saved)proposals += tasks.length + prepared.length;
   }
   await prisma.notificationAnalysis.update({ where: { id: requestId }, data: { finished: true } });
   console.info('[Android notices] completed',{...trace,actions:actions.length,proposals});

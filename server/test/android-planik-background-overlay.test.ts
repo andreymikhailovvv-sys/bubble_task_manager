@@ -72,7 +72,7 @@ test('System assistant has a distinct opt-in route without persistent capture',a
   assert.match(assistant,/setDisabledShowContext/);
   assert.doesNotMatch(assistant,/AudioRecord|MediaRecorder|startForegroundService|createAlwaysOnHotwordDetector/);
   assert.match(wake,/DisposableEffect\(accountId,systemEnabled,available,ready\)/);
-  assert.match(home,/clickable \{ planikSettings=true \}/);
+  assert.ok(home.includes("{ planikSettings=true }"));
   assert.match(home,/Назначить Планировыч ассистентом/);
   assert.match(voice,/native.start\(\)[\s\S]*?stage=VoiceRecordingStage.RECORDING\s+[\s\S]*?playVoiceInputStarted\(context\)/);
   assert.match(voice,/TONE_PROP_BEEP,110/);
@@ -160,9 +160,10 @@ test('Independent system and phrase opt-ins, smooth waveform and pause endpointe
   assert.match(wake,/DisposableEffect\(preferences, accountId\) \{[\s\S]*?accountId\?\.let \{ migrateWakeSettings\(preferences,it\) \}/);
   assert.doesNotMatch(wake,/remember\([^)]*\) \{[^\n]*migrateWakeSettings/);
   assert.match(wake,/mutableStateOf\(accountId != null && preferences.getBoolean\("enabled_" \+ accountId, false\) &&\s*preferences.getString\("mode_" \+ accountId,null\)!="system"\)/);
-  assert.match(home,/Switch\(checked=planikWake.systemEnabled/);
-  assert.match(home,/Switch\(checked=planikWake.enabled/);
-  assert.match(home,/Text\("Эй, Планик"\)\s+Text\("›"/);
+  assert.ok(home.includes("Switch(checked=wake.systemEnabled"));
+  assert.ok(home.includes("Switch(checked=wake.enabled"));
+  assert.doesNotMatch(home,/Switch\(checked=planikWake/);
+  assert.ok(home.includes('SettingsLink(Icons.Default.AutoAwesome,"Системный ассистент"'));
   assert.match(panel,/panel.doOnPreDraw/);
   assert.match(panel,/launchGlow.animate\(\)/);
   assert.match(panel,/postInvalidateOnAnimation\(\)/);

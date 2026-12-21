@@ -48,7 +48,8 @@ internal object NoticeArchive {
             it.getStringSet("financeApps",null)?.toSet()?:if(finance)legacy.toSet() else emptySet(),
             it.getString("guidance",null).orEmpty(),
             Json.decodeFromString<Map<String,ChatRule>>(it.getString("rules",null)?:"{}"),
-            Json.decodeFromString<Map<String,String>>(it.getString("accounts",null)?:"{}"))
+            Json.decodeFromString<Map<String,String>>(it.getString("accounts",null)?:"{}"),
+            it.getString("financeGuidance",null)?:it.getString("guidance",null).orEmpty())
     }
     fun granted(c: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -91,7 +92,12 @@ internal object NoticeArchive {
                 if(old.rules[pkg]!=next.rules[pkg])updateVisibility(c,pkg,next.rules[pkg])
             }
         }
-        prefs(c).edit().clear().putString("owner",next.owner).putBoolean("money",next.finance)
+        prefs(c).edit().apply {
+            if(old.owner!=next.owner || next.owner.isBlank()) clear()
+            if(old.financeApps!=next.financeApps || old.accounts!=next.accounts || !next.finance)remove("moneyReport")
+            if(old.taskApps!=next.taskApps || !next.tasks)remove("report")
+            if(!next.active)remove("received")
+        }.putString("owner",next.owner).putString("financeGuidance",next.financeGuidance).putBoolean("money",next.finance)
             .putBoolean("tasks",next.tasks).putStringSet("taskApps",next.taskApps)
             .putStringSet("financeApps",next.financeApps).putString("accounts",Json.encodeToString(next.accounts))
             .putString("guidance",next.guidance).putString("rules",Json.encodeToString(next.rules)).apply()
@@ -155,6 +161,11 @@ internal object NoticeArchive {
         received((if(money)"Найдено ₽ · " else "Получено от ")+label.take(60))
         if(money)WorkManager.getInstance(c).enqueueUniqueWork("$name-money",androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE,
             androidx.work.OneTimeWorkRequestBuilder<NoticeWorker>().addTag("money")
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .build())
+        if(tasks)WorkManager.getInstance(c).enqueueUniqueWork("$name-tasks",androidx.work.ExistingWorkPolicy.KEEP,
+            androidx.work.OneTimeWorkRequestBuilder<NoticeWorker>().addTag("tasks")
+                .setInitialDelay(2,TimeUnit.MINUTES)
                 .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
                 .build())
         db.execSQL("DELETE FROM notices WHERE rowid IN (SELECT rowid FROM notices ORDER BY rowid DESC LIMIT -1 OFFSET 4000)")
@@ -264,9 +275,31 @@ internal object NoticeArchive {
         if(settings==options(c))prefs(c).edit().putString(if(money)"moneyReport" else "report",stamp(System.currentTimeMillis())+" · "+message).apply()
     }
 
-    fun checkNow(c:Context){
-        WorkManager.getInstance(c).enqueueUniqueWork("$name-manual",androidx.work.ExistingWorkPolicy.KEEP,
-            androidx.work.OneTimeWorkRequestBuilder<NoticeWorker>().addTag("manual").build())
+    @Synchronized fun summary(c:Context,settings:NoticeOptions,money:Boolean):String {
+        if(settings!=options(c) || !granted(c))return "Проверьте доступ к уведомлениям"
+        val flag=if(money)"financeSent" else "sent"
+        val waiting=db(c).rawQuery("SELECT count(*) FROM notices WHERE hidden=0 AND $flag=0 AND posted>?",
+            arrayOf((System.currentTimeMillis()-week).toString())).use{it.moveToFirst();it.getInt(0)}
+        val last=prefs(c).getString(if(money)"moneyReport" else "report",null)
+        val state=when {
+            !connected->"Нет связи с Android. Проверьте доступ"
+            waiting>0 && last?.contains("Пауза")==true->last
+            waiting>0 && last?.contains("Идёт анализ")==true->"Идёт анализ"
+            waiting>0->"Ожидают проверки · $waiting"
+            else->"Анализ включён"
+        }
+        val detail=when {
+            last==state->"Ожидают проверки · $waiting"
+            last!=null->last
+            waiting==0->"Ждём первое уведомление"
+            else->"Проверим автоматически"
+        }
+        return "$state\n$detail"
+    }
+
+    fun checkNow(c:Context,money:Boolean){
+        WorkManager.getInstance(c).enqueueUniqueWork("$name-manual-$money",androidx.work.ExistingWorkPolicy.KEEP,
+            androidx.work.OneTimeWorkRequestBuilder<NoticeWorker>().addTag("manual").addTag(if(money)"money" else "tasks").build())
     }
 }
 
@@ -306,7 +339,7 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         processing.withLock {
             val settings=NoticeArchive.options(applicationContext)
             if(settings.active){
-                if(settings.finance)process(settings,true)
+                if(settings.finance && "tasks" !in tags)process(settings,true)
                 if(settings.tasks && "money" !in tags)process(settings,false)
             }
         }
@@ -316,46 +349,50 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         val c=applicationContext
         fun report(message:String)=NoticeArchive.report(c,settings,message,money)
         try {
-            val rows=NoticeArchive.read(c,settings,money=money)
-            if(rows.isEmpty()){
-                if("manual" in tags)report("Новых уведомлений для анализа нет")
-                return
+            repeat(3){batch->
+                val rows=NoticeArchive.read(c,settings,money=money)
+                if(rows.isEmpty()){
+                    if(batch==0 && "manual" in tags)report("Новых уведомлений для анализа нет")
+                    return
+                }
+                val repo=(c as PlanirovychApplication).repository
+                if(repo.establishSession().id!=settings.owner || settings!=NoticeArchive.options(c) ||
+                    !NoticeArchive.granted(c))return
+                currentCoroutineContext().ensureActive()
+                report("Идёт анализ · ${rows.size}")
+                val response=repo.analyzeNotices(buildJsonObject {
+                    put("owner",settings.owner);put("finance",money);put("tasks",!money)
+                    put("items",JsonArray(rows))
+                    settings.instructions(money).takeIf{it.isNotBlank()}?.let{put("guidance",it)}
+                })
+                check(response["ok"]?.jsonPrimitive?.booleanOrNull==true)
+                NoticeArchive.mark(c,settings,rows,money)
+                val count=response["analyzed"]?.jsonPrimitive?.intOrNull
+                val proposals=response["proposals"]?.jsonPrimitive?.intOrNull
+                if((proposals?:0)>0)ru.planirovych.app.notifications.AndroidNotificationDelivery.enqueueRefresh(c)
+                report(when{
+                    count==null->"Сервер подтвердил обработку · ${rows.size}"
+                    count==0->"Уведомления пропущены фильтром конфиденциальности"
+                    proposals==0->"Проверено · $count. Модель не предложила изменений"
+                    else->"Проверено · $count   Предложений в чате · $proposals"
+                })
+                if(rows.size<20)return
             }
-            val repo=(c as PlanirovychApplication).repository
-            if(repo.establishSession().id!=settings.owner || settings!=NoticeArchive.options(c) ||
-                !NoticeArchive.granted(c))return
-            currentCoroutineContext().ensureActive()
-            report("Идёт анализ · ${rows.size}")
-            val response=repo.analyzeNotices(buildJsonObject {
-                put("owner",settings.owner);put("finance",money);put("tasks",!money)
-                put("items",JsonArray(rows))
-                if(settings.guidance.isNotBlank())put("guidance",settings.guidance)
-            })
-            check(response["ok"]?.jsonPrimitive?.booleanOrNull==true)
-            NoticeArchive.mark(c,settings,rows,money)
-            val count=response["analyzed"]?.jsonPrimitive?.intOrNull
-            val proposals=response["proposals"]?.jsonPrimitive?.intOrNull
-            if((proposals?:0)>0)ru.planirovych.app.notifications.AndroidNotificationDelivery.enqueueRefresh(c)
-            report(when{
-                count==null->"Сервер подтвердил обработку · ${rows.size}"
-                count==0->"Уведомления пропущены фильтром конфиденциальности"
-                proposals==0->"Проверено · $count. Модель не предложила изменений"
-                else->"Проверено · $count   Предложений в чате · $proposals"
-            })
         } catch(e:CancellationException){throw e}
         catch(e:retrofit2.HttpException){
             Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
             report(when(e.code()){
                 401,403->"Проверьте вход в аккаунт и доступ к анализу"
-                409->"Пакет уже обрабатывается"
+                402->"Пауза · недостаточно ИИ-кредитов"
+                409->"Проверка уже идёт"
                 422->"Выберите доступный рублёвый счёт в настройках финансов"
-                429->"Достигнут лимит анализа за 24 часа"
-                else->"Ошибка сервера ${e.code()}. Очередь сохранена"
+                429->"Пауза · исчерпан лимит проверок за 24 часа"
+                else->"Сервер недоступен. Повторим позже"
             })
         }
         catch(e:Exception){
             Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
-            report("Не удалось обработать уведомления. Проверьте подключение и журнал ошибок")
+            report("Не удалось проверить. Повторим позже")
         }
     }
 }
