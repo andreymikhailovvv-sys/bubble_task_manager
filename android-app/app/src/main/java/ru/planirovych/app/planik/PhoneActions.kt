@@ -35,8 +35,9 @@ internal object PhoneActions {
     private fun intent(c:Context,cmd:PhoneCommand):Intent=when(cmd){
         is PhoneCommand.App->launcher(c,cmd.name)
         is PhoneCommand.Alarm->Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI,true)
             .putExtra(AlarmClock.EXTRA_HOUR,cmd.hour).putExtra(AlarmClock.EXTRA_MINUTES,cmd.minute)
-        is PhoneCommand.Timer->Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,cmd.seconds)
+        is PhoneCommand.Timer->Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_SKIP_UI,true).putExtra(AlarmClock.EXTRA_LENGTH,cmd.seconds)
         is PhoneCommand.Calendar->Intent(Intent.ACTION_VIEW,CalendarContract.CONTENT_URI.buildUpon()
             .appendPath("time").appendPath(System.currentTimeMillis().toString()).build())
         is PhoneCommand.Event->{
@@ -93,7 +94,7 @@ internal object PhoneActions {
         }
     }
 
-    fun invoke(c:Context,owner:String,args:JsonObject,queue:MutableList<JsonObject>):JsonObject {
+    fun invoke(c:Context,owner:String,args:JsonObject,queue:MutableList<JsonObject>,archive:ArchiveWindow,launched:MutableSet<String>):JsonObject {
         return try {
             check(unlocked(c)){"Разблокируйте телефон."}
             fun time(key:String,default:Long)=args.field(key).takeIf{it.isNotEmpty()}?.let{
@@ -104,12 +105,19 @@ internal object PhoneActions {
                 when(args.field("kind")){
                     "notification_status","notifications"->{
                         val settings=NoticeArchive.options(c)
-                        put("status",NoticeArchive.status(c,owner))
-                        if(args.field("kind")=="notifications"){
+                        if(args.field("kind")=="notification_status")put("status",NoticeArchive.status(c,owner))
+                        else {
                             check(settings.owner==owner && settings.active && NoticeArchive.granted(c)){"Нет доступа к архиву уведомлений."}
                             val terms=query.split(' ').filter{it.isNotBlank()}.take(6)
-                            put("items",JsonArray(NoticeArchive.read(c,settings,terms,time("start",0L),time("end",Long.MAX_VALUE))))
-                            put("limit",8)
+                            val from=time("start",0L)
+                            val until=time("end",Long.MAX_VALUE)
+                            require(from<until)
+                            val offset=args.field("offset").toIntOrNull()?:0
+                            val page=archive.page(settings,"$from/$until/$query",offset){
+                                NoticeArchive.read(c,settings,terms,from,until)
+                            }
+                            check(settings==NoticeArchive.options(c) && NoticeArchive.granted(c)){"Изменились настройки доступа."}
+                            page.forEach{(key,value)->put(key,value)}
                         }
                     }
                     "events"->{
@@ -132,10 +140,18 @@ internal object PhoneActions {
                     else->{
                         val command=decodePhoneAction(args)
                         check(enabled(c,owner,command.group)){"Категория выключена в настройках ассистента."}
-                        intent(c,command)
-                        check(queue.size<5){"За раз можно подготовить до пяти действий."}
-                        if(args !in queue)queue.add(args)
-                        put("status","Ожидает подтверждения пользователя")
+                        if(command.requiresConfirmation()){
+                            check(queue.size<5){"За раз можно подготовить до пяти действий."}
+                            if(args !in queue)queue.add(args)
+                            put("status","Ожидает подтверждения пользователя")
+                        }else{
+                            if(command.preview !in launched){
+                                val error=run(c,owner,command)
+                                if(error!=null)throw IllegalStateException(error)
+                                launched.add(command.preview)
+                            }
+                            put("status","Передано Android. Сохранение и выполнение системой не проверены")
+                        }
                     }
                 }
                 put("ok",true)

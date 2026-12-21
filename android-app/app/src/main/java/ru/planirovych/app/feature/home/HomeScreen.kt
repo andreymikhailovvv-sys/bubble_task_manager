@@ -1323,7 +1323,7 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                     Text(if(phone)"Свернуть" else "›")
                 }
                 if(phone){
-                    Text("Скажите своими словами в голосовом вводе или напишите в общем чате. Планик подготовит действие. Для звонков и SMS укажите номер. Звонок, отправку и сохранение события подтвердите в открывшемся приложении.",
+                    Text("Скажите своими словами в голосовом вводе или напишите в общем чате. Часы, календарь и приложения запускаются сразу. Для звонков и SMS укажите номер. Звонки, SMS и письма требуют подтверждения. Событие сохраните в календаре телефона.",
                         style=MaterialTheme.typography.bodySmall)
                     PhoneGroup.entries.forEach { group->
                         var enabled by remember(owner,group){mutableStateOf(PhoneActions.enabled(context,owner,group))}

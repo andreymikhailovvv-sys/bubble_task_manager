@@ -267,9 +267,12 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     ):JsonObject {
         val owner=deviceOwner?.takeIf{telegramRead==null}
         val actions=mutableListOf<JsonObject>()
+        val archive=ru.planirovych.app.planik.ArchiveWindow()
+        val launched=mutableSetOf<String>()
         val payload=buildJsonObject {
             if(owner!=null)put("androidDevice",buildJsonObject {
                 put("owner",owner)
+                put("version",2)
                 put("now",java.time.OffsetDateTime.now().toString())
                 put("groups",JsonArray(PhoneGroup.entries.filter{PhoneActions.enabled(context,owner,it)}.map{JsonPrimitive(it.name)}))
             })
@@ -313,7 +316,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
                     when(event.aiString("type")){
                         "android_tool"->{
                             check(owner!=null && owner==event.aiString("owner") && api.me().user.id==owner)
-                            val reply=PhoneActions.invoke(context,owner,event.getValue("args").jsonObject,actions)
+                            val reply=PhoneActions.invoke(context,owner,event.getValue("args").jsonObject,actions,archive,launched)
                             api.deviceResult(buildJsonObject {
                                 put("owner",owner);put("id",event.aiString("id"));put("result",reply)
                             })

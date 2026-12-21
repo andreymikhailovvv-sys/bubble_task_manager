@@ -54,3 +54,29 @@ test('calendar results reach the next model round before the task proposal',asyn
   assert.equal(result.answer,'Подтвердите изменение');
   assert.deepEqual(calls,['android_device','task_actions']);
 });
+
+test('archive automatically fetches all 44 matches without confusing them with pending work',async()=>{
+  const offsets:number[]=[];
+  const device=createDeviceTools('me',{owner:'me',groups:[],version:2},event=>{
+    const {id,owner,args:{offset}}=event as {id:string;owner:string;args:{offset:number}};
+    offsets.push(offset);
+    const items=Array.from({length:Math.min(16,44-offset)},(_,i)=>offset+i);
+    acceptDeviceResult(owner,{id,owner,result:{ok:true,offset,found:44,loaded:offset+items.length,items}});
+  })!;
+  const result=await device.execute({kind:'notifications',target:'',offset:17});
+  assert.deepEqual(offsets,[0,16,32]);
+  assert.equal(result.complete,true);
+  assert.deepEqual(result.items,Array.from({length:44},(_,i)=>i));
+});
+
+test('large searches reduce completed pages and report partial coverage at budget limit',async()=>{
+  const device=createDeviceTools('me',{owner:'me',groups:[],version:2},event=>{
+    const {id,owner,args:{offset}}=event as {id:string;owner:string;args:{offset:number}};
+    acceptDeviceResult(owner,{id,owner,result:{ok:true,offset,found:10,loaded:offset+1,items:['a'.repeat(16000)]}});
+  })!;
+  let rounds=0;
+  const result=await device.execute({kind:'notifications'},async()=>++rounds===1?'первая часть':null);
+  assert.equal(result.complete,false);
+  assert.equal(result.loaded,8);
+  assert.deepEqual(result.summaries,['первая часть']);
+});

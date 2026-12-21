@@ -22,6 +22,7 @@ const provider: typeof openAiFetch = async (_, options) => {
   assert.equal(body.tools, undefined);
   const input = JSON.parse(body.input);
   assert.equal(input.items.length, 1);
+  assert.equal(input.guidance,"Учитывай покупки");
   const actions = [{ ...money, sourceAccountId: input.accounts[0].id }, task];
   return Response.json({
     status: 'completed',
@@ -35,6 +36,9 @@ const { validBatch, parseSuggestion, analyzeNotifications } =
 const batch = { owner: 'owner', finance: true, tasks: true, items: [notice] };
 test('rejects stale, repeated, wrong-owner and disabled inputs', () => {
   assert.equal(validBatch(batch, 'owner'), true);
+  assert.equal(validBatch({...batch,guidance:'x'.repeat(1500)}, 'owner'),true);
+  assert.equal(validBatch({...batch,guidance:'x'.repeat(1501)}, 'owner'),false);
+  assert.equal(validBatch({...batch,guidance:42} as never, 'owner'),false);
   assert.equal(validBatch(batch, 'another'), false);
   assert.equal(validBatch({ ...batch, items: [notice, notice] }, 'owner'), false);
   assert.equal(validBatch({ ...batch, items: [{ ...notice, time: 0 }] }, 'owner'), false);
@@ -72,6 +76,7 @@ test(
       const body = {
         ...batch,
         owner: userId,
+        guidance: 'Учитывай покупки',
         items: [notice, { ...notice, id: 'b'.repeat(64), text: 'Код подтверждения 123456' }]
       };
       assert.deepEqual(await analyzeNotifications(userId, body, provider), { status: 200, analyzed: 1, proposals: 2 });

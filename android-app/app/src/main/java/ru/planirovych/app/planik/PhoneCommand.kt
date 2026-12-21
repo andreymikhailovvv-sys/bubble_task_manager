@@ -59,3 +59,8 @@ internal fun decodePhoneAction(args:JsonObject):PhoneCommand {
 internal fun JsonObject.phoneCommands()=(this["androidActions"] as? JsonArray).orEmpty().mapNotNull{
     runCatching{decodePhoneAction(it.jsonObject)}.getOrNull()
 }
+
+internal fun PhoneCommand.requiresConfirmation()=when(group){
+    PhoneGroup.CLOCK,PhoneGroup.APPS,PhoneGroup.CALENDAR->false
+    PhoneGroup.PHONE,PhoneGroup.EMAIL->true
+}
