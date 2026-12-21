@@ -6,9 +6,9 @@ import kotlinx.serialization.json.*
 
 class NoticeArchiveTest {
     @Test fun requiresExplicitOptIn(){
-        val basic=NoticeOptions(owner="owner",apps=setOf("bank"))
+        val basic=NoticeOptions(owner="owner",taskApps=setOf("bank"),financeApps=setOf("bank"))
         assertFalse(basic.active)
-        assertFalse(basic.copy(tasks=true,apps=emptySet()).active)
+        assertFalse(basic.copy(tasks=true,taskApps=emptySet()).active)
         assertFalse(basic.copy(owner="",finance=true).active)
         assertTrue(basic.copy(finance=true).active)
         assertTrue(basic.copy(tasks=true).active)
@@ -34,7 +34,7 @@ class NoticeArchiveTest {
 
     @Test fun searchSnapshotStaysStableAndChecksSettings(){
         val archive=ArchiveWindow()
-        val settings=NoticeOptions("owner",true,apps=setOf("bank"))
+        val settings=NoticeOptions("owner",true,taskApps=setOf("bank"),financeApps=setOf("bank"))
         val page=archive.page(settings,"query",0){
             List(44){buildJsonObject{put("time",it);put("app","Bank");put("text","x".repeat(600))}}
         }
@@ -44,5 +44,34 @@ class NoticeArchiveTest {
         assertTrue(runCatching{archive.page(settings.copy(owner="other"),"query",count){emptyList()}}.isFailure)
         val next=archive.page(settings,"query",count){error("should reuse the same snapshot")}
         assertEquals(44,next.getValue("loaded").jsonPrimitive.int)
+    }
+    @Test fun independentSourcesAndRubleSignals(){
+        val settings=NoticeOptions("owner",true,true,setOf("chat"),setOf("bank"))
+        assertTrue(settings.forTasks("chat"))
+        assertFalse(settings.forTasks("bank"))
+        assertFalse(settings.forFinance("chat","12 ₽"))
+        for(text in listOf("Покупка 123,40 ₽","20 руб.","1000рублей","Зачисление 25 RUB","10 р.")){
+            assertTrue(text,settings.forFinance("bank",text))
+        }
+        assertFalse(settings.forFinance("bank","Переписка о клубе"))
+        assertFalse(settings.forFinance("bank","рубашка"))
+        assertFalse(settings.copy(finance=false).forFinance("bank","100 ₽"))
+        val both=settings.copy(taskApps=setOf("bank"))
+        assertTrue(both.forFinance("bank","100₽") && both.forTasks("bank"))
+    }
+
+    @Test fun phoneBookUsesLocalReferences(){
+        val lookup=DeviceContacts()
+        val number="+79991234567"
+        val response=lookup.choices(listOf(ContactNumber("Оля",number),ContactNumber("Оля","+79990000001")))
+        assertTrue(response.getValue("clarify").jsonPrimitive.boolean)
+        assertFalse(response.toString().contains(number))
+        val ref=response.getValue("matches").jsonArray.first().jsonObject.field("ref")
+        val args=buildJsonObject{put("target",ref);put("kind","sms");put("text","Я еду")}
+        val command=decodePhoneAction(lookup.resolve(args)) as PhoneCommand.Sms
+        assertEquals(number,command.number)
+        assertTrue(command.preview.contains("Оля"))
+        assertTrue(command.requiresConfirmation())
+        assertTrue(runCatching{DeviceContacts().resolve(args)}.isFailure)
     }
 }

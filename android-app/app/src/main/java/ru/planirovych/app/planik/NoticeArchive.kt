@@ -28,25 +28,27 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import ru.planirovych.app.PlanirovychApplication
-
-internal data class NoticeOptions(val owner:String="",val finance:Boolean=false,val tasks:Boolean=false,
-    val apps:Set<String> = emptySet(),val guidance:String="",
-    val rules:Map<String,ChatRule> = emptyMap()) {
-    val active get()=owner.isNotBlank() && (finance||tasks) && apps.isNotEmpty()
-}
 
 internal object NoticeArchive {
     private const val name="notification-analysis"
     private const val week=604800000L
     private fun prefs(c:Context)=c.getSharedPreferences(name,Context.MODE_PRIVATE)
     fun options(c:Context)=prefs(c).let {
-        NoticeOptions(it.getString("owner",null).orEmpty(),it.getBoolean("money",false),
-            it.getBoolean("tasks",false),it.getStringSet("apps",null).orEmpty().toSet(),
-            it.getString("guidance",null).orEmpty(),Json.decodeFromString<Map<String,ChatRule>>(it.getString("rules",null)?:"{}"))
+        val finance=it.getBoolean("money",false)
+        val tasks=it.getBoolean("tasks",false)
+        // Migrate only the scopes the owner had explicitly enabled.
+        val legacy=it.getStringSet("apps",null).orEmpty()
+        NoticeOptions(it.getString("owner",null).orEmpty(),finance,tasks,
+            it.getStringSet("taskApps",null)?.toSet()?:if(tasks)legacy.toSet() else emptySet(),
+            it.getStringSet("financeApps",null)?.toSet()?:if(finance)legacy.toSet() else emptySet(),
+            it.getString("guidance",null).orEmpty(),
+            Json.decodeFromString<Map<String,ChatRule>>(it.getString("rules",null)?:"{}"),
+            Json.decodeFromString<Map<String,String>>(it.getString("accounts",null)?:"{}"))
     }
     fun granted(c: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -60,11 +62,15 @@ internal object NoticeArchive {
 
     private var helper:SQLiteOpenHelper?=null
     private fun db(c:Context):SQLiteDatabase {
-        if(helper==null)helper=object:SQLiteOpenHelper(c.applicationContext,name,null,2){
+        if(helper==null)helper=object:SQLiteOpenHelper(c.applicationContext,name,null,3){
             override fun onCreate(db:SQLiteDatabase){
-                db.execSQL("CREATE TABLE notices(id TEXT PRIMARY KEY, pkg TEXT, posted INTEGER, body BLOB, sent INTEGER DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)")
+                db.execSQL("CREATE TABLE notices(id TEXT PRIMARY KEY, pkg TEXT, posted INTEGER, body BLOB, sent INTEGER DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, financeSent INTEGER NOT NULL DEFAULT 1)")
             }
             override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
+                if(oldVersion<3){
+                    db.execSQL("ALTER TABLE notices ADD COLUMN financeSent INTEGER NOT NULL DEFAULT 1")
+                    db.execSQL("UPDATE notices SET financeSent=sent")
+                }
                 if(oldVersion<2)db.execSQL("ALTER TABLE notices ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
             }
         }
@@ -80,11 +86,14 @@ internal object NoticeArchive {
         else (old.apps-next.apps).forEach { db(c).delete("notices","pkg=?",arrayOf(it)) }
         if(next.active && old.owner==next.owner){
             next.apps.forEach { pkg->
+                if(!next.forTasks(pkg))db(c).execSQL("UPDATE notices SET sent=1 WHERE pkg=?",arrayOf(pkg))
+                if(!next.finance || pkg !in next.financeApps)db(c).execSQL("UPDATE notices SET financeSent=1 WHERE pkg=?",arrayOf(pkg))
                 if(old.rules[pkg]!=next.rules[pkg])updateVisibility(c,pkg,next.rules[pkg])
             }
         }
         prefs(c).edit().clear().putString("owner",next.owner).putBoolean("money",next.finance)
-            .putBoolean("tasks",next.tasks).putStringSet("apps",next.apps)
+            .putBoolean("tasks",next.tasks).putStringSet("taskApps",next.taskApps)
+            .putStringSet("financeApps",next.financeApps).putString("accounts",Json.encodeToString(next.accounts))
             .putString("guidance",next.guidance).putString("rules",Json.encodeToString(next.rules)).apply()
         if(next.active && (!old.active || old.owner!=next.owner))work.enqueueUniquePeriodicWork(name,ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<NoticeWorker>(15,TimeUnit.MINUTES)
@@ -112,11 +121,15 @@ internal object NoticeArchive {
         if(posted.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY!=0 ||
             n.category in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_PROGRESS,Notification.CATEGORY_TRANSPORT))return received("Служебное уведомление пропущено")
         if(settings.rules[pkg]?.accepts(chat)==false)return
-        val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.takeIf{it.isNotBlank()}
-            ?:n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        val body=listOf(Notification.EXTRA_BIG_TEXT,Notification.EXTRA_TEXT)
+            .mapNotNull{n.extras.getCharSequence(it)?.toString()?.trim()}.filter{it.isNotBlank()}
+            .distinct().let{parts->parts.filter{part->parts.none{other->part!=other && part in other}}.joinToString(" ")}
         val title=n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text=listOf(chat.title,title,body).distinct().joinToString(" ").trim()
-        if(body.isBlank())return received("Уведомление без текста пропущено")
+        val money=settings.forFinance(pkg,text.take(600))
+        val tasks=settings.forTasks(pkg)
+        if(!money && !tasks)return received("Нет суммы в рублях")
+        if(body.isBlank() && !money)return received("Уведомление без текста пропущено")
         if(sensitive.containsMatchIn(text) || sensitive.containsMatchIn(body))return received("Пропущено фильтром конфиденциальности")
         val label=runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault(pkg)
         val time=posted.postTime
@@ -134,8 +147,16 @@ internal object NoticeArchive {
             iv+doFinal(value.toString().toByteArray())
         }
         val db=db(c)
-        db.execSQL("INSERT OR IGNORE INTO notices(id,pkg,posted,body) VALUES(?,?,?,?)",arrayOf(id,pkg,time,encrypted))
-        received("Получено от "+label.take(60))
+        val values=android.content.ContentValues().apply{
+            put("id",id);put("pkg",pkg);put("posted",time);put("body",encrypted)
+            put("sent",if(tasks)0 else 1);put("financeSent",if(money)0 else 1)
+        }
+        if(db.insertWithOnConflict("notices",null,values,SQLiteDatabase.CONFLICT_IGNORE)==-1L)return
+        received((if(money)"Найдено ₽ · " else "Получено от ")+label.take(60))
+        if(money)WorkManager.getInstance(c).enqueueUniqueWork("$name-money",androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE,
+            androidx.work.OneTimeWorkRequestBuilder<NoticeWorker>().addTag("money")
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .build())
         db.execSQL("DELETE FROM notices WHERE rowid IN (SELECT rowid FROM notices ORDER BY rowid DESC LIMIT -1 OFFSET 4000)")
     }
 
@@ -180,28 +201,42 @@ internal object NoticeArchive {
         return found.values.toList()
     }
 
-    @Synchronized fun read(c:Context,settings:NoticeOptions,terms:List<String>?=null,from:Long=0L,until:Long=Long.MAX_VALUE):List<JsonObject>{
+    @Synchronized fun read(c:Context,settings:NoticeOptions,terms:List<String>?=null,from:Long=0L,until:Long=Long.MAX_VALUE,money:Boolean=false):List<JsonObject>{
         if(!settings.active || settings!=options(c))return emptyList()
         if(!granted(c)){configure(c,NoticeOptions());return emptyList()}
         val db=db(c)
         db.delete("notices","posted<=?",arrayOf((System.currentTimeMillis()-week).toString()))
-        val clause=if(terms==null)"WHERE hidden=0 AND sent=0 ORDER BY posted LIMIT 20" else "WHERE hidden=0 AND posted>=? AND posted<? ORDER BY posted DESC,rowid DESC"
+        val flag=if(money)"financeSent" else "sent"
+        val ignored=mutableListOf<String>()
+        val clause=if(terms==null)"WHERE hidden=0 AND $flag=0 ORDER BY posted" else "WHERE hidden=0 AND posted>=? AND posted<? ORDER BY posted DESC,rowid DESC"
         val rows=mutableListOf<JsonObject>()
-        db.rawQuery("SELECT body,pkg FROM notices $clause",if(terms==null)null else arrayOf(from.toString(),until.toString())).use { cursor->
+        db.rawQuery("SELECT body,pkg,id FROM notices $clause",if(terms==null)null else arrayOf(from.toString(),until.toString())).use { cursor->
             while(cursor.moveToNext()){
                 val pkg=cursor.getString(1)
+                if(terms==null && (if(money)!settings.finance || pkg !in settings.financeApps else !settings.forTasks(pkg))){
+                    ignored.add(cursor.getString(2));continue
+                }
                 if(pkg !in settings.apps)continue
                 val entry=runCatching{decrypt(cursor.getBlob(0))}.getOrNull()?:continue
                 val rule=settings.rules[pkg]
                 if(rule!=null && entry.conversationInfo()?.let(rule::accepts)!=true)continue
                 val line=entry.field("app")+" "+entry.field("text")
-                if(terms==null || matchesNotice(line,terms))rows.add(JsonObject(entry-"chat"))
+                if(terms==null && money && !settings.forFinance(pkg,entry.field("text"))){
+                    ignored.add(cursor.getString(2));continue
+                }
+                if(terms==null || matchesNotice(line,terms)){
+                    val account=if(money)settings.accounts[pkg] else null
+                    rows.add(JsonObject((entry-"chat")+if(account==null)emptyMap() else mapOf("accountId" to JsonPrimitive(account))))
+                }
+                if(terms==null && rows.size>=20)break
             }
         }
+        ignored.forEach{db.execSQL("UPDATE notices SET $flag=1 WHERE id=?",arrayOf(it))}
         return rows
     }
-    @Synchronized fun mark(c:Context,settings:NoticeOptions,rows:List<JsonObject>){
-        if(options(c)==settings)rows.forEach { db(c).execSQL("UPDATE notices SET sent=1 WHERE id=?",arrayOf(it.getValue("id").jsonPrimitive.content)) }
+    @Synchronized fun mark(c:Context,settings:NoticeOptions,rows:List<JsonObject>,money:Boolean){
+        val flag=if(money)"financeSent" else "sent"
+        if(options(c)==settings)rows.forEach { db(c).execSQL("UPDATE notices SET $flag=1 WHERE id=?",arrayOf(it.getValue("id").jsonPrimitive.content)) }
     }
     @Volatile var connected=false
     private fun stamp(time:Long)=java.text.SimpleDateFormat("dd.MM HH:mm",java.util.Locale.getDefault())
@@ -212,18 +247,21 @@ internal object NoticeArchive {
         if(!granted(c))return "Нет доступа Android к уведомлениям"
         if(settings.owner!=owner || !settings.active)return "Выберите приложения и включите хотя бы один вид анализа"
         val since=(System.currentTimeMillis()-week).toString()
-        return db(c).rawQuery("SELECT count(*),sum(1-sent),max(posted) FROM notices WHERE hidden=0 AND posted>?",arrayOf(since)).use {
+        return db(c).rawQuery("SELECT count(*),sum(1-sent),max(posted),sum(1-financeSent) FROM notices WHERE hidden=0 AND posted>?",arrayOf(since)).use {
             it.moveToFirst()
             val listener=if(connected)"Служба подключена" else "Служба не подключена. Проверьте доступ Android"
             val last=if(it.isNull(2))"Пока нет подходящих уведомлений" else "Последнее уведомление · "+stamp(it.getLong(2))
             val received=prefs(c).getString("received",null)?.let{line->"\n$line"}.orEmpty()
-            val report=prefs(c).getString("report",null)?:"Анализ ещё не запускался"
-            "$listener\nЗа 7 дней · ${it.getInt(0)}   Ждут фонового анализа · ${it.getInt(1)}\n$last$received\n$report"
+            val report=listOfNotNull(
+                if(settings.tasks)"Задачи · ждут ${it.getInt(1)}\n"+prefs(c).getString("report","Проверки ещё не было") else null,
+                if(settings.finance)"Финансы · ждут ${it.getInt(3)}\n"+prefs(c).getString("moneyReport","Проверки ещё не было") else null
+            ).joinToString("\n")
+            "$listener\nЗа 7 дней · ${it.getInt(0)}\n$last$received\n$report"
         }
     }
 
-    @Synchronized fun report(c:Context,settings:NoticeOptions,message:String){
-        if(settings==options(c))prefs(c).edit().putString("report",stamp(System.currentTimeMillis())+" · "+message).apply()
+    @Synchronized fun report(c:Context,settings:NoticeOptions,message:String,money:Boolean=false){
+        if(settings==options(c))prefs(c).edit().putString(if(money)"moneyReport" else "report",stamp(System.currentTimeMillis())+" · "+message).apply()
     }
 
     fun checkNow(c:Context){
@@ -263,39 +301,54 @@ class PlanikNoticeListener:NotificationListenerService(){
 }
 
 class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
+    companion object {private val processing=kotlinx.coroutines.sync.Mutex()}
     override suspend fun doWork():Result=withContext(Dispatchers.IO){
+        processing.withLock {
+            val settings=NoticeArchive.options(applicationContext)
+            if(settings.active){
+                if(settings.finance)process(settings,true)
+                if(settings.tasks && "money" !in tags)process(settings,false)
+            }
+        }
+        Result.success()
+    }
+    private suspend fun process(settings:NoticeOptions,money:Boolean){
         val c=applicationContext
-        val settings=NoticeArchive.options(c)
-        fun report(message:String)=NoticeArchive.report(c,settings,message)
-        if(!settings.active)return@withContext Result.success()
+        fun report(message:String)=NoticeArchive.report(c,settings,message,money)
         try {
-            val rows=NoticeArchive.read(c,settings)
+            val rows=NoticeArchive.read(c,settings,money=money)
             if(rows.isEmpty()){
-                if(tags.contains("manual"))report("Новых уведомлений для анализа нет")
-                return@withContext Result.success()
+                if("manual" in tags)report("Новых уведомлений для анализа нет")
+                return
             }
             val repo=(c as PlanirovychApplication).repository
             if(repo.establishSession().id!=settings.owner || settings!=NoticeArchive.options(c) ||
-                !NoticeArchive.granted(c))return@withContext Result.success()
-            ensureActive()
+                !NoticeArchive.granted(c))return
+            currentCoroutineContext().ensureActive()
             report("Идёт анализ · ${rows.size}")
             val response=repo.analyzeNotices(buildJsonObject {
-                put("owner",settings.owner);put("finance",settings.finance);put("tasks",settings.tasks)
+                put("owner",settings.owner);put("finance",money);put("tasks",!money)
                 put("items",JsonArray(rows))
                 if(settings.guidance.isNotBlank())put("guidance",settings.guidance)
             })
             check(response["ok"]?.jsonPrimitive?.booleanOrNull==true)
-            NoticeArchive.mark(c,settings,rows)
+            NoticeArchive.mark(c,settings,rows,money)
             val count=response["analyzed"]?.jsonPrimitive?.intOrNull
             val proposals=response["proposals"]?.jsonPrimitive?.intOrNull
-            report(if(count==null)"Сервер подтвердил обработку · ${rows.size}"
-                else "Проанализировано · $count   Предложений · $proposals")
+            if((proposals?:0)>0)ru.planirovych.app.notifications.AndroidNotificationDelivery.enqueueRefresh(c)
+            report(when{
+                count==null->"Сервер подтвердил обработку · ${rows.size}"
+                count==0->"Уведомления пропущены фильтром конфиденциальности"
+                proposals==0->"Проверено · $count. Модель не предложила изменений"
+                else->"Проверено · $count   Предложений в чате · $proposals"
+            })
         } catch(e:CancellationException){throw e}
         catch(e:retrofit2.HttpException){
             Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
             report(when(e.code()){
                 401,403->"Проверьте вход в аккаунт и доступ к анализу"
                 409->"Пакет уже обрабатывается"
+                422->"Выберите доступный рублёвый счёт в настройках финансов"
                 429->"Достигнут лимит анализа за 24 часа"
                 else->"Ошибка сервера ${e.code()}. Очередь сохранена"
             })
@@ -304,6 +357,5 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
             report("Не удалось обработать уведомления. Проверьте подключение и журнал ошибок")
         }
-        Result.success()
     }
 }

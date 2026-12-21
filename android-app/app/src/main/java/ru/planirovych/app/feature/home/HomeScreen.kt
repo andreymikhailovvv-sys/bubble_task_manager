@@ -1323,7 +1323,7 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                     Text(if(phone)"Свернуть" else "›")
                 }
                 if(phone){
-                    Text("Скажите своими словами в голосовом вводе или напишите в общем чате. Часы, календарь и приложения запускаются сразу. Для звонков и SMS укажите номер. Звонки, SMS и письма требуют подтверждения. Событие сохраните в календаре телефона.",
+                    Text("Скажите своими словами в голосовом вводе или напишите в общем чате. Часы, календарь и приложения запускаются сразу. Для звонков и SMS можно назвать контакт или номер. Звонки, SMS и письма требуют подтверждения. Событие сохраните в календаре телефона.",
                         style=MaterialTheme.typography.bodySmall)
                     PhoneGroup.entries.forEach { group->
                         var enabled by remember(owner,group){mutableStateOf(PhoneActions.enabled(context,owner,group))}
@@ -1341,6 +1341,17 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                             }
                         }
                     }
+                    var contactsGranted by remember{mutableStateOf(ru.planirovych.app.planik.DeviceContacts.granted(context))}
+                    val contactsPermission=androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){contactsGranted=it}
+                    androidx.lifecycle.compose.LifecycleResumeEffect(owner){
+                        contactsGranted=ru.planirovych.app.planik.DeviceContacts.granted(context)
+                        onPauseOrDispose {}
+                    }
+                    Text("Поиск по имени выполняется на телефоне. Модель получает имена совпавших контактов и последние три цифры номеров.",style=MaterialTheme.typography.bodySmall)
+                    if(!contactsGranted)OutlinedButton(onClick={contactsPermission.launch(android.Manifest.permission.READ_CONTACTS)}){
+                        Text("Разрешить поиск по контактам")
+                    } else Text("Поиск по контактам разрешён",style=MaterialTheme.typography.bodySmall)
                     var granted by remember{mutableStateOf(PhoneActions.calendarAccess(context))}
                     val permission=androidx.activity.compose.rememberLauncherForActivityResult(
                         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){granted=it}

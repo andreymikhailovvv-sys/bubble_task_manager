@@ -19,6 +19,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
+import ru.planirovych.app.PlanirovychApplication
 
 @Composable
 private fun NoticeOption(title:String,checked:Boolean,subtitle:String?=null,change:(Boolean)->Unit){
@@ -56,7 +58,7 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
     val scope=rememberCoroutineScope()
     var saving by remember(owner){mutableStateOf(false)}
     var failure by remember(owner){mutableStateOf(false)}
-    var query by remember {mutableStateOf("")}
+    var section by remember(owner){mutableStateOf<Boolean?>(null)}
     var apps by remember {mutableStateOf(emptyList<Pair<String,String>>())}
     fun save(next:NoticeOptions){
         if(saving)return
@@ -73,12 +75,15 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
             finally{saving=false}
         }
     }
+    section?.let{money->
+        NoticeSources(owner,money,options,apps,saving,failure,{section=null},{source=it}){save(it)}
+    }
     if(editing){
         var draft by remember(owner){mutableStateOf(options.guidance)}
         AlertDialog(onDismissRequest={if(!saving)editing=false},
             title={Text("Инструкции для ИИ")},
             text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Как отбирать задачи, события и операции при фоновой проверке? Правила отправляются модели вместе с новыми уведомлениями. Для сброса очистите поле и сохраните.",style=MaterialTheme.typography.bodySmall)
+                Text("По умолчанию ИИ предлагает задачи, встречи, напоминания и состоявшиеся операции. Здесь можно уточнить правила. Пустое поле оставляет базовые инструкции.",style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(draft,{if(it.length<=1500)draft=it},Modifier.fillMaxWidth(),minLines=3,maxLines=6,
                     placeholder={Text("Предлагай задачи только при явной договорённости. Не учитывай переводы между моими счетами.")},
                     supportingText={Text("${draft.length} / 1500")})
@@ -137,28 +142,22 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
                         Column(Modifier.fillMaxWidth().padding(12.dp)){
                             Text("Состояние анализа",style=MaterialTheme.typography.titleMedium)
                             Text(status,style=MaterialTheme.typography.bodyMedium)
-                            Text("Фоновая проверка примерно каждые 15 минут, до 20 новых записей за раз. Предложения появятся в чате.",style=MaterialTheme.typography.bodySmall)
+                            Text("Банковские уведомления с ₽ проверяются отдельно при поступлении. Остальные — примерно каждые 15 минут. Карточки появятся в чате и потребуют подтверждения.",style=MaterialTheme.typography.bodySmall)
                             TextButton(onClick={NoticeArchive.checkNow(c);status="Проверка запрошена"}){
                                 Text("Проверить сейчас")
                             }
                         }
                     }
                 }
-                item {NoticeOption("Учёт финансов",options.finance){save(options.copy(finance=it))}}
-                item {NoticeOption("Задачи и события",options.tasks){save(options.copy(tasks=it))}}
-                item {
-                    Text("Приложения · "+options.apps.size,style=MaterialTheme.typography.titleMedium)
-                    Text("Обе функции используют этот список. Отключите обе, чтобы очистить архив. По запросу модель получает совпадения из архива за выбранный период. Большие выборки могут расходовать больше кредитов. Ответ остаётся в чате.",style=MaterialTheme.typography.bodySmall)
-                }
-                item {OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})}
-                items(apps.filter{it.second.contains(query,true)||it.first.contains(query,true)},key={it.first}){(pkg,label)->
-                    NoticeOption(label,pkg in options.apps,pkg){checked->
-                        save(options.copy(apps=if(checked)options.apps+pkg else options.apps-pkg))
-                    }
-                    if(pkg in options.apps)TextButton(onClick={source=pkg to label},enabled=!saving){
-                        Text(if(pkg in options.rules)"Фильтр переписок настроен  ›" else "Выбрать переписки  ›")
+                items(listOf(false,true)){money->
+                    val active=if(money)options.finance else options.tasks
+                    val count=if(money)options.financeApps.size else options.taskApps.size
+                    OutlinedButton(onClick={section=money},enabled=!saving,modifier=Modifier.fillMaxWidth()){
+                        Text(if(money)"Финансовые операции" else "Задачи и уведомления",Modifier.weight(1f))
+                        Text(if(active)"Приложений · $count  ›" else "Выкл.  ›")
                     }
                 }
+                item {Text("У каждого раздела свой список приложений. Фильтр переписок действует в обоих разделах. Если отключить оба раздела, архив очистится.",style=MaterialTheme.typography.bodySmall)}
             }
         }
     }
@@ -216,4 +215,75 @@ private fun ChatRuleDialog(owner:String,pkg:String,label:String,initial:ChatRule
         }},
         dismissButton={TextButton(enabled=!saving,onClick=close){Text("Отмена")}},
         confirmButton={Button(enabled=!saving,onClick={save(rule)}){Text("Сохранить")}})
+}
+
+@Composable
+private fun NoticeSources(owner:String,money:Boolean,options:NoticeOptions,apps:List<Pair<String,String>>,
+                          saving:Boolean,failure:Boolean,close:()->Unit,chats:(Pair<String,String>)->Unit,
+                          save:(NoticeOptions)->Unit){
+    val c=LocalContext.current
+    val enabled=if(money)options.finance else options.tasks
+    val selected=if(money)options.financeApps else options.taskApps
+    var query by remember(money){mutableStateOf("")}
+    var accounts by remember(owner){mutableStateOf<List<Pair<String,String>>?>(null)}
+    var accountError by remember(owner){mutableStateOf(false)}
+    var pick by remember(owner){mutableStateOf<String?>(null)}
+    LaunchedEffect(money,owner){
+        if(money){
+            try{
+                val repo=(c.applicationContext as PlanirovychApplication).repository
+                check(repo.establishSession().id==owner)
+                accounts=repo.economicProposalOptions()["accounts"]?.jsonArray.orEmpty()
+                    .map{it.jsonObject}.filter{it.field("currency")=="RUB"}.map{it.field("id") to it.field("name")}
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){accountError=true}
+        }
+    }
+    AlertDialog(onDismissRequest={if(!saving)close()},
+        title={Text(if(money)"Финансовые операции" else "Задачи и уведомления")},
+        text={LazyColumn(Modifier.fillMaxWidth().heightIn(max=530.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            item {
+                NoticeOption(if(money)"Искать операции" else "Анализировать уведомления",enabled){
+                    save(if(money)options.copy(finance=it) else options.copy(tasks=it))
+                }
+                Text(if(money)"Выберите банки и при необходимости укажите счёт. ИИ проверит сообщения с ₽, руб. или RUB. В режиме «Авто» используется подходящий рублёвый счёт, при сомнении — основной или первый. Проверьте его на карточке."
+                    else "Выберите приложения для архива и предложений задач, встреч и напоминаний. Настройки банков находятся отдельно.",
+                    Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodySmall)
+                if(money && accountError)Text("Не удалось загрузить счета. Откройте раздел ещё раз.")
+                if(money && accounts?.isEmpty()==true)Text("Создайте рублёвый счёт в Экономыче.",color=MaterialTheme.colorScheme.error)
+                if(enabled && selected.isEmpty())Text("Выберите хотя бы одно приложение.")
+                if(!enabled)Text("Сейчас раздел выключен.")
+                if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
+                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})
+            }
+            items(apps.filter{it.second.contains(query,true)||it.first.contains(query,true)},key={it.first}){(pkg,label)->
+                NoticeOption(label,pkg in selected,pkg){checked->
+                    val next=if(checked)selected+pkg else selected-pkg
+                    save(if(money)options.copy(financeApps=next,accounts=if(checked)options.accounts else options.accounts-pkg)
+                        else options.copy(taskApps=next))
+                }
+                if(pkg in selected){
+                    if(money){
+                        val id=options.accounts[pkg]
+                        val title=if(id==null)"Авто" else accounts?.find{it.first==id}?.second?:"Проверьте счёт"
+                        TextButton(onClick={pick=pkg},enabled=!saving){Text("Счёт · $title  ›")}
+                    }
+                    TextButton(onClick={chats(pkg to label)},enabled=!saving){
+                        Text(if(pkg in options.rules)"Фильтр переписок настроен  ›" else "Выбрать переписки  ›")
+                    }
+                }
+            }
+        }},
+        confirmButton={TextButton(enabled=!saving,onClick=close){Text("Готово")}})
+    pick?.let{pkg->
+        AlertDialog(onDismissRequest={pick=null},title={Text("Счёт для операций")},
+            text={LazyColumn(Modifier.heightIn(max=390.dp)){
+                items(listOf("" to "Авто")+accounts.orEmpty()){(id,label)->
+                    TextButton(enabled=!saving,onClick={
+                        save(options.copy(accounts=if(id.isEmpty())options.accounts-pkg else options.accounts+(pkg to id)))
+                        pick=null
+                    },modifier=Modifier.fillMaxWidth()){Text(label)}
+                }
+            }},confirmButton={TextButton(onClick={pick=null}){Text("Назад")}})
+    }
 }
