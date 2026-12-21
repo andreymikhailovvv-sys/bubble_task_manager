@@ -194,7 +194,7 @@ private fun ChatRuleDialog(owner:String,pkg:String,label:String,initial:ChatRule
                 NoticeOption("Только выбранные",rule.only){rule=rule.copy(only=it)}
                 Text(if(rule.only)"Разрешённые переписки" else "Исключённые переписки",
                     Modifier.padding(top=10.dp),style=MaterialTheme.typography.titleMedium)
-                Text("В списке только чаты из сохранённых уведомлений. При фильтрации из архива удалятся неподходящие записи и старые записи без данных о чате.",style=MaterialTheme.typography.bodySmall)
+                Text("В списке только чаты из сохранённых уведомлений. Фильтр скроет исключённые записи и записи без данных о чате. Новые исключённые сообщения не сохраняются.",style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(query,{query=it.take(160)},Modifier.fillMaxWidth(),singleLine=true,
                     label={Text("Поиск или точное название")})
                 if(query.isNotBlank() && rule.selected.none{it.title.equals(query.trim(),true) && it.id.isEmpty()}){

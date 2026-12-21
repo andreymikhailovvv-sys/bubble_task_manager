@@ -60,11 +60,13 @@ internal object NoticeArchive {
 
     private var helper:SQLiteOpenHelper?=null
     private fun db(c:Context):SQLiteDatabase {
-        if(helper==null)helper=object:SQLiteOpenHelper(c.applicationContext,name,null,1){
+        if(helper==null)helper=object:SQLiteOpenHelper(c.applicationContext,name,null,2){
             override fun onCreate(db:SQLiteDatabase){
-                db.execSQL("CREATE TABLE notices(id TEXT PRIMARY KEY, pkg TEXT, posted INTEGER, body BLOB, sent INTEGER DEFAULT 0)")
+                db.execSQL("CREATE TABLE notices(id TEXT PRIMARY KEY, pkg TEXT, posted INTEGER, body BLOB, sent INTEGER DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)")
             }
-            override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int)=Unit
+            override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
+                if(oldVersion<2)db.execSQL("ALTER TABLE notices ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+            }
         }
         return requireNotNull(helper).writableDatabase
     }
@@ -76,14 +78,14 @@ internal object NoticeArchive {
         if(!next.active)work.cancelUniqueWork(name)
         if(old.owner!=next.owner || !next.active)db(c).delete("notices",null,null)
         else (old.apps-next.apps).forEach { db(c).delete("notices","pkg=?",arrayOf(it)) }
+        if(next.active && old.owner==next.owner){
+            next.apps.forEach { pkg->
+                if(old.rules[pkg]!=next.rules[pkg])updateVisibility(c,pkg,next.rules[pkg])
+            }
+        }
         prefs(c).edit().clear().putString("owner",next.owner).putBoolean("money",next.finance)
             .putBoolean("tasks",next.tasks).putStringSet("apps",next.apps)
             .putString("guidance",next.guidance).putString("rules",Json.encodeToString(next.rules)).apply()
-        if(next.active && old.owner==next.owner){
-            next.rules.forEach { (pkg,rule)->
-                if(old.rules[pkg]!=rule)purgeBlocked(c,pkg,rule)
-            }
-        }
         if(next.active && (!old.active || old.owner!=next.owner))work.enqueueUniquePeriodicWork(name,ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<NoticeWorker>(15,TimeUnit.MINUTES)
                 .setInitialDelay(15,TimeUnit.MINUTES).build())
@@ -99,7 +101,7 @@ internal object NoticeArchive {
     }
     private fun cipher()=Cipher.getInstance("AES/GCM/NoPadding")
     private val sensitive=Regex("""одноразов|парол|\b(otp|pin|cvv|cvc|password|code|код|пин)\b|никому не сообщ|\d(?:[ -]?\d){12,18}|^\d{4,8}$""",RegexOption.IGNORE_CASE)
-    @Synchronized fun collect(c:Context,posted:StatusBarNotification,settings:NoticeOptions,channel:String?=null){
+    @Synchronized fun collect(c:Context,posted:StatusBarNotification,settings:NoticeOptions,chat:Conversation){
         if(!settings.active || settings!=options(c) || !granted(c))return
         val pkg=posted.packageName
         if(pkg==c.packageName || pkg !in settings.apps)return
@@ -109,7 +111,6 @@ internal object NoticeArchive {
         val n=posted.notification
         if(posted.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY!=0 ||
             n.category in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_PROGRESS,Notification.CATEGORY_TRANSPORT))return received("Служебное уведомление пропущено")
-        val chat=n.conversation().withChannel(channel)
         if(settings.rules[pkg]?.accepts(chat)==false)return
         val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.takeIf{it.isNotBlank()}
             ?:n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
@@ -146,18 +147,21 @@ internal object NoticeArchive {
 
     private fun JsonObject.conversationInfo()=get("chat")?.let{Json.decodeFromJsonElement<Conversation>(it)}
 
-    private fun purgeBlocked(c:Context,pkg:String,rule:ChatRule){
+    // Pre-filter archives have no chat identity. Hide those records until the user removes
+    // this source's filter. Preserve their original delivery state and seven-day expiry.
+    private fun updateVisibility(c:Context,pkg:String,rule:ChatRule?){
         val db=db(c)
         val blocked=mutableListOf<String>()
-        db.rawQuery("SELECT id,body FROM notices WHERE pkg=?",arrayOf(pkg)).use { cursor->
+        if(rule!=null)db.rawQuery("SELECT id,body FROM notices WHERE pkg=?",arrayOf(pkg)).use { cursor->
             while(cursor.moveToNext()){
-                val chat=decrypt(cursor.getBlob(1)).conversationInfo()
+                val chat=runCatching{decrypt(cursor.getBlob(1)).conversationInfo()}.getOrNull()
                 if(chat==null || !rule.accepts(chat))blocked.add(cursor.getString(0))
             }
         }
         db.beginTransaction()
         try {
-            blocked.forEach{db.delete("notices","id=?",arrayOf(it))}
+            db.execSQL("UPDATE notices SET hidden=0 WHERE pkg=?",arrayOf(pkg))
+            blocked.forEach{db.execSQL("UPDATE notices SET hidden=1 WHERE id=?",arrayOf(it))}
             db.setTransactionSuccessful()
         } finally {db.endTransaction()}
     }
@@ -169,7 +173,7 @@ internal object NoticeArchive {
         db(c).rawQuery("SELECT body FROM notices WHERE pkg=? AND posted>? ORDER BY posted DESC",
             arrayOf(pkg,(System.currentTimeMillis()-week).toString())).use { cursor->
             while(cursor.moveToNext()){
-                val chat=decrypt(cursor.getBlob(0)).conversationInfo()?:continue
+                val chat=runCatching{decrypt(cursor.getBlob(0)).conversationInfo()}.getOrNull()?:continue
                 if(chat.title.isNotBlank())found.putIfAbsent(chat.id.ifBlank{chat.title.lowercase()},chat)
             }
         }
@@ -181,13 +185,13 @@ internal object NoticeArchive {
         if(!granted(c)){configure(c,NoticeOptions());return emptyList()}
         val db=db(c)
         db.delete("notices","posted<=?",arrayOf((System.currentTimeMillis()-week).toString()))
-        val clause=if(terms==null)"WHERE sent=0 ORDER BY posted LIMIT 20" else "WHERE posted>=? AND posted<? ORDER BY posted DESC,rowid DESC"
+        val clause=if(terms==null)"WHERE hidden=0 AND sent=0 ORDER BY posted LIMIT 20" else "WHERE hidden=0 AND posted>=? AND posted<? ORDER BY posted DESC,rowid DESC"
         val rows=mutableListOf<JsonObject>()
         db.rawQuery("SELECT body,pkg FROM notices $clause",if(terms==null)null else arrayOf(from.toString(),until.toString())).use { cursor->
             while(cursor.moveToNext()){
                 val pkg=cursor.getString(1)
                 if(pkg !in settings.apps)continue
-                val entry=decrypt(cursor.getBlob(0))
+                val entry=runCatching{decrypt(cursor.getBlob(0))}.getOrNull()?:continue
                 val rule=settings.rules[pkg]
                 if(rule!=null && entry.conversationInfo()?.let(rule::accepts)!=true)continue
                 val line=entry.field("app")+" "+entry.field("text")
@@ -208,7 +212,7 @@ internal object NoticeArchive {
         if(!granted(c))return "Нет доступа Android к уведомлениям"
         if(settings.owner!=owner || !settings.active)return "Выберите приложения и включите хотя бы один вид анализа"
         val since=(System.currentTimeMillis()-week).toString()
-        return db(c).rawQuery("SELECT count(*),sum(1-sent),max(posted) FROM notices WHERE posted>?",arrayOf(since)).use {
+        return db(c).rawQuery("SELECT count(*),sum(1-sent),max(posted) FROM notices WHERE hidden=0 AND posted>?",arrayOf(since)).use {
             it.moveToFirst()
             val listener=if(connected)"Служба подключена" else "Служба не подключена. Проверьте доступ Android"
             val last=if(it.isNull(2))"Пока нет подходящих уведомлений" else "Последнее уведомление · "+stamp(it.getLong(2))
@@ -238,11 +242,22 @@ class PlanikNoticeListener:NotificationListenerService(){
         val settings=NoticeArchive.options(this)
         if(!settings.active || sbn.packageName !in settings.apps)return
         val ranking=NotificationListenerService.Ranking()
-        val channel=runCatching{if(currentRanking.getRanking(sbn.key,ranking))ranking.channel?.name?.toString() else null}.getOrNull()
-        scope.launch { runCatching{ NoticeArchive.collect(this@PlanikNoticeListener,sbn,settings,channel) }.onFailure{
+        val ranked=runCatching{currentRanking.getRanking(sbn.key,ranking)}.getOrDefault(false)
+        scope.launch {
+            runCatching{
+                val channel=if(ranked)ranking.channel else null
+                val shortcut=if(ranked && Build.VERSION.SDK_INT>=30)ranking.conversationShortcutInfo else null
+                val base=sbn.notification.conversation().withChannel(channel?.name?.toString())
+                val chat=base.copy(
+                    title=shortcut?.shortLabel?.toString()?.trim()?.takeIf{it.isNotBlank()}?.take(160)?:base.title,
+                    id=base.id.ifBlank{shortcut?.id?:if(Build.VERSION.SDK_INT>=30)channel?.conversationId.orEmpty() else ""}
+                )
+                NoticeArchive.collect(this@PlanikNoticeListener,sbn,settings,chat)
+            }.onFailure{
                 Diagnostics.record(Stage.NOTIFICATION_BATCH,it)
                 NoticeArchive.report(this@PlanikNoticeListener,settings,"Ошибка сохранения уведомления")
-            } }
+            }
+        }
     }
     override fun onDestroy(){NoticeArchive.connected=false;scope.cancel();super.onDestroy()}
 }
