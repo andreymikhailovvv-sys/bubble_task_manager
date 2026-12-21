@@ -102,6 +102,58 @@ export function parseSuggestion(raw: Record<string, unknown>, ctx: Context, noti
   return { task };
 }
 
+const objectSchema = (properties: Record<string, unknown>) => ({
+  type:'object', properties, required:Object.keys(properties), additionalProperties:false
+});
+
+function noticeFormat(tasks:boolean, finance:boolean) {
+  const nullable={type:['string','null']};
+  const index={type:'integer'};
+  const variants=[];
+  if(tasks) variants.push(objectSchema({
+    index,operation:{type:'string',enum:allowed},title:nullable,itemId:nullable,parentTaskId:nullable,dueDate:nullable
+  }));
+  if(finance) variants.push(objectSchema({
+    index,operation:{type:'string',enum:['money']},kind:{type:'string',enum:['INCOME','EXPENSE','TRANSFER']},
+    title:{type:'string'},amountMinor:{type:'string'},sourceAccountId:nullable,targetAccountId:nullable,category:nullable
+  }));
+  return {type:'json_schema',name:'notification_actions',strict:true,
+    schema:objectSchema({actions:{type:'array',items:variants.length===1 ? variants[0] : {anyOf:variants}}})};
+}
+
+// Never log the body or message: provider errors can echo the original notification.
+const safeField=(v:unknown)=>typeof v==='string' && /^[a-zA-Z_][a-zA-Z_.0-9[\]-]{0,80}$/.test(v)?v:undefined;
+
+async function requestAnalysis(provider:typeof openAiFetch, requestId:string, selected:string,
+  instructions:string, input:string, tasks:boolean, finance:boolean){
+  const signal=AbortSignal.timeout(60000);
+  for(const compatibility of [false,true]){
+    const model=compatibility?'gpt-6-luna':selected;
+    const response=await provider('https://api.openai.com/v1/responses',{
+      method:'POST',signal,
+      headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model,store:false,instructions,max_output_tokens:6000,
+        ...(compatibility?{}:{text:{format:noticeFormat(tasks,finance)}}),input
+      })
+    },{requestId,model});
+    if(response.ok)return {response,model};
+    const body=await response.json().catch(()=>null) as {error?:{code?:unknown;type?:unknown;param?:unknown}}|null;
+    const code=safeField(body?.error?.code);
+    const param=safeField(body?.error?.param);
+    const type=safeField(body?.error?.type);
+    const retry=!compatibility && (
+      (response.status===404 && model!=='gpt-6-luna') ||
+      (response.status===400 && (!code || ['invalid_request_error','unsupported_parameter','unsupported_value',
+        'invalid_json_schema','invalid_value','model_not_found'].includes(code)) &&
+        (!type || type==='invalid_request_error') && (!param || /^(input|model|text|reasoning|max_output_tokens)(\.|$)/.test(param)))
+    );
+    console.warn('[Android notices] provider rejected',{requestId,model,status:response.status,code,type,param,retry});
+    if(!retry)break;
+  }
+  throw Error('Provider unavailable');
+}
+
 async function classify(
   userId: string,
   requestId: string,
@@ -124,30 +176,14 @@ async function classify(
       ? 'Для каждой подтверждённой рублёвой покупки или списания предложи EXPENSE, для зачисления или возврата INCOME. Пропусти отклонённые платежи, запросы, лимиты, рекламу и сообщения только об остатке. Не путай сумму с балансом и кэшбэком. Перевод между двумя своими известными счетами — TRANSFER с targetAccountId. Укажи accountId уведомления как sourceAccountId, иначе выбери подходящий счёт, при сомнении первый из accounts. Из-за отсутствия привязки не пропускай операцию. Для покупки 123,45 ₽ пример JSON {"index":0,"operation":"money","kind":"EXPENSE","amountMinor":"12345","title":"Покупка","sourceAccountId":"ID из accounts"}. amountMinor — положительная сумма в копейках строкой. При отсутствии продавца используй краткое назначение.'
       : ''
   ].join(' ');
-  const response = await provider(
-    'https://api.openai.com/v1/responses',
-    {
-      method: 'POST',
-      signal: AbortSignal.timeout(45000),
-      headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        store: false,
-        instructions,
-        max_output_tokens: 2400,
-        reasoning: { effort: model.startsWith('gpt-5-') ? 'minimal' : 'low' },
-        text: { format: { type: 'json_object' } },
-        input: JSON.stringify({
-          zone,
-          guidance,
-          ...ctx,
-          items: items.map(({ app, text, time, accountId }, index) => ({ index, app, text, accountId, time: new Date(time) }))
-        })
-      })
-    },
-    { requestId, model }
-  );
-  if (!response.ok) throw Error('Provider unavailable');
+  const input=JSON.stringify({
+    responseFormat:'JSON',zone,guidance,...ctx,
+    items:items.map(({app,text,time,accountId},index)=>({index,app,text,accountId,time:new Date(time)}))
+  });
+  const resultCall=await requestAnalysis(provider,requestId,model,instructions+
+    ' Верни только JSON без Markdown. Для отсутствующих полей используй null, при отсутствии предложений {"actions":[]}.',
+    input,includeTasks,ctx.accounts.length>0);
+  const response=resultCall.response;
   const data = (await response.json()) as {
     id: string;
     usage: import('./ai-usage-metering.service.js').OpenAiUsage;
@@ -157,17 +193,20 @@ async function classify(
   await recordOpenAiUsageShadow({
     userId,
     requestId,
-    model,
+    model:resultCall.model,
     feature: 'android_notifications',
     usage: data.usage,
     openAiResponseId: data.id
   });
-  if (data.status !== 'completed') throw Error('Incomplete response');
+  if (data.status !== 'completed') {
+    console.warn('[Android notices] incomplete',{requestId,model:resultCall.model,status:safeField(data.status)});
+    throw Error('Incomplete response');
+  }
   const result = JSON.parse(
     data.output
       .flatMap((o) => o.content ?? [])
       .map((c) => c.text)
-      .join('')
+      .join('').trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')
   );
   if (!Array.isArray(result.actions)) throw Error('Invalid response');
   return result.actions.slice(0, 40) as Record<string, unknown>[];
@@ -196,7 +235,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       .sort()
       .join(',') + ':batch'
   );
-  // Reserve before GPT. Failed attempts also consume the rolling budget.
+  // Reserve in-flight calls. An HTTP rejection must not block pending notices
+  // for a day; a separate ceiling still bounds repeated failed requests.
   const requestId = randomUUID();
   const status = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
@@ -207,12 +247,26 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     });
     if (previous?.finished) return 200;
     if (previous && previous.createdAt.getTime() > Date.now() - 120000) return 409;
-    if ((await tx.notificationAnalysis.count({ where: { userId, batchKey:financeOnly?{startsWith:'money-notice:'}:{not:{startsWith:'money-notice:'}}, createdAt: { gt: new Date(Date.now() - day) } } })) >= 24)
-      return 429;
+    const recent=await tx.notificationAnalysis.findMany({
+      where:{userId,batchKey:financeOnly?{startsWith:'money-notice:'}:{not:{startsWith:'money-notice:'}},
+        createdAt:{gt:new Date(Date.now()-day)}},select:{id:true,finished:true,createdAt:true},take:120
+    });
+    if(recent.length>=120)return 429;
+    const expired=recent.filter(row=>!row.finished && row.createdAt.getTime()<=Date.now()-120000);
+    const charged=expired.length ? await tx.aiUsageEvent.findMany({
+      where:{userId,feature:'android_notifications',requestId:{in:expired.map(row=>row.id)}},
+      select:{requestId:true},distinct:['requestId']
+    }) : [];
+    if(recent.length-expired.length+charged.length>=24)return 429;
     await tx.notificationAnalysis.create({ data: { id: requestId, userId, batchKey } });
     return 201;
   });
-  if (status !== 201) return { status };
+  const trace={requestId,scope:financeOnly?'finance':b.finance?'mixed':'tasks',count:items.length};
+  if(status!==201){
+    console.info('[Android notices] skipped',{...trace,status});
+    return {status};
+  }
+  console.info('[Android notices] started',{...trace,model});
   const ctx = {
     accounts:accounts.filter((a,i)=>i<30 || items.some(n=>n.accountId===a.id)),
     tasks: b.tasks
@@ -314,5 +368,6 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     proposals += tasks.length + prepared.length;
   }
   await prisma.notificationAnalysis.update({ where: { id: requestId }, data: { finished: true } });
+  console.info('[Android notices] completed',{...trace,actions:actions.length,proposals});
   return { status: 200, analyzed: items.length, proposals };
 }
