@@ -157,3 +157,70 @@ test('same notice can produce independent pending chips with an exhausted task b
       await prisma.$disconnect();
     }
   });
+
+test('rejected nano request recovers via compatible Luna request, with a single pending card',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),economicAiAutoApply:true}});
+    try{
+      const account=await prisma.economicAccount.create({data:{userId,name:'Bank'}});
+      const body={...batch,owner:userId,tasks:false};
+      const requests:string[]=[];
+      const mock:typeof openAiFetch=async(_,options)=>{
+        const request=JSON.parse(String(options?.body));
+        requests.push(request.model);
+        assert.equal(request.store,false);
+        assert.equal(request.reasoning,undefined);
+        assert.equal(JSON.parse(request.input).responseFormat,'JSON');
+        if(requests.length===1){
+          assert.equal(request.text.format.type,'json_schema');
+          assert.equal(request.text.format.strict,true);
+          assert.deepEqual(request.text.format.schema.properties.actions.items.properties.operation.enum,['money']);
+          return Response.json({error:{type:'invalid_request_error',code:null,param:'input',message:'private'}},{status:400});
+        }
+        assert.equal(request.model,'gpt-6-luna');
+        assert.equal(request.text,undefined);
+        const actions=[{...money,sourceAccountId:account.id}];
+        return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:10,output_tokens:10,total_tokens:20},
+          output:[{content:[{text:JSON.stringify({actions})}]}]});
+      };
+      // The pre-fix server reserved these 24 calls even though the provider rejected them.
+      await prisma.notificationAnalysis.createMany({data:Array.from({length:24},()=>({
+        id:randomUUID(),batchKey:'money-notice:'+randomUUID(),userId,createdAt:new Date(Date.now()-600000)
+      }))});
+      assert.equal((await analyzeNotifications(userId,body,mock)).proposals,1);
+      assert.equal((await analyzeNotifications(userId,body,mock)).status,200);
+      assert.equal(requests.length,2);
+      const where={userId};
+      assert.equal(await prisma.generalAiMessage.count({where}),1);
+      assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'PENDING'}}),1);
+      assert.equal(await prisma.economicOperation.count({where}),0);
+      assert.equal((await prisma.aiUsageEvent.findFirstOrThrow({where})).model,'gpt-6-luna');
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });
+
+test('auth errors do not switch models or acknowledge the notification',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID()}});
+    try{
+      let calls=0;
+      const reject:typeof openAiFetch=async()=>{
+        calls++;
+        return Response.json({error:{code:'invalid_api_key'}},{status:401});
+      };
+      const body={...batch,finance:false,owner:userId};
+      await assert.rejects(analyzeNotifications(userId,body,reject),/Provider unavailable/);
+      assert.equal((await analyzeNotifications(userId,body,reject)).status,409);
+      assert.equal(calls,1);
+      assert.equal(await prisma.notificationAnalysis.count({where:{userId,finished:true}}),0);
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });
