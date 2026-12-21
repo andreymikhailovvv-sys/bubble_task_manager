@@ -125,9 +125,22 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     // Installation-local, one announcement for this feature release. No
     // microphone permission or assistant role is changed by the welcome.
     val releasePrefs=remember(context) { context.getSharedPreferences("android_release_announcements",android.content.Context.MODE_PRIVATE) }
-    var planikIntroPending by remember { mutableStateOf(!releasePrefs.getBoolean("android_release_1_0_27_seen",false)) }
+    val upgraded=remember(context) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            val info=context.packageManager.getPackageInfo(context.packageName,0)
+            info.lastUpdateTime>info.firstInstallTime
+        }.getOrElse { releasePrefs.contains("android_release_1_0_27_seen") }
+    }
+    var planikIntroPending by remember {
+        mutableStateOf(upgraded && !releasePrefs.getBoolean("android_release_1_0_39_seen",false))
+    }
+    LaunchedEffect(upgraded) {
+        // Fresh installations must not see this announcement after a later maintenance update.
+        if(!upgraded)releasePrefs.edit().putBoolean("android_release_1_0_39_seen",true).apply()
+    }
     fun dismissPlanikIntro() {
-        releasePrefs.edit().putBoolean("android_release_1_0_27_seen",true).apply()
+        releasePrefs.edit().putBoolean("android_release_1_0_39_seen",true).apply()
         planikIntroPending=false
     }
     var wardrobeOpen by remember(state.user?.id) { mutableStateOf(false) }
@@ -545,7 +558,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         notificationHabitId==null && notificationLoanId==null && notificationChatId==null &&
         !settings && !wardrobeOpen && !accountOpen && authMode==null &&
         openedTaskId==null && taskAiChatId==null && !voiceAwaiting && voiceError==null) {
-        PlanikVoiceReleaseIntro(onDismiss={dismissPlanikIntro()})
+        PlanikReleaseIntro(onDismiss={dismissPlanikIntro()},onSettings={dismissPlanikIntro();settings=true})
     }
 
     var editingReminderId by remember { mutableStateOf<String?>(null) }
@@ -1046,30 +1059,51 @@ private fun taskSortTime(value: String?): Long {
 @Composable private fun EmptyCard(text:String){Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceVariant){Column(Modifier.padding(28.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.CheckCircle,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.height(8.dp));Text(text)}}}
 
 @Composable
-private fun PlanikVoiceReleaseIntro(onDismiss:()->Unit) {
-    val accent=MaterialTheme.colorScheme.primary
-    AlertDialog(onDismissRequest=onDismiss,shape=RoundedCornerShape(26.dp),
-        icon={Box(Modifier.size(56.dp).clip(RoundedCornerShape(19.dp))
-            .background(accent.copy(alpha=.13f)),contentAlignment=Alignment.Center){
-            Icon(Icons.Default.AutoAwesome,null,tint=accent,modifier=Modifier.size(32.dp))
-        }},
-        title={Text("Что нового в Планировыче",fontWeight=FontWeight.Bold,
-            style=MaterialTheme.typography.headlineSmall)},
-        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            listOf(
-                "Ассистент всегда под рукой" to "Редактируйте письма и сообщения Telegram прямо в окне системного помощника.",
-                "Ваше меню" to "Меняйте порядок нижних вкладок и добавляйте Заметки в настройках.",
-                "Задачи и привычки" to "Удобнее добавлять привычки, а статистика дня учитывает и подзадачи.",
-                "Экономыч" to "Крупнее карточки операций, быстрее сброс фильтров и плавнее финансовые анимации."
-            ).forEach{(heading,description)->
-                Surface(shape=RoundedCornerShape(15.dp),color=MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(heading,fontWeight=FontWeight.SemiBold)
-                        Text(description,style=MaterialTheme.typography.bodySmall)
-                    }
+private fun PlanikReleaseIntro(onDismiss:()->Unit,onSettings:()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        shape=RoundedCornerShape(26.dp),
+        icon={
+            Surface(shape=RoundedCornerShape(16.dp),color=colors.primaryContainer){
+                Row(Modifier.padding(horizontal=14.dp,vertical=7.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Icon(Icons.Default.AutoAwesome,null,Modifier.size(18.dp))
+                    Text("Версия 1.0.39",style=MaterialTheme.typography.labelLarge)
                 }
             }
-        }},confirmButton={Button(onClick=onDismiss){Text("Понятно")}})
+        },
+        title={Text("Что нового в Планировыче",fontWeight=FontWeight.Bold,
+            style=MaterialTheme.typography.headlineSmall)},
+        text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                listOf(
+                    Triple(Icons.Default.PhoneAndroid,"Управление голосом",
+                        "Скажите «Поставь будильник на семь» или «Позвони маме». Планик также откроет приложение, подготовит SMS или письмо."),
+                    Triple(Icons.Default.Event,"Из сообщений в план",
+                        "Планик предложит создать задачу, событие или напоминание из уведомления. Дату и время перенесёт сам."),
+                    Triple(Icons.Default.AccountBalanceWallet,"Финансы без ручного ввода",
+                        "Планик распознает в уведомлениях банков расходы, доходы и переводы между вашими счетами.")
+                ).forEach { (icon,heading,description) ->
+                    Surface(shape=RoundedCornerShape(16.dp),color=colors.surfaceContainerHigh,
+                        contentColor=colors.onSurface,shadowElevation=2.dp,
+                        border=androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant)){
+                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Icon(icon,null,Modifier.size(20.dp),tint=colors.primary)
+                                Text(heading,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
+                            }
+                            Text(description,style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text("Вы выбираете приложения. Планик сохранит записи только после вашего подтверждения в чате.",
+                    style=MaterialTheme.typography.bodyMedium,color=colors.onSurface)
+            }
+        },
+        confirmButton={Button(onClick=onSettings){Text("Настроить")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Понятно")}}
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

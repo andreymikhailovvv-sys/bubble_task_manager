@@ -149,6 +149,8 @@ test('same notice can produce independent pending chips with an exhausted task b
           output:[{content:[{text:JSON.stringify({actions:[task]})}]}]});
       };
       assert.equal((await analyzeNotifications(userId,{...payload,guidance:''},taskProvider)).proposals,1);
+      const notification=await prisma.systemNotification.findFirstOrThrow({where:{userId}});
+      assert.ok(notification.content.startsWith('Задача · Проверить бюджет. Подтвердите в чате.'));
       await prisma.notificationAnalysis.createMany({data:Array.from({length:95},()=>({id:randomUUID(),batchKey:randomUUID(),userId}))});
       const bound={...finance,items:[{...notice,accountId:account.id}]};
       assert.equal((await analyzeNotifications(userId,bound,provider)).proposals,1);
@@ -300,6 +302,35 @@ test('empty balance pauses before calling the model and allows retry after top-u
       const wallet=await prisma.user.findUniqueOrThrow({where:{id:userId}});
       const charge=await prisma.aiUsageEvent.findFirstOrThrow({where:{userId,billingMode:'CHARGE'}});
       assert.equal(1000000-wallet.aiPurchasedCreditsMilli,charge.estimatedCreditsMilli);
+    }finally{
+      await prisma.user.delete({where:{id:userId}});
+      await prisma.$disconnect();
+    }
+  });
+
+test('event and reminder previews show local time before long titles and source',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{
+      username:randomUUID(),timeZone:'Europe/Moscow',aiPurchasedCreditsMilli:1000000
+    }});
+    try{
+      const items=['a','b'].map(letter=>({...notice,id:letter.repeat(64),app:'Почта',text:'Встреча в 15:00'}));
+      const actions=['create_event','create_reminder'].map((operation,index)=>({
+        index,operation,title:'Встреча '+ 'с командой '.repeat(10),dueDate:'2030-01-03T12:00:00Z'
+      }));
+      const result=await analyzeNotifications(userId,{...batch,owner:userId,finance:false,items},async()=>Response.json({
+        status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:100,total_tokens:200},
+        output:[{content:[{text:JSON.stringify({actions})}]}]
+      }));
+      assert.equal(result.proposals,2);
+      const messages=await prisma.systemNotification.findMany({where:{userId}});
+      for(const type of ['Событие','Напоминание']){
+        const message=messages.find(m=>m.content.startsWith(type+' '));
+        assert.ok(message);
+        assert.match(message.content,/03\.01,? 15:00 · Встреча .+Подтвердите в чате\. Почта · /);
+      }
     }finally{
       await prisma.user.delete({where:{id:userId}});
       await prisma.$disconnect();
