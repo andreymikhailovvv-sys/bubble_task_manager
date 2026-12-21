@@ -630,8 +630,7 @@ internal fun NativeGeneralAiChatPage(
                     ) {
                         AiChatMicrophoneButton(
                             enabled=!isBusy&&!isTelegram&&!attaching,
-                            background=Color.Transparent,
-                            border=Color.Transparent,tint=c.accent,onClick=speechInput
+                            dark=dark,onClick=speechInput
                         )
                         val canSend=!isBusy&&!attaching&&!isTelegram&&
                             (draft.isNotBlank()||files.isNotEmpty())

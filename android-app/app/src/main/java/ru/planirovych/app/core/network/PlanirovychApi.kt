@@ -205,6 +205,7 @@ interface PlanirovychApi {
     suspend fun mailRewriteText(@Body payload:JsonObject):JsonObject
 
     @GET("api/habits") suspend fun habits(): List<Habit>
+    @GET("api/habits?includeCompleted=1") suspend fun allHabits(): List<Habit>
     @POST("api/habits") suspend fun createHabit(@Body payload: JsonObject): Habit
     @POST("api/habits/{id}/complete") suspend fun completeHabit(@Path("id") id: String, @Body payload: JsonObject): Habit
     @GET("api/habits/{id}/history") suspend fun habitHistory(@Path("id") id: String): List<HabitStat>

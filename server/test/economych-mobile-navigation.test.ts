@@ -202,9 +202,9 @@ test('native Economic overview tiles are compact and emphasize the leading categ
 test('Economic preview report follows accounts and starts collapsed on Android and Mini App',()=>{
   const overview=native.slice(native.indexOf('"overview" -> {'),native.indexOf('"report" -> {'));
   const accounts=overview.indexOf('EcoPanelHeader("Мои счета"');
-  const reportPosition=overview.indexOf('EcoReportPanel(api,colors,revision,preview=true,onOpenReport={section="report"})');
+  const reportPosition=overview.indexOf('summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"})');
   assert.ok(accounts>=0 && reportPosition>accounts);
-  assert.match(report,/var expanded by remember \{ mutableStateOf\(!preview\) \}/);
+  assert.match(report,/var expanded by mutableStateOf\(!preview\)/);
   assert.match(report,/if\(preview && !expanded\)/);
   assert.match(report,/EcoReportDonut\(total,selection,colors,130\.dp\)/);
   assert.match(report,/EcoReportDonut\(total,selection,colors,210\.dp\)/);
@@ -290,7 +290,7 @@ test('Android Economic dashboard follows iOS spatial rhythm and charcoal summary
   assert.equal((overview.match(/height\(IntrinsicSize\.Max\)/g)||[]).length,2);
   assert.match(overview,/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/);
   assert.equal((overview.match(/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/g)||[]).length,3);
-  assert.match(overview,/Box\(Modifier\.padding\(top=8\.dp\)\) \{\s*EcoReportPanel/);
+  assert.match(overview,/Box\(Modifier\.padding\(top=8\.dp\)\) \{\s*summaryReport\.EcoReportPanel/);
   assert.match(overview,/Денежные счета без кредитного лимита/);
   assert.equal((overview.match(/Без переводов между счетами/g)||[]).length,2);
   for(const tile of [firstCard,categoryCard]){
@@ -401,4 +401,14 @@ test('Android finance overview opens all four iOS metric details with authoritat
   assert.match(detail,/operations=\(operations\+filtered\)\.distinctBy/);
   assert.match(report,/Modifier\.clickable\(onClick=onOpenReport\)/);
   assert.match(report,/if\(preview\) IconButton\(onClick=\{expanded=!expanded\}\)/);
+});
+
+test('Android report loading stays outside recycled list items and has stable effect keys',()=>{
+  const billing=native.indexOf('summaryReport.LoadReport(api,revision)');
+  assert.ok(billing>=0 && billing<native.indexOf('LazyColumn('));
+  assert.ok(native.includes('fullReport.LoadReport(api,revision)'));
+  assert.ok(report.includes('LaunchedEffect(this,revision,query)'));
+  assert.doesNotMatch(report,/LaunchedEffect\(api,/);
+  assert.ok(report.includes('if(loadedQuery!=query){report=null;loadedQuery=null}'));
+  assert.ok(native.includes('PullToRefreshBox(isRefreshing=pulling'));
 });

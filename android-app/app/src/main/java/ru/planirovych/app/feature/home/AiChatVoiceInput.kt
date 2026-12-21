@@ -530,10 +530,13 @@ internal fun rememberAiChatSpeechInput(
 
 @Composable
 internal fun AiChatMicrophoneButton(
-    enabled:Boolean,background:Color,border:Color,tint:Color,onClick:()->Unit
+    enabled:Boolean,dark:Boolean,onClick:()->Unit
 ){
-    Box(Modifier.size(44.dp).clip(CircleShape).background(background)
-        .border(1.dp,border.copy(alpha=.88f),CircleShape)
+    val fill=if(dark)Color(0xFF392F54) else Color(0xFFF1E9FF)
+    val outline=if(dark)Color(0xFF77609D) else Color(0xFFD8C3F7)
+    val tint=if(dark)Color(0xFFE2CDFF) else Color(0xFF6936A9)
+    Box(Modifier.size(44.dp).clip(CircleShape).background(fill)
+        .border(1.dp,outline,CircleShape)
         .clickable(enabled=enabled,onClick=onClick),contentAlignment=Alignment.Center){
         Icon(Icons.Default.Mic,"Голосовой ввод GPT",
             tint=if(enabled)tint else tint.copy(alpha=.45f),

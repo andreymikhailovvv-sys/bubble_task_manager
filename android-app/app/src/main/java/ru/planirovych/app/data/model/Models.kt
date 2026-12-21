@@ -144,6 +144,7 @@ data class Habit(
     val completedTotal: Int = 0,
     val durationRemaining: Int? = null,
     val isArchived: Boolean = false,
+    val finishedAt: String? = null,
     val stats: List<HabitStat> = emptyList(),
     val createdAt: String? = null,
     val updatedAt: String? = null,
