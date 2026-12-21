@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,15 +42,18 @@ private fun NoticeOption(title:String,checked:Boolean,subtitle:String?=null,chan
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NoticeSettings(owner:String,close:()->Unit){
+internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
     val c=LocalContext.current
     var access by remember { mutableStateOf(NoticeArchive.granted(c)) }
     var options by remember(owner){mutableStateOf(NoticeArchive.options(c).takeIf{it.owner==owner}?:NoticeOptions(owner))}
+    val enabled=if(money)options.finance else options.tasks
+    val selected=if(money)options.financeApps else options.taskApps
+    val guidance=options.instructions(money)
     var status by remember(owner,options,access){mutableStateOf("")}
     LaunchedEffect(owner,options,access){
-        while(access && options.active){
+        while(access && enabled && selected.isNotEmpty()){
             status=withContext(Dispatchers.IO){
-                runCatching{NoticeArchive.status(c,owner)}.getOrDefault("Архив недоступен")
+                runCatching{NoticeArchive.summary(c,options,money)}.getOrDefault("Архив недоступен")
             }
             kotlinx.coroutines.delay(2500)
         }
@@ -58,7 +63,7 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
     val scope=rememberCoroutineScope()
     var saving by remember(owner){mutableStateOf(false)}
     var failure by remember(owner){mutableStateOf(false)}
-    var section by remember(owner){mutableStateOf<Boolean?>(null)}
+
     var apps by remember {mutableStateOf(emptyList<Pair<String,String>>())}
     fun save(next:NoticeOptions){
         if(saving)return
@@ -75,22 +80,34 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
             finally{saving=false}
         }
     }
-    section?.let{money->
-        NoticeSources(owner,money,options,apps,saving,failure,{section=null},{source=it}){save(it)}
+    var query by remember(money){mutableStateOf("")}
+    var accounts by remember(owner){mutableStateOf<List<Pair<String,String>>?>(null)}
+    var accountError by remember(owner){mutableStateOf(false)}
+    var pick by remember(owner){mutableStateOf<String?>(null)}
+    LaunchedEffect(money,owner){
+        if(money){
+            try{
+                val repo=(c.applicationContext as PlanirovychApplication).repository
+                check(repo.establishSession().id==owner)
+                accounts=repo.economicProposalOptions()["accounts"]?.jsonArray.orEmpty()
+                    .map{it.jsonObject}.filter{it.field("currency")=="RUB"}.map{it.field("id") to it.field("name")}
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){accountError=true}
+        }
     }
     if(editing){
-        var draft by remember(owner){mutableStateOf(options.guidance)}
+        var draft by remember(owner){mutableStateOf(guidance)}
         AlertDialog(onDismissRequest={if(!saving)editing=false},
-            title={Text("Инструкции для ИИ")},
+            title={Text(if(money)"Правила для финансов" else "Правила для задач")},
             text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("По умолчанию ИИ предлагает задачи, встречи, напоминания и состоявшиеся операции. Здесь можно уточнить правила. Пустое поле оставляет базовые инструкции.",style=MaterialTheme.typography.bodySmall)
+                Text("Дополните базовые правила только для этого раздела. Оставьте поле пустым, чтобы использовать стандартные настройки.",style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(draft,{if(it.length<=1500)draft=it},Modifier.fillMaxWidth(),minLines=3,maxLines=6,
-                    placeholder={Text("Предлагай задачи только при явной договорённости. Не учитывай переводы между моими счетами.")},
+                    placeholder={Text(if(money)"Покупки в кофейнях относить к кафе" else "Предлагай задачи только при явной договорённости")},
                     supportingText={Text("${draft.length} / 1500")})
                 if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
             }},
             dismissButton={TextButton(enabled=!saving,onClick={editing=false}){Text("Отмена")}},
-            confirmButton={Button(enabled=!saving,onClick={save(options.copy(guidance=draft.trim()))}){Text("Сохранить")}})
+            confirmButton={Button(enabled=!saving,onClick={save(if(money)options.copy(financeGuidance=draft.trim()) else options.copy(guidance=draft.trim()))}){Text("Сохранить")}})
     }
     source?.let{(pkg,label)->
         ChatRuleDialog(owner,pkg,label,options.rules[pkg]?:ChatRule(),saving,failure,{source=null}){rule->
@@ -116,50 +133,80 @@ internal fun NoticeSettings(owner:String,close:()->Unit){
             verticalArrangement=Arrangement.spacedBy(10.dp)){
             item {
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text("Анализ уведомлений",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    Text(if(money)"Автозапись финансов" else "Задачи и события",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     TextButton(enabled=!saving,onClick=close){Text("Назад")}
                 }
-                Text("Android открывает доступ ко всем уведомлениям. Планик сохраняет только выбранные источники на этом телефоне до 7 дней (до 4 000 записей). Название приложения и текст новых уведомлений, а также названия актуальных задач и счетов для включённых функций передаются через сервер в OpenAI. Предложения сохраняются в чате до его удаления. Применяете их только вы.",
-                    style=MaterialTheme.typography.bodySmall)
-            }
-            item {
-                OutlinedButton(onClick={c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))},
-                    modifier=Modifier.fillMaxWidth()){
-                    Text(if(access)"Управлять доступом Android" else "Разрешить доступ в Android")
+                if(access)NoticeOption(if(money)"Распознавать операции" else "Искать задачи и события",enabled){
+                    save(if(money)options.copy(finance=it) else options.copy(tasks=it))
                 }
-            }
-            item {
-                OutlinedButton(onClick={editing=true},enabled=!saving,modifier=Modifier.fillMaxWidth()){
-                    Text("Инструкции для ИИ",Modifier.weight(1f))
-                    Text(if(options.guidance.isBlank())"›" else "Заданы  ›")
-                }
-                if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
-                if(failure)Text("Ошибка сохранения настроек",color=MaterialTheme.colorScheme.error)
-            }
-            if(access){
-                if(options.active)item {
-                    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
-                        Column(Modifier.fillMaxWidth().padding(12.dp)){
-                            Text("Состояние анализа",style=MaterialTheme.typography.titleMedium)
-                            Text(status,style=MaterialTheme.typography.bodyMedium)
-                            Text("Банковские уведомления с ₽ проверяются отдельно при поступлении. Остальные — примерно каждые 15 минут. Карточки появятся в чате и потребуют подтверждения.",style=MaterialTheme.typography.bodySmall)
-                            TextButton(onClick={NoticeArchive.checkNow(c);status="Проверка запрошена"}){
+                Text(if(money)"По уведомлениям с ₽, руб. или RUB Планик предложит расходы, доходы и переводы между вашими счетами. Проверьте и подтвердите карточку в чате."
+                    else "Планик предложит задачи, встречи и напоминания. Подтвердите изменения в чате.",
+                    Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium)
+                if(access && enabled && selected.isNotEmpty()){
+                    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.secondaryContainer){
+                        Column(Modifier.fillMaxWidth().padding(14.dp)){
+                            Text(status.substringBefore('\n').ifBlank{"Проверяем состояние…"},style=MaterialTheme.typography.titleMedium)
+                            Text(status.substringAfter('\n',""),style=MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick={NoticeArchive.checkNow(c,money);status="Проверка запрошена"}){
                                 Text("Проверить сейчас")
                             }
                         }
                     }
                 }
-                items(listOf(false,true)){money->
-                    val active=if(money)options.finance else options.tasks
-                    val count=if(money)options.financeApps.size else options.taskApps.size
-                    OutlinedButton(onClick={section=money},enabled=!saving,modifier=Modifier.fillMaxWidth()){
-                        Text(if(money)"Финансовые операции" else "Задачи и уведомления",Modifier.weight(1f))
-                        Text(if(active)"Приложений · $count  ›" else "Выкл.  ›")
+            }
+            item {
+                SettingsLink(Icons.Default.Edit,"Инструкции для ИИ",
+                    if(guidance.isBlank())"Стандартные правила" else "Дополнены вашими правилами",!saving){editing=true}
+                if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
+                Text("Анализ расходует общие ИИ-кредиты. Android даёт доступ ко всем уведомлениям. Планик хранит выбранные на телефоне до 7 дней (до 4 000 записей). Через сервер в OpenAI передаются название приложения, текст и "+
+                    (if(money)"названия рублёвых счетов." else "названия текущих задач.")+
+                    " Предложения остаются в чате до удаления. Фильтры переписок общие. Отключение обоих разделов очистит архив.",
+                    Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick={c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}){
+                    Text(if(access)"Управлять доступом Android" else "Разрешить доступ в Android")
+                }
+            }
+            if(access){
+            item {
+                Text("Приложения · выбрано ${selected.size}",style=MaterialTheme.typography.titleMedium)
+                if(money)Text("В режиме «Авто» Планик сопоставляет названия счетов. Можно выбрать счёт для каждого банка.",style=MaterialTheme.typography.bodySmall)
+                if(money && accountError)Text("Не удалось загрузить счета. Откройте раздел ещё раз.")
+                if(money && accounts?.isEmpty()==true)Text("Создайте рублёвый счёт в Экономыче.",color=MaterialTheme.colorScheme.error)
+                if(enabled && selected.isEmpty())Text("Выберите хотя бы одно приложение.")
+                if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
+                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})
+            }
+            items(apps.filter{it.second.contains(query,true)||it.first.contains(query,true)}.sortedByDescending{it.first in selected},key={it.first}){(pkg,label)->
+                NoticeOption(label,pkg in selected,pkg){checked->
+                    val next=if(checked)selected+pkg else selected-pkg
+                    save(if(money)options.copy(financeApps=next,accounts=if(checked)options.accounts else options.accounts-pkg)
+                        else options.copy(taskApps=next))
+                }
+                if(pkg in selected){
+                    if(money){
+                        val id=options.accounts[pkg]
+                        val title=if(id==null)"Авто" else accounts?.find{it.first==id}?.second?:"Проверьте счёт"
+                        TextButton(onClick={pick=pkg},enabled=!saving){Text("Счёт · $title  ›")}
+                    }
+                    TextButton(onClick={source=pkg to label},enabled=!saving){
+                        Text(if(pkg in options.rules)"Фильтр переписок настроен  ›" else "Выбрать переписки  ›")
                     }
                 }
-                item {Text("У каждого раздела свой список приложений. Фильтр переписок действует в обоих разделах. Если отключить оба раздела, архив очистится.",style=MaterialTheme.typography.bodySmall)}
+            }
             }
         }
+    }
+    pick?.let{pkg->
+        AlertDialog(onDismissRequest={pick=null},title={Text("Счёт для операций")},
+            text={LazyColumn(Modifier.heightIn(max=390.dp)){
+                items(listOf("" to "Авто")+accounts.orEmpty()){(id,label)->
+                    TextButton(enabled=!saving,onClick={
+                        save(options.copy(accounts=if(id.isEmpty())options.accounts-pkg else options.accounts+(pkg to id)))
+                        pick=null
+                    },modifier=Modifier.fillMaxWidth()){Text(label)}
+                }
+            }},confirmButton={TextButton(onClick={pick=null}){Text("Назад")}})
     }
 }
 
@@ -215,75 +262,4 @@ private fun ChatRuleDialog(owner:String,pkg:String,label:String,initial:ChatRule
         }},
         dismissButton={TextButton(enabled=!saving,onClick=close){Text("Отмена")}},
         confirmButton={Button(enabled=!saving,onClick={save(rule)}){Text("Сохранить")}})
-}
-
-@Composable
-private fun NoticeSources(owner:String,money:Boolean,options:NoticeOptions,apps:List<Pair<String,String>>,
-                          saving:Boolean,failure:Boolean,close:()->Unit,chats:(Pair<String,String>)->Unit,
-                          save:(NoticeOptions)->Unit){
-    val c=LocalContext.current
-    val enabled=if(money)options.finance else options.tasks
-    val selected=if(money)options.financeApps else options.taskApps
-    var query by remember(money){mutableStateOf("")}
-    var accounts by remember(owner){mutableStateOf<List<Pair<String,String>>?>(null)}
-    var accountError by remember(owner){mutableStateOf(false)}
-    var pick by remember(owner){mutableStateOf<String?>(null)}
-    LaunchedEffect(money,owner){
-        if(money){
-            try{
-                val repo=(c.applicationContext as PlanirovychApplication).repository
-                check(repo.establishSession().id==owner)
-                accounts=repo.economicProposalOptions()["accounts"]?.jsonArray.orEmpty()
-                    .map{it.jsonObject}.filter{it.field("currency")=="RUB"}.map{it.field("id") to it.field("name")}
-            }catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:Exception){accountError=true}
-        }
-    }
-    AlertDialog(onDismissRequest={if(!saving)close()},
-        title={Text(if(money)"Финансовые операции" else "Задачи и уведомления")},
-        text={LazyColumn(Modifier.fillMaxWidth().heightIn(max=530.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            item {
-                NoticeOption(if(money)"Искать операции" else "Анализировать уведомления",enabled){
-                    save(if(money)options.copy(finance=it) else options.copy(tasks=it))
-                }
-                Text(if(money)"Выберите банки и при необходимости укажите счёт. ИИ проверит сообщения с ₽, руб. или RUB. В режиме «Авто» используется подходящий рублёвый счёт, при сомнении — основной или первый. Проверьте его на карточке."
-                    else "Выберите приложения для архива и предложений задач, встреч и напоминаний. Настройки банков находятся отдельно.",
-                    Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodySmall)
-                if(money && accountError)Text("Не удалось загрузить счета. Откройте раздел ещё раз.")
-                if(money && accounts?.isEmpty()==true)Text("Создайте рублёвый счёт в Экономыче.",color=MaterialTheme.colorScheme.error)
-                if(enabled && selected.isEmpty())Text("Выберите хотя бы одно приложение.")
-                if(!enabled)Text("Сейчас раздел выключен.")
-                if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
-                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Поиск приложений")})
-            }
-            items(apps.filter{it.second.contains(query,true)||it.first.contains(query,true)},key={it.first}){(pkg,label)->
-                NoticeOption(label,pkg in selected,pkg){checked->
-                    val next=if(checked)selected+pkg else selected-pkg
-                    save(if(money)options.copy(financeApps=next,accounts=if(checked)options.accounts else options.accounts-pkg)
-                        else options.copy(taskApps=next))
-                }
-                if(pkg in selected){
-                    if(money){
-                        val id=options.accounts[pkg]
-                        val title=if(id==null)"Авто" else accounts?.find{it.first==id}?.second?:"Проверьте счёт"
-                        TextButton(onClick={pick=pkg},enabled=!saving){Text("Счёт · $title  ›")}
-                    }
-                    TextButton(onClick={chats(pkg to label)},enabled=!saving){
-                        Text(if(pkg in options.rules)"Фильтр переписок настроен  ›" else "Выбрать переписки  ›")
-                    }
-                }
-            }
-        }},
-        confirmButton={TextButton(enabled=!saving,onClick=close){Text("Готово")}})
-    pick?.let{pkg->
-        AlertDialog(onDismissRequest={pick=null},title={Text("Счёт для операций")},
-            text={LazyColumn(Modifier.heightIn(max=390.dp)){
-                items(listOf("" to "Авто")+accounts.orEmpty()){(id,label)->
-                    TextButton(enabled=!saving,onClick={
-                        save(options.copy(accounts=if(id.isEmpty())options.accounts-pkg else options.accounts+(pkg to id)))
-                        pick=null
-                    },modifier=Modifier.fillMaxWidth()){Text(label)}
-                }
-            }},confirmButton={TextButton(onClick={pick=null}){Text("Назад")}})
-    }
 }

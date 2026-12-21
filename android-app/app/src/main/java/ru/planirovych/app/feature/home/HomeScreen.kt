@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
+import ru.planirovych.app.planik.SettingsLink
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -1085,6 +1086,28 @@ private fun SettingsSheet(
     planikWake:PlanikWakeControls,
     tabOrder:List<Int>,onTabOrder:(List<Int>)->Unit
 ) {
+    val owner=user?.takeUnless{it.isGuest}?.id
+    var noticeSection by remember(owner){mutableStateOf<Boolean?>(null)}
+    if(owner!=null && noticeSection!=null){
+        ru.planirovych.app.planik.NoticeSettings(owner,noticeSection==true){noticeSection=null}
+        return
+    }
+    var chooseTheme by remember { mutableStateOf(false) }
+    if(chooseTheme)AlertDialog(onDismissRequest={chooseTheme=false},title={Text("Тема приложения")},
+        text={Column{
+            ThemeMode.entries.forEach { option ->
+                Row(Modifier.fillMaxWidth().clickable { setMode(option);chooseTheme=false }.heightIn(min=48.dp),
+                    verticalAlignment=Alignment.CenterVertically){
+                    RadioButton(mode==option,null)
+                    Spacer(Modifier.width(10.dp))
+                    when(option){
+                        ThemeMode.SYSTEM->Text("Как на телефоне")
+                        ThemeMode.LIGHT->Text("Светлая")
+                        ThemeMode.DARK->Text("Тёмная")
+                    }
+                }
+            }
+        }},confirmButton={TextButton(onClick={chooseTheme=false}){Text("Закрыть")}})
     var navigationSettings by remember { mutableStateOf(false) }
     if(navigationSettings){
         NavigationSettingsSheet(tabOrder,onTabOrder){navigationSettings=false}
@@ -1108,95 +1131,41 @@ private fun SettingsSheet(
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text("Настройки",style=MaterialTheme.typography.headlineSmall,
                 fontWeight=FontWeight.Bold)
-            Text(user?.displayName ?: "Профиль")
-            Text(if(user?.hasAccount==true)"Аккаунт Планировыча"
-                else "Локальный профиль устройства",
-                color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Icon(Icons.Default.SettingsBrightness,null)
-                Column(Modifier.padding(start=10.dp).weight(1f)) {
-                    Text("Как на телефоне")
-                    Text("Автоматически переключать светлую и тёмную тему",
-                        style=MaterialTheme.typography.bodySmall,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked=mode==ThemeMode.SYSTEM,
-                    onCheckedChange={follow->
-                        setMode(if(follow) ThemeMode.SYSTEM
-                            else if(dark) ThemeMode.DARK else ThemeMode.LIGHT)
-                    })
+            Text("Планик",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+            SettingsLink(Icons.Default.Mic,"Эй, Планик",
+                if(planikWake.enabled)planikWake.status else "Голосовой вызов выключен"){ planikSettings=true }
+            SettingsLink(Icons.Default.AutoAwesome,"Системный ассистент",
+                if(!planikWake.systemEnabled)"Вызов кнопкой или жестом выключен"
+                else if(planikWake.systemSelected)"Активен" else "Назначьте помощником Android"){ systemAssistantSettings=true }
+
+            Text("Анализ уведомлений",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+            val context=LocalContext.current
+            val options=remember(owner){ru.planirovych.app.planik.NoticeArchive.options(context).takeIf{it.owner==owner}}
+            fun state(active:Boolean,count:Int)=when{
+                owner==null->"Войдите в аккаунт"
+                !active->"Выключено"
+                !ru.planirovych.app.planik.NoticeArchive.granted(context)->"Нужен доступ Android"
+                count==0->"Выберите приложения"
+                else->"Включено · приложений $count"
             }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Icon(if(dark) Icons.Default.DarkMode else Icons.Default.LightMode,null)
-                Text("Тёмная тема",Modifier.padding(start=10.dp).weight(1f))
-                Switch(checked=dark,enabled=mode!=ThemeMode.SYSTEM,
-                    onCheckedChange={setMode(if(it) ThemeMode.DARK else ThemeMode.LIGHT)},
-                    colors=SwitchDefaults.colors(
-                        checkedThumbColor=Color.White,
-                        checkedTrackColor=Color(0xFF7C3AED),
-                        uncheckedThumbColor=Color(0xFF6D28D9),
-                        uncheckedTrackColor=Color(0xFFE8E1F4),
-                        uncheckedBorderColor=Color(0xFFB8A8D6),
-                        uncheckedIconColor=Color(0xFF6D28D9)
-                    ))
-            }
-            Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant,
-                modifier=Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clickable { planikSettings=true }.padding(vertical=6.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Icon(Icons.Default.Mic,null)
-                        Column(Modifier.padding(start=10.dp,end=8.dp).weight(1f)) {
-                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                Text("Эй, Планик")
-                                Text("›",Modifier.padding(start=6.dp),style=MaterialTheme.typography.titleLarge)
-                            }
-                            Text(if(planikWake.enabled)planikWake.status else "Настройки голосового вызова",
-                                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Switch(checked=planikWake.enabled,enabled=planikWake.available || planikWake.enabled,
-                        onCheckedChange=planikWake.onChange)
-                }
-            }
-            Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant,
-                modifier=Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clickable { systemAssistantSettings=true }.padding(vertical=6.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoAwesome,null)
-                        Column(Modifier.padding(start=10.dp,end=8.dp).weight(1f)) {
-                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                Text("Системный ассистент")
-                                Text("›",Modifier.padding(start=6.dp),style=MaterialTheme.typography.titleLarge)
-                            }
-                            Text(if(!planikWake.systemEnabled)"Вызов кнопкой или жестом"
-                                else if(planikWake.systemSelected)"Активен" else "Назначьте помощником Android",
-                                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Switch(checked=planikWake.systemEnabled,enabled=planikWake.available || planikWake.systemEnabled,
-                        onCheckedChange=planikWake.onSystemEnabled)
-                }
-            }
-            OutlinedButton(onClick={navigationSettings=true},modifier=Modifier.fillMaxWidth()){
-                Icon(Icons.Default.Dashboard,null)
-                Spacer(Modifier.width(8.dp))
-                Text("Нижняя панель",Modifier.weight(1f))
-                Text("›")
-            }
-            OutlinedButton(onClick=onOpenWardrobe,enabled=user?.id!=null,modifier=Modifier.fillMaxWidth()){Text("Аксессуары и скины Планика")}
+            SettingsLink(Icons.Default.Notifications,"Задачи и события",
+                state(options?.tasks==true,options?.taskApps?.size?:0),owner!=null){noticeSection=false}
+            SettingsLink(Icons.Default.AccountBalanceWallet,"Автозапись финансов",
+                state(options?.finance==true,options?.financeApps?.size?:0),owner!=null){noticeSection=true}
+
+            Text("Оформление",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+            SettingsLink(Icons.Default.SettingsBrightness,"Тема приложения",
+                if(mode==ThemeMode.SYSTEM)"Как на телефоне" else if(dark)"Тёмная" else "Светлая"){chooseTheme=true}
+            SettingsLink(Icons.Default.Dashboard,"Нижняя панель","Порядок вкладок"){navigationSettings=true}
+            SettingsLink(Icons.Default.Palette,"Аксессуары и скины Планика","Внешний вид помощника",user?.id!=null,onOpenWardrobe)
+
+            Text("Приложение",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
             ru.planirovych.app.diagnostics.DiagnosticSettings()
-            OutlinedButton(onClick=onCheckUpdates,modifier=Modifier.fillMaxWidth()){
-                Icon(Icons.Default.SystemUpdate,null)
-                Spacer(Modifier.width(8.dp))
-                Text("Обновления",Modifier.weight(1f))
-                if(updateAvailable) Badge { Text("Новое") }
-            }
+            SettingsLink(Icons.Default.SystemUpdate,"Обновления",
+                if(updateAvailable)"Доступна новая версия" else "Проверить версию",onClick=onCheckUpdates)
+            Text(user?.displayName ?: "Профиль",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
             if(user?.hasAccount==true) {
-                OutlinedButton(logout,Modifier.fillMaxWidth()){Text("Выйти")}
+                SettingsLink(Icons.Default.Logout,"Выйти","Аккаунт Планировыча",onClick=logout)
             } else {
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Button({auth(AuthMode.LOGIN)},Modifier.weight(1f)){Text("Войти")}
@@ -1300,11 +1269,6 @@ private fun PlanikVoiceSettingsSheet(wake:PlanikWakeControls,close:()->Unit) {
 private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,close:()->Unit) {
     var phone by remember(owner){mutableStateOf(false)}
     val context=LocalContext.current
-    var analysis by remember { mutableStateOf(false) }
-    if(analysis && owner!=null){
-        ru.planirovych.app.planik.NoticeSettings(owner){analysis=false}
-        return
-    }
     val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
     ModalBottomSheet(onDismissRequest=close,sheetState=sheetState) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=12.dp),
@@ -1313,15 +1277,32 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                 Text("Системный ассистент",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 TextButton(onClick=close){Text("Назад")}
             }
-            OutlinedButton(onClick={analysis=true},enabled=owner!=null,modifier=Modifier.fillMaxWidth()){
-                Text(if(owner==null)"Анализ уведомлений · войдите в аккаунт" else "Анализ уведомлений",Modifier.weight(1f))
-                Text("›")
-            }
-            if(owner!=null){
-                OutlinedButton(onClick={phone=!phone},modifier=Modifier.fillMaxWidth()){
-                    Text("Управление телефоном",Modifier.weight(1f))
-                    Text(if(phone)"Свернуть" else "›")
+            Text("Голосовой ассистент",style=MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Вызов системной кнопкой или жестом")
+                    Text("Работает независимо от «Эй, Планик».",style=MaterialTheme.typography.bodySmall)
                 }
+                Switch(checked=wake.systemEnabled,enabled=wake.available||wake.systemEnabled,onCheckedChange=wake.onSystemEnabled)
+            }
+            Text("Действие при вызове",style=MaterialTheme.typography.titleSmall)
+            listOf("live" to "Живое общение","voice" to "Голосовой ввод").forEach { (value,label) ->
+                Row(Modifier.fillMaxWidth().clickable(enabled=wake.systemEnabled){wake.onSystemAction(value)},
+                    verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(selected=wake.systemAction==value,enabled=wake.systemEnabled,onClick={wake.onSystemAction(value)})
+                    Text(label)
+                }
+            }
+            Text(if(wake.systemSelected)"Планировыч выбран системным голосовым ассистентом." else "Назначьте Планировыч помощником Android вместо текущего ассистента.",
+                style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick=wake.onSystemSettings,enabled=wake.systemEnabled||wake.systemSelected,modifier=Modifier.fillMaxWidth()) {
+                Text(if(wake.systemSelected)"Сменить системного ассистента" else "Назначить Планировыч ассистентом")
+            }
+            Text("Системный вызов сам по себе не требует постоянного микрофона. Для голосовой фразы включите «Эй, Планик» отдельно.",
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(owner!=null){
+                SettingsLink(Icons.Default.PhoneAndroid,"Управление телефоном",
+                    if(phone)"Свернуть" else "Действия и разрешения"){phone=!phone}
                 if(phone){
                     Text("Скажите своими словами в голосовом вводе или напишите в общем чате. Часы, календарь и приложения запускаются сразу. Для звонков и SMS можно назвать контакт или номер. Звонки, SMS и письма требуют подтверждения. Событие сохраните в календаре телефона.",
                         style=MaterialTheme.typography.bodySmall)
@@ -1362,29 +1343,6 @@ private fun PlanikSystemSettingsSheet(wake:PlanikWakeControls,owner:String?,clos
                     } else Text("Чтение календаря разрешено",style=MaterialTheme.typography.bodySmall)
                 }
             }
-            Text("Голосовой ассистент",style=MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Вызов системной кнопкой или жестом")
-                    Text("Работает независимо от «Эй, Планик».",style=MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked=wake.systemEnabled,enabled=wake.available||wake.systemEnabled,onCheckedChange=wake.onSystemEnabled)
-            }
-            Text("Действие при вызове",style=MaterialTheme.typography.titleSmall)
-            listOf("live" to "Живое общение","voice" to "Голосовой ввод").forEach { (value,label) ->
-                Row(Modifier.fillMaxWidth().clickable(enabled=wake.systemEnabled){wake.onSystemAction(value)},
-                    verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=wake.systemAction==value,enabled=wake.systemEnabled,onClick={wake.onSystemAction(value)})
-                    Text(label)
-                }
-            }
-            Text(if(wake.systemSelected)"Планировыч выбран системным голосовым ассистентом." else "Назначьте Планировыч помощником Android вместо текущего ассистента.",
-                style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick=wake.onSystemSettings,enabled=wake.systemEnabled||wake.systemSelected,modifier=Modifier.fillMaxWidth()) {
-                Text(if(wake.systemSelected)"Сменить системного ассистента" else "Назначить Планировыч ассистентом")
-            }
-            Text("Системный вызов сам по себе не требует постоянного микрофона. Для голосовой фразы включите «Эй, Планик» отдельно.",
-                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
         }
     }

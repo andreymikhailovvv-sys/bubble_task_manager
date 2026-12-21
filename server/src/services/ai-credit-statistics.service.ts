@@ -23,6 +23,7 @@ const FEATURE_LABELS: Record<string, string> = {
   notes_quick_rewrite: 'Изменение текста для заметок',
   telegram_quick_rewrite: 'Изменение текста для Telegram',
   mail_quick_rewrite: 'Редактирование письма с ИИ',
+  android_notifications: 'Анализ уведомлений Android',
   email_monitor: 'Почтовый ассистент · анализ писем',
   web_search: 'Веб-поиск'
 };

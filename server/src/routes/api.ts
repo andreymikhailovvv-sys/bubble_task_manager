@@ -2870,7 +2870,8 @@ apiRouter.post('/android/notification-analysis', requireAuth, taskProposalSameOr
   try {
     const result=await analyzeNotifications(req.user!.id,req.body);
     res.status(result.status).json({ok:result.status===200,...result});
-  } catch {
+  } catch(error) {
+    if(error instanceof Error && error.message==='Недостаточно AI кредитов'){res.status(402).json({error:error.message});return;}
     res.status(503).json({error:'Анализ временно недоступен'});
   }
 }));

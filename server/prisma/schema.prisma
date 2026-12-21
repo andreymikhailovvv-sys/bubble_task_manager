@@ -398,6 +398,7 @@ enum HabitCompletionSource {
 
 model User {
   notificationAnalyses NotificationAnalysis[]
+  notificationTransfers NotificationTransfer[]
   plannerGoals PlannerGoal[]
   plannerAchievementTasks PlannerAchievementTask[]
   plannerAchievementProgress PlannerAchievementProgress[]
@@ -2460,4 +2461,15 @@ model NotificationAnalysis {
 model NotificationAnalysisSettings {
   id Int @id
   model String
+}
+
+model NotificationTransfer {
+  eventKey String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fingerprint String
+  incoming Boolean
+  postedAt DateTime
+  counterpart String? @unique
+  @@index([userId, postedAt])
 }

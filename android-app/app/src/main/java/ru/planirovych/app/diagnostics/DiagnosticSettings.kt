@@ -1,6 +1,9 @@
 package ru.planirovych.app.diagnostics
 
 import android.widget.Toast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import ru.planirovych.app.planik.SettingsLink
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,10 +45,7 @@ internal fun DiagnosticSettings(){
             }
         }
     }
-    OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth()){
-        Text("Диагностика",Modifier.weight(1f))
-        Text("Выгрузить логи ›")
-    }
+    SettingsLink(Icons.Default.BugReport,"Диагностика","Выгрузить логи или очистить журнал"){open=true}
     if(open)AlertDialog(
         onDismissRequest={if(!busy){open=false;deleting=false}},
         title={Text(if(deleting)"Очистить журнал?" else "Диагностика")},
