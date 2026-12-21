@@ -184,9 +184,12 @@ test('Sheet drag is surface-wide and response height is bounded by natural conte
   assert.match(panel,/chrome\+content.measuredHeight\+dp\(4\)/);
   assert.match(panel,/isFillViewport=false/);
   assert.match(panel,/responseFooter=footer/);
-  assert.match(home,/PlanikVoiceReleaseIntro/);
-  assert.match(home,/getBoolean\("android_release_1_0_27_seen",false\)/);
-  assert.match(home,/putBoolean\("android_release_1_0_27_seen",true\)/);
-  assert.match(home,/PlanikVoiceReleaseIntro\(onDismiss=\{dismissPlanikIntro\(\)\}\)/);
+  assert.match(home,/PlanikReleaseIntro/);
+  assert.match(home,/getBoolean\("android_release_1_0_39_seen",false\)/);
+  assert.match(home,/putBoolean\("android_release_1_0_39_seen",true\)/);
+  assert.ok(home.includes("PlanikReleaseIntro(onDismiss={dismissPlanikIntro()},onSettings={dismissPlanikIntro();settings=true})"));
+  assert.ok(home.includes("info.lastUpdateTime>info.firstInstallTime"));
+  assert.ok(home.includes("mutableStateOf(upgraded && !releasePrefs.getBoolean"));
+  for(const label of ["Управление голосом","Из сообщений в план","Финансы без ручного ввода","Настроить","Понятно"])assert.ok(home.includes(label));
   assert.match(home,/Что нового в Планировыче/);
 });

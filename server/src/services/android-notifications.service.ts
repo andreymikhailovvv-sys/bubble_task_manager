@@ -310,8 +310,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       throw error;
     });
   const operationNames: Record<string, string> = {
-    create_task: 'Новая задача',
-    create_event: 'Новое событие',
+    create_task: 'Задача',
+    create_event: 'Событие',
     create_reminder: 'Напоминание',
     create_subtask: 'Подзадача',
     reschedule: 'Перенос',
@@ -362,9 +362,14 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
           : [short(a.title,40),short(a.category,24)].filter(Boolean).join(' · ');
         return operationNames[String(a.kind)]+' '+amount+' ₽ · '+details;
       }),
-      ...tasks.map(t=>operationNames[t.operation]+' · '+
-        short(t.title || ctx.tasks.find(x=>x.id===t.itemId)?.title,80)+
-        (t.dueDate ? ' на '+date(Date.parse(t.dueDate)) : ''))
+      ...tasks.map(t=>{
+        const current=ctx.tasks.find(x=>x.id===t.itemId)?.title;
+        const when=t.dueDate ? ' '+date(Date.parse(t.dueDate)) : '';
+        const title=t.operation==='rename' && current
+          ? short(current,32)+' → '+short(t.title,44)
+          : short(t.title || current,80);
+        return operationNames[t.operation]+when+' · '+title;
+      })
     ];
     const content=labels[0]+'. Подтвердите в чате.'+
       (labels.length>1 ? ' Ещё: '+labels.slice(1).join(', ')+'.' : '')+

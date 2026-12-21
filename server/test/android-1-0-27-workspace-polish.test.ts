@@ -33,8 +33,8 @@ test('Android version does not regress and retains prior one-time announcement',
   assert.ok(code>=31);
   assert.ok(patch>=29);
   assert.equal(code,patch+2);
-  assert.match(home,/getBoolean\("android_release_1_0_27_seen",false\)/);
-  assert.match(home,/putBoolean\("android_release_1_0_27_seen",true\)/);
+  assert.match(home,/getBoolean\("android_release_1_0_39_seen",false\)/);
+  assert.match(home,/putBoolean\("android_release_1_0_39_seen",true\)/);
 });
 
 
