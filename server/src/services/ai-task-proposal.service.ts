@@ -620,7 +620,7 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
     // Prisma JSON rejects undefined/sparse array slots; keep one explicit slot per action.
     for(const [index,taskId] of actionTaskIds.entries())if(taskId&&!actionTargets[index])actionTargets[index]={kind:'task',id:taskId};
     const resultData = JSON.parse(JSON.stringify({reports,createdIds,actionTaskIds,actionTargets,createdNoteIds,createdHabitIds,
-      ...(subset?{selectedIndices:subset.indices,totalOperations:subset.originalCount}:{})}));
+      ...(subset ? { selectedIndices: subset.indices, totalOperations: subset.originalCount } : {})}));
     await prisma.aiTaskProposal.update({ where: { id }, data: {
       status: 'APPLIED', undoData: JSON.parse(JSON.stringify(undoData)) as Prisma.InputJsonValue,
       result: resultData as Prisma.InputJsonValue
