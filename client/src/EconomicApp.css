@@ -938,3 +938,37 @@ body:has(.econ-miniapp-dialog-layer.econ-light) .miniapp-shell .miniapp-bottom-n
 .econ-root .econ-capabilities-modal .econ-capabilities-grid p {color:var(--ec-muted)}
 .econ-root.econ-light .econ-capabilities-modal {--ec-orange2:#864a08}
 .econ-root .econ-capabilities-modal .econ-eyebrow {color:var(--ec-orange2)}
+
+/* The entire overview metric is actionable, with the same four details as native apps. */
+.econ-root .econ-stat.econ-stat-interactive{appearance:none;text-align:left;align-items:stretch;color:var(--ec-text);cursor:pointer;border:1px solid var(--ec-border);background:var(--ec-panel);transition:background .16s,border-color .16s,box-shadow .16s;}
+.econ-root .econ-stat-interactive:hover{background:var(--ec-panel2);border-color:color-mix(in srgb,var(--ec-orange2) 45%,var(--ec-border));box-shadow:0 6px 20px #00000012;}
+.econ-root .econ-stat-interactive:focus-visible{outline:2px solid var(--ec-orange2);outline-offset:3px;}
+.econ-root .econ-stat-interactive .econ-stat-label svg{flex:none;}
+.econ-root.econ-dialog-layer .econ-metric-modal{width:min(440px,100%);max-height:min(80dvh,720px);overflow:hidden;background:var(--ec-panel);color:var(--ec-text);border-color:var(--ec-border);}
+.econ-root.econ-light .econ-metric-modal{--ec-text:#302d2a;--ec-muted:#766b62;--ec-border:#e6ded5;--ec-panel:#fffdf9;--ec-panel2:#fff5e9;--ec-orange2:#985813;}
+.econ-metric-modal header h2{min-width:0;overflow-wrap:anywhere;}
+.econ-metric-modal header button{flex:none;}
+.econ-metric-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:grid;gap:14px;}
+.econ-metric-summary,.econ-metric-category,.econ-metric-row,.econ-metric-chart-row{min-width:0;}
+.econ-metric-summary{padding:14px;border:1px solid var(--ec-border);background:var(--ec-panel2);border-radius:13px;display:grid;gap:5px;}
+.econ-metric-summary strong{font-size:clamp(23px,5vw,30px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.econ-metric-modal{--econ-metric-accent:var(--ec-orange2);}
+.econ-metric-kind-income{--econ-metric-accent:#36ac73;}
+.econ-light .econ-metric-kind-income{--econ-metric-accent:#23824c;}
+.econ-metric-kind-income .econ-metric-summary strong,.econ-metric-kind-expense .econ-metric-summary strong,.econ-metric-kind-category .econ-metric-summary strong{color:var(--econ-metric-accent);}
+.econ-metric-content small,.econ-metric-content p{color:var(--ec-muted);font-size:12px;}
+.econ-metric-group{display:grid;gap:8px;min-width:0;}
+.econ-metric-group h3{margin:0;font-size:14px;font-weight:700;}
+.econ-metric-row{display:flex;align-items:center;gap:9px;font-size:13px;}
+.econ-metric-row span{flex:1;min-width:0;overflow-wrap:anywhere;}
+.econ-metric-row strong{font-variant-numeric:tabular-nums;text-align:right;max-width:50%;overflow-wrap:anywhere;}
+.econ-metric-row svg{flex:none;color:var(--ec-orange2);}
+.econ-metric-group>.econ-metric-row,.econ-metric-category{background:var(--ec-panel2);border:1px solid var(--ec-border);border-radius:11px;padding:10px;display:flex;gap:7px;}
+.econ-metric-category{display:grid;}
+.econ-metric-chart-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;font-size:12px;overflow-wrap:anywhere;}
+.econ-metric-track{height:7px;border-radius:20px;overflow:hidden;background:var(--ec-border);}
+.econ-metric-track i{display:block;height:100%;border-radius:inherit;background:var(--econ-metric-accent);}
+
+.econ-root.econ-light .econ-stat-interactive:hover{background:var(--ec-panel2);border-color:color-mix(in srgb,var(--ec-orange2) 45%,var(--ec-border));}
+.econ-root .econ-metric-modal :is(header,h2,header button){color:var(--ec-text);background:transparent;}
+.econ-root .econ-metric-modal header button:hover{background:var(--ec-panel2);}

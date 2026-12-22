@@ -1,6 +1,6 @@
 import { loanTotalMinor, recordEconomicPayment } from '../services/economic-obligation-payments.service.js';
 import { operationRecurrenceData } from '../services/economic-operation-recurrence.service.js';
-import { normalizeEconomicPositions, normalizeEconomicCalculation } from '../lib/economic-operation-details.js';
+import { normalizeEconomicPositions, normalizeEconomicCalculation, economicOperationTitle } from '../lib/economic-operation-details.js';
 import { Router, type Request, type Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
@@ -354,11 +354,11 @@ economicRouter.get('/operations/:id', asyncHandler(async(req,res)=>{
 economicRouter.post('/operations', asyncHandler(async (req, res) => {
   const owner = userId(req), body = req.body ?? {};
   const kind = body.kind;
-  const amountMinor = money(body.amountMinor), title = text(body.title, 160);
+  const amountMinor = money(body.amountMinor), title = economicOperationTitle(body.title, kind);
   const note = optionalText(body.note, 500);
   const occurredAt = body.occurredAt ? toDate(body.occurredAt) : new Date();
   if (!['INCOME', 'EXPENSE', 'TRANSFER'].includes(kind) || amountMinor === null || !title || note === undefined || !occurredAt) {
-    error(res, 'Укажите тип, сумму, название и дату операции'); return;
+    error(res, 'Проверьте тип, сумму, дату и длину названия операции'); return;
   }
   const sourceAccountId = typeof body.sourceAccountId === 'string' ? body.sourceAccountId : '';
   const targetAccountId = kind === 'TRANSFER' && typeof body.targetAccountId === 'string' ? body.targetAccountId : null;
@@ -388,7 +388,7 @@ economicRouter.patch('/operations/:id', asyncHandler(async (req, res) => {
   // Reuse POST-like validation without ever trusting client-supplied ownership.
   if (!['INCOME','EXPENSE','TRANSFER'].includes(body.kind)) { error(res,'Некорректный тип'); return; }
   const amountMinor = money(String(body.amountMinor));
-  const title = text(body.title, 160), note = optionalText(body.note, 500);
+  const title = economicOperationTitle(body.title, body.kind), note = optionalText(body.note, 500);
   const category = body.kind === 'TRANSFER' ? null : optionalText(body.category, 80);
   const occurredAt = body.occurredAt instanceof Date ? body.occurredAt : toDate(body.occurredAt);
   const sourceAccountId = body.sourceAccountId, targetAccountId = body.kind === 'TRANSFER' ? body.targetAccountId : null;

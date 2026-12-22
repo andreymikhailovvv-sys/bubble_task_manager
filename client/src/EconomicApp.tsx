@@ -23,6 +23,7 @@ import { formatCreditsSpent } from './lib/credits';
 import { api, type CurrentUser } from './lib/api';
 import './EconomicApp.css';
 import EconomicReport from './EconomicReport';
+import EconomicMetricDialog, { type EconomicMetricKind } from './EconomicMetricDialog';
 import { TaskRecurrenceConfigurator, type RecurrenceDraftFields } from './components/TaskRecurrenceConfigurator';
 import { defaultEconomicRecurrence } from './lib/recurrenceSchedule';
 import { useScrollFade } from './hooks/useScrollFade';
@@ -95,11 +96,11 @@ function RepaymentProgress({ paid, total }: { paid: string; total: string }) {
   </div>;
 }
 
-function EconomicMascot({ onClick, onHover, onLeave, active, busy, progress, skinId, onOpenWardrobe, modal, arrivalKey }: {
-  onClick: () => void; onHover: () => void; onLeave: () => void; active: boolean; busy: boolean; progress: string | null; skinId:string; onOpenWardrobe:()=>void; modal:boolean; arrivalKey:number;
+function EconomicMascot({ onClick, active, busy, progress, skinId, onOpenWardrobe, modal, arrivalKey }: {
+  onClick: () => void; active: boolean; busy: boolean; progress: string | null; skinId:string; onOpenWardrobe:()=>void; modal:boolean; arrivalKey:number;
 }) {
-  return <div className="mascot-wardrobe-anchor econ-mascot-dressing" data-managed-mascot-launcher="economic" data-mascot-surface={modal?'modal':'workspace'} onPointerEnter={event => { if (event.pointerType === 'mouse') onHover(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') onLeave(); }}><button className={'econ-mascot ' + (active ? 'active' : '')}
-    type="button" onClick={event => { if (event.detail > 0 && window.matchMedia('(hover: hover) and (pointer: fine)').matches) onHover(); else onClick(); }}
+  return <div className="mascot-wardrobe-anchor econ-mascot-dressing" data-managed-mascot-launcher="economic" data-mascot-surface={modal?'modal':'workspace'}><button className={'econ-mascot ' + (active ? 'active' : '')}
+    type="button" onClick={onClick}
     aria-label={active ? 'Закрыть помощника Экономыч AI' : 'Открыть помощника Экономыч AI'}
     aria-expanded={active} aria-controls="econ-assistant-dialog">
     <PlanikMascot variant="economic" size="launcher" busy={busy} progress={progress} skinId={skinId} arrivalKey={arrivalKey} />
@@ -166,34 +167,9 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
   const [error, setError] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [capabilitiesOpen,setCapabilitiesOpen]=useState(false);
-  // A short grace period bridges the space between the floating mascot and
-  // the chat. Entering either cancels the same pending close.
-  const assistantCloseTimer = useRef<number | null>(null);
-  const cancelAssistantClose = useCallback(() => {
-    if (assistantCloseTimer.current !== null) window.clearTimeout(assistantCloseTimer.current);
-    assistantCloseTimer.current = null;
-  }, []);
-  const openAssistant = useCallback(() => {
-    cancelAssistantClose();
-    setAssistantOpen(true);
-  }, [cancelAssistantClose]);
-  const closeAssistant = useCallback(() => {
-    cancelAssistantClose();
-    setAssistantOpen(false);
-  }, [cancelAssistantClose]);
-  const scheduleAssistantClose = useCallback(() => {
-    cancelAssistantClose();
-    if(capabilitiesOpen)return;
-    assistantCloseTimer.current = window.setTimeout(() => {
-      assistantCloseTimer.current = null;
-      setAssistantOpen(false);
-    }, 220);
-  }, [cancelAssistantClose,capabilitiesOpen]);
-  useEffect(() => cancelAssistantClose, [cancelAssistantClose]);
-  const toggleAssistant = useCallback(() => {
-    cancelAssistantClose();
-    setAssistantOpen(previous => !previous);
-  }, [cancelAssistantClose]);
+  const [metricDetail,setMetricDetail]=useState<EconomicMetricKind|null>(null);
+  const closeAssistant=useCallback(()=>setAssistantOpen(false),[]);
+  const toggleAssistant=useCallback(()=>setAssistantOpen(previous=>!previous),[]);
   const [showCreditCost, setShowCreditCost] = useState(false);
   useEffect(() => {
     if (!assistantOpen) return;
@@ -827,10 +803,10 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
           {!bannerHidden ? <div className="econ-intro" id="econ-welcome-banner"><div><span className="econ-kicker"><span className="econ-intro-star">✦</span> Личные финансы без хаоса</span><h2>Держите деньги<br/><em>под контролем.</em></h2><p>Баланс, повседневные траты, долги и кредиты в одном спокойном пространстве.</p></div><div className="econ-intro-illustration" aria-hidden="true"><div className="econ-coin-big">₽</div><div className="econ-coin-small">₽</div><div className="econ-intro-orbit"/></div><button type="button" className="econ-intro-hide" onClick={() => setBannerVisibility(true)} aria-expanded="true" aria-label="Свернуть приветственный блок" title="Свернуть блок"><ChevronUp size={18}/></button></div>
           : <button type="button" className="econ-intro-restore" onClick={() => setBannerVisibility(false)} aria-expanded="false"><ChevronDown size={16}/> Развернуть приветственный блок</button>}
           <div className="econ-stats">
-            <article className="econ-stat"><div className="econ-stat-label"><WalletCards size={18}/> Общий баланс</div><strong>{wholeRubles(snapshot.totals.balanceMinor)}</strong><small>Денежные счета без кредитного лимита</small></article>
-            <article className="econ-stat"><div className="econ-stat-label"><ArrowDownLeft size={18}/> Доходы за месяц</div><strong className="econ-positive">{wholeRubles(snapshot.totals.monthIncomeMinor)}</strong><small>Без переводов между счетами</small></article>
-            <article className="econ-stat"><div className="econ-stat-label"><ArrowUpRight size={18}/> Расходы за месяц</div><strong>{wholeRubles(snapshot.totals.monthExpenseMinor)}</strong><small>Без переводов между счетами</small></article>
-            <article className="econ-stat"><div className="econ-stat-label"><CircleDollarSign size={18}/> Больше всего расходов</div><strong title={snapshot.totals.topExpenseCategory || undefined}>{snapshot.totals.topExpenseCategory || 'Пока нет'}</strong><small>{snapshot.totals.topExpenseCategory ? wholeRubles(snapshot.totals.topExpenseCategoryMinor) + ' за месяц' : 'Нет расходов за месяц'}</small></article>
+            <button type="button" className="econ-stat econ-stat-interactive" aria-haspopup="dialog" onClick={()=>setMetricDetail('balance')}><span className="econ-stat-label"><WalletCards size={18}/> Общий баланс</span><strong>{wholeRubles(snapshot.totals.balanceMinor)}</strong><small>Денежные счета без кредитного лимита</small></button>
+            <button type="button" className="econ-stat econ-stat-interactive" aria-haspopup="dialog" onClick={()=>setMetricDetail('income')}><span className="econ-stat-label"><ArrowDownLeft size={18}/> Доходы за месяц</span><strong className="econ-positive">{wholeRubles(snapshot.totals.monthIncomeMinor)}</strong><small>Без переводов между счетами</small></button>
+            <button type="button" className="econ-stat econ-stat-interactive" aria-haspopup="dialog" onClick={()=>setMetricDetail('expense')}><span className="econ-stat-label"><ArrowUpRight size={18}/> Расходы за месяц</span><strong>{wholeRubles(snapshot.totals.monthExpenseMinor)}</strong><small>Без переводов между счетами</small></button>
+            <button type="button" className="econ-stat econ-stat-interactive" aria-haspopup="dialog" onClick={()=>setMetricDetail('category')}><span className="econ-stat-label"><CircleDollarSign size={18}/> Больше всего расходов</span><strong title={snapshot.totals.topExpenseCategory || undefined}>{snapshot.totals.topExpenseCategory || 'Пока нет'}</strong><small>{snapshot.totals.topExpenseCategory ? wholeRubles(snapshot.totals.topExpenseCategoryMinor) + ' за месяц' : 'Нет расходов за месяц'}</small></button>
           </div>
           {!mobile && <div className="econ-report-preview-wrap">
             <EconomicReport preview revision={reportRevision}/>
@@ -931,14 +907,14 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       </main>
     </div>
 
-    {!mobile && <EconomicMascot modal={mascotSurface.modal} arrivalKey={mascotSurface.arrivalKey} active={assistantOpen} busy={assistantBusy} progress={assistantStage} skinId={wardrobe.rendered('economic')} onOpenWardrobe={wardrobe.show} onHover={openAssistant} onLeave={scheduleAssistantClose} onClick={toggleAssistant}/>}
+    {!mobile && <EconomicMascot modal={mascotSurface.modal} arrivalKey={mascotSurface.arrivalKey} active={assistantOpen} busy={assistantBusy} progress={assistantStage} skinId={wardrobe.rendered('economic')} onOpenWardrobe={wardrobe.show} onClick={toggleAssistant}/>}
     {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="economic" theme={effectiveAppearance}/>}
-    {!mobile && assistantOpen && <section id="econ-assistant-dialog" className={"econ-assistant" + (mascotSurface.modal ? " econ-assistant--above-modal" : "")} role="dialog" aria-label="Экономыч AI, финансовый помощник" onPointerEnter={event => { if (event.pointerType === 'mouse') cancelAssistantClose(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') scheduleAssistantClose(); }}>
+    {!mobile && assistantOpen && <section id="econ-assistant-dialog" className={"econ-assistant" + (mascotSurface.modal ? " econ-assistant--above-modal" : "")} role="dialog" aria-label="Экономыч AI, финансовый помощник">
       <div className="econ-assistant-head">
         <div><span className="econ-assistant-avatar">₽</span>
           <div><strong>Экономыч AI</strong><small>Финансовый помощник</small></div>
         </div>
-        <button type="button" className="econ-capabilities-trigger" onClick={()=>{cancelAssistantClose();setCapabilitiesOpen(true);}}><Sparkles size={15}/> Возможности чата</button>
+        <button type="button" className="econ-capabilities-trigger" onClick={()=>setCapabilitiesOpen(true)}><Sparkles size={15}/> Возможности чата</button>
         <button type="button" onClick={closeAssistant} aria-label="Закрыть"><X size={18}/></button>
       </div>
       <div className="econ-assistant-body" ref={assistantScrollRef}>
@@ -1044,6 +1020,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
       [BookOpen,'Долги и кредиты','Показывает задолженность, создаёт и корректирует записи, учитывает погашение и параметры кредита.'],
     ].map(([Icon,title,desc])=>{const Glyph=Icon as typeof WalletCards;return <article key={String(title)}><Glyph size={21}/><div><strong>{String(title)}</strong><p>{String(desc)}</p></div></article>})}
     <p className="econ-form-hint">ИИ работает с записями Экономыча, а не с банковскими счетами напрямую. Проверяйте суммы и подтверждайте изменения.</p></div></section></div></div>,document.body)}
+    {metricDetail && <EconomicMetricDialog key={metricDetail==='category'?metricDetail+':'+snapshot.totals.topExpenseCategory:metricDetail} kind={metricDetail} snapshot={snapshot} light={effectiveAppearance==='light'} onClose={()=>setMetricDetail(null)}/>}
     {dialog && createPortal(<div
       className={'econ-root econ-dialog-layer ' + (effectiveAppearance === 'light' ? 'econ-light ' : '') + (mobile ? 'econ-mobile-dialog-layer ' : '') + (embeddedInMiniApp ? 'econ-miniapp-dialog-layer' : '')}
       style={embeddedInMiniApp ? { '--econ-mobile-safe-top': mobileSafeTop + 'px', '--econ-mobile-safe-bottom': mobileSafeBottom + 'px', ...(miniappNavHeight !== null ? { '--econ-miniapp-nav-height': miniappNavHeight + 'px' } : {}) } as CSSProperties : undefined}>
@@ -1055,7 +1032,7 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
           <div className="econ-operation-choice"><span>Тип операции</span><div className="econ-operation-kind" role="group" aria-label="Тип операции">
             {([['EXPENSE','Расход'],['INCOME','Доход'],['TRANSFER','Перевод']] as const).map(([kind,label]) => <button type="button" key={kind} aria-pressed={form.kind === kind} onClick={() => { formSet('kind', kind); formSet('category', ''); setNewCategoryOpen(false); }}><span className={'econ-operation-icon ' + kind} aria-hidden="true">{kind === 'INCOME' ? <ArrowDownLeft size={16}/> : kind === 'EXPENSE' ? <ArrowUpRight size={16}/> : <ArrowRightLeft size={16}/>}</span><span>{label}</span></button>)}
           </div></div>
-          <label>Название<input required maxLength={160} value={form.title} onChange={e => formSet('title', e.target.value)} placeholder="Что купили или получили"/></label>
+          <label>Название (необязательно)<input maxLength={160} value={form.title} onChange={e => formSet('title', e.target.value)} placeholder="Что купили или получили"/></label>
           <label>Сумма, ₽<input required inputMode="text" value={form.amount} onChange={e => formSet('amount', e.target.value)} placeholder="0,00 или 1 000 + 200"/>
             {moneyCalculationPreview(form.amount || '') && <span className="econ-form-hint" aria-live="polite">{moneyCalculationPreview(form.amount || '')}</span>}</label>
           <div className="econ-positions">

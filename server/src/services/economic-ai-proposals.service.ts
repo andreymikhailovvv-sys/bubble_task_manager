@@ -1,4 +1,4 @@
-import { normalizeEconomicPositions, normalizeEconomicCalculation } from '../lib/economic-operation-details.js';
+import { normalizeEconomicPositions, normalizeEconomicCalculation, economicOperationTitle } from '../lib/economic-operation-details.js';
 import { Prisma } from '@prisma/client';
 import { ECONOMIC_BASE_CATEGORIES } from '../lib/economic-category-presets.js';
 import { prisma } from '../db/prisma.js';
@@ -181,7 +181,9 @@ async function mutate(tx:Tx,owner:string,action:EconomicAction,record:Snapshot|n
   }
   if(action.entity==='operation'){
     if(!['INCOME','EXPENSE','TRANSFER'].includes(String(d.kind)))no('Недопустимый тип операции.');
-    if(typeof d.sourceAccountId!=='string'||!d.title||!d.amountMinor)no('Укажите счёт, название и сумму.');
+    if(typeof d.sourceAccountId!=='string'||!d.amountMinor)no('Укажите счёт и сумму.');
+    const title=economicOperationTitle(d.title,d.kind);
+    if(title===null)no('Некорректное название операции.');
     const transferred=d.kind==='TRANSFER';
     const target=transferred?String(d.targetAccountId??''):null;
     if(transferred&&!target)no('Для перевода нужен счёт получателя.');
@@ -216,7 +218,7 @@ async function mutate(tx:Tx,owner:string,action:EconomicAction,record:Snapshot|n
     }
     const values={
       kind:String(d.kind),sourceAccountId,targetAccountId:target,
-      amountMinor:BigInt(String(d.amountMinor)),title:String(d.title),
+      amountMinor:BigInt(String(d.amountMinor)),title:title!,
       note:d.note==null?null:String(d.note),category,
       positionsJson:normalizeEconomicPositions(d.positionsJson), calculation: (()=>{
         if(action.payload.amountMinor!==undefined&&record?.amountMinor!==action.payload.amountMinor&&action.payload.calculation===undefined)return null;

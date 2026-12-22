@@ -63,3 +63,12 @@ export function normalizeEconomicCalculation(raw: unknown, amountMinor: bigint):
     throw new Error('Калькуляция не совпадает с суммой операции');
   return raw.trim();
 }
+
+/** A missing label is not a missing ledger entry. Keep a readable, non-null
+ * title for old clients and retain the existing limits for explicit titles. */
+export function economicOperationTitle(value: unknown, kind: unknown): string | null {
+  const fallback = kind === 'INCOME' ? 'Доход' : kind === 'EXPENSE' ? 'Расход' : kind === 'TRANSFER' ? 'Перевод' : null;
+  if (value == null || (typeof value === 'string' && !value.trim())) return fallback;
+  if (typeof value !== 'string' || value.trim().length > 160 || /[\u0000-\u001f\u007f]/.test(value)) return null;
+  return value.trim();
+}
