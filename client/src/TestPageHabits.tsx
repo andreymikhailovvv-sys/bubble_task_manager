@@ -3,6 +3,7 @@ import { TestPageWindowPresence } from './TestPageWindowPresence';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown, ChevronRight, Flame, Loader2, Minus, Plus, Settings2, X } from 'lucide-react';
 import { api } from './lib/api';
+import { prioritizeHabits } from './lib/habitDashboard';
 import { shiftCalendarKey } from './lib/testPageCalendar';
 import type { Habit } from './lib/types';
 import { MiniAppHabitTracker } from './components/MiniAppHabitTracker';
@@ -126,6 +127,30 @@ export function TestPageHabits({timeZone,userId,onProgressChange,compact=false}:
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось изменить выполнение привычки.');}
     finally{setBusy(null);}
   };
+  const visibleItems=compact?prioritizeHabits(items,h=>scheduled(h,key,timeZone,clock),h=>getAmount(h,key)>=Math.max(1,h.targetCount)).slice(0,3):items.slice(0,6);
+  const renderHabit=(habit:Habit,full=false)=>{
+    const amount=getAmount(habit,key), target=Math.max(1,habit.targetCount);
+    const progress=Math.min(1,amount/target);
+    const isToday=scheduled(habit,key,timeZone,clock);
+    const nextDay=isToday?'':nextHabitWeekday(habit,key,timeZone);
+    const habitColor=habit.color||SIMPLE_HABIT_COLORS[1];
+    const style={'--tp-habit-color':habitColor,'--tp-habit-ring-light':habitRingColor(habitColor,'light'),'--tp-habit-ring-dark':habitRingColor(habitColor,'dark')} as CSSProperties;
+    return <article className={'tp-habit-item'+(isToday?'':' tp-habit-not-today')+(amount>=target&&isToday?' is-complete':'')}
+      key={habit.id} style={style}>
+      <button type="button" className="tp-habit-open" onClick={()=>setSelected(habit)} aria-label={'Статистика привычки '+habit.name}>
+        <span className="tp-habit-ring" style={{'--tp-habit-progress':(progress*100)+'%'} as CSSProperties}><span>{habit.icon||'✓'}</span>{isToday&&amount>=target?<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>:nextDay?<span className="tp-habit-next-badge" aria-label={'Следующее выполнение: '+nextDay}>{nextDay}</span>:null}</span>
+        <span className="tp-habit-info"><strong title={habit.name}>{habit.name}</strong>
+          <small>{isToday?amount+' из '+target+' за сегодня':full?'Сегодня: '+amount+' · Не запланировано':'Не запланировано на сегодня'}</small></span>
+        <ChevronRight size={15} className="tp-habit-chevron"/>
+      </button>
+      {isToday&&<div className="tp-habit-controls">
+        {(full||amount>0)&&<button type="button" onClick={()=>void change(habit,-1)} disabled={busy!==null||amount<=0} aria-label={'Уменьшить выполнение '+habit.name}><Minus size={15}/></button>}
+        <button type="button" onClick={()=>void change(habit,1)} disabled={busy!==null||amount>=target}
+          aria-label={'Отметить выполнение '+habit.name}>
+          {busy===habit.id?<Loader2 size={14} className="tp-spin"/>:<Plus size={15}/>}</button>
+      </div>}
+    </article>;
+  };
   return <section className="tp-card tp-habits-card" aria-label="Привычки">
     <div className="tp-card-head tp-habits-heading">
       <div><h2><Flame size={19}/> Мои привычки</h2><p>Выполнение привычек на сегодня</p></div>
@@ -138,38 +163,16 @@ export function TestPageHabits({timeZone,userId,onProgressChange,compact=false}:
       error&&!items.length?<p className="tp-alert" role="alert">{error}</p>:
       !items.length?<p className="tp-empty">Пока нет привычек. Создайте первую привычку.</p>:<>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
-        <div className="tp-habits-grid">
-          {items.slice(0,compact?2:6).map(habit=>{
-            const amount=getAmount(habit,key), target=Math.max(1,habit.targetCount);
-            const progress=Math.min(1,amount/target);
-            const isToday=scheduled(habit,key,timeZone,clock);
-            const nextDay=isToday?'':nextHabitWeekday(habit,key,timeZone);
-            const habitColor=habit.color||SIMPLE_HABIT_COLORS[1];
-            const style={'--tp-habit-color':habitColor,'--tp-habit-ring-light':habitRingColor(habitColor,'light'),'--tp-habit-ring-dark':habitRingColor(habitColor,'dark')} as CSSProperties;
-            return <article className={'tp-habit-item'+(isToday?'':' tp-habit-not-today')+(amount>=target&&isToday?' is-complete':'')}
-              key={habit.id} style={style}>
-              <button type="button" className="tp-habit-open" onClick={()=>setSelected(habit)} aria-label={'Статистика привычки '+habit.name}>
-                <span className="tp-habit-ring" style={{'--tp-habit-progress':(progress*100)+'%'} as CSSProperties}><span>{habit.icon||'✓'}</span>{isToday&&amount>=target?<span className="tp-habit-completed-badge" aria-label="Выполнено сегодня"><Check size={12} strokeWidth={3}/></span>:nextDay?<span className="tp-habit-next-badge" aria-label={'Следующее выполнение: '+nextDay}>{nextDay}</span>:null}</span>
-                <span className="tp-habit-info"><strong>{habit.name}</strong>
-                  <small>{isToday?amount+' из '+target+' за сегодня':'Не запланировано на сегодня'}</small></span>
-                <ChevronRight size={15} className="tp-habit-chevron"/>
-              </button>
-              {isToday&&<div className="tp-habit-controls">
-                {amount>0&&<button type="button" onClick={()=>void change(habit,-1)} disabled={busy!==null} aria-label={'Уменьшить выполнение '+habit.name}><Minus size={15}/></button>}
-                <button type="button" onClick={()=>void change(habit,1)} disabled={busy!==null||amount>=target}
-                  aria-label={'Отметить выполнение '+habit.name}>
-                  {busy===habit.id?<Loader2 size={14} className="tp-spin"/>:<Plus size={15}/>}</button>
-              </div>}
-            </article>;
-          })}
+        <div className={"tp-habits-grid"+(compact&&items.length>=3?" tp-habits-grid-dense":"")}>
+          {visibleItems.map(habit=>renderHabit(habit))}
         </div>
       </>}
     {!loading&&<button type="button" className="tp-habits-show-more" onClick={()=>setAllOpen(true)}>Посмотреть все привычки ({habits.length})<ChevronDown size={16}/></button>}
     <TestPageWindowPresence>{allOpen&&<div className="tp-overlay tp-all-habits-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setAllOpen(false);}}>
       <section className="tp-dialog tp-all-habits-dialog" role="dialog" aria-modal="true" aria-label="Все привычки"><header><div><span className="tp-eyebrow">ИСТОРИЯ И ПРОГРЕСС</span><h2>Все привычки</h2></div><button type="button" aria-label="Закрыть" onClick={()=>setAllOpen(false)}><X size={19}/></button></header>
-        <div className="tp-dialog-content">{[{title:'Активные',items},{title:'Завершённые',items:habits.filter(h=>h.isArchived||h.finishedAt||h.isAutoCompleted)}].map(group=><section key={group.title}><h3>{group.title} · {group.items.length}</h3>
+        <div className="tp-dialog-content">{error&&<p className="tp-alert" role="alert">{error}</p>}{[{title:'Активные',items,active:true},{title:'Завершённые',active:false,items:habits.filter(h=>h.isArchived||h.finishedAt||h.isAutoCompleted)}].map(group=><section key={group.title}><h3>{group.title} · {group.items.length}</h3>
           {!group.items.length&&<p className="tp-empty">Нет привычек</p>}
-          {group.items.map(habit=><button type="button" key={habit.id} className="tp-all-habit-row" onClick={()=>setSelected(habit)}><span className="tp-all-habit-icon" style={{color:habit.color||'var(--tp-accent)'}}>{habit.icon||'✓'}</span><span><strong>{habit.name}</strong><small>Выполнений: {habit.completedTotal??0}</small></span><ChevronRight size={16}/></button>)}</section>)}</div>
+          {group.active?<div className="tp-all-habits-active-grid">{group.items.map(habit=>renderHabit(habit,true))}</div>:group.items.map(habit=><button type="button" key={habit.id} className="tp-all-habit-row" onClick={()=>setSelected(habit)}><span className="tp-all-habit-icon tp-all-habit-icon-finished">{habit.icon||'✓'}</span><span><strong>{habit.name}</strong><small>Выполнений: {habit.completedTotal??0}</small></span><ChevronRight size={16}/></button>)}</section>)}</div>
       </section>
     </div>}</TestPageWindowPresence>
     <TestPageWindowPresence>{selected&&<div className="tp-overlay tp-habit-detail-overlay" onMouseDown={e=>{if(e.currentTarget===e.target)setSelected(null);}}>

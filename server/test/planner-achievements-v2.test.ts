@@ -11,7 +11,7 @@ test('v2 catalog has ten named levels and exactly the requested challenges',()=>
   [['tasks',5],['notes',3],['goalCreated',1]],
   [['aiTaskCreated',1],['focusMinutes',15],['habitStreak',3]],
   [['notes',10],['rating',60],['habitStreak',5]],
-  [['rating',80],['tasks',10],['notes',15]],
+  [['rating',80],['tasks',10],['goalCreated',1]],
   [['habitStreak',7],['goalProgress',1],['rating',100]],
   [['strikeStreak',3],['focusMinutes',30],['subtasks',30]],
   [['goalProgress',2],['tasks',15],['strikeStreak',5]],
@@ -41,4 +41,8 @@ test('higher rating requirements keep reward amounts and labels',()=>{
   assert.deepEqual(ACHIEVEMENT_LEVELS_V2[level-1].items.find(i=>i.key==='rating'),
     {key:'rating',title:'Достичь рейтинга эффективности '+target+'%',target,bonus,bucket:'task'});
  }
+});
+
+test('level six requires one newly created goal and retains the nine-point reward',()=>{
+ assert.deepEqual(ACHIEVEMENT_LEVELS_V2[5].items[2],{key:'goalCreated',title:'Создать цель',target:1,bonus:9,bucket:'task'});
 });
