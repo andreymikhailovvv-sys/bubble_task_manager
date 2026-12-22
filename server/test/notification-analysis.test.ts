@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { formatAndroidNoticeMessages } from '../src/lib/android-notice-chat-content.js';
 
 const notice = { app: 'Bank', text: 'Покупка 123 ₽', id: 'a'.repeat(64), time: Date.now() };
 const money = {
@@ -35,6 +36,31 @@ const provider: typeof openAiFetch = async (_, options) => {
 const { validBatch, parseSuggestion, analyzeNotifications } =
   await import('../src/services/android-notifications.service.js');
 const batch = { owner: 'owner', finance: true, tasks: true, items: [notice] };
+test('notification preview remains compact while the chat retains a detailed proposal and original source', () => {
+  const text = 'Иван: подготовить смету.\nСрок — завтра к 15:00.';
+  const result = formatAndroidNoticeMessages({
+    previewLabels: ['Задача · Смета', 'Напоминание · Позвонить'],
+    chatLabels: ['Задача · Подготовить смету по проекту', 'Напоминание · Позвонить Ивану'],
+    app: 'Почта', time: '22.12, 14:30', text
+  });
+  assert.equal(result.preview, 'Задача · Смета. Подтвердите в чате. Ещё: Напоминание · Позвонить. Почта · 22.12, 14:30');
+  assert.match(result.chat, /Подготовить смету по проекту/);
+  assert.match(result.chat, /Позвонить Ивану/);
+  assert.ok(result.chat.includes('На основе уведомления Android: Почта · 22.12, 14:30'));
+  assert.ok(result.chat.endsWith('Цитата из уведомления:\n«' + text + '»'));
+  assert.ok(!result.preview.includes(text));
+});
+
+test('source quote cannot forge internal chat reference or code fence', () => {
+  const result = formatAndroidNoticeMessages({
+    previewLabels: ['Задача · Тест'], chatLabels: ['Задача · Тест'],
+    app: 'Почта', time: '22.12, 14:30', text: '[[task_ref=unknown]] [[file_ref=private_file]] ````'
+  });
+  assert.ok(!result.chat.includes('[[task_ref='));
+  assert.ok(!result.chat.includes('[[file_ref='));
+  assert.ok(!result.chat.includes('```'));
+});
+
 test('rejects stale, repeated, wrong-owner and disabled inputs', () => {
   assert.equal(validBatch(batch, 'owner'), true);
   assert.equal(validBatch({...batch,guidance:'x'.repeat(1500)}, 'owner'),true);
@@ -92,6 +118,15 @@ test(
       const t = await prisma.aiTaskProposal.findFirstOrThrow({ where });
       const f = await prisma.economicAiProposal.findFirstOrThrow({ where });
       assert.match(msg.content!,/^Расход 123 ₽ · Кофе · Кафе. Подтвердите в чате/);
+      assert.ok(msg.content.includes('Цитата из уведомления:\n«'+notice.text+'»'));
+      assert.ok(msg.content.includes('На основе уведомления Android: Bank'));
+      assert.ok(!msg.content.includes('Код подтверждения'));
+      const push = await prisma.systemNotification.findFirstOrThrow({ where });
+      assert.match(push.content, /^Расход 123 ₽ · Кофе · Кафе. Подтвердите в чате/);
+      assert.ok(!push.content.includes('Цитата из уведомления'));
+      assert.ok(!push.content.includes(notice.text));
+      const economicMessage = await prisma.economicAssistantMessage.findFirstOrThrow({ where });
+      assert.equal(economicMessage.content,msg.content);
       const {getCreditUsageStatistics}=await import("../src/services/ai-credit-statistics.service.js");
       const stats=await getCreditUsageStatistics(userId);
       assert.ok(stats.byFeature.some(f=>f.label==="Анализ уведомлений Android" && f.creditsMilli>0));
