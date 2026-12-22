@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { formatAndroidNoticeMessages } from '../lib/android-notice-chat-content.js';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
 import { isGuestAccount } from '../lib/guest-account.js';
@@ -353,27 +354,30 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       const text=clean(String(value??''));
       return text.length>limit ? text.slice(0,limit-1)+'…' : text;
     };
-    const accountName=(id:unknown)=>short(ctx.accounts.find(a=>a.id===id)?.name,36);
-    const labels = [
+    const accountName=(id:unknown,compact:boolean)=>short(ctx.accounts.find(a=>a.id===id)?.name,compact?36:180);
+    const labels = (compact:boolean) => [
       ...money.map(({payload:a})=>{
         const amount=(Number(a.amountMinor)/100).toLocaleString('ru-RU');
         const details=a.kind==='TRANSFER'
-          ? accountName(a.sourceAccountId)+' → '+accountName(a.targetAccountId)
-          : [short(a.title,40),short(a.category,24)].filter(Boolean).join(' · ');
+          ? accountName(a.sourceAccountId,compact)+' → '+accountName(a.targetAccountId,compact)
+          : [short(a.title,compact?40:160),short(a.category,compact?24:80)].filter(Boolean).join(' · ');
         return operationNames[String(a.kind)]+' '+amount+' ₽ · '+details;
       }),
       ...tasks.map(t=>{
         const current=ctx.tasks.find(x=>x.id===t.itemId)?.title;
         const when=t.dueDate ? ' '+date(Date.parse(t.dueDate)) : '';
         const title=t.operation==='rename' && current
-          ? short(current,32)+' → '+short(t.title,44)
-          : short(t.title || current,80);
-        return operationNames[t.operation]+when+' · '+title;
+          ? short(current,compact?32:180)+' → '+short(t.title,compact?44:180)
+          : short(t.title || current,compact?80:180);
+        const parent=!compact && t.operation==='create_subtask'
+          ? ctx.tasks.find(x=>x.id===t.parentTaskId)?.title : undefined;
+        return operationNames[t.operation]+when+' · '+title+(parent?' (в задаче «'+short(parent,180)+'»)':'');
       })
     ];
-    const content=labels[0]+'. Подтвердите в чате.'+
-      (labels.length>1 ? ' Ещё: '+labels.slice(1).join(', ')+'.' : '')+
-      ' '+clean(n.app)+' · '+date(n.time);
+    const { preview, chat } = formatAndroidNoticeMessages({
+      previewLabels: labels(true), chatLabels: labels(false),
+      app: clean(n.app), time: date(n.time), text: n.text
+    });
     const saved=await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
       if(await tx.generalAiMessage.findUnique({where:{monitoringEventKey:eventKey}}))return false;
@@ -394,17 +398,17 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
         await tx.notificationTransfer.create({data:{eventKey,userId,fingerprint,incoming:candidate.incoming,postedAt:new Date(n.time)}});
       }
       const msg = await tx.generalAiMessage.create({
-        data: { userId, role: 'assistant', content, monitoringEventKey: eventKey, aiTaskProposalId: proposal?.id }
+        data: { userId, role: 'assistant', content: chat, monitoringEventKey: eventKey, aiTaskProposalId: proposal?.id }
       });
       if (prepared.length) {
-        const m = await tx.economicAssistantMessage.create({ data: { userId, role: 'assistant', content } });
+        const m = await tx.economicAssistantMessage.create({ data: { userId, role: 'assistant', content: chat } });
         const chips = await saveEconomicProposals(tx, userId, m.id, prepared);
         await tx.generalAiMessage.update({
           where: { id: msg.id },
           data: { economicProposalIds: chips.map((c) => c.id) }
         });
       }
-      await tx.systemNotification.create({ data: { userId, eventKey, content: content.slice(0, 450) } });
+      await tx.systemNotification.create({ data: { userId, eventKey, content: preview.slice(0, 450) } });
       return true;
     });
     if(saved)proposals += tasks.length + prepared.length;
