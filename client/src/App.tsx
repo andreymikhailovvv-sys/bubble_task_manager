@@ -3222,6 +3222,17 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     void openFocusedTaskOverWorkspace(task.id);
   };
 
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const target=(event as CustomEvent<{kind:string;id:string}>).detail;
+      if(target.kind==='note'){event.preventDefault();openSearchedNote(target.id);return;}
+      if(target.kind!=='task')return;
+      event.preventDefault();void api.getTasks().then(async items=>{
+        const task=items.find(t=>t.id===target.id);if(!task)throw new Error('Объект недоступен или удалён.');
+        await load();setIsAiExpanded(false);setIsFocusAiExpanded(false);openTaskReferenceFromAi(task);
+      }).catch(cause=>window.alert(cause instanceof Error?cause.message:'Не удалось открыть объект.'));
+    };window.addEventListener('btm:proposal-object',open);return()=>window.removeEventListener('btm:proposal-object',open);
+  });
   const persistEfficiencyBonus = async (delta: number, bucket: 'task' | 'habit' | 'ai' | 'focus') => {
     if (!currentUser || delta <= 0) return;
     try {

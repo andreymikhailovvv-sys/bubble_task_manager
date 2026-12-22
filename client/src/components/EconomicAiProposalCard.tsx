@@ -1,3 +1,4 @@
+import {ProposalObjectTitle,economicTarget} from './ProposalObjectTitle';
 import { announceAppliedEconomicProposals } from './EconomicMoneyGesture';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, ClipboardCheck, Loader2, RotateCcw, Pencil, X } from 'lucide-react';
@@ -10,7 +11,7 @@ export type EconomicAiProposal = {
   id:string;messageId:string|null;entity:string;action:string;
   title:string;description:string;details:string[];
   status:string;autoApplied:boolean;error:string|null;createdAt:string;
-  appliedEntityId:string|null;payload?:Payload;before?:Payload;
+  appliedEntityId:string|null;targetId?:string|null;payload?:Payload;before?:Payload;
 };
 type Options = { accounts:Array<{id:string;name:string;isPrimary:boolean}>;
   categories:Array<{kind:string;name:string}> };
@@ -247,7 +248,7 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     <div className="econ-finance-proposal-head">
       <span className="econ-finance-proposal-icon"><ClipboardCheck size={17}/></span>
       <div className="econ-finance-proposal-title">
-        <strong>{proposal.title}</strong>
+        <ProposalObjectTitle target={economicTarget(proposal)}>{proposal.description||proposal.title}</ProposalObjectTitle>
         <small>{proposal.autoApplied&&applied?'Применено автоматически':STATUS[proposal.status]||proposal.status}</small>
       </div>
       {applied?<CheckCircle2 size={17} className="econ-finance-success"/>:null}

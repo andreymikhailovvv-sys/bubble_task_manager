@@ -149,6 +149,10 @@ export function PrimaryWorkspaceSidebar(props: Props) {
   const [completedFilter, setCompletedFilter] = useState<'today' | 'all'>('today');
   const [completedLimit, setCompletedLimit] = useState(40);
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
+  useEffect(()=>{
+    const open=(event:Event)=>{const target=(event as CustomEvent<{kind:string;id:string}>).detail;if(target.kind!=='habit')return;event.preventDefault();setSelectedHabitId(target.id);};
+    window.addEventListener('btm:proposal-object',open);return()=>window.removeEventListener('btm:proposal-object',open);
+  },[]);
   const [editingHabitId, setEditingHabitId] = useState<string | 'new' | null>(null);
   const [busyHabitId, setBusyHabitId] = useState<string | null>(null);
   const [habitError, setHabitError] = useState<string | null>(null);

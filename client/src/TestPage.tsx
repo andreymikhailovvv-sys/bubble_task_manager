@@ -571,6 +571,17 @@ export default function TestPage() {
     try { const nextTasks = await reload(); setError(''); return nextTasks; }
     catch (cause) { setError(errorText(cause)); return undefined; }
   };
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const target=(event as CustomEvent<{kind:string;id:string}>).detail;
+      if(target.kind==='note'){event.preventDefault();setAssistantOpen(false);setRequestedNote({id:target.id,serial:Date.now()});setSection('notes');return;}
+      if(target.kind!=='task')return;
+      event.preventDefault();
+      void api.getTasks().then(async items=>{const task=items.find(t=>t.id===target.id);if(!task)throw new Error('Объект недоступен или удалён.');
+        await refresh();setAssistantOpen(false);if(task.parentTaskId)setSubtaskFocusId(task.id);else setFocusId(task.id);
+      }).catch(cause=>setError(errorText(cause)));
+    };window.addEventListener('btm:proposal-object',open);return()=>window.removeEventListener('btm:proposal-object',open);
+  });
   const saveTask = async (payload: Partial<Task>, drafts: Array<Pick<Task, 'title' | 'description'>> = [], eventAttachments: ChatAttachmentPayload[] = []) => {
     setBusy(true);
     try {

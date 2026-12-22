@@ -1,3 +1,4 @@
+import {ProposalObjectTitle,economicTarget} from './components/ProposalObjectTitle';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, CheckCircle2, ClipboardCheck, Coins, Loader2, Pencil, RotateCcw, X } from 'lucide-react';
 import { api } from './lib/api';
@@ -190,7 +191,7 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
     <div className="tp-proposal-head"><ClipboardCheck size={19}/><div><strong>{proposal.operations.some(item=>item.type.startsWith("goal_"))?"Изменения целей":"Изменения задач"}</strong><small>{proposal.operations.length} действий · {statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
     <div className="tp-proposal-items">{proposal.operations.map((item,i)=><div className="tp-proposal-item" key={i}>
       {checkup&&proposal.status==='PENDING'&&<input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i].sort((a,b)=>a-b):old.filter(k=>k!==i))}/>}
-      <div><small>{taskLabels[item.type]||'Изменение'}</small><strong>{item.editable?.title||item.title}</strong>
+      <div><small>{taskLabels[item.type]||'Изменение'}</small><ProposalObjectTitle target={item.target}>{item.editable?.title||item.title}</ProposalObjectTitle>
         {item.parentTitle&&<span>В задаче «{item.parentTitle}»</span>}
         {(item.editable?.description||item.after||item.details?.length) ? <div className="ai-proposal-description" tabIndex={0}><WorkAiMessageBody content={[item.editable?.description,humanDescription(item),...(item.details||[])].filter(Boolean).join('\n')}/></div> : null}
       </div>
@@ -284,7 +285,7 @@ export function TestPageFinanceProposal({initial,onApplied}:{initial:EconomicAiP
   };
   return <div className="tp-proposal tp-finance-proposal" data-test-finance-proposal={proposal.id}>
     <div className="tp-proposal-head"><Coins size={19}/><div><strong>{proposal.entity==='operation'?'Финансовая операция':'Изменение финансов'}</strong><small>{statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
-    <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':proposal.action==='delete'?'Удаление':'Редактирование'}</small><strong>{proposal.title}</strong>
+    <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':proposal.action==='delete'?'Удаление':'Редактирование'}</small><ProposalObjectTitle target={economicTarget(proposal)}>{proposal.description||proposal.title}</ProposalObjectTitle>
       {proposal.description&&<span>{proposal.description}</span>}
       {(proposal.details||[]).slice(0,5).map((detail,i)=><span key={i}>{detail}</span>)}
     </div></div></div>

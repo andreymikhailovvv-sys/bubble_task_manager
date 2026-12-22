@@ -239,6 +239,7 @@ interface PlanirovychApi {
         @Query("start") start: String? = null,
         @Query("end") end: String? = null
     ): JsonObject
+    @GET("api/economic/operations/{id}") suspend fun economicOperation(@Path("id") id:String):JsonObject
     @GET("api/economic/operations")
     suspend fun economicOperations(
         @Query("kind") kind: String? = null,

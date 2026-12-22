@@ -304,7 +304,7 @@ export function economicProposalView(row:{
     status:row.status,autoApplied:row.autoApplied,error:row.error,description,
     payload:d,before:old,
     title:(row.action==='create'?'Создание ':row.action==='delete'?'Удаление ':'Изменение ')+(TITLES[row.entity as EconomicEntity]??'данных'),details,
-    createdAt:row.createdAt.toISOString(),appliedEntityId:row.appliedEntityId};
+    createdAt:row.createdAt.toISOString(),targetId:row.targetId,appliedEntityId:row.appliedEntityId};
 }
 export async function economicAccountNames(owner:string,db:Tx=prisma){
   const accounts=await db.economicAccount.findMany({where:{userId:owner},select:{id:true,name:true}});

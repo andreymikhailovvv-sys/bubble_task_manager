@@ -1,3 +1,4 @@
+import {ProposalObjectTitle} from './ProposalObjectTitle';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardCheck, Loader2, RotateCcw, Pencil, X } from 'lucide-react';
 import { api } from '../lib/api';
@@ -299,9 +300,9 @@ export function AiTaskProposalCard({ proposal: initial, onApplied }: {
               ) : null}
               <div className="min-w-0 flex-1">
                 <span className="ai-task-proposal__muted block text-[11px]">{LABELS[item.type] ?? 'Изменение'}</span>
-                <span className="block break-words font-semibold">{item.editable &&
+                <ProposalObjectTitle target={item.target}>{item.editable &&
                   ['PENDING','APPLIED'].includes(proposal.status)
-                    ? (taskDrafts[index]?.title??item.editable.title??item.title) : item.title}</span>
+                    ? (taskDrafts[index]?.title??item.editable.title??item.title) : item.title}</ProposalObjectTitle>
                 {item.parentTitle ? <span className="ai-task-proposal__muted block text-xs">В задаче «{item.parentTitle}»</span> : null}
                 {(item.editable?.description || humanDescription(item) || item.details?.length) ? (
                   <div className="ai-task-proposal__muted ai-proposal-description mt-1 text-xs" tabIndex={0}>

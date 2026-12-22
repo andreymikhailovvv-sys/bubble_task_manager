@@ -1,0 +1,5 @@
+.proposal-object-title{display:inline-flex!important;align-items:center;gap:5px;max-width:100%;padding:5px 8px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer;line-height:1.35}
+.proposal-object-title span{min-width:0;overflow-wrap:anywhere}
+.proposal-object-title svg{flex-shrink:0}
+.proposal-object-title:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.proposal-object-title:focus-visible{outline:2px solid currentColor;outline-offset:2px}

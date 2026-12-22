@@ -1,5 +1,6 @@
 import {isGoalAction,describeGoalAction,applyGoalAction} from './planner-goals.service.js';
 import { captureProposalBefore, captureProposalAfter, undoStoredProposal } from './ai-task-proposal-undo.service.js';
+import { grantRatingOnce } from './ai-request-rating.service.js';
 import { createHash } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import { taskAccessWhere } from '../lib/task-access.js';
@@ -35,7 +36,7 @@ function noteActionPayload(action: NoteProposalAction): UpdatePersonalNoteArgs {
 }
 export type TaskProposalView = {
   id: string; status: string; source: string; autoApplied: boolean;
-  operations: Array<{ type: string; title: string; before?: string; after?: string; dueDate?: string | null; parentTitle?: string; details?: string[]; editable?:TaskChipValues }>;
+  operations: Array<{ type: string; title: string; before?: string; after?: string; dueDate?: string | null; parentTitle?: string; details?: string[]; editable?:TaskChipValues; target?: { kind: string; id: string } }>;
   revision: string;
   result: unknown; error: string | null;
 };
@@ -88,7 +89,7 @@ export function proposalView(row: {
   const display=Array.isArray(row.display)?row.display as TaskProposalView['operations']:[];
   const actions=Array.isArray(row.operations)?row.operations as TaskProposalAction[]:[];
   const result=row.result&&typeof row.result==='object'&&!Array.isArray(row.result)
-    ?row.result as {selectedIndices?:unknown}:{};
+    ?row.result as {selectedIndices?:unknown; actionTaskIds?:unknown; actionTargets?:unknown; createdIds?:unknown;createdHabitIds?:unknown;createdNoteIds?:unknown}:{};
   const selected=Array.isArray(result.selectedIndices)?result.selectedIndices as number[]:null;
   return {
     id: row.id, status: row.status, source: row.source, autoApplied: row.autoApplied,
@@ -96,7 +97,15 @@ export function proposalView(row: {
     operations:display.map((item,index)=>{
       const localIndex=selected?selected.indexOf(index):index;
       const edited=localIndex<0?undefined:actions[localIndex]?.__chipEdit as TaskChipValues|undefined;
-      return {...item,after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),...(item.editable?{editable:{...item.editable,...(edited??{})}}:{})};
+      const action=localIndex<0?undefined:actions[localIndex];
+      const savedTarget=Array.isArray(result.actionTargets)?result.actionTargets[localIndex]:undefined;
+      const taskId=Array.isArray(result.actionTaskIds)?result.actionTaskIds[localIndex]:(actions.length===1&&Array.isArray(result.createdIds)&&result.createdIds.length===1?result.createdIds[0]:undefined);
+      const existingId=action?.itemId??action?.subtaskId??action?.taskId;
+      const kind=['create_note','update_note'].includes(String(action?.operation))?'note':action?.operation==='create_habit'||isExistingHabitAction(action??{})?'habit':'task';
+      const fallbackId=kind==='note'?(action?.id??(actions.length===1&&Array.isArray(result.createdNoteIds)?result.createdNoteIds[0]:undefined)):kind==='habit'?(action?.habitId??(actions.length===1&&Array.isArray(result.createdHabitIds)?result.createdHabitIds[0]:undefined)):taskId??(!action||isCreate(action)?null:existingId);
+      const target=['PENDING','APPLIED'].includes(row.status)&&action&&!isGoalAction(action)&&!(row.status==='APPLIED'&&label(action).startsWith('delete'))
+        ? savedTarget??(typeof fallbackId==='string'?{kind,id:fallbackId}:undefined):undefined;
+      return {...item,target,after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),...(item.editable?{editable:{...item.editable,...(edited??{})}}:{})};
     }),
     result: row.result, error: row.error
   };
@@ -486,7 +495,8 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
     if (notesBefore.length !== noteIds.length) throw new Error('Заметка больше недоступна.');
     const reports: string[] = [];
     const createdIds: string[] = [];
-    const actionTaskIds:(string|null)[]=[];
+    const actionTaskIds:(string|null)[]=Array(actions.length).fill(null);
+    const actionTargets:({kind:string;id:string}|null)[]=Array(actions.length).fill(null);
     const createdNoteIds: string[] = [];
     const createdHabitIds: string[] = [];
     if (row.source === 'planner' || row.source === 'daily_checkup' || row.source === 'telegram_bot' ||
@@ -520,10 +530,12 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
         }
         if(isGoalAction(action)){
           const goal=await applyGoalAction(userId,action);
+          actionTargets[actionIndex]={kind:'goal',id:goal.id};
           reports.push('Цель «'+goal.title+'»: '+(action.action==='create'?'создана.':action.action==='adjust'?'количество '+goal.count+' из '+goal.target+'.':'этапы обновлены.'));
           continue;
         }
         if (isExistingHabitAction(action)) {
+          actionTargets[actionIndex]={kind:'habit',id:action.habitId};
           const current = await prisma.habit.findFirst({ where:{ id:action.habitId, userId, isArchived:false, isAutoCompleted:false } });
           if (!current || current.updatedAt.toISOString() !== action.expectedUpdatedAt) throw new Error('Привычка изменилась или недоступна.');
           if (action.operation === 'complete_habit') {
@@ -543,6 +555,7 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
         if (isCreateHabitAction(action)) {
           const habit = await habitService.create(userId, validateAiCreateHabitArgs(action));
           createdHabitIds.push(habit.id);
+          actionTargets[actionIndex]={kind:'habit',id:habit.id};
           reports.push('Создана привычка «' + habit.name + '».');
           continue;
         }
@@ -550,6 +563,7 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
           const result = await aiPersonalNotesService.create(userId, action);
           if (!result.ok) throw new Error(result.message);
           createdNoteIds.push(result.note.id);
+          actionTargets[actionIndex]={kind:'note',id:result.note.id};
           reports.push('Создана заметка «' + result.note.title + '».');
           continue;
         }
@@ -558,6 +572,7 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
             userId, noteActionPayload(action), action.expectedUpdatedAt
           );
           if (!result.ok) throw new Error(result.message);
+          actionTargets[actionIndex]={kind:'note',id:action.id};
           reports.push('Изменена заметка «' + (result.note?.title ?? 'Без названия') + '».');
           continue;
         }
@@ -594,23 +609,39 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
       }
     } else if (row.source === 'telegram_assistant') {
       const { approveTelegramAiSuggestedTask } = await import('./telegram-ai-inbox.service.js');
-      for (const action of actions) {
+      for (const [index,action] of actions.entries()) {
         const result = await approveTelegramAiSuggestedTask(userId, String(action.eventId), Number(action.index));
         createdIds.push(result.taskId);
+        actionTaskIds[index]=result.taskId;
         reports.push('Создана задача «' + String(action.title).slice(0, 180) + '».');
       }
     } else throw new Error('Неизвестный источник предложения.');
     const undoData = await captureProposalAfter(userId, before, createdIds, notesBefore, createdNoteIds, createdHabitIds);
+    // Prisma JSON rejects undefined/sparse array slots; keep one explicit slot per action.
+    for(const [index,taskId] of actionTaskIds.entries())if(taskId&&!actionTargets[index])actionTargets[index]={kind:'task',id:taskId};
+    const resultData = JSON.parse(JSON.stringify({reports,createdIds,actionTaskIds,actionTargets,createdNoteIds,createdHabitIds,
+      ...(subset ? { selectedIndices: subset.indices, totalOperations: subset.originalCount } : {})}));
     await prisma.aiTaskProposal.update({ where: { id }, data: {
-      status: 'APPLIED', undoData: undoData as unknown as Prisma.InputJsonValue,
-      result: { reports, createdIds, actionTaskIds, createdNoteIds, createdHabitIds,
-        ...(subset ? { selectedIndices: subset.indices, totalOperations: subset.originalCount } : {}) } as Prisma.InputJsonValue
+      status: 'APPLIED', undoData: JSON.parse(JSON.stringify(undoData)) as Prisma.InputJsonValue,
+      result: resultData as Prisma.InputJsonValue
     } });
+    try {
+    // Compare real state rather than trusting an AI completion command or its text.
+    const changed = await prisma.task.findMany({where:{id:{in:[...new Set([...createdIds,...actionTaskIds.filter((targetId):targetId is string=>Boolean(targetId))])]},AND:[taskAccessWhere(userId)]},select:{id:true,status:true,parentTaskId:true,taskType:true,dueDate:true,isRecurring:true}});
+    const previous = new Map(before.map(t=>[t.id,t]));
+    for(const task of changed){
+      const old=previous.get(task.id);
+      const completed=Boolean(old&&old.status!=='DONE'&&(task.status==='DONE'||(task.isRecurring&&old.dueDate!==task.dueDate?.toISOString()&&actions.some((a,i)=>actionTaskIds[i]===task.id&&['complete','complete_task','complete_subtask'].includes(label(a))))));
+      const delta=(createdIds.includes(task.id)?1:0)+(task.taskType==='TASK'&&completed?(task.parentTaskId?1.2:4):0);
+      if(delta>0)await grantRatingOnce(userId,'proposal-task:'+id+':'+task.id,delta*0.8,'task').catch(error=>console.error('AI task rating grant failed',error));
+    }
+    } catch (ratingError) { console.error('AI task rating grant failed',ratingError); }
   } catch (error) {
     // A failed command must never be retried automatically: the network/database
     // may have committed a prefix of a legacy non-transactional batch.
+    console.error('AI proposal apply failed',id,error);
     await prisma.aiTaskProposal.update({ where: { id }, data: {
-      status: 'FAILED', error: error instanceof Error ? error.message.slice(0, 350) : 'Ошибка применения'
+      status: 'FAILED', error: error instanceof Error && !/prisma|Invalid .*invocation/i.test(error.message) ? error.message.slice(0, 350) : 'Не удалось сохранить результат. Проверьте объекты перед новым запросом.'
     } });
   }
   return getTaskProposal(userId, id);
