@@ -127,7 +127,7 @@ export function TestPageHabits({timeZone,userId,onProgressChange,compact=false}:
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось изменить выполнение привычки.');}
     finally{setBusy(null);}
   };
-  const visibleItems=compact?prioritizeHabits(items,h=>scheduled(h,key,timeZone,clock),h=>getAmount(h,key)>=Math.max(1,h.targetCount)).slice(0,3):items.slice(0,6);
+  const visibleItems=compact?prioritizeHabits(items,h=>scheduled(h,key,timeZone,clock),h=>getAmount(h,key)>=Math.max(1,h.targetCount)).slice(0,2):items.slice(0,6);
   const renderHabit=(habit:Habit,full=false)=>{
     const amount=getAmount(habit,key), target=Math.max(1,habit.targetCount);
     const progress=Math.min(1,amount/target);
@@ -163,7 +163,7 @@ export function TestPageHabits({timeZone,userId,onProgressChange,compact=false}:
       error&&!items.length?<p className="tp-alert" role="alert">{error}</p>:
       !items.length?<p className="tp-empty">Пока нет привычек. Создайте первую привычку.</p>:<>
         {error&&<p className="tp-alert" role="alert">{error}</p>}
-        <div className={"tp-habits-grid"+(compact&&items.length>=3?" tp-habits-grid-dense":"")}>
+        <div className="tp-habits-grid">
           {visibleItems.map(habit=>renderHabit(habit))}
         </div>
       </>}

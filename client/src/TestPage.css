@@ -4080,24 +4080,6 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
   .tp-task-settings-actions:has(.tp-goal-help-button) > button[type="submit"] {grid-column:2 / -1;}
 }
 
-/* Compact overview: three equal cards in one row, preserving the original layout for one or two. */
-.tp-root.tp-workspace .tp-overview-duo .tp-habits-grid-dense {
-  grid-template-columns:repeat(3,minmax(112px,1fr));gap:5px;overflow-x:auto;
-  scrollbar-width:thin;
-}
-.tp-root.tp-workspace .tp-overview-duo .tp-habits-grid-dense .tp-habit-item {padding:5px 4px;gap:3px;min-height:57px;}
-.tp-root.tp-workspace .tp-overview-duo .tp-habits-grid-dense .tp-habit-open {gap:4px;}
-.tp-root.tp-workspace .tp-overview-duo .tp-habits-grid-dense .tp-habit-ring {width:27px;height:27px;padding:3px;}
-.tp-root .tp-habits-grid-dense .tp-habit-ring>span:first-child {font-size:13px;}
-.tp-root .tp-habits-grid-dense .tp-habit-ring>.tp-habit-completed-badge {width:14px;height:14px;}
-.tp-root .tp-habits-grid-dense .tp-habit-completed-badge svg {width:9px;height:9px;}
-.tp-root .tp-habits-grid-dense .tp-habit-chevron {display:none;}
-.tp-root .tp-habits-grid-dense .tp-habit-info {grid-template-columns:minmax(0,max-content);gap:2px;}
-.tp-root.tp-workspace .tp-overview-duo .tp-habits-grid-dense .tp-habit-info strong {font-size:11px;width:0;min-width:100%;}
-.tp-root .tp-habits-grid-dense .tp-habit-info small {font-size:10px;overflow-wrap:anywhere;line-height:1.15;}
-.tp-root .tp-habits-grid-dense .tp-habit-controls {flex-direction:column;gap:2px;}
-.tp-root .tp-habits-grid-dense .tp-habit-controls button {width:19px;height:19px;border-radius:6px;}
-.tp-root .tp-habits-grid-dense .tp-habit-controls button svg {width:13px;height:13px;}
 /* History uses the same daily controls and progress as the overview. Finished emojis are neutral. */
 .tp-root .tp-all-habits-active-grid {display:grid;gap:8px;margin-top:8px;min-width:0;}
 .tp-root .tp-all-habits-active-grid .tp-habit-item {box-shadow:var(--tp-depth-tile,none);}
