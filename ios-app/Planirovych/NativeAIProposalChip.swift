@@ -16,6 +16,58 @@ struct NativeAIProposalChip: View {
     @State private var preferenceBusy = false
     @State private var remoteStatus: String?
     @State private var resolvedDetails: [String]?
+    @State private var remoteOperations: [NativeProposalOperation]?
+    @State private var remoteEntityId: String?
+    @State private var openedTask: RemoteTask?
+    @State private var openedHabit: RemoteHabit?
+    @State private var openedNote: NativeStandaloneNote?
+    @State private var openedFinance: EcoEditorTarget?
+    @State private var financeSnapshot: EcoSnapshot?
+
+    private var financeTarget: NativeProposalTarget? {
+        guard let entity = proposal.entity else { return nil }
+        let id = status == "APPLIED" && proposal.action != "delete" ? (remoteEntityId ?? proposal.appliedEntityId) :
+            status == "PENDING" && proposal.action != "create" ? proposal.targetId : nil
+        return id.map { NativeProposalTarget(kind: "economic:" + entity, id: $0) }
+    }
+    @ViewBuilder private func objectTitle(_ label: String, target: NativeProposalTarget?) -> some View {
+        if let target, target.kind != "goal" {
+            Button { Task { await openObject(target) } } label: {
+                Label(label, systemImage: "chevron.right").font(.system(size: 13, weight: .semibold))
+            }.buttonStyle(.bordered)
+        } else { Text(label).font(.system(size: 13, weight: .medium)) }
+    }
+    private func openObject(_ target: NativeProposalTarget) async {
+        do {
+            if target.kind == "task" || target.kind == "habit" {
+                await session.refresh()
+                if target.kind == "task", let row = session.tasks.first(where: { $0.id == target.id }) { openedTask = row; return }
+                if target.kind == "habit", let row = session.habits.first(where: { $0.id == target.id }) { openedHabit = row; return }
+            } else if target.kind == "note" {
+                openedNote = try await NativeAPI().loadNotes().first(where: { $0.id == target.id })
+                if openedNote != nil { return }
+            } else if target.kind.hasPrefix("economic:") {
+                let api = NativeAPI()
+                let snapshot = try await api.economicSnapshot()
+                let entity = String(target.kind.dropFirst(9))
+                guard let resource = EcoResource(rawValue: entity == "category" ? "categories" : entity + "s") else { return }
+                func raw<T: Encodable>(_ value: T?) throws -> [String: Any]? {
+                    guard let value else { return nil }
+                    return try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any]
+                }
+                let row: [String: Any]?
+                switch resource {
+                case .operations: row = try raw(await api.economicOperation(id: target.id))
+                case .accounts: row = try raw(snapshot.accounts.first { $0.id == target.id })
+                case .debts: row = try raw(snapshot.debts.first { $0.id == target.id })
+                case .loans: row = try raw(snapshot.loans.first { $0.id == target.id })
+                case .categories: row = try raw(snapshot.categories.first { $0.id == target.id })
+                }
+                if let row { financeSnapshot = snapshot; openedFinance = EcoEditorTarget(resource: resource, raw: row); return }
+            }
+            localError = "Объект недоступен или удалён."
+        } catch { localError = error.localizedDescription }
+    }
 
     private let finance = Color(red: 0.85, green: 0.53, blue: 0.14)
     private let tasks = Color(red: 0.47, green: 0.39, blue: 0.91)
@@ -87,12 +139,10 @@ struct NativeAIProposalChip: View {
                 }
             }
 
-            if !economic, let operations = proposal.operations, !operations.isEmpty {
+            if !economic, let operations = remoteOperations ?? proposal.operations, !operations.isEmpty {
                 ForEach(Array(operations.enumerated()), id: \.offset) { _, operation in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(NativeRichNote.compactText(NativeTaskReferences.clean(operation.title ?? humanTaskAction(operation.type))))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.primary)
+                        objectTitle(NativeRichNote.compactText(NativeTaskReferences.clean(operation.title ?? humanTaskAction(operation.type))), target: operation.target)
                         let preview = operation.editable?.description ?? operation.after ?? ""
                         if !preview.isEmpty {
                             markdownPreview(preview)
@@ -106,7 +156,7 @@ struct NativeAIProposalChip: View {
                     .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
                 }
             } else if let rawTitle = proposal.title, !rawTitle.isEmpty {
-                Text(economic ? rawTitle : NativeRichNote.compactText(NativeTaskReferences.clean(rawTitle))).font(.subheadline).foregroundStyle(.primary)
+                objectTitle(economic ? (proposal.description ?? rawTitle) : NativeRichNote.compactText(NativeTaskReferences.clean(rawTitle)), target: financeTarget)
             }
 
             if economic {
@@ -193,6 +243,18 @@ struct NativeAIProposalChip: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 17))
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(tint.opacity(0.19)))
+        .sheet(item: $openedTask) { row in NativeTaskEditorSheet(session: session, task: row).presentationDetents([.large]) }
+        .sheet(item: $openedHabit) { row in NativeHabitDetailSheet(session: session, habitID: row.id) }
+        .sheet(item: $openedNote) { row in NativeNotesSheet(createOnOpen: false, initialNote: row) }
+        .sheet(item: $openedFinance) { target in
+            if let snapshot = financeSnapshot {
+                NativeEconomicEditorSheet(target: target, snapshot: snapshot, telegramLinked: false, isSaving: false, onSave: { payload in
+                    guard let id = target.raw?["id"] as? String else { return false }
+                    do { _ = try await NativeAPI().economicUpdate(target.resource, id: id, payload: payload); return true }
+                    catch { localError = error.localizedDescription; return false }
+                }, onDelete: nil)
+            }
+        }
         .task(id: proposal.id) { await refreshChip() }
         .sheet(isPresented: $showEditor) {
             NativeAIChipEditorSheet(proposalID: proposal.id, economic: economic) {
@@ -241,6 +303,10 @@ struct NativeAIProposalChip: View {
             async let setting = api.proposalAutoApply(economic: economic)
             let data = try await details
             remoteStatus = data["status"] as? String
+            remoteEntityId = data["appliedEntityId"] as? String
+            if let ops = data["operations"], let json = try? JSONSerialization.data(withJSONObject: ops) {
+                remoteOperations = try? JSONDecoder().decode([NativeProposalOperation].self, from: json)
+            }
             // The server resolves both sides of transfers with the owner's account names.
             if economic { resolvedDetails = data["details"] as? [String] }
             autoApply = try await setting

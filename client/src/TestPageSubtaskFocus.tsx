@@ -97,7 +97,7 @@ export function TestPageSubtaskFocus({task,parentTask,userId,timeZone,completing
         <button type="button" className={'tp-subtask-complete'+(task.status==='DONE'?' is-complete':'')}
           disabled={saving||completing} onClick={()=>void navigate(onToggleComplete)}
           data-completed-task-allow aria-label={task.status==='DONE'?'Вернуть подзадачу в работу':'Выполнить подзадачу'}>
-          <Check size={16}/>{task.status==='DONE'?'Вернуть в работу':'Выполнить'}
+          {task.status==='DONE'?'Вернуть в работу':'Выполнить'}
         </button>
         <button type="button" className="tp-save-close" data-completed-task-allow title="Сохранить и закрыть" aria-label="Сохранить и закрыть" onClick={()=>void navigate(onClose)} disabled={saving||completing}><Check size={19}/></button>
         <button type="button" data-completed-task-allow onClick={()=>void navigate(onClose)} aria-label="Закрыть" disabled={saving||completing}><X size={19}/></button>

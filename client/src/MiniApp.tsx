@@ -809,6 +809,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const [listSelectedSphereIds, setListSelectedSphereIds] = useState<string[] | null>(null);
   const [isStandaloneNotesOpen, setIsStandaloneNotesOpen] = useState(false);
   const [isEconomicOpen, setIsEconomicOpen] = useState(false);
+  const [proposalObject,setProposalObject]=useState<{kind:string;id:string;serial:number}|null>(null);
   const [requestedStandaloneNote, setRequestedStandaloneNote] = useState<{ id: string; serial: number } | null>(null);
   const [miniThemeMode, setMiniThemeMode] = useState<ThemePreference>(() => {
     return loadThemePreference(localStorage, 'btm:miniapp-theme-mode');
@@ -2214,6 +2215,16 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
     openTaskModal(task);
   };
 
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const target=(event as CustomEvent<{kind:string;id:string}>).detail;
+      if(target.kind.startsWith('economic:')&&!isEconomicOpen){event.preventDefault();setProposalObject({kind:target.kind.slice(9),id:target.id,serial:Date.now()});setIsAiChatOpen(false);setIsEconomicOpen(true);return;}
+      if(target.kind==='note'){event.preventDefault();setIsAiChatOpen(false);setRequestedStandaloneNote({id:target.id,serial:Date.now()});setIsStandaloneNotesOpen(true);return;}
+      if(target.kind==='habit'){event.preventDefault();void api.getHabits(true).then(items=>{const habit=items.find(h=>h.id===target.id);if(habit){setHabits(items);setIsAiChatOpen(false);openEditHabitModal(habit);}else window.alert('Привычка недоступна.');});return;}
+      if(target.kind!=='task')return;
+      event.preventDefault();void api.getTasks().then(items=>{const task=items.find(t=>t.id===target.id);if(!task)throw new Error('Объект недоступен или удалён.');setTasks(items);setIsAiChatOpen(false);openAiTaskReference(task);}).catch(cause=>window.alert(cause.message));
+    };window.addEventListener('btm:proposal-object',open);return()=>window.removeEventListener('btm:proposal-object',open);
+  });
   useEffect(() => {
     if (handledTaskDeepLinkRef.current || !launchParams.taskId || loading || tasks.length === 0 || openedTaskId) return;
     const requestedTask = tasks.find((task) => task.id === launchParams.taskId && !task.parentTaskId);
@@ -6500,7 +6511,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
         <section className="miniapp-economic-screen" aria-label="Экономыч AI, обзор финансов"
           style={{ top: isTelegramRuntime ? `var(--miniapp-top-inset, 0px)` : 0 }}>
           <Suspense fallback={<div className="miniapp-economic-loading"><Loader2 size={22} className="animate-spin"/> Открываем Экономыч AI…</div>}>
-            <MobileEconomicApp mobile embeddedInMiniApp mobileSafeTop={isTelegramRuntime ? telegramViewport.top : 0} mobileSafeBottom={isTelegramRuntime ? telegramViewport.bottom : 0} themeOverride={isLightTheme ? 'light' : 'dark'} />
+            <MobileEconomicApp mobile embeddedInMiniApp proposalObject={proposalObject} mobileSafeTop={isTelegramRuntime ? telegramViewport.top : 0} mobileSafeBottom={isTelegramRuntime ? telegramViewport.bottom : 0} themeOverride={isLightTheme ? 'light' : 'dark'} />
           </Suspense>
         </section>
       ) : null}

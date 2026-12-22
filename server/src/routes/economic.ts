@@ -346,6 +346,11 @@ economicRouter.get('/operations', asyncHandler(async (req, res) => {
   res.json({ operations: rows.slice(0, 50).map(operationOut), nextCursor: rows.length > 50 ? rows[49].id : null,
     totals:economicOperationTotals(groups) });
 }));
+economicRouter.get('/operations/:id', asyncHandler(async(req,res)=>{
+  const row=await prisma.economicOperation.findFirst({where:{id:req.params.id,userId:userId(req)}});
+  if(!row){error(res,'Операция недоступна или удалена',404);return;}
+  res.json({operation:operationOut(row)});
+}));
 economicRouter.post('/operations', asyncHandler(async (req, res) => {
   const owner = userId(req), body = req.body ?? {};
   const kind = body.kind;

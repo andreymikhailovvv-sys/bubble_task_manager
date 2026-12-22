@@ -107,8 +107,8 @@ function EconomicMascot({ onClick, onHover, onLeave, active, busy, progress, ski
   </button><MascotWardrobeTrigger onClick={onOpenWardrobe}/></div>;
 }
 
-export default function EconomicApp({ mobile = false, embeddedInMiniApp = false, themeOverride, mobileSafeTop = 0, mobileSafeBottom = 0 }: {
-  mobile?: boolean; embeddedInMiniApp?: boolean; themeOverride?: 'light' | 'dark'; mobileSafeTop?: number; mobileSafeBottom?: number;
+export default function EconomicApp({ mobile = false, embeddedInMiniApp = false, themeOverride, mobileSafeTop = 0, mobileSafeBottom = 0, proposalObject }: {
+  mobile?: boolean; embeddedInMiniApp?: boolean; themeOverride?: 'light' | 'dark'; mobileSafeTop?: number; mobileSafeBottom?: number; proposalObject?: {kind:string;id:string;serial:number}|null;
 }) {
   const [user, setUser] = useState<EconomicUser | null>(null);
   const wardrobe = useMascotWardrobe(user?.id);
@@ -438,6 +438,25 @@ export default function EconomicApp({ mobile = false, embeddedInMiniApp = false,
     setForm(fields);
     setDialog({ kind, id: item?.id });
   };
+  const lastProposalObject=useRef<number|null>(null);
+  useEffect(()=>{
+    const open=async(kind:string,id:string)=>{
+      try{
+        const fresh=await economicRequest<Snapshot>('/snapshot');
+        const item=kind==='operation'?(await economicRequest<{operation:Operation}>('/operations/'+encodeURIComponent(id))).operation:
+          kind==='account'?fresh.accounts.find(x=>x.id===id):kind==='debt'?fresh.debts.find(x=>x.id===id):kind==='loan'?fresh.loans.find(x=>x.id===id):kind==='category'?fresh.categories.find(x=>x.id===id):undefined;
+        if(!item)throw new Error('Запись недоступна или удалена.');
+        setSnapshot(fresh);setAssistantOpen(false);
+        if(kind==='operation'||kind==='account'||kind==='debt'||kind==='loan'||kind==='category')openDialog(kind,item);
+      }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось открыть запись.');}
+    };
+    const handler=(event:Event)=>{const target=(event as CustomEvent<{kind:string;id:string}>).detail;if(!target.kind.startsWith('economic:'))return;event.preventDefault();void open(target.kind.slice(9),target.id);};
+    window.addEventListener('btm:proposal-object',handler);
+    if(user&&proposalObject&&lastProposalObject.current!==proposalObject.serial){lastProposalObject.current=proposalObject.serial;void open(proposalObject.kind,proposalObject.id);}
+    const params=new URLSearchParams(location.search),kind=params.get('objectKind'),id=params.get('objectId');
+    if(user&&kind&&id){params.delete('objectKind');params.delete('objectId');history.replaceState(null,'',location.pathname+(params.size?'?'+params:''));void open(kind,id);}
+    return()=>window.removeEventListener('btm:proposal-object',handler);
+  });
   const openPayment=(type:'debts'|'loans',item:Debt|Loan)=>{
     const debt=type==='debts'?item as Debt:null;
     const loan=type==='loans'?item as Loan:null;

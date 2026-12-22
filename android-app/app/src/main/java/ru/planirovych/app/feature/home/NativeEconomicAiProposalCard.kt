@@ -170,6 +170,44 @@ internal fun NativeEconomicAiProposalCard(
     var error by remember(id){mutableStateOf<String?>(null)}
     var editOpen by remember(id){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val api=remember(context){ru.planirovych.app.core.network.NetworkModule.api(context)}
+    var objectEditor by remember(id){mutableStateOf<EcoEditorRequest?>(null)}
+    var objectSnapshot by remember(id){mutableStateOf<JsonObject?>(null)}
+    var objectUser by remember(id){mutableStateOf<JsonObject?>(null)}
+    var objectSaving by remember(id){mutableStateOf(false)}
+    var objectError by remember(id){mutableStateOf("")}
+    fun openObject(){
+        val entity=proposal.ecoText("entity")
+        val action=proposal.ecoText("action")
+        val state=proposal.ecoText("status")
+        val targetId=if(state=="APPLIED"&&action!="delete")proposal.ecoText("appliedEntityId") else if(state=="PENDING"&&action!="create")proposal.ecoText("targetId") else ""
+        if(targetId.isBlank())return
+        scope.launch{
+            try{
+                val snapshot=api.economicSnapshot()
+                val resource=if(entity=="category")"categories" else entity+"s"
+                val row=if(entity=="operation")api.economicOperation(targetId)["operation"] as? JsonObject else snapshot.ecoItems(resource).firstOrNull{it.ecoText("id")==targetId}
+                if(row==null){error="Объект недоступен или удалён.";return@launch}
+                objectSnapshot=snapshot;objectUser=api.economicSession()["user"] as? JsonObject
+                objectError="";objectEditor=EcoEditorRequest(resource,row)
+            }catch(cause:Exception){error=cause.localizedMessage?:"Не удалось открыть запись"}
+        }
+    }
+    objectEditor?.let{editor->objectSnapshot?.let{snapshot->
+        EcoEditorSheet(editor,snapshot,objectUser,ecoColors(c.bg.red<.45f),objectSaving,objectError,
+            onDismiss={objectEditor=null},onSubmit={payload->
+                scope.launch{
+                    objectSaving=true
+                    try{api.economicUpdate(editor.resource,editor.record.ecoText("id"),payload);objectEditor=null}
+                    catch(cause:Exception){objectError=cause.localizedMessage?:"Не удалось сохранить"}
+                    finally{objectSaving=false}
+                }
+            },onCreateCategory={kind,name,done->
+                scope.launch{try{api.economicCreate("categories",buildJsonObject{put("kind",kind);put("name",name)});objectSnapshot=api.economicSnapshot();done(name,null)}
+                catch(cause:Exception){done(null,cause.localizedMessage)}}
+            })
+    }}
     val light=c.assistantText.red < .5f
     val bg=if(light)Color.White else Color(0xFF30251D)
     val ink=if(light)Color(0xFF263141) else Color(0xFFFFE8CE)
@@ -287,7 +325,8 @@ internal fun NativeEconomicAiProposalCard(
             Text(innerTitle,color=muted,fontSize=11.sp,lineHeight=14.sp)
             (proposal["description"] as? JsonPrimitive)?.contentOrNull
                 ?.takeIf{it.isNotBlank()}?.let{
-                    Text(it,color=ink,fontSize=13.sp,lineHeight=18.sp,
+                    val canOpen=(status=="APPLIED"&&proposal.ecoText("action")!="delete"&&proposal.ecoText("appliedEntityId").isNotBlank())||(status=="PENDING"&&!created&&proposal.ecoText("targetId").isNotBlank())
+                    Text(it,modifier=if(canOpen)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openObject()}.padding(5.dp) else Modifier,color=ink,fontSize=13.sp,lineHeight=18.sp,
                         fontWeight=FontWeight.Bold)
                 }
             if(draft.isNotEmpty()){

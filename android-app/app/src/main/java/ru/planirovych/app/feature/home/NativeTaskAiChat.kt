@@ -789,7 +789,7 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
                     }
                     message.taskProposal?.let{proposal->
                         proposalVm?.let{NativeAiTaskProposalCard(
-                            proposal,c,actionBusy,it,onProposalAction)}
+                            proposal,c,actionBusy,it,onProposalAction,onOpenTaskReference)}
                     }
                     if(generalChat && !isUser && !pending) {
                         message.economicProposals?.forEach { entry ->

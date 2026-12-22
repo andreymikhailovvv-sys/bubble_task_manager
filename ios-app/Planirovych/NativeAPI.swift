@@ -173,7 +173,10 @@ struct NativeProposalEditable: Codable {
     let description: String?
 }
 
+struct NativeProposalTarget: Codable, Identifiable { let kind: String; let id: String }
+
 struct NativeProposalOperation: Codable {
+    let target: NativeProposalTarget?
     let type: String?
     let title: String?
     let before: String?
@@ -195,9 +198,11 @@ struct NativeAIProposal: Codable, Identifiable {
     let operations: [NativeProposalOperation]?
     let error: String?
     let revision: String?
+    let targetId: String?
+    let appliedEntityId: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, status, title, description, details, entity, action, autoApplied, operations, error, revision
+        case id, status, title, description, details, entity, action, autoApplied, operations, error, revision, targetId, appliedEntityId
     }
 
     init(from decoder: Decoder) throws {
@@ -213,6 +218,8 @@ struct NativeAIProposal: Codable, Identifiable {
         operations = try? values.decodeIfPresent([NativeProposalOperation].self, forKey: .operations)
         error = try? values.decodeIfPresent(String.self, forKey: .error)
         revision = try? values.decodeIfPresent(String.self, forKey: .revision)
+        targetId = try? values.decodeIfPresent(String.self, forKey: .targetId)
+        appliedEntityId = try? values.decodeIfPresent(String.self, forKey: .appliedEntityId)
     }
 }
 
@@ -697,6 +704,12 @@ final class NativeAPI {
 
     func economicSnapshot() async throws -> EcoSnapshot {
         try await request("economic/snapshot")
+    }
+
+    func economicOperation(id: String) async throws -> EcoOperation {
+        struct Envelope: Decodable { let operation: EcoOperation }
+        let row: Envelope = try await request("economic/operations/" + id)
+        return row.operation
     }
 
     func economicSession() async throws -> EcoServerUser {

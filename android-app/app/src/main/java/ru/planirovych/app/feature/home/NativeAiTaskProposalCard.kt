@@ -108,7 +108,8 @@ internal fun proposalDescription(item:JsonObject):String?{
 @Composable
 internal fun NativeAiTaskProposalCard(
     original:JsonObject,c:TaskChatColors,busy:Boolean,vm:HomeViewModel,
-    onAction:(String,String,List<Int>?,(JsonObject?)->Unit)->Unit
+    onAction:(String,String,List<Int>?,(JsonObject?)->Unit)->Unit,
+    onOpenTaskReference:((String)->Unit)?=null
 ){
     val id=original.pText("id")?:return
     var proposal by remember(id){mutableStateOf(original)}
@@ -122,6 +123,27 @@ internal fun NativeAiTaskProposalCard(
     val drafts=remember(id){mutableStateMapOf<Int,Map<String,JsonElement>>()}
     var spheres by remember(id){mutableStateOf<List<Pair<String,String>>>(emptyList())}
     val scope=rememberCoroutineScope()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val workspace by vm.state.collectAsStateWithLifecycle()
+    var habitTarget by remember(id){mutableStateOf<String?>(null)}
+    var noteTarget by remember(id){mutableStateOf<String?>(null)}
+    val targetDark=c.bg.red<.45f
+    workspace.habits.firstOrNull{it.id==habitTarget}?.let{habit-> NativeHabitDetailSheet(vm,habit,targetDark){habitTarget=null} }
+    if(noteTarget!=null) androidx.compose.ui.window.Dialog(onDismissRequest={noteTarget=null}){
+        NativeNotesPage(vm,workspaceColors(targetDark),targetDark,Modifier.fillMaxSize(),onClose={noteTarget=null},openNoteId=noteTarget)
+    }
+    fun openTarget(kind:String,targetId:String){
+        when(kind){
+            "task"->if(onOpenTaskReference!=null)onOpenTaskReference(targetId) else {
+                val intent=android.content.Intent(context,ru.planirovych.app.MainActivity::class.java)
+                    .putExtra(ru.planirovych.app.MainActivity.EXTRA_NOTIFICATION_TASK_ID,targetId)
+                    .putExtra(ru.planirovych.app.MainActivity.EXTRA_NOTIFICATION_ACCOUNT,workspace.user?.id)
+                context.startActivity(intent)
+            }
+            "habit"->{if(workspace.habits.any{it.id==targetId})habitTarget=targetId else localError="Привычка недоступна."}
+            "note"->noteTarget=targetId
+        }
+    }
     fun resetDrafts(current:JsonObject){
         drafts.clear()
         (current["operations"] as? JsonArray).orEmpty().forEachIndexed{index,item->
@@ -266,9 +288,13 @@ internal fun NativeAiTaskProposalCard(
                             Column(Modifier.weight(1f),
                                 verticalArrangement=Arrangement.spacedBy(5.dp)){
                                 Text(operationTitles[kind]?:"Изменение",color=muted,fontSize=11.sp)
+                                val target=item["target"] as? JsonObject
+                                val targetId=target?.pText("id")
+                                val targetKind=target?.pText("kind")
+                                val link=targetId!=null&&targetKind in setOf("task","habit","note")
                                 Text((if(status in setOf("PENDING","APPLIED"))
                                     (drafts[index]?.get("title") as? JsonPrimitive)?.contentOrNull
-                                    else null)?:item.pText("title")?:"Изменение",color=ink,
+                                    else null)?:item.pText("title")?:"Изменение",modifier=if(link)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openTarget(targetKind!!,targetId!!)}.padding(5.dp) else Modifier,color=ink,
                                     fontSize=13.sp,lineHeight=18.sp,
                                     fontWeight=FontWeight.Bold)
                                 item.pText("parentTitle")?.let{

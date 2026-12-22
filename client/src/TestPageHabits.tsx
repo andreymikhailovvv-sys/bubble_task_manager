@@ -77,6 +77,13 @@ export function TestPageHabits({timeZone,userId,onProgressChange,compact=false}:
     window.addEventListener('btm:habit-completed',complete);
     return()=>window.removeEventListener('btm:habit-completed',complete);
   },[userId]);
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const target=(event as CustomEvent<{kind:string;id:string}>).detail;
+      if(target.kind!=='habit')return;event.preventDefault();
+      void api.getHabits(true).then(items=>{setHabits(items);const habit=items.find(h=>h.id===target.id);if(habit)setSelected(habit);else setError('Привычка недоступна.');}).catch(cause=>setError(String(cause)));
+    };window.addEventListener('btm:proposal-object',open);return()=>window.removeEventListener('btm:proposal-object',open);
+  },[]);
   const key=dateKey(timeZone,clock);
   const items=useMemo(()=>habits.filter(h=>!h.isArchived&&!h.finishedAt&&!h.isAutoCompleted),[habits]);
   const eligible=items.filter(h=>scheduled(h,key,timeZone,clock));
