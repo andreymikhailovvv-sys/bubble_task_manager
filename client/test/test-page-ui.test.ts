@@ -835,7 +835,7 @@ test('reference dashboard groups habits and rating and scopes the saturated them
  assert.match(skin,/@media\(max-width:1000px\)/);
  assert.match(skin,/--tp-reference-paint:var\(--tp-reference-hover\)/);
  assert.match(styles,/background:var\(--tp-control-final-fill,var\(--tp-reference-paint,var\(--tp-paint,var\(--tp-create\)\)\)\)!important/);
- assert.match(read('../src/TestPageHabits.tsx'),/items\.slice\(0,compact\?2:6\)/);
+ assert.match(read('../src/TestPageHabits.tsx'),/prioritizeHabits\(items,[^\n]+\.slice\(0,3\):items\.slice\(0,6\)/);
 });
 
 test('reference polish retains semantic roles and uses a separate raised surface finish',()=>{
@@ -1207,4 +1207,18 @@ test('strike celebration leaves today unmarked during entrance, then draws the c
  assert.ok(central.includes("if(reduced)setStage(notice.kind==='level'?4:2)"));
  assert.match(css,/\.central-strike-check path\{[^}]*animation:central-strike-draw/);
  assert.match(css,/prefers-reduced-motion:reduce\)\{[^\n]*stroke-dashoffset:0/);
+});
+
+test('habit dashboard prioritizes unfinished daily habits, without mutating their original order', async()=>{
+  const {prioritizeHabits}=await import('../src/lib/habitDashboard');
+  const habits=[{id:'done-a',today:true,done:true},{id:'free',today:false,done:false},{id:'todo-a',today:true,done:false},{id:'done-b',today:true,done:true},{id:'todo-b',today:true,done:false}];
+  const sorted=prioritizeHabits(habits,h=>h.today,h=>h.done);
+  assert.deepEqual(sorted.slice(0,3).map(h=>h.id),['todo-a','todo-b','done-a']);
+  assert.deepEqual(habits.map(h=>h.id),['done-a','free','todo-a','done-b','todo-b']);
+  assert.deepEqual(prioritizeHabits(habits.filter(h=>h.done),h=>h.today,h=>h.done).map(h=>h.id),['done-a','done-b']);
+  const source=read('../src/TestPageHabits.tsx');
+  assert.match(source,/items.length>=3/);
+  assert.match(source,/group.items.map\(habit=>renderHabit\(habit,true\)\)/);
+  assert.match(source,/tp-all-habit-icon-finished/);
+  assert.match(read('../src/TestPage.css'),/\.tp-root\.tp-workspace \.tp-overview-duo \.tp-habits-grid-dense\s*\{\s*grid-template-columns:repeat\(3,/);
 });

@@ -89,7 +89,7 @@ export function scheduledStreak(days:readonly Day[],start:string,today:string){
 }
 const savedValues=(value:Prisma.JsonValue):Record<string,number>=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter((entry):entry is [string,number]=>typeof entry[1]==='number')):{};
 // Replaced challenges occupy the same reward slot; never pay twice for it.
-const rewardKey=(level:number,key:string)=>'achievement:'+(level===1?'intro':level-1)+':'+(key==='habitStreak'?'habit-streak':key==='strikeStreak'?(level===8?'rating':level===9?'ratingStreak':'subtasks'):key);
+const rewardKey=(level:number,key:string)=>'achievement:'+(level===1?'intro':level-1)+':'+(level===6&&key==='goalCreated'?'notes':key==='habitStreak'?'habit-streak':key==='strikeStreak'?(level===8?'rating':level===9?'ratingStreak':'subtasks'):key);
 function itemsFor(level:number,values:Record<string,number>){
  return ACHIEVEMENT_LEVELS[level-1].map(({key,title,target,help})=>({key,title,target,...(help?{help}:{}),value:Math.min(target,Math.max(0,values[key]??0))}));
 }
@@ -158,6 +158,9 @@ export async function getPlannerAchievements(userId:string){
        ratingStreak:has('ratingStreak')?ratingStreakDays(ratingEvents,{score:user.efficiencyScore,activity:user.efficiencyLastActivityAt,zone:tz},new Date(Math.max(start.getTime(),v2Activation.activatedAt.getTime())),now):0
      };
      const values=savedValues(progress.values);
+     // A completed former level-six challenge remains earned, including its
+     // existing reward slot. Partial note counts do not count as a goal.
+     if(level===6&&(values.notes??0)>=15)values.goalCreated=1;
      for(const def of ACHIEVEMENT_LEVELS[level-1])values[def.key]=Math.min(def.target,def.key==='habitStreak'&&(values[def.key]??0)<def.target?liveValues[def.key]:Math.max(values[def.key]??0,liveValues[def.key]));
      const complete=ACHIEVEMENT_LEVELS[level-1].every(d=>values[d.key]>=d.target);
      progress=await tx.plannerAchievementProgress.update({where:{userId_level:{userId,level}},data:{values,bestHabitStreak:values.habitStreak??progress.bestHabitStreak,...(complete?{completedAt:now}:{})}});
@@ -173,6 +176,7 @@ export async function getPlannerAchievements(userId:string){
      if(p.catalogVersion===0)return []; // Courtesy intro unlock, not a new rating event.
      const defs=p.catalogVersion===1?LEGACY_ACHIEVEMENT_LEVELS[p.level-1]:ACHIEVEMENT_LEVELS[p.level-1];
      const values=savedValues(p.values);
+     if(p.level===6&&p.catalogVersion>1&&(values.notes??0)>=15)values.goalCreated=1;
      return (defs??[]).filter(d=>(values[d.key]??0)>=d.target).map(def=>({level:p.level,def}));
    });
    const levels=ACHIEVEMENT_LEVELS_V2.map(l=>{

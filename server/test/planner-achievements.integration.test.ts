@@ -201,3 +201,30 @@ test('raised rating targets respect historical progress and previously granted r
    }
  }finally{await prisma.$disconnect();}
 });
+
+
+test('level six counts only goals created after unlock and keeps the original reward slot',async()=>{
+ const cases=[{notes:14,expected:0},{notes:15,expected:1}];
+ try{
+   for(const {notes,expected} of cases){
+     const user=await prisma.user.create({data:{email:'goal-level-six-'+randomUUID()+'@example.test',timeZone:'UTC'}});
+     try{
+       const start=new Date(Date.now()-10000);
+       await prisma.plannerGoal.create({data:{userId:user.id,title:'Old goal',kind:'quantity',target:5,dueDate:new Date(Date.now()+86400000),createdAt:new Date(start.getTime()-1000)}});
+       await prisma.plannerAchievementProgress.create({data:{userId:user.id,level:6,startedAt:start,values:{notes,tasks:0,rating:0}}});
+       const reward='achievement:5:notes';
+       if(expected)await prisma.aiRequestRatingGrant.create({data:{userId:user.id,requestKey:reward}});
+       const before=await getPlannerAchievements(user.id);
+       assert.equal(before.items.find(i=>i.key==='goalCreated')?.value,expected);
+       assert.equal(before.items.some(i=>i.key==='notes'),false);
+       const goal=await prisma.plannerGoal.create({data:{userId:user.id,title:'New goal',kind:'quantity',target:5,dueDate:new Date(Date.now()+86400000)}});
+       await prisma.plannerGoal.delete({where:{id:goal.id}});
+       const after=await getPlannerAchievements(user.id);
+       assert.equal(after.items.find(i=>i.key==='goalCreated')?.value,1);
+       await getPlannerAchievements(user.id);
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:reward}}),1);
+       assert.equal(await prisma.aiRequestRatingGrant.count({where:{userId:user.id,requestKey:'achievement:5:goalCreated'}}),0);
+     }finally{await prisma.user.delete({where:{id:user.id}});}
+   }
+ }finally{await prisma.$disconnect();}
+});

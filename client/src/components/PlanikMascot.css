@@ -691,6 +691,9 @@ body:has(.ai-chat-expanded-backdrop:not(.ai-chat-expanded-embedded)) .planik-qui
 .planik-mascot .planik-completion-card { position: absolute; z-index: 2; right: 0; bottom: 104%; width: 158px; max-width: calc(100vw - 24px); box-sizing: border-box; display: grid; gap: 7px; padding: 10px 12px; text-align: left; color: var(--text-primary, #f1f5f9); border: 1px solid var(--panel-border, #555c76); background: var(--card-bg, #222c42); box-shadow: 0 5px 22px rgba(18,20,42,.23), 0 0 15px rgba(255,218,130,.18); pointer-events: none; }
 .planik-completion-card .primary-widget-metric-title { white-space: nowrap; font-size: 11px; gap: 6px; }
 .planik-completion-card .primary-widget-metric-title svg { flex: none; }
+.planik-completion-card:not(.planik-rating-sign) { grid-template-columns: minmax(0,1fr); }
+.planik-completion-card:not(.planik-rating-sign) .primary-widget-metric-title { min-width: 0; max-width: 100%; }
+.planik-completion-card:not(.planik-rating-sign) .primary-widget-metric-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planik-completion-card .planik-completion-values { display: grid; font-variant-numeric: tabular-nums; }
 .planik-completion-values strong { grid-area: 1 / 1; font-size: 16px; white-space: nowrap; }
 .planik-completion-values strong small { font-size: 11px; }
