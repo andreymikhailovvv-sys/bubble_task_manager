@@ -45,10 +45,11 @@ test('Telegram and mobile web open one overdue list with a top-right postpone bu
 });
 
 test('Android overdue list excludes events/reminders and exposes a transient top notice with completed count', async () => {
-  const [screen, vm, repository] = await Promise.all([
+  const [screen, vm, repository, offline] = await Promise.all([
     read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/ModernWorkspace.kt'),
     read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/HomeViewModel.kt'),
-    read('../../android-app/app/src/main/java/ru/planirovych/app/data/repository/WorkspaceRepository.kt')
+    read('../../android-app/app/src/main/java/ru/planirovych/app/data/repository/WorkspaceRepository.kt'),
+    read('../../android-app/app/src/main/java/ru/planirovych/app/data/repository/OfflineWorkspace.kt')
   ]);
   assert.match(screen, /ToolbarButton\("Просроченные задачи"/);
   assert.match(screen, /onOpenOverdue = \{ overdueOpen=true \}/);
@@ -67,7 +68,15 @@ test('Android overdue list excludes events/reminders and exposes a transient top
   assert.match(repository, /now.plusMinutes\(minutes.toLong\(\)\)/);
   assert.match(screen, /vm.postponeOverdue\(task.id,minutes\)/);
   assert.match(vm, /mutable.value.user\?\.timeZone,minutes,id!=null && minutes==null/);
-  assert.match(repository, /api\.updateTask\(task\.id, buildJsonObject/);
+  const postpone = repository.slice(repository.indexOf('suspend fun postponeOverdue'), repository.indexOf('suspend fun updateTaskCollaborationColor'));
+  assert.match(postpone, /offline\.updateTask\(task\.id, buildJsonObject \{ put\("dueDate",next\.toInstant\(\)\.toString\(\)\) \}\)/);
+  assert.ok(postpone.indexOf('postponedCount += 1') > postpone.indexOf('offline.updateTask'));
+  // Postponement must still use the server API when online and persist the
+  // same task update when offline, rather than bypassing the sync queue.
+  const update = offline.slice(offline.indexOf('suspend fun updateTask('), offline.indexOf('suspend fun deleteTask('));
+  assert.match(update, /if\(!localOnly\(\)\)\{[\s\S]*?api\.updateTask\(actual,rewriteOfflineIds\(body,s\.aliases\)\)/);
+  assert.match(update, /enqueue\(s\.withTask\(task\),OfflineChange\("task-update",old\.id,patch,taskJson\(old\)\)\)/);
+  assert.match(offline, /if\(op.kind=="task-update"\)api\.updateTask\(id,body\)/);
   assert.match(repository, /postponedCount \+= 1/);
   assert.match(repository, /return postponedCount/);
 });
