@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import ru.planirovych.app.data.repository.userMessage
 import kotlinx.serialization.json.*
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -227,7 +228,7 @@ internal fun NativeAiTaskProposalCard(
                 runCatching{vm.taskProposalDetails(id)}.getOrNull()?.let{
                     proposal=it;resetDrafts(it)
                 }
-                localError=t.message?:"Не удалось изменить задачу"
+                localError=t.userMessage()
                 localBusy=false
             }
         }

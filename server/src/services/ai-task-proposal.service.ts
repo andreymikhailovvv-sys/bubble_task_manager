@@ -9,7 +9,7 @@ import { aiPersonalNotesService, validateAiCreateNoteArgs, validateAiUpdateNoteA
 import type { Prisma } from '@prisma/client';
 import { habitService } from './habit.service.js';
 import { validateAiCreateHabitArgs, validateAiHabitDuration, validateAiHabitCompletion, habitDurationLabel, aiHabitDateKey, isExistingHabitAction, type CreateHabitProposalAction } from './ai-create-habit.service.js';
-import { taskChipInitial, validateTaskChipValues, chipChanged, applyChipEdits, chipDbPatch, validateChipReferences, type TaskChipValues } from './ai-task-chip-edit.service.js';
+import { taskChipInitial, taskChipDefaults, validateTaskChipValues, chipChanged, applyChipEdits, chipDbPatch, validateChipReferences, type TaskChipValues } from './ai-task-chip-edit.service.js';
 import { rescheduleMonitoringSource } from './task-monitoring-schedule.service.js';
 import { signalTaskMonitoringWakeup } from './task-monitoring-wakeup.service.js';
 
@@ -105,7 +105,7 @@ export function proposalView(row: {
       const fallbackId=kind==='note'?(action?.id??(actions.length===1&&Array.isArray(result.createdNoteIds)?result.createdNoteIds[0]:undefined)):kind==='habit'?(action?.habitId??(actions.length===1&&Array.isArray(result.createdHabitIds)?result.createdHabitIds[0]:undefined)):taskId??(!action||isCreate(action)?null:existingId);
       const target=['PENDING','APPLIED'].includes(row.status)&&action&&!isGoalAction(action)&&!(row.status==='APPLIED'&&label(action).startsWith('delete'))
         ? savedTarget??(typeof fallbackId==='string'?{kind,id:fallbackId}:undefined):undefined;
-      return {...item,target,after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),...(item.editable?{editable:{...item.editable,...(edited??{})}}:{})};
+      return {...item,target,after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),...(item.editable?{editable:taskChipDefaults({...item.editable,...(edited??{})})}:{})};
     }),
     result: row.result, error: row.error
   };
@@ -321,9 +321,9 @@ export async function editTaskProposal(userId:string,id:string,input:unknown):Pr
   const storedIndex=selectedIndices?selectedIndices.indexOf(index):index;
   const item=display[index],action=storedIndex<0?undefined:actions[storedIndex];
   if(!item?.editable || !action)throw new Error('Это действие не редактирует задачу.');
-  const base=item.editable;
-  const current={...base,...(action.__chipEdit as TaskChipValues??{})};
-  const next=validateTaskChipValues(data.values,base);
+  const base=taskChipDefaults(item.editable);
+  const current=taskChipDefaults({...base,...(action.__chipEdit as TaskChipValues??{})});
+  const next=validateTaskChipValues(data.values,item.editable);
   const patch=chipChanged(current,next);
   await validateChipReferences(userId,patch);
   if(!Object.keys(patch).length)return proposalView(row);
@@ -449,6 +449,20 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
   if (!claimed.count) return getTaskProposal(userId, id);
   const row = await prisma.aiTaskProposal.findFirstOrThrow({ where: { id, userId } });
   const actions = row.operations as TaskProposalAction[];
+  // Approval can happen much later than notification analysis. Never create
+  // a task with a now-expired inferred deadline; respect explicit user edits.
+  const expiredNoticeIndices = new Set<number>();
+  if (row.source === 'planner' && /^notice:[a-f0-9]{64}$/.test(row.requestId)) {
+    for (const [index, action] of actions.entries()) {
+      if (['create_task','create_subtask'].includes(label(action)) &&
+          typeof action.dueDate === 'string' && Date.parse(action.dueDate) <= Date.now() &&
+          !Object.prototype.hasOwnProperty.call((action.__chipEdit as TaskChipValues | undefined) ?? {}, 'dueDate')) {
+        action.dueDate = null;
+        action.__chipEdit = {...(action.__chipEdit as TaskChipValues | undefined), dueDate:null};
+        expiredNoticeIndices.add(index);
+      }
+    }
+  }
   try {
     const snapshots = Array.isArray(row.snapshots) ? row.snapshots as Array<{ kind?: string; id: string; updatedAt: string }> : [];
     if (row.source !== 'telegram_assistant' || actions.some(a => 'operation' in a)) {
@@ -493,7 +507,7 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
       select: { id: true, title: true, content: true, groupId: true, updatedAt: true }
     }) : [];
     if (notesBefore.length !== noteIds.length) throw new Error('Заметка больше недоступна.');
-    const reports: string[] = [];
+    const reports: string[] = expiredNoticeIndices.size ? ['Предложенный срок уже прошёл, задача создана без срока.'] : [];
     const createdIds: string[] = [];
     const actionTaskIds:(string|null)[]=Array(actions.length).fill(null);
     const actionTargets:({kind:string;id:string}|null)[]=Array(actions.length).fill(null);
@@ -623,6 +637,9 @@ export async function applyTaskProposal(userId: string, id: string, selectedIndi
       ...(subset ? { selectedIndices: subset.indices, totalOperations: subset.originalCount } : {})}));
     await prisma.aiTaskProposal.update({ where: { id }, data: {
       status: 'APPLIED', undoData: JSON.parse(JSON.stringify(undoData)) as Prisma.InputJsonValue,
+      ...(expiredNoticeIndices.size ? {operations: JSON.parse(JSON.stringify(actions)) as Prisma.InputJsonValue,
+        display: JSON.parse(JSON.stringify((Array.isArray(row.display) ? row.display as TaskProposalView['operations'] : []).map((item,i)=>
+          expiredNoticeIndices.has(i)?{...item,dueDate:null,after:item.after?.split(' · ').filter(part=>!part.startsWith('Срок: ')).join(' · '),editable:item.editable?{...item.editable,dueDate:null}:undefined}:item))) as Prisma.InputJsonValue} : {}),
       result: resultData as Prisma.InputJsonValue
     } });
     try {

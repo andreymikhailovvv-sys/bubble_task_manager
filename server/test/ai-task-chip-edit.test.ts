@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {taskChipInitial,validateTaskChipValues,chipChanged,chipDbPatch} from '../src/services/ai-task-chip-edit.service.js';
+import {taskChipInitial,taskChipDefaults,validateTaskChipValues,chipChanged,chipDbPatch} from '../src/services/ai-task-chip-edit.service.js';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 
 test('task edit fields respect the proposed operation and preserve original date',()=>{
@@ -123,4 +123,18 @@ test('description chip preserves text beyond the historical 4000-character limit
   const base = taskChipInitial({operation:'create_task',title:'Задача'})!;
   const description = '<p>' + 'текст '.repeat(3000) + '</p>';
   assert.equal(validateTaskChipValues({...base,description},base).description, description);
+});
+
+test('monitor card nullable model fields are safe to edit, including already persisted cards',()=>{
+  const base=taskChipInitial({operation:'create_task',title:'Задача',description:null,location:null,importance:null,urgency:null,notifyBeforeMinutes:null,sphereId:null,dueDate:null})!;
+  assert.equal(base.importance,3);
+  assert.equal(base.urgency,3);
+  assert.equal(base.notifyBeforeMinutes,0);
+  assert.equal(base.location,'');
+  assert.equal(base.description,'');
+  const legacy={...base,importance:null,urgency:null,location:null,notifyBeforeMinutes:null} as unknown as typeof base;
+  const next=validateTaskChipValues({...taskChipDefaults(legacy),dueDate:'2027-01-02T10:00:00Z'},legacy);
+  assert.deepEqual(chipChanged(taskChipDefaults(legacy),next),{dueDate:'2027-01-02T10:00:00.000Z'});
+  assert.equal(validateTaskChipValues(legacy,legacy).importance,3);
+  assert.throws(()=>validateTaskChipValues({...base,importance:null},base),/Важность/);
 });

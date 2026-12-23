@@ -15,6 +15,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import ru.planirovych.app.data.repository.WorkspaceRepository
+import ru.planirovych.app.data.repository.userMessage
+import ru.planirovych.app.feature.home.pickTaskChipDate
+import ru.planirovych.app.feature.home.taskChipDateText
 import ru.planirovych.app.feature.home.ECON_FIELDS
 import ru.planirovych.app.feature.home.economicDraft
 import ru.planirovych.app.feature.home.economicEditedPayload
@@ -281,7 +284,7 @@ internal class PlanikPanelProposalCards(
                     PlanikLiveUpdates.publish()
                 }catch(cancel:CancellationException){throw cancel}
                 catch(e:Exception){
-                    error=e.message?.take(180)?:"Не удалось обновить карточку."
+                    error=e.userMessage().take(180)
                     verified=false
                     if(isValid())try {
                         verifyAccount()
@@ -395,7 +398,15 @@ internal class PlanikPanelProposalCards(
                     if(visible.isEmpty())return@forEachIndexed
                     tile.addText(item.string("title").ifBlank{"Изменение "+(index+1)},14f,ink,true)
                     editors[index]=original to visible.mapValues{(key,value)->
-                        field(tile,taskKeys[key]?:key,(value as? JsonPrimitive)?.contentOrNull.orEmpty(),key=="description")
+                        val raw=(value as? JsonPrimitive)?.contentOrNull.orEmpty()
+                        if(key=="dueDate"){
+                            val input=field(tile,"Дата и время",taskChipDateText(raw)).apply{
+                                tag=raw;isFocusable=false;isCursorVisible=false
+                                setOnClickListener{pickTaskChipDate(context,tag as String,this){date->tag=date;setText(taskChipDateText(date))}}
+                            }
+                            tile.addView(makeButton("Убрать срок"){input.tag="";input.setText(taskChipDateText(""))})
+                            input
+                        }else field(tile,taskKeys[key]?:key,raw,key=="description")
                     }
                 }
                 tile.row("Отмена" to {render()},"Сохранить" to {
@@ -405,8 +416,8 @@ internal class PlanikPanelProposalCards(
                         original.toMutableMap().apply{
                             inputs.forEach{(key,input)->
                                 val before=(original[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                                val after=input.text.toString()
-                                if(before!=after)put(key,JsonPrimitive(after))
+                                val after=if(key=="dueDate")input.tag as String else input.text.toString()
+                                if(before!=after)put(key,if(key=="dueDate"&&after.isBlank())JsonNull else JsonPrimitive(after))
                             }
                         }
                     }
@@ -428,7 +439,7 @@ internal class PlanikPanelProposalCards(
 
     companion object {
         private val taskKeys=mapOf("title" to "Название","description" to "Описание",
-            "dueDate" to "Дата и время (ISO)","location" to "Место","importance" to "Важность (1–5)",
+            "dueDate" to "Дата и время","location" to "Место","importance" to "Важность (1–5)",
             "urgency" to "Срочность (1–5)","notifyBeforeMinutes" to "Напоминание, мин.")
         private val economicKeys=setOf("name","title","counterparty","amountMinor","balanceMinor",
             "openingBalanceMinor","creditLimitMinor","principalMinor","paidMinor","category","note",

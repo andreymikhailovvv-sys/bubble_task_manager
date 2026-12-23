@@ -13,6 +13,17 @@ export type TaskChipValues={
   importance?:number;urgency?:number;status?:string;location?:string;
   notifyBeforeMinutes?:number;
 };
+const nonNullableDefaults:Partial<TaskChipValues> = {description:'',location:'',importance:3,urgency:3,notifyBeforeMinutes:0,status:'TODO'};
+/** Earlier monitor proposals persisted nulls for optional model fields.
+ * Normalize only fields already present, never expand the editable allowlist. */
+export function taskChipDefaults(values:TaskChipValues):TaskChipValues {
+  const result={...values};
+  for (const [key,value] of Object.entries(nonNullableDefaults)) {
+    if (Object.prototype.hasOwnProperty.call(result,key) && (result as Record<string,unknown>)[key] === null)
+      (result as Record<string,unknown>)[key]=value;
+  }
+  return result;
+}
 const selectable=new Set<string>(TASK_CHIP_FIELDS);
 const iso=(value:unknown)=>value instanceof Date?value.toISOString():value;
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
@@ -33,7 +44,7 @@ export function taskChipInitial(
   if(!isTaskChipAction(action))return null;
   const op=String(action.operation??action.type??'');
   const creating=/^create_/.test(op);
-  const data:TaskChipValues=task?{
+  const data:TaskChipValues=task&&!creating?{
     title:task.title,description:task.description??'',sphereId:task.parentTaskId?null:task.sphereId,
     dueDate:task.dueDate?.toISOString()??null,importance:task.importance,urgency:task.urgency,
     status:task.status,location:task.location??'',notifyBeforeMinutes:task.notifyBeforeMinutes??0
@@ -45,7 +56,7 @@ export function taskChipInitial(
     'status','location','notifyBeforeMinutes'] as const;
   for(const key of fields) {
     const val=action[key];
-    if(val!==undefined && (creating || ['rename','rename_task','rename_subtask'].includes(op)&&key==='title' ||
+    if(val!==undefined && (val!==null||key==='dueDate'||key==='sphereId') && (creating || ['rename','rename_task','rename_subtask'].includes(op)&&key==='title' ||
       op==='set_description'&&key==='description' || ['reschedule','reschedule_task','reschedule_subtask'].includes(op)&&key==='dueDate' ||
       op==='set_priority'&&['importance','urgency'].includes(key) ||
       op==='set_notification'&&key==='notifyBeforeMinutes' ||
@@ -69,7 +80,8 @@ export function validateTaskChipValues(raw:unknown,base:TaskChipValues):TaskChip
     throw new Error('Карточка содержит недопустимые поля.');
   const result:TaskChipValues={};
   for(const key of Object.keys(base) as TaskChipField[]){
-    const v=values[key];
+    const v=values[key]===null&&(base as Record<string,unknown>)[key]===null
+      ? (taskChipDefaults(base) as Record<string,unknown>)[key] : values[key];
     if(key==='title'){
       if(typeof v!=='string'||!v.trim()||v.length>180)throw new Error('Название задачи должно быть от 1 до 180 символов.');
       result.title=v.trim();

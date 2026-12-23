@@ -1,5 +1,16 @@
 package ru.planirovych.app.feature.home
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Context
+import android.app.Dialog as AndroidDialog
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.platform.LocalContext
+import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,11 +62,47 @@ internal fun taskChipDraftPayload(values:Map<String,JsonElement>):JsonObject=bui
         }
     }
 }
-private fun localTime(value:String):String{
-    if(value.isBlank())return ""
-    return runCatching{
-        Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
-    }.getOrElse{value.take(16)}
+internal fun taskChipDateText(value:String):String {
+    if(value.isBlank())return "Без срока"
+    return runCatching { Instant.parse(value).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) }.getOrElse { value }
+}
+internal fun pickTaskChipDate(context:Context,value:String,anchor:View?=null,onChange:(String)->Unit) {
+    fun show(picker:AndroidDialog) {
+        // The system assistant is hosted by VoiceInteractionSession, not an
+        // Activity. Attach the picker to its existing window token.
+        anchor?.windowToken?.let{token->
+            picker.window?.let{window->
+                window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
+                window.attributes=window.attributes.apply{this.token=token}
+            }
+        }
+        picker.show()
+    }
+    val zone=ZoneId.systemDefault()
+    val start=runCatching{Instant.parse(value).atZone(zone)}.getOrElse{ZonedDateTime.now(zone).plusMinutes(30)}
+    show(DatePickerDialog(context,{_,y,m,d->
+        show(TimePickerDialog(context,{_,h,min->
+            onChange(LocalDateTime.of(y,m+1,d,h,min).atZone(zone).toInstant().toString())
+        },start.hour,start.minute,true))
+    },start.year,start.monthValue-1,start.dayOfMonth))
+}
+
+@Composable
+internal fun TaskChipDateField(value:String,enabled:Boolean,ink:Color,edge:Color,surface:Color,onChange:(String)->Unit){
+    val context=LocalContext.current
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.weight(1f).heightIn(min=36.dp).border(1.dp,edge,RoundedCornerShape(7.dp))
+            .background(surface,RoundedCornerShape(7.dp)).clickable(enabled=enabled){pickTaskChipDate(context,value,onChange=onChange)}
+            .padding(horizontal=7.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            Icon(Icons.Default.DateRange,contentDescription="Выбрать дату и время",tint=ink,modifier=Modifier.size(16.dp))
+            Text(taskChipDateText(value),color=ink,fontSize=11.sp)
+        }
+        if(value.isNotBlank())IconButton(onClick={onChange("")},enabled=enabled,modifier=Modifier.size(32.dp)){
+            Icon(Icons.Default.Close,contentDescription="Убрать срок",tint=ink,modifier=Modifier.size(16.dp))
+        }
+    }
 }
 
 @Composable
@@ -117,8 +164,10 @@ internal fun NativeTaskChipFields(
                         onChange(key,if(it.isEmpty()&&key=="sphereId")JsonNull
                             else if(key in listOf("importance","urgency"))JsonPrimitive(it.toInt())
                             else JsonPrimitive(it))
+                    }else if(key=="dueDate")TaskChipDateField(value,enabled,ink,edge,surface){
+                        onChange(key,if(it.isBlank())JsonNull else JsonPrimitive(it))
                     }else BasicTextField(
-                        value=if(key=="dueDate"&&value.contains("T"))localTime(value)else value,
+                        value=value,
                         onValueChange={onChange(key,JsonPrimitive(it))},
                         enabled=enabled,singleLine=key!="description",
                         textStyle=TextStyle(color=ink,fontSize=11.sp),

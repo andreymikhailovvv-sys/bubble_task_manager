@@ -49,7 +49,8 @@ internal object NoticeArchive {
             it.getString("guidance",null).orEmpty(),
             Json.decodeFromString<Map<String,ChatRule>>(it.getString("rules",null)?:"{}"),
             Json.decodeFromString<Map<String,String>>(it.getString("accounts",null)?:"{}"),
-            it.getString("financeGuidance",null)?:it.getString("guidance",null).orEmpty())
+            it.getString("financeGuidance",null)?:it.getString("guidance",null).orEmpty(),
+            it.getBoolean("autoApplyTasks",false),it.getBoolean("autoApplyFinance",false))
     }
     fun granted(c: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -98,7 +99,8 @@ internal object NoticeArchive {
             if(old.taskApps!=next.taskApps || !next.tasks)remove("report")
             if(!next.active)remove("received")
         }.putString("owner",next.owner).putString("financeGuidance",next.financeGuidance).putBoolean("money",next.finance)
-            .putBoolean("tasks",next.tasks).putStringSet("taskApps",next.taskApps)
+            .putBoolean("tasks",next.tasks).putBoolean("autoApplyTasks",next.autoApplyTasks)
+            .putBoolean("autoApplyFinance",next.autoApplyFinance).putStringSet("taskApps",next.taskApps)
             .putStringSet("financeApps",next.financeApps).putString("accounts",Json.encodeToString(next.accounts))
             .putString("guidance",next.guidance).putString("rules",Json.encodeToString(next.rules)).apply()
         if(next.active && (!old.active || old.owner!=next.owner))work.enqueueUniquePeriodicWork(name,ExistingPeriodicWorkPolicy.UPDATE,
@@ -362,6 +364,7 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 report("Идёт анализ · ${rows.size}")
                 val response=repo.analyzeNotices(buildJsonObject {
                     put("owner",settings.owner);put("finance",money);put("tasks",!money)
+                    if(money)put("autoApplyFinance",settings.autoApplyFinance) else put("autoApplyTasks",settings.autoApplyTasks)
                     put("items",JsonArray(rows))
                     settings.instructions(money).takeIf{it.isNotBlank()}?.let{put("guidance",it)}
                 })

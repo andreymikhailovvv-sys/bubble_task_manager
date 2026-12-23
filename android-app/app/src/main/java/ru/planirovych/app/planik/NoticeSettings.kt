@@ -49,6 +49,7 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
     val enabled=if(money)options.finance else options.tasks
     val selected=if(money)options.financeApps else options.taskApps
     val guidance=options.instructions(money)
+    val autoApply=if(money)options.autoApplyFinance else options.autoApplyTasks
     var status by remember(owner,options,access){mutableStateOf("")}
     LaunchedEffect(owner,options,access){
         while(access && enabled && selected.isNotEmpty()){
@@ -140,8 +141,14 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
                 if(access)NoticeOption(if(money)"Распознавать операции" else "Искать задачи и события",enabled){
                     save(if(money)options.copy(finance=it) else options.copy(tasks=it))
                 }
-                Text(if(money)"По уведомлениям с ₽, руб. или RUB Планик предложит расходы, доходы и переводы между вашими счетами. Проверьте и подтвердите карточку в чате."
-                    else "Планик предложит задачи, встречи и напоминания. Подтвердите изменения в чате.",
+                if(access && enabled)NoticeOption("Принимать автоматически",autoApply,
+                    if(money)"Только финансовые операции из уведомлений" else "Только задачи, события и напоминания из уведомлений"){
+                    save(if(money)options.copy(autoApplyFinance=it) else options.copy(autoApplyTasks=it))
+                }
+                Text(if(money)"По уведомлениям с ₽, руб. или RUB Планик распознаёт расходы, доходы и переводы между вашими счетами. "
+                    +(if(autoApply)"Операции записываются автоматически, карточки остаются в чате." else "Проверьте и подтвердите карточку в чате.")
+                    else "Планик распознаёт задачи, встречи и напоминания. "
+                    +(if(autoApply)"Изменения применяются автоматически, карточки остаются в чате." else "Подтвердите изменения в чате."),
                     Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium)
                 if(access && enabled && selected.isNotEmpty()){
                     Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.secondaryContainer){
@@ -161,7 +168,7 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
                 if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(failure)Text("Не удалось сохранить",color=MaterialTheme.colorScheme.error)
                 Text("Расходуются общие ИИ-кредиты. Планик передаёт в OpenAI текст выбранных уведомлений и "+
-                    (if(money)"названия рублёвых счетов." else "названия текущих задач."),
+                    (if(money)"названия рублёвых счетов." else "названия текущих задач и секторов."),
                     Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick={privacy=!privacy}){Text(if(privacy)"Скрыть подробности" else "Какие данные хранятся")}
                 if(privacy)Text("Android даёт доступ ко всем уведомлениям. Планик хранит выбранные на телефоне до 7 дней (до 4 000 записей). Название приложения и данные для анализа передаются через сервер. Предложения остаются в чате до удаления. Фильтры переписок общие. Отключение обоих разделов очистит архив.",

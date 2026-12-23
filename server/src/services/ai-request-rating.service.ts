@@ -55,11 +55,11 @@ export async function grantRatingOnce(userId:string,requestKey:string,bonus:numb
   return false;
 }
 
-/** A completed goal earns 5.5 actual points, not a pre-multiplier amount.
+/** A completed goal earns 6.05 actual points, not a pre-multiplier amount.
  * Use the existing unique rating-grant ledger with a dedicated namespace.
  * The caller commits the progress and its reward in the same transaction.
  */
-export const GOAL_COMPLETION_RATING_BONUS=5.5;
+export const GOAL_COMPLETION_RATING_BONUS=6.05;
 export async function grantGoalCompletionRating(tx:Prisma.TransactionClient,userId:string,goalId:string){
   const requestKey='goal-completed:'+goalId;
   // Serialize against other goal rewards for this account.
@@ -87,7 +87,7 @@ export async function grantCompletedStageGoalRating(tx:Prisma.TransactionClient,
   return completed?grantGoalCompletionRating(tx,userId,goalId):false;
 }
 
-export const TASK_COMPLETION_BONUSES={daily:5.5,all:11} as const;
+export const TASK_COMPLETION_BONUSES={daily:6.05,all:12.1} as const;
 export async function grantTaskCompletionRewards(tx:Prisma.TransactionClient,userId:string,completedDueDates:(Date|null)[],now=new Date()){
   if(!completedDueDates.length)return;
   await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
