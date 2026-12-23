@@ -6,15 +6,24 @@ import AVFoundation
 /// The recorded file is kept in temporary storage and deleted after use.
 @MainActor
 final class ChatVoiceRecorder: NSObject, ObservableObject {
+    nonisolated static let maxDuration: TimeInterval = 300
     @Published private(set) var isRecording = false
+    @Published private(set) var hasRecording = false
+    @Published private(set) var limitReached = false
     @Published private(set) var level: CGFloat = 0
     @Published var errorMessage: String?
     private var recorder: AVAudioRecorder?
     private var meterTask: Task<Void, Never>?
     private var fileURL: URL?
     private(set) var startedAt: Date?
+    private var finishedDuration: TimeInterval?
+
+    func elapsed(at date: Date = Date()) -> TimeInterval {
+        finishedDuration ?? min(Self.maxDuration, max(0, date.timeIntervalSince(startedAt ?? date)))
+    }
 
     func start() async {
+        guard !hasRecording else { return }
         errorMessage = nil
         let granted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             AVAudioSession.sharedInstance().requestRecordPermission { allowed in
@@ -40,19 +49,33 @@ final class ChatVoiceRecorder: NSObject, ObservableObject {
             ]
             let current = try AVAudioRecorder(url: location, settings: settings)
             current.isMeteringEnabled = true
-            guard current.record(forDuration: 119) else {
+            guard current.record(forDuration: Self.maxDuration) else {
                 throw NSError(domain: "PlanirovychAudio", code: 1,
                               userInfo: [NSLocalizedDescriptionKey: "Не удалось начать запись."])
             }
             recorder = current
             fileURL = location
             startedAt = Date()
+            finishedDuration = nil
+            limitReached = false
+            hasRecording = true
             isRecording = true
             level = 0
             meterTask?.cancel()
             meterTask = Task { [weak self] in
                 while !Task.isCancelled {
                     guard let self, self.isRecording, let recorder = self.recorder else { return }
+                    let elapsed = self.elapsed()
+                    if !recorder.isRecording || elapsed >= Self.maxDuration {
+                        if recorder.isRecording { recorder.stop() }
+                        self.finishedDuration = elapsed
+                        self.isRecording = false
+                        self.level = 0
+                        // A timed stop submits automatically; an interrupted clip stays available.
+                        _ = try? AVAudioSession.sharedInstance().setActive(false)
+                        self.limitReached = elapsed >= Self.maxDuration - 0.25
+                        return
+                    }
                     recorder.updateMeters()
                     let decibels = recorder.averagePower(forChannel: 0)
                     let normalized = max(0, min(1, (Double(decibels) + 47) / 43))
@@ -67,15 +90,18 @@ final class ChatVoiceRecorder: NSObject, ObservableObject {
     }
 
     func stop() -> (data: Data, duration: TimeInterval)? {
-        guard isRecording, let location = fileURL, let startedAt else { return nil }
-        let duration = min(119, Date().timeIntervalSince(startedAt))
+        guard hasRecording, let location = fileURL, startedAt != nil else { return nil }
+        let duration = elapsed()
         meterTask?.cancel()
         meterTask = nil
         level = 0
         recorder?.stop()
         recorder = nil
         isRecording = false
+        hasRecording = false
+        limitReached = false
         self.startedAt = nil
+        finishedDuration = nil
         fileURL = nil
         _ = try? AVAudioSession.sharedInstance().setActive(false)
         defer { try? FileManager.default.removeItem(at: location) }
@@ -84,7 +110,7 @@ final class ChatVoiceRecorder: NSObject, ObservableObject {
             return nil
         }
         guard data.count <= 6 * 1024 * 1024 else {
-            errorMessage = "Запись слишком большая. Максимум две минуты."
+            errorMessage = "Запись слишком большая. Максимум 6 МБ."
             return nil
         }
         return (data, duration)
@@ -97,7 +123,10 @@ final class ChatVoiceRecorder: NSObject, ObservableObject {
         recorder?.stop()
         recorder = nil
         isRecording = false
+        hasRecording = false
+        limitReached = false
         startedAt = nil
+        finishedDuration = nil
         if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
         fileURL = nil
         _ = try? AVAudioSession.sharedInstance().setActive(false)
@@ -192,7 +221,7 @@ struct NativeChatView: View {
 
             }
 
-            if voice.isRecording {
+            if voice.hasRecording {
                 recordingPanel
             } else {
                 composer
@@ -200,6 +229,9 @@ struct NativeChatView: View {
         }
         .sheet(isPresented: $showCapabilities) { NativeCapabilitiesSheet(kind: .general) }
         .task { await session.loadChat() }
+        .onChange(of: voice.limitReached) { _, reached in
+            if reached { Task { await sendVoice() } }
+        }
         .onDisappear { voice.cancel() }
     }
 
@@ -443,7 +475,7 @@ struct NativeChatView: View {
     private var recordingPanel: some View {
         VStack(spacing: 12) {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let seconds = max(0, min(119, Int(timeline.date.timeIntervalSince(voice.startedAt ?? timeline.date))))
+                let seconds = Int(voice.elapsed(at: timeline.date))
                 Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
@@ -465,7 +497,7 @@ struct NativeChatView: View {
             }
             .frame(height: 120)
             .animation(.easeOut(duration: 0.11), value: voice.level)
-            Text("Говорите, микрофон слушает")
+            Text(voice.isRecording ? "Говорите, микрофон слушает" : "Запись завершена. Отправьте или отмените.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: 35) {

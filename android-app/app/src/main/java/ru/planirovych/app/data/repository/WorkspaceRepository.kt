@@ -51,7 +51,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     /** Same server-side GPT transcription and credit accounting as the Mini App. */
     suspend fun transcribeVoice(bytes:ByteArray,durationSeconds:Double):String{
         require(bytes.size in 100..(6*1024*1024)){ "Некорректный размер записи." }
-        require(durationSeconds>0 && durationSeconds<=120){ "Максимум 120 секунд." }
+        require(durationSeconds>0 && durationSeconds<=300){ "Максимум 5 минут." }
         val response=api.transcribeVoice(buildJsonObject{
             put("audioBase64",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP))
             put("mimeType","audio/mp4")

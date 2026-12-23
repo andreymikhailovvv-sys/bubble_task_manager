@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSpeechText, realtimeSpeechCostMilli, realtimeSpeechInputEvent, WebAudioError } from '../src/services/ai-web-audio.service.js';
+import { normalizeSpeechText, realtimeSpeechCostMilli, realtimeSpeechInputEvent, WebAudioError, MAX_RECORDING_SECONDS, TRANSCRIPTION_RESERVE_MILLI, transcribeWebAudio } from '../src/services/ai-web-audio.service.js';
 import { calculateOpenAiTranscriptionUsageCost } from '../src/services/ai-usage-metering.service.js';
 import { createLiveVoiceTicket } from '../src/services/ai-live-voice.service.js';
 import crypto from 'node:crypto';
@@ -10,6 +10,17 @@ test('Web audio uses the current duration-billed transcription model', () => {
   const cost = calculateOpenAiTranscriptionUsageCost('gpt-transcribe', { type: 'duration', seconds: 60 });
   assert.equal(cost.estimatedCreditsMilli, 7500);
   assert.equal(cost.usageType, 'duration');
+});
+
+test('Five minute transcription is covered by the reserve; oversized durations are rejected before billing', async () => {
+  assert.equal(MAX_RECORDING_SECONDS, 300);
+  const cost = calculateOpenAiTranscriptionUsageCost('gpt-transcribe', { type: 'duration', seconds: MAX_RECORDING_SECONDS });
+  assert.equal(cost.estimatedCreditsMilli, 37_500);
+  assert.ok(TRANSCRIPTION_RESERVE_MILLI >= cost.estimatedCreditsMilli!);
+  const recording = { audioBase64: Buffer.alloc(100).toString('base64'), mimeType: 'audio/mp4' };
+  for (const durationSeconds of [0, -1, 300.01, 301, Infinity, NaN]) {
+    await assert.rejects(() => transcribeWebAudio('invalid-duration', {...recording, durationSeconds}), /не больше пяти минут/);
+  }
 });
 
 test('Narration charges text and audio at the Realtime mini rates', () => {

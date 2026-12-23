@@ -102,7 +102,7 @@ struct PlanikShortcutSheet: View {
                 // initial silence and retain an explicit Send button.
                 var heard: TimeInterval = 0
                 var lastSound: Date?
-                while !Task.isCancelled && recorder.isRecording && stage == "listening" {
+                while !Task.isCancelled && recorder.hasRecording && stage == "listening" {
                     let now = Date()
                     if recorder.level > 0.13 {
                         heard += 0.04
@@ -111,7 +111,7 @@ struct PlanikShortcutSheet: View {
                     if let lastSound, now.timeIntervalSince(lastSound) >= 1.8 {
                         submit(); break
                     }
-                    if let started = recorder.startedAt, now.timeIntervalSince(started) >= 118.5 {
+                    if !recorder.isRecording || (recorder.startedAt.map { now.timeIntervalSince($0) >= ChatVoiceRecorder.maxDuration } ?? false) {
                         if heard >= 0.24 { submit() } else { recorder.cancel(); error = "Речь не обнаружена." }
                         break
                     }
@@ -150,7 +150,7 @@ struct PlanikShortcutSheet: View {
         VStack(spacing: 10) {
             Spacer(minLength: 0)
             mascot(active: recorder.isRecording)
-            Text(recorder.isRecording ? "Слушаю…" : "Подключаю микрофон…")
+            Text(recorder.isRecording ? "Слушаю…" : recorder.hasRecording ? "Запись завершена" : "Подключаю микрофон…")
                 .font(.headline)
             TimelineView(.animation) { timeline in
                 HStack(spacing: 3) {
@@ -163,7 +163,7 @@ struct PlanikShortcutSheet: View {
                 }.frame(height: 42)
             }.animation(.easeOut(duration: 0.12), value: recorder.level)
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let elapsed = max(0, Int(timeline.date.timeIntervalSince(recorder.startedAt ?? timeline.date)))
+                let elapsed = Int(recorder.elapsed(at: timeline.date))
                 Text(String(format: "%02d:%02d", elapsed / 60, elapsed % 60))
                     .monospacedDigit().font(.caption).foregroundStyle(.secondary)
             }
@@ -173,7 +173,7 @@ struct PlanikShortcutSheet: View {
                     .buttonStyle(.bordered).frame(maxWidth: .infinity)
                 Button("Отправить") { submit() }
                     .buttonStyle(.borderedProminent).tint(accent)
-                    .disabled(!recorder.isRecording).frame(maxWidth: .infinity)
+                    .disabled(!recorder.hasRecording).frame(maxWidth: .infinity)
             }.controlSize(.large)
         }
     }

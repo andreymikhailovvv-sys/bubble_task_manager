@@ -711,7 +711,7 @@ internal class PlanikAssistantPanel(
                 if(now-startedAt>=350L && silence.sample(now,amplitude)) {
                     finishDictation(invocation,token);break
                 }
-                if(elapsed>=120){
+                if(elapsed>=300){
                     if(silence.hasSpeech)finishDictation(invocation,token)
                     else fail("Речь не обнаружена. Вызовите Планика ещё раз.")
                     break
@@ -804,7 +804,7 @@ internal class PlanikAssistantPanel(
                         audio.readBytes()
                     }
                     Diagnostics.record(Stage.TRANSCRIPTION)
-                    repository.transcribeVoice(bytes,duration.coerceAtMost(120.0))
+                    repository.transcribeVoice(bytes,duration.coerceAtMost(300.0))
                 }
                 if(!valid(token))return@launch
                 body.addView(label(question,14f,0xffc7c4dd.toInt()).apply {

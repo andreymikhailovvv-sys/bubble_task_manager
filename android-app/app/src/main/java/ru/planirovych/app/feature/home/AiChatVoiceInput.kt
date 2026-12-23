@@ -163,7 +163,7 @@ internal fun rememberAiChatSpeechInput(
                         file.readBytes()
                     } finally { file.delete() }
                 }
-                val text=transcription(bytes,length.coerceAtMost(120.0))
+                val text=transcription(bytes,length.coerceAtMost(300.0))
                 if(!isActive)return@launch
                 if(text.isBlank())error("Речь не распознана.")
                 recognized(text.trim(),sendImmediately)
@@ -204,8 +204,8 @@ internal fun rememberAiChatSpeechInput(
             // displaying the old looping fake listening animation.
             val peak=recorder.value?.maxAmplitude?:0
             amplitude=if(peak<850)0f else ((peak-850f)/21000f).coerceIn(0f,1f)
-            if(second>=120){
-                finishRecording(false)
+            if(second>=300){
+                finishRecording(true)
                 break
             }
             delay(80)
@@ -377,7 +377,7 @@ internal fun rememberAiChatSpeechInput(
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Text("До 2 минут",fontSize=11.sp,color=secondaryText)
+                            Text("До 5 минут",fontSize=11.sp,color=secondaryText)
                         }
                     }
                 }

@@ -394,6 +394,6 @@ jobs:
         run: node --import tsx --test server/test/web-focus-assistant-reply-cards-2026.test.ts
       - name: Verify voice transcription and narration credit accounting
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/web-voice-credit-billing.test.ts
+        run: node --import tsx --test server/test/web-voice-credit-billing.test.ts server/test/five-minute-dictation.test.ts
       - name: Build the deployment Docker image
         run: docker build --progress=plain -t bubble-task-manager:ci .

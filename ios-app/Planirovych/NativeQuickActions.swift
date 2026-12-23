@@ -160,9 +160,7 @@ struct NativeQuickVoiceSheet: View {
                         .font(.title2.bold())
 
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        let elapsed = max(0, min(119, Int(timeline.date.timeIntervalSince(
-                            recorder.startedAt ?? timeline.date
-                        ))))
+                        let elapsed = Int(recorder.elapsed(at: timeline.date))
                         Text(String(format: "%02d:%02d", elapsed / 60, elapsed % 60))
                             .font(.system(size: 23, weight: .medium, design: .rounded))
                             .monospacedDigit()
@@ -185,7 +183,7 @@ struct NativeQuickVoiceSheet: View {
                     .frame(height: 210)
                     .animation(.easeOut(duration: 0.12), value: recorder.level)
 
-                    Text(recorder.isRecording ? "Слушаю вас" : "Подключаю микрофон…")
+                    Text(recorder.isRecording ? "Слушаю вас" : recorder.hasRecording ? "Запись завершена" : "Подключаю микрофон…")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
@@ -226,7 +224,7 @@ struct NativeQuickVoiceSheet: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(purple)
-                        .disabled(!recorder.isRecording)
+                        .disabled(!recorder.hasRecording)
                     }
                 }
                 .padding(20)
@@ -236,6 +234,9 @@ struct NativeQuickVoiceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .task { await recorder.start() }
+        .onChange(of: recorder.limitReached) { _, reached in
+            if reached { send() }
+        }
         .onDisappear { recorder.cancel() }
     }
 
