@@ -1,3 +1,4 @@
+import { proposalPreviewText } from '../lib/proposal-preview-text.js';
 import { normalizeEconomicPositions, normalizeEconomicCalculation, economicOperationTitle } from '../lib/economic-operation-details.js';
 import { Prisma } from '@prisma/client';
 import { ECONOMIC_BASE_CATEGORIES } from '../lib/economic-category-presets.js';
@@ -265,7 +266,7 @@ export function economicProposalView(row:{
   const value=d.amountMinor??d.principalMinor??d.balanceMinor??d.openingBalanceMinor??d.paidMinor??(row.action==='delete'?old.amountMinor:undefined);
   const amount=typeof value==='string'&&/^-?\d+$/.test(value)
     ? (Number(BigInt(value))/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽' : null;
-  const description=[name,amount].filter(Boolean).join(' · ');
+  const description=[proposalPreviewText(name),amount].filter(Boolean).join(' · ');
   const fieldNames:Record<string,string>={
     name:'Название',title:'Название',counterparty:'Контрагент',
     kind:'Тип',direction:'Направление',balanceMinor:'Баланс',openingBalanceMinor:'Баланс',
@@ -301,7 +302,7 @@ export function economicProposalView(row:{
     (fieldNames[key]??key)+': '+
       (row.action==='update'&&old[key]!==undefined&&old[key]!==value?display(key,old[key])+' → ':'')+
       display(key,value)
-  );
+  ).map(proposalPreviewText);
   return {id:row.id,messageId:row.messageId,entity:row.entity,action:row.action,
     status:row.status,autoApplied:row.autoApplied,error:row.error,description,
     payload:d,before:old,

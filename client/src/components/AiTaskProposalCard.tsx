@@ -4,6 +4,7 @@ import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardCh
 import { api } from '../lib/api';
 import type { AiTaskProposal } from '../lib/types';
 import './AiTaskProposalCard.css';
+import { proposalPreviewText } from '../lib/proposal-preview';
 import { WorkAiMessageBody } from './WorkAiMessageBody';
 import { TaskChipFields, type TaskChipValues } from './TaskChipFields';
 
@@ -88,6 +89,11 @@ export function humanDescription(item: ProposalItem): string | null {
     return translations[key] ? translations[key] + ': ' + cleanValue(value) : 'Изменено';
   });
   return parts.filter(Boolean).join(' · ');
+}
+
+export function proposalDescriptionPreview(item: ProposalItem): string {
+  const description = proposalPreviewText(item.descriptionPreview ?? item.editable?.description);
+  return description || [humanDescription(item), ...(item.details ?? [])].map(proposalPreviewText).filter(Boolean).join('\n');
 }
 
 const preferenceEvent = 'planovych-ai-task-autoapply';
@@ -300,13 +306,13 @@ export function AiTaskProposalCard({ proposal: initial, onApplied }: {
               ) : null}
               <div className="min-w-0 flex-1">
                 <span className="ai-task-proposal__muted block text-[11px]">{LABELS[item.type] ?? 'Изменение'}</span>
-                <ProposalObjectTitle target={item.target}>{item.editable &&
+                <ProposalObjectTitle target={item.target}>{proposalPreviewText(item.editable &&
                   ['PENDING','APPLIED'].includes(proposal.status)
-                    ? (taskDrafts[index]?.title??item.editable.title??item.title) : item.title}</ProposalObjectTitle>
-                {item.parentTitle ? <span className="ai-task-proposal__muted block text-xs">В задаче «{item.parentTitle}»</span> : null}
-                {(item.editable?.description || humanDescription(item) || item.details?.length) ? (
+                    ? (taskDrafts[index]?.title??item.editable.title??item.title) : item.title)}</ProposalObjectTitle>
+                {item.parentTitle ? <span className="ai-task-proposal__muted block text-xs">В задаче «{proposalPreviewText(item.parentTitle)}»</span> : null}
+                {(proposalDescriptionPreview(item)) ? (
                   <div className="ai-task-proposal__muted ai-proposal-description mt-1 text-xs" tabIndex={0}>
-                    <WorkAiMessageBody content={item.editable?.description || [humanDescription(item),...(item.details ?? [])].filter(Boolean).join('\n')}/>
+                    <WorkAiMessageBody content={proposalDescriptionPreview(item)}/>
                   </div>
                 ) : null}
                 {item.editable && ['PENDING','APPLIED'].includes(proposal.status) ?

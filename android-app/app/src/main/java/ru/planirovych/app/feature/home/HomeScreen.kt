@@ -1069,7 +1069,7 @@ private fun PlanikReleaseIntro(onDismiss:()->Unit,onSettings:()->Unit) {
                 Row(Modifier.padding(horizontal=14.dp,vertical=7.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     Icon(Icons.Default.AutoAwesome,null,Modifier.size(18.dp))
-                    Text("Версия 1.0.39",style=MaterialTheme.typography.labelLarge)
+                    Text("Версия ${ru.planirovych.app.BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.labelLarge)
                 }
             }
         },

@@ -1,3 +1,4 @@
+import { proposalPreviewText } from '../lib/proposal-preview-text.js';
 import {isGoalAction,describeGoalAction,applyGoalAction} from './planner-goals.service.js';
 import { captureProposalBefore, captureProposalAfter, undoStoredProposal } from './ai-task-proposal-undo.service.js';
 import { grantRatingOnce } from './ai-request-rating.service.js';
@@ -36,7 +37,7 @@ function noteActionPayload(action: NoteProposalAction): UpdatePersonalNoteArgs {
 }
 export type TaskProposalView = {
   id: string; status: string; source: string; autoApplied: boolean;
-  operations: Array<{ type: string; title: string; before?: string; after?: string; dueDate?: string | null; parentTitle?: string; details?: string[]; editable?:TaskChipValues; target?: { kind: string; id: string } }>;
+  operations: Array<{ type: string; title: string; before?: string; after?: string; dueDate?: string | null; parentTitle?: string; details?: string[]; descriptionPreview?: string; editable?:TaskChipValues; target?: { kind: string; id: string } }>;
   revision: string;
   result: unknown; error: string | null;
 };
@@ -54,7 +55,7 @@ function displayValue(value:string){return DISPLAY_STATUSES[value]??value;}
 /** Convert legacy display text only. Keep command IDs and editable fields untouched. */
 export function humanizeProposalDisplay(value:string|undefined):string|undefined{
   if(!value)return value;
-  return value.split(' · ').map(part=>{
+  return proposalPreviewText(value).split(' · ').map(part=>{
     const i=part.indexOf(': ');
     if(i<0)return displayValue(part);
     const key=part.slice(0,i),raw=part.slice(i+2);
@@ -65,7 +66,7 @@ export function humanizeProposalDisplay(value:string|undefined):string|undefined
 }
 function afterValue(action: TaskProposalAction,sphereNames:Map<string,string>): string {
   const values=Object.entries(DISPLAY_FIELDS).filter(([key])=>action[key]!==undefined&&action[key]!==null)
-    .map(([key,label])=>label+': '+displayValue(String(action[key]).slice(0,120)));
+    .map(([key,label])=>label+': '+displayValue(proposalPreviewText(String(action[key])).slice(0,120)));
   if(typeof action.sphereId==='string')values.push(sphereNames.has(action.sphereId)?'Сектор: '+sphereNames.get(action.sphereId):'Сектор изменён');
   return values.join(' · ').slice(0,240);
 }
@@ -105,7 +106,11 @@ export function proposalView(row: {
       const fallbackId=kind==='note'?(action?.id??(actions.length===1&&Array.isArray(result.createdNoteIds)?result.createdNoteIds[0]:undefined)):kind==='habit'?(action?.habitId??(actions.length===1&&Array.isArray(result.createdHabitIds)?result.createdHabitIds[0]:undefined)):taskId??(!action||isCreate(action)?null:existingId);
       const target=['PENDING','APPLIED'].includes(row.status)&&action&&!isGoalAction(action)&&!(row.status==='APPLIED'&&label(action).startsWith('delete'))
         ? savedTarget??(typeof fallbackId==='string'?{kind,id:fallbackId}:undefined):undefined;
-      return {...item,target,after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),...(item.editable?{editable:taskChipDefaults({...item.editable,...(edited??{})})}:{})};
+      const editable = item.editable ? taskChipDefaults({...item.editable,...(edited??{})}) : undefined;
+      return {...item,target,title:proposalPreviewText(item.title),parentTitle:item.parentTitle?proposalPreviewText(item.parentTitle):undefined,
+        after:humanizeProposalDisplay(item.after),before:humanizeProposalDisplay(item.before),
+        details:item.details?.map(proposalPreviewText).filter(Boolean),
+        ...(editable?{editable,descriptionPreview:proposalPreviewText(String(edited?.description??(label(action??{})==='set_description' ? action?.description : undefined)??editable.description??''))}:{})};
     }),
     result: row.result, error: row.error
   };
@@ -209,7 +214,7 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
         type: 'create_note', title: action.title || 'Без названия',
         details: [
           action.groupName ? 'Группа: ' + action.groupName : 'Без группы',
-          action.content ? 'Текст: ' + action.content.replace(/\s+/g, ' ').trim().slice(0, 240) +
+          action.content ? 'Текст: ' + proposalPreviewText(action.content).replace(/\s+/g, ' ').trim().slice(0, 240) +
             (action.content.length > 240 ? '…' : '') : null
         ].filter((part): part is string => part !== null)
       };
@@ -220,7 +225,7 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
           action.content !== null ? (action.contentMode === 'append'
             ? 'Добавление текста в конец заметки' : 'Замена содержимого заметки') : null,
           action.content !== null ? 'Текст: ' +
-            action.content.replace(/\s+/g, ' ').trim().slice(0, 240) +
+            proposalPreviewText(action.content).replace(/\s+/g, ' ').trim().slice(0, 240) +
             (action.content.length > 240 ? '…' : '') : null,
           action.groupName !== null ? (action.groupName ? 'Группа: ' + action.groupName : 'Убрать из группы') : null
         ].filter((part): part is string => part !== null);
@@ -237,7 +242,7 @@ async function ownerSnapshot(userId: string, actions: TaskProposalAction[]) {
         editable: action.operation==='set_recurrence' ? null : taskChipInitial(action,target),
         details: isCreate(action) ? [
           typeof action.description === 'string' && action.description.trim()
-            ? 'Описание: ' + action.description.trim().slice(0, 180) : null,
+            ? 'Описание: ' + proposalPreviewText(action.description).slice(0,180) : null,
           typeof action.sphereId === 'string' && sphereNames.has(action.sphereId)
             ? 'Сектор: ' + sphereNames.get(action.sphereId) : null,
           typeof action.notifyBeforeMinutes === 'number'

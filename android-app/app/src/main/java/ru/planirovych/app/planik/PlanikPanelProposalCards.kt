@@ -22,6 +22,7 @@ import ru.planirovych.app.feature.home.ECON_FIELDS
 import ru.planirovych.app.feature.home.economicDraft
 import ru.planirovych.app.feature.home.economicEditedPayload
 import ru.planirovych.app.feature.home.operationTitles
+import ru.planirovych.app.feature.home.proposalPreviewText
 import ru.planirovych.app.feature.home.proposalDescription
 import ru.planirovych.app.feature.home.proposalStatusTitles
 import ru.planirovych.app.feature.home.taskChipEditable
@@ -305,13 +306,13 @@ internal class PlanikPanelProposalCards(
                 "Применено автоматически" else proposalStatusTitles[state]?:state.ifBlank{"Уточняю статус"}
             tile.addText(statusText,12f,if(state=="APPLIED")0xff82e6b3.toInt() else muted)
             if(economic){
-                tile.addText(data.string("description"),14f)
+                tile.addText(proposalPreviewText(data.string("description")),14f)
                 val details=(data["details"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                 if(details.isNotEmpty()){
-                    details.forEach { tile.addText(it) }
+                    details.forEach { tile.addText(proposalPreviewText(it)) }
                 }else{
                     economicDraft(data).filterKeys{it !in setOf("sourceAccountId","targetAccountId","accountId")}.forEach{(key,value)->
-                        if(value.isNotBlank())tile.addText((ECON_FIELDS[key]?:key)+": "+value)
+                        if(value.isNotBlank())tile.addText((ECON_FIELDS[key]?:key)+": "+proposalPreviewText(value))
                     }
                 }
             }else{
@@ -319,17 +320,17 @@ internal class PlanikPanelProposalCards(
                 if(checkup && !selectionInitialized){selected=ops().indices.toSet();selectionInitialized=true}
                 ops().forEachIndexed{index,entry->
                     val item=entry as? JsonObject?:return@forEachIndexed
-                    val title=(operationTitles[item.string("type")]?:"Изменение")+" · "+item.string("title")
+                    val title=(operationTitles[item.string("type")]?:"Изменение")+" · "+proposalPreviewText(item.string("title"))
                     if(checkup && state=="PENDING"){
                         tile.addView(android.widget.CheckBox(context).apply{
                             text=title;setTextColor(ink);isChecked=index in selected
                             setOnCheckedChangeListener{_,checked->selected=if(checked)selected+index else selected-index}
                         })
                     }else tile.addText(title,14f,ink,true)
-                    proposalDescription(item)?.let{tile.addText(it,13f,muted)}
+                    proposalDescription(item)?.let{tile.addText(proposalPreviewText(it),13f,muted)}
                     val fields=taskChipEditable(item)
-                    val description=(fields?.get("description") as? JsonPrimitive)?.contentOrNull
-                    if(!description.isNullOrBlank())tile.addText(description.take(400),13f)
+                    val description=(item["descriptionPreview"] as? JsonPrimitive)?.contentOrNull ?: (fields?.get("description") as? JsonPrimitive)?.contentOrNull
+                    if(!description.isNullOrBlank())tile.addText(proposalPreviewText(description).take(400),13f)
                 }
             }
             if(error.isNotBlank())tile.addText(error,12f,0xffffb2b8.toInt())

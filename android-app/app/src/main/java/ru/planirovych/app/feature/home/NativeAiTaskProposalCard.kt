@@ -21,10 +21,21 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Readable display projection only; never feed this back into edit payloads. */
+internal fun proposalPreviewText(value:String):String {
+    var text=value
+    repeat(3){
+        if(!Regex("""(?i)</?[a-z][a-z0-9:-]*(?=[\s/>]|$)|&(?:lt|gt|amp|nbsp|#\d+|#x[\da-f]+);""").containsMatchIn(text))return@repeat
+        val stripped=text.replace(Regex("""(?is)<(script|style|template|iframe|object|svg|math)\b[^>]*>.*?(?:</\1\s*>|$)"""),"")
+        text=android.text.Html.fromHtml(stripped,android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+    }
+    return text.replace(Regex("""(?i)</?[a-z][a-z0-9:-]*(?:\s[^<>]*)?$"""),"").trim()
+}
+
 @Composable
 private fun ProposalMarkdownPreview(text:String, color:Color) {
     Column(Modifier.fillMaxWidth().height(64.dp).verticalScroll(rememberScrollState())) {
-        NativeAiFormattedMessage(text=text,textColor=color,linkColor=Color(0xFF7954DB),fontSize=11.sp)
+        NativeAiFormattedMessage(text=proposalPreviewText(text),textColor=color,linkColor=Color(0xFF7954DB),fontSize=11.sp)
     }
 }
 
@@ -293,16 +304,16 @@ internal fun NativeAiTaskProposalCard(
                                 val targetId=target?.pText("id")
                                 val targetKind=target?.pText("kind")
                                 val link=targetId!=null&&targetKind in setOf("task","habit","note")
-                                Text((if(status in setOf("PENDING","APPLIED"))
+                                Text(proposalPreviewText((if(status in setOf("PENDING","APPLIED"))
                                     (drafts[index]?.get("title") as? JsonPrimitive)?.contentOrNull
-                                    else null)?:item.pText("title")?:"Изменение",modifier=if(link)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openTarget(targetKind!!,targetId!!)}.padding(5.dp) else Modifier,color=ink,
+                                    else null)?:item.pText("title")?:"Изменение"),modifier=if(link)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openTarget(targetKind!!,targetId!!)}.padding(5.dp) else Modifier,color=ink,
                                     fontSize=13.sp,lineHeight=18.sp,
                                     fontWeight=FontWeight.Bold)
                                 item.pText("parentTitle")?.let{
-                                    Text("В задаче «"+it+"»",color=muted,fontSize=11.sp)
+                                    Text("В задаче «"+proposalPreviewText(it)+"»",color=muted,fontSize=11.sp)
                                 }
                                 val fields=taskChipEditable(item)?.toMap()
-                                val description=(fields?.get("description") as? JsonPrimitive)?.contentOrNull
+                                val description=item.pText("descriptionPreview") ?: (fields?.get("description") as? JsonPrimitive)?.contentOrNull
                                 val details=(item["details"] as? JsonArray).orEmpty().mapNotNull{(it as? JsonPrimitive)?.contentOrNull}
                                 val preview=description?.takeIf{it.isNotBlank()} ?: (listOfNotNull(proposalDescription(item))+details).joinToString("\n")
                                 if(preview.isNotBlank())ProposalMarkdownPreview(preview,muted)

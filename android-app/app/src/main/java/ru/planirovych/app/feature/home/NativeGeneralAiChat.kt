@@ -119,7 +119,6 @@ internal fun NativeGeneralAiChatPage(
     var handledQuickLaunch by remember { mutableIntStateOf(0) }
     var showCapabilities by remember(userId){mutableStateOf(false)}
     var menuOpen by remember{mutableStateOf(false)}
-    var modelMenu by remember{mutableStateOf(false)}
     var chatMenu by remember{mutableStateOf(false)}
     var draft by remember{mutableStateOf("")}
     var reply by remember{mutableStateOf<GeneralReply?>(null)}
@@ -161,12 +160,6 @@ internal fun NativeGeneralAiChatPage(
     }
     val isBusy=state.busy||state.saving
     val model=thread?.model?:"gpt-6-luna"
-    val modelOptions=listOf(
-        "gpt-6-luna" to "GPT-6 Luna",
-        "gpt-6.1-terra" to "GPT-6.1 Terra",
-        "gpt-6.1-sol" to "GPT-6.1 Sol"
-    )
-    val modelLabel=modelOptions.firstOrNull{it.first==model}?.second?:"GPT-6 Luna"
     val taskTitles=remember(tasks){tasks.associate{it.id to it.title}}
     val completedTaskIds=remember(tasks){
         tasks.filter{it.status==TaskStatus.DONE}.map{it.id}.toSet()
@@ -203,7 +196,7 @@ internal fun NativeGeneralAiChatPage(
             onQuickAiHandled(quickAiRequestId)
             speechInput()
         }else if(quickAiMode=="assistant_chat"){
-            menuOpen=false;modelMenu=false;chatMenu=false
+            menuOpen=false;chatMenu=false
             projectForm=false;projectEdit=null;renameTarget=null
             deleteProject=null;deleteThread=null;attachError=null
             headerCollapsed=false;reply=null
@@ -381,7 +374,7 @@ internal fun NativeGeneralAiChatPage(
                     IconButton(onClick={keyboard?.hide();showCapabilities=true},modifier=Modifier.size(32.dp)) {
                         Icon(Icons.Default.AutoAwesome,"Возможности ИИ",tint=c.accent,modifier=Modifier.size(19.dp))
                     }
-                    Box(Modifier.weight(1.18f)){
+                    Box(Modifier.weight(1f)){
                         Row(Modifier.fillMaxWidth().height(40.dp)
                             .clip(CircleShape)
                             .background(controlBg)
@@ -446,39 +439,7 @@ internal fun NativeGeneralAiChatPage(
                             }
                         }
                     }
-                    Box(Modifier.weight(1f)){
-                        Row(Modifier.fillMaxWidth().height(40.dp)
-                            .clip(CircleShape)
-                            .background(controlBg)
-                            .clickable(enabled=!isTelegram&&!state.saving){modelMenu=true}
-                            .padding(horizontal=8.dp),
-                            verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                            Box(Modifier.size(9.dp).background(Color(0xFFA779ED),CircleShape))
-                            Column(Modifier.weight(1f),
-                                verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                Text(modelLabel,color=c.text,fontSize=12.sp,
-                                    fontWeight=FontWeight.Bold,maxLines=1,
-                                    overflow=TextOverflow.Ellipsis)
-                            }
-                            Icon(Icons.Default.ExpandMore,null,tint=c.secondary,
-                                modifier=Modifier.size(16.dp))
-                        }
-                        DropdownMenu(expanded=modelMenu,onDismissRequest={modelMenu=false},
-                            modifier=Modifier.background(controlBg)){
-                            modelOptions.forEach{(key,label)->
-                                DropdownMenuItem(text={Text(label,color=c.text)},
-                                    trailingIcon={if(model==key)
-                                        Icon(Icons.Default.Check,null,tint=c.accent)},
-                                    onClick={
-                                        project?.id?.let{pid->thread?.id?.let{tid->
-                                            vm.setGeneralAiModel(pid,tid,key)
-                                        }}
-                                        modelMenu=false
-                                    })
-                            }
-                        }
-                    }
+
                 }
             }
             Box(Modifier.fillMaxSize()){

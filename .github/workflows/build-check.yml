@@ -84,7 +84,7 @@ jobs:
         run: node --import tsx --test server/test/android-hold-voice-compact-proposals.test.ts
       - name: Verify editable task proposals and automatic receipt classification
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/ai-task-chip-edit.test.ts
+        run: node --import tsx --test server/test/ai-task-chip-edit.test.ts server/test/proposal-preview-text.test.ts server/test/android-release-chip-cleanup.test.ts
       - name: Verify Economic finance proposals against real PostgreSQL
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         env:
