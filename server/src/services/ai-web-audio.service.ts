@@ -7,7 +7,9 @@ import { calculateOpenAiTranscriptionUsageCost, providerNanoUsdToMilliCredits, r
 const TRANSCRIBE_MODEL = 'gpt-transcribe';
 const SPEECH_MODEL = 'gpt-realtime-2.1-mini';
 const MAX_RECORDING_BYTES = 6 * 1024 * 1024;
-const MAX_RECORDING_SECONDS = 120;
+export const MAX_RECORDING_SECONDS = 300;
+// Five minutes cost 37.5 credits at the current duration rate; keep a small margin.
+export const TRANSCRIPTION_RESERVE_MILLI = 40_000;
 const MAX_SPEECH_CHARS = 2000;
 const MAX_SPEECH_BYTES = 7 * 1024 * 1024;
 const supportedMime = new Map([
@@ -38,13 +40,13 @@ export async function transcribeWebAudio(userId: string, input: { audioBase64?: 
   const { buffer, mimeType, extension } = decodeRecording(input.audioBase64, input.mimeType);
   const seconds = input.durationSeconds;
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_RECORDING_SECONDS) {
-    throw new WebAudioError('Продолжительность записи должна быть не больше двух минут.');
+    throw new WebAudioError('Продолжительность записи должна быть не больше пяти минут.');
   }
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new WebAudioError('Сервис распознавания временно недоступен.', 503);
   // Worst-case reserve for the hard recording limit, then settle from provider duration.
   // The reported browser duration is never trusted as a billing upper bound.
-  const reservation = await reserveAiCreditsMilli(userId, 16_000, undefined, 'basic');
+  const reservation = await reserveAiCreditsMilli(userId, TRANSCRIPTION_RESERVE_MILLI, undefined, 'basic');
   let providerCompleted = false;
   let finalized = false;
   try {
@@ -55,7 +57,7 @@ export async function transcribeWebAudio(userId: string, input: { audioBase64?: 
     form.append('language', 'ru');
     const response = await openAiFetch('https://api.openai.com/v1/audio/transcriptions', {
       method: 'POST', headers: { Authorization: 'Bearer ' + apiKey, 'X-Client-Request-Id': requestId },
-      body: form, signal: AbortSignal.timeout(45_000)
+      body: form, signal: AbortSignal.timeout(75_000)
     }, { requestId, model: TRANSCRIBE_MODEL });
     if (!response.ok) throw new WebAudioError('Не удалось распознать речь. Повторите попытку.', 502);
     const payload = await response.json() as { text?: unknown; usage?: { type?: string; seconds?: number; input_tokens?: number; output_tokens?: number; total_tokens?: number } };

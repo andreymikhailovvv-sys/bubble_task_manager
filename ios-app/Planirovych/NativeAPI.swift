@@ -1269,7 +1269,7 @@ final class NativeAPI {
         let result: VoiceTranscription = try await request("ai/audio/transcribe", method: "POST", json: [
             "audioBase64": data.base64EncodedString(),
             "mimeType": "audio/mp4",
-            "durationSeconds": max(0.1, min(duration, 120))
+            "durationSeconds": max(0.1, min(duration, ChatVoiceRecorder.maxDuration))
         ], timeoutInterval: 90)
         return result.text
     }

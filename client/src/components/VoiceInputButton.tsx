@@ -18,6 +18,8 @@ type Props = {
   className?: string;
 };
 
+const MAX_RECORDING_SECONDS = 300;
+
 type VoiceState = 'idle' | 'recording' | 'transcribing';
 
 export type VoiceInputButtonHandle = { startLive: () => boolean };
@@ -37,6 +39,7 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, Props>(functi
   const animationRef = useRef(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedRef = useRef(0);
+  const stoppedDurationRef = useRef(0);
   const cancelledRef = useRef(false);
   const immediateRef = useRef(false);
   const aliveRef = useRef(true);
@@ -137,9 +140,12 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, Props>(functi
   }));
 
   const stop = (sendImmediately: boolean) => {
-    immediateRef.current = sendImmediately;
     const recorder = recorderRef.current;
     if (recorder?.state === 'recording') {
+      immediateRef.current = sendImmediately;
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      intervalRef.current = null;
+      stoppedDurationRef.current = Math.min(MAX_RECORDING_SECONDS, Math.max(0.1, (performance.now() - startedRef.current) / 1000));
       setState('transcribing');
       recorder.stop();
     }
@@ -163,15 +169,17 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, Props>(functi
     if (!mimeType) { setError('Встроенный браузер не поддерживает совместимый формат записи.'); return; }
     try {
       cancelledRef.current = false;
+      immediateRef.current = false;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (!aliveRef.current || cancelledRef.current) { stream.getTracks().forEach(track => track.stop()); return; }
       streamRef.current = stream;
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64_000 });
       recorderRef.current = recorder;
       const chunks: Blob[] = [];
       recorder.ondataavailable = event => { if (event.data.size > 0) chunks.push(event.data); };
       recorder.onerror = () => { release(); if (aliveRef.current) { setState('idle'); setError('Ошибка записи. Попробуйте ещё раз.'); } };
       recorder.onstop = async () => {
+        const durationSeconds = stoppedDurationRef.current || Math.min(MAX_RECORDING_SECONDS, Math.max(0.1, (performance.now() - startedRef.current) / 1000));
         release();
         if (cancelledRef.current || !aliveRef.current) return;
         const recorded = new Blob(chunks, { type: mimeType });
@@ -185,7 +193,7 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, Props>(functi
             reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
             reader.readAsDataURL(recorded);
           });
-          const result = await api.transcribeVoice({ audioBase64: base64, mimeType, durationSeconds: Math.max(0.1, (performance.now() - startedRef.current) / 1000) });
+          const result = await api.transcribeVoice({ audioBase64: base64, mimeType, durationSeconds });
           if (cancelledRef.current || !aliveRef.current) return;
           onTranscript(result.text, immediateRef.current);
           setState('idle'); setSeconds(0);
@@ -216,11 +224,12 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, Props>(functi
       animationRef.current = requestAnimationFrame(animate);
       recorder.start(250);
       startedRef.current = performance.now();
+      stoppedDurationRef.current = 0;
       setSeconds(0); setState('recording');
       intervalRef.current = setInterval(() => {
         const elapsed = Math.floor((performance.now() - startedRef.current) / 1000);
-        setSeconds(elapsed);
-        if (elapsed >= 120) stop(false);
+        setSeconds(Math.min(MAX_RECORDING_SECONDS, elapsed));
+        if (elapsed >= MAX_RECORDING_SECONDS) stop(true);
       }, 500);
     } catch (cause) {
       release();
@@ -262,7 +271,7 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, Props>(functi
           <button type="button" className="voice-record-stop" onClick={() => stop(false)} title="Остановить и оставить текст"><Square size={15}/>В текст</button>
           <button type="button" className="voice-record-send" onClick={() => stop(true)} title="Расшифровать и отправить"><SendHorizontal size={16}/>Отправить</button>
         </div> : <div className="voice-record-buttons"><Loader2 className="animate-spin" size={20}/><span className="text-sm">После обработки окно закроется автоматически</span></div>}
-        <p className="voice-record-note">Распознавание оплачивается кредитами. Запись не отправляется в чат без вашего действия.</p>
+        <p className="voice-record-note">До 5 минут. По окончании времени запрос отправится автоматически. Распознавание оплачивается кредитами.</p>
       </div>
     </div> : null}
   </>;

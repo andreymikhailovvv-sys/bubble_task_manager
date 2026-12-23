@@ -371,7 +371,7 @@ private struct NativeTaskAIVoiceSheet: View {
         NavigationStack {
             VStack(spacing: 19) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let elapsed = Int(max(0, context.date.timeIntervalSince(recorder.startedAt ?? context.date)))
+                    let elapsed = Int(recorder.elapsed(at: context.date))
                     Text(String(format: "%02d:%02d", elapsed / 60, elapsed % 60))
                         .font(.title2.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -387,7 +387,7 @@ private struct NativeTaskAIVoiceSheet: View {
                 }
                 .frame(height: 190)
                 .animation(.easeOut(duration: 0.1), value: recorder.level)
-                Text("Что нужно сделать с этой задачей?")
+                Text(recorder.hasRecording && !recorder.isRecording ? "Запись завершена" : "Что нужно сделать с этой задачей?")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if let error = recorder.errorMessage {
                     Text(error).font(.caption).foregroundStyle(.orange)
@@ -396,14 +396,11 @@ private struct NativeTaskAIVoiceSheet: View {
                     Button("Отмена") { recorder.cancel(); dismiss() }
                         .buttonStyle(.bordered)
                     Button("Отправить") {
-                        if let audio = recorder.stop() {
-                            onSend(audio.data, audio.duration)
-                            dismiss()
-                        }
+                        send()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
-                    .disabled(!recorder.isRecording)
+                    .disabled(!recorder.hasRecording)
                 }
                 Spacer()
             }
@@ -412,6 +409,16 @@ private struct NativeTaskAIVoiceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .task { await recorder.start() }
+        .onChange(of: recorder.limitReached) { _, reached in
+            if reached { send() }
+        }
         .onDisappear { recorder.cancel() }
+    }
+
+    private func send() {
+        if let audio = recorder.stop() {
+            onSend(audio.data, audio.duration)
+            dismiss()
+        }
     }
 }
