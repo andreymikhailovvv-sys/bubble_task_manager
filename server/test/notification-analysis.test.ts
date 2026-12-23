@@ -31,6 +31,9 @@ const provider: typeof openAiFetch = async (_, options) => {
     assert.match(body.instructions, /обязательно заполняй description/);
     assert.ok(variants.anyOf[0].required.includes('description'));
     assert.ok(variants.anyOf[0].required.includes('location'));
+    assert.ok(variants.anyOf[0].required.includes('deadlineMode'));
+    assert.ok(variants.anyOf[0].required.includes('sphereId'));
+    assert.ok(input.now);
     assert.ok(variants.anyOf[1].required.includes('note'));
   } else {
     assert.ok(variants.required.includes('note'));
@@ -77,6 +80,8 @@ test('rejects stale, repeated, wrong-owner and disabled inputs', () => {
   assert.equal(validBatch({...batch,guidance:'x'.repeat(1500)}, 'owner'),true);
   assert.equal(validBatch({...batch,guidance:'x'.repeat(1501)}, 'owner'),false);
   assert.equal(validBatch({...batch,guidance:42} as never, 'owner'),false);
+  assert.equal(validBatch({...batch,autoApplyFinance:'true'} as never,'owner'),false);
+  assert.equal(validBatch({...batch,autoApplyTasks:true,autoApplyFinance:false},'owner'),true);
   assert.equal(validBatch(batch, 'another'), false);
   assert.equal(validBatch({ ...batch, items: [notice, notice] }, 'owner'), false);
   assert.equal(validBatch({ ...batch, items: [{ ...notice, time: 0 }] }, 'owner'), false);
@@ -405,4 +410,41 @@ test('event and reminder previews show local time before long titles and source'
       await prisma.user.delete({where:{id:userId}});
       await prisma.$disconnect();
     }
+  });
+
+test('deadline mode and owned sector survive normalization; subtask inherits its sector',()=>{
+  const ctx={accounts:[],tasks:[{id:'mine',title:'Work',parentTaskId:null}],spheres:[{id:'sector_123',name:'Работа'}]};
+  const now=Date.parse('2026-12-23T12:00:00Z');
+  const raw={...task,deadlineMode:'soon',sphereId:'sector_123'};
+  const parsed=parseSuggestion(raw,ctx,notice,{now,occupied:[now+1800000]})?.task;
+  assert.equal(parsed?.dueDate,'2026-12-23T13:00:00.000Z');
+  assert.equal(parsed?.sphereId,'sector_123');
+  assert.equal(parseSuggestion({...raw,sphereId:'foreign'},ctx,notice)?.task?.sphereId,null);
+  assert.equal(parseSuggestion({...raw,operation:'create_subtask',parentTaskId:'mine'},ctx,notice)?.task?.sphereId,null);
+  assert.equal(parseSuggestion({...raw,deadlineMode:'none',dueDate:'2027-01-02T10:00:00Z'},ctx,notice)?.task?.dueDate,null);
+});
+test('independent notice opt-ins apply only their selected domain and keep chips in the chat',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),aiPurchasedCreditsMilli:1000000,aiTaskAutoApply:true,economicAiAutoApply:true}});
+    try{
+      const account=await prisma.economicAccount.create({data:{userId,name:'Bank'}});
+      const sphere=await prisma.sphere.create({data:{userId,name:'Работа'}});
+      const mock:typeof openAiFetch=async()=>Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:100,total_tokens:200},
+        output:[{content:[{text:JSON.stringify({actions:[{...task,sphereId:sphere.id,deadlineMode:'soon'},{...money,sourceAccountId:account.id}]})}]}]});
+      const base={...batch,owner:userId};
+      assert.equal((await analyzeNotifications(userId,{...base,autoApplyTasks:true,autoApplyFinance:false},mock)).proposals,2);
+      assert.equal(await prisma.task.count({where:{userId,sphereId:sphere.id}}),1);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),0);
+      assert.equal((await prisma.aiTaskProposal.findFirstOrThrow({where:{userId}})).status,'APPLIED');
+      assert.equal((await prisma.economicAiProposal.findFirstOrThrow({where:{userId}})).status,'PENDING');
+      assert.equal((await analyzeNotifications(userId,{...base,autoApplyTasks:false,autoApplyFinance:true,items:[{...notice,id:'e'.repeat(64)}]},mock)).proposals,2);
+      assert.equal(await prisma.task.count({where:{userId}}),1);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),1);
+      assert.equal(await prisma.generalAiMessage.count({where:{userId}}),2);
+      assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'APPLIED'}}),1);
+      assert.equal(await prisma.aiTaskProposal.count({where:{userId,status:'PENDING'}}),1);
+      assert.match((await prisma.systemNotification.findFirstOrThrow({where:{userId,eventKey:{startsWith:'notice:'}},orderBy:{createdAt:'desc'}})).content,/Часть изменений применена/);
+    }finally{await prisma.user.delete({where:{id:userId}});await prisma.$disconnect();}
   });

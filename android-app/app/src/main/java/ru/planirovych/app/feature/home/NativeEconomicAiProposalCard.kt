@@ -15,6 +15,9 @@ import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
+import android.app.DatePickerDialog
+import java.time.LocalDate
 import androidx.compose.material.icons.filled.RotateLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.filled.Edit
 import kotlinx.coroutines.launch
+import ru.planirovych.app.data.repository.userMessage
 import kotlinx.serialization.json.*
 import java.math.BigDecimal
 
@@ -274,7 +278,7 @@ internal fun NativeEconomicAiProposalCard(
             }catch(t:Throwable){
                 val latest=runCatching{vm.economicProposalDetails(id)}.getOrNull()
                 if(latest!=null){proposal=latest;draft.clear();draft.putAll(economicDraft(latest))}
-                error=t.message?:"Не удалось выполнить действие. Обновите чат."
+                error=t.userMessage()
             }finally{busy=false}
         }
     }
@@ -492,6 +496,24 @@ internal fun NativeEconomicAiProposalCard(
                                 draft["category"]=""
                                 if(chosen=="TRANSFER"&&!draft.containsKey("targetAccountId"))
                                     draft["targetAccountId"]=""
+                            }
+                        }
+                        else if(key in listOf("dueAt","occurredAt","startDate","paymentDate")){
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Row(Modifier.weight(1f).heightIn(min=34.dp).border(1.dp,tileBorder,RoundedCornerShape(7.dp))
+                                    .clickable(enabled=editable&&!busy){
+                                        val selected=runCatching{LocalDate.parse(value)}.getOrElse{LocalDate.now()}
+                                        DatePickerDialog(context,{_,y,m,d->draft[key]=LocalDate.of(y,m+1,d).toString()},
+                                            selected.year,selected.monthValue-1,selected.dayOfMonth).show()
+                                    }.padding(7.dp),verticalAlignment=Alignment.CenterVertically,
+                                    horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Icon(Icons.Default.DateRange,"Выбрать дату",tint=ink,modifier=Modifier.size(16.dp))
+                                    Text(if(value.isBlank())"Выберите дату" else value.split("-").reversed().joinToString("."),color=ink,fontSize=11.sp)
+                                }
+                                if(key in listOf("dueAt","paymentDate")&&value.isNotBlank())
+                                    IconButton(onClick={draft[key]=""},enabled=editable&&!busy,modifier=Modifier.size(32.dp)){
+                                        Icon(Icons.Default.Close,"Убрать дату",tint=ink,modifier=Modifier.size(16.dp))
+                                    }
                             }
                         }
                         else BasicTextField(value=value,

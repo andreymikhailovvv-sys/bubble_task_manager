@@ -188,14 +188,18 @@ object AndroidNotificationDelivery {
         }?.take(100) ?: "Привычка" else null
         val finance=eventKey?.startsWith("money-notice:")==true && content.contains(" · ") && content.contains("Подтвердите в чате")
         val plannerProposal=eventKey?.startsWith("notice:")==true && content.contains(". Подтвердите в чате.")
+        val autoNotice=(eventKey?.startsWith("money-notice:")==true || eventKey?.startsWith("notice:")==true) &&
+            (content.contains(". Применено автоматически.") || content.contains(". Часть изменений применена."))
         val headline=if(habitName!=null) "$habitName · ${spec.progress}/${spec.max}"
             else if(finance)content.substringBefore(" · ")+" · Подтвердите"
             else if(plannerProposal)content.substringBefore(". Подтвердите в чате.")
+            else if(autoNotice)content.substringBefore(". Применено автоматически.").substringBefore(". Часть изменений применена.")
             else if(monitoring)lines[0].trim() else "Планировыч"
         val displayContent=content+listOfNotNull(spec.status,spec.preview).joinToString("\n",prefix=if(spec.status!=null||spec.preview!=null)"\n\n" else "")
         val contextLine=when {
             finance->content.substringAfter(" · ")
             plannerProposal->"Подтвердите в чате."+content.substringAfter(". Подтвердите в чате.")
+            autoNotice->content.substringAfter(". ",content)
             monitoring->lines[1].trim()
             else->displayContent
         }

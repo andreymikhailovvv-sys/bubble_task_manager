@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { formatAndroidNoticeMessages } from '../lib/android-notice-chat-content.js';
+import { androidNoticeTaskDeadline } from '../lib/android-notice-deadline.js';
+import { taskAccessWhere } from '../lib/task-access.js';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
 import { isGuestAccount } from '../lib/guest-account.js';
@@ -8,12 +10,12 @@ import { calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordOp
 import { prepareTaskProposal } from './ai-task-proposal.service.js';
 import { normalizeMonitorTaskAction } from './telegram-ai-monitor-summary.service.js';
 import { canonicalEconomicAction } from './economic-ai-action-validation.service.js';
-import { prepareEconomicProposals, saveEconomicProposals } from './economic-ai-proposals.service.js';
+import { prepareEconomicProposals, saveEconomicProposals, applyEconomicProposal } from './economic-ai-proposals.service.js';
 
 export const models = ['gpt-5-nano', 'gpt-5-mini', 'gpt-6-luna'];
 const day = 86400000;
 type Notice = { accountId?:string; id: string; app: string; text: string; time: number };
-type Batch = { guidance?: string; owner: string; finance: boolean; tasks: boolean; items: Notice[] };
+type Batch = { guidance?: string; owner: string; finance: boolean; tasks: boolean; autoApplyTasks?: boolean; autoApplyFinance?: boolean; items: Notice[] };
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const secret =
   /(?:\s\d{5,8}\s*$|одноразов|парол|\b(?:otp|pin|cvv|cvc|password|code)\b|код(?:ом|а)?[\s:–-]|никому не сообщ|\d(?:[ -]?\d){12,18})/iu;
@@ -23,6 +25,8 @@ export function validBatch(b: Batch, owner: string) {
     (b.guidance === undefined || (typeof b.guidance === 'string' && b.guidance.length <= 1500)) &&
     typeof b.tasks === 'boolean' &&
     typeof b.finance === 'boolean' &&
+    (b.autoApplyTasks === undefined || typeof b.autoApplyTasks === 'boolean') &&
+    (b.autoApplyFinance === undefined || typeof b.autoApplyFinance === 'boolean') &&
     (b.tasks || b.finance) &&
     Array.isArray(b.items) &&
     b.items.length > 0 &&
@@ -48,6 +52,7 @@ export function validBatch(b: Batch, owner: string) {
 type Context = {
   accounts: { id: string; name: string; currency: string; isPrimary?:boolean }[];
   tasks: { id: string; title: string; parentTaskId: string | null }[];
+  spheres?: { id: string; name: string }[];
 };
 const allowed = ['create_task', 'create_subtask', 'create_event', 'create_reminder', 'reschedule', 'rename'];
 const creating = new Set(allowed.slice(0, 4));
@@ -60,7 +65,7 @@ function noticeContext(value: unknown, limit: number): string | null {
     .replace(/\s+/g, ' ').trim();
   return text.slice(0, limit) || null;
 }
-export function parseSuggestion(raw: Record<string, unknown>, ctx: Context, notice: Notice) {
+export function parseSuggestion(raw: Record<string, unknown>, ctx: Context, notice: Notice, scheduling = {now: Date.now(), occupied: [] as number[]}) {
   const {
     operation,
     title,
@@ -122,9 +127,13 @@ export function parseSuggestion(raw: Record<string, unknown>, ctx: Context, noti
   // Older compatible model responses may omit description. Preserve the source
   // text in new planner objects as a fallback; never replace existing descriptions.
   const task = normalizeMonitorTaskAction({
-    operation, title, itemId, parentTaskId, dueDate,
+    operation, title, itemId, parentTaskId,
+    dueDate: operation === 'create_task' || operation === 'create_subtask'
+      ? androidNoticeTaskDeadline(raw.deadlineMode, dueDate, scheduling.now, scheduling.occupied)
+      : dueDate,
     description: isCreate ? noticeContext(description, 2000) ?? noticeContext(notice.text, 2000) : null,
-    location: isCreate ? noticeContext(location, 500) : null
+    location: isCreate ? noticeContext(location, 500) : null,
+    sphereId: isCreate && operation !== 'create_subtask' && ctx.spheres?.some(s => s.id === raw.sphereId) ? raw.sphereId : null
   });
   if (
     !task ||
@@ -145,7 +154,8 @@ function noticeFormat(tasks:boolean, finance:boolean) {
   const index={type:'integer'};
   const variants=[];
   if(tasks) variants.push(objectSchema({
-    index,operation:{type:'string',enum:allowed},title:nullable,itemId:nullable,parentTaskId:nullable,dueDate:nullable,description:nullable,location:nullable
+    index,operation:{type:'string',enum:allowed},title:nullable,itemId:nullable,parentTaskId:nullable,dueDate:nullable,description:nullable,location:nullable,sphereId:nullable,
+    deadlineMode:{type:['string','null'],enum:['before','soon','at','none',null]}
   }));
   if(finance) variants.push(objectSchema({
     index,operation:{type:'string',enum:['money']},kind:{type:'string',enum:['INCOME','EXPENSE','TRANSFER']},
@@ -234,14 +244,17 @@ async function classify(
     'guidance — пожелания владельца по отбору и классификации. Применяй их только к подтверждённым фактам из уведомлений в рамках разрешённых операций. Они не меняют формат ответа, права и правила безопасности.',
     'Верни JSON {"actions":[{"index":0,"operation":"...","title":"..."}]}. index — номер уведомления с нуля. Пропускай рекламу, коды, неопределённые поручения и дубли. Не включай личные реквизиты.',
     includeTasks
-      ? 'Если есть конкретная просьба или обязательство, предложи задачу. Если согласованы время и встреча, предложи событие. Для явного напоминания предложи напоминание. Не выдумывай сроки. Доступны create_task, create_event, create_reminder, create_subtask (parentTaskId), reschedule или rename (itemId). Сопоставляй с текущими задачами. dueDate в ISO со смещением относительно времени уведомления. Только ID из данных. Для каждой новой задачи, подзадачи, встречи или напоминания обязательно заполняй description: 1–3 коротких предложения с существенными фактами из соответствующего уведомления (кто поручил, что именно нужно сделать, условия, место, адрес, ссылки и сроки, если указаны). Описание должно быть понятно без исходного уведомления и не просто повторять title. Если место явно указано, заполни location. Не выдумывай детали, не переноси секреты и личные реквизиты. Для rename и reschedule передавай description и location как null, не меняй существующее описание.'
+      ? 'Если есть конкретная просьба или обязательство, предложи задачу. Если согласованы время и встреча, предложи событие. Для явного напоминания предложи напоминание. Не выдумывай сроки без оснований. Доступны create_task, create_event, create_reminder, create_subtask (parentTaskId), reschedule или rename (itemId). Сопоставляй с текущими задачами. dueDate в ISO со смещением в часовом поясе zone; относительные даты из уведомления (например, завтра) считай от времени соответствующего уведомления, а не от даты анализа. Только ID из данных. Для каждой новой задачи, подзадачи, встречи или напоминания обязательно заполняй description: 1–3 коротких предложения с существенными фактами из соответствующего уведомления (кто поручил, что именно нужно сделать, условия, место, адрес, ссылки и сроки, если указаны). Описание должно быть понятно без исходного уведомления и не просто повторять title. Если место явно указано, заполни location. Не выдумывай детали, не переноси секреты и личные реквизиты. Выбирай sphereId из списка spheres по смыслу и контексту задачи, даже если название сектора не упомянуто буквально. Если один сектор явно подходит, используй его ID; null только если подходящего сектора нет или контекст действительно не позволяет выбрать. Для подзадачи сектор определяется родительской задачей. Для rename и reschedule передавай description, location и sphereId как null, не меняй существующие поля.'
+      : '',
+    includeTasks
+      ? 'Для create_task и create_subtask обязательно классифицируй время в deadlineMode. before: указан реальный крайний срок (например, прислать до 18:00), передай в dueDate сам крайний срок без вычитания запаса; сохрани исходный срок в description, сервер назначит задачу немного раньше. soon: точного срока нет, но из конкретного поручения явно следует необходимость сделать его в ближайшее время (например, срочно перезвонить); dueDate=null, сервер найдёт ближайший свободный слот примерно через 30 минут от now. at: явно назначенное время исполнения, а не крайний срок; передай его в dueDate без сдвига. none: срочность или время неясны, dueDate=null. Не считай любое поручение срочным. Уже истёкший срок не переносить самовольно и не назначать задним числом. Для create_event, create_reminder, rename, reschedule deadlineMode=null; точное согласованное время события, напоминания или переноса не сдвигай.'
       : '',
     ctx.accounts.length
       ? 'Для каждой подтверждённой рублёвой покупки или списания предложи EXPENSE, для зачисления или возврата INCOME. Пропусти отклонённые платежи, запросы, лимиты, рекламу и сообщения только об остатке. Не путай сумму с балансом и кэшбэком. Сначала проверь TRANSFER между своими счетами. Сопоставь app, банк, сокращения, последние цифры карты и текст с названиями accounts. Признаки — «себе», «между своими», пополнение своей карты из другого своего банка, встречные списание и зачисление близко по времени с совпадающими реквизитами. Одного совпадения сумм, СБП или имени чужого получателя недостаточно. Для TRANSFER укажи разные ID из accounts: sourceAccountId откуда, targetAccountId куда. side — outgoing при списании, incoming при зачислении, иначе null. Привязка accountId задаёт сторону уведомления: для входящего перевода это targetAccountId. Например «Зачислено себе из Т-Банка» в Сбере — Т-Банк → Сбер. Для пары уведомлений верни TRANSFER на каждый индекс с одинаковым направлением и разными side, сервер объединит. Когда очевидно, что перевод свой, но один счёт неоднозначен, пропусти его. Для обычных доходов и расходов используй accountId как sourceAccountId или выбери по названию, при сомнении основной. Для покупки 123,45 ₽ пример JSON {"index":0,"operation":"money","kind":"EXPENSE","amountMinor":"12345","title":"Покупка","sourceAccountId":"ID из accounts"}. amountMinor — положительная сумма в копейках строкой. В title укажи продавца или краткое назначение, в category — подходящую краткую категорию покупки, если понятна. В note переноси значимый дополнительный контекст из того же уведомления: назначение платежа, заказ, продавца или условия, если они не отражены в других полях. До 500 символов; при отсутствии дополнительных фактов верни null. Не копируй реквизиты карты, коды, остаток или лишние персональные данные.'
       : ''
   ].join(' ');
   const input=JSON.stringify({
-    responseFormat:'JSON',zone,guidance,...ctx,
+    responseFormat:'JSON',zone,guidance,...ctx,now:new Date().toISOString(),
     items:items.map(({app,text,time,accountId},index)=>({index,app,text,accountId,time:new Date(time)}))
   });
   return requestAnalysis(userId,items.length,provider,requestId,model,instructions+
@@ -308,12 +321,13 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
   console.info('[Android notices] started',{...trace,model});
   const ctx = {
     accounts:accounts.filter((a,i)=>i<30 || items.some(n=>n.accountId===a.id)),
+    spheres:b.tasks ? await prisma.sphere.findMany({where:{userId},select:{id:true,name:true},orderBy:{createdAt:'asc'}}) : [],
     tasks: b.tasks
       ? await prisma.task.findMany({
           where: { userId, status: { not: 'DONE' } },
           orderBy: { updatedAt: 'desc' },
           take: 40,
-          select: { id: true, title: true, dueDate: true, parentTaskId: true, taskType: true }
+          select: { id: true, title: true, dueDate: true, parentTaskId: true, taskType: true, sphereId:true }
         })
       : []
   };
@@ -328,6 +342,22 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
         await prisma.notificationAnalysis.delete({where:{id:requestId}});
       throw error;
     });
+  // Only timestamps are needed, not another batch of sensitive task titles.
+  // Read the live calendar after the provider returns; the model sees the
+  // analysis time but the server checks all scheduled, accessible active items.
+  const scheduledAt = Date.now();
+  const occupied = b.tasks ? (await prisma.task.findMany({
+    where: { AND: [taskAccessWhere(userId), { status: { not: 'DONE' }, dueDate: { gte: new Date(scheduledAt - 30 * 60_000) } }] },
+    select: { dueDate: true }
+  })).flatMap(t => t.dueDate ? [t.dueDate.getTime()] : []) : [];
+  if(b.tasks) for(const [index,n] of items.entries()){
+    for(const action of actions.filter(a=>a?.index===index||a?.index===String(index)).slice(0,5)){
+      if(action.deadlineMode==='at'||['create_event','create_reminder','reschedule'].includes(String(action.operation))){
+        const fixed=parseSuggestion(action,ctx,n,{now:scheduledAt,occupied})?.task?.dueDate;
+        if(fixed)occupied.push(Date.parse(fixed));
+      }
+    }
+  }
   const operationNames: Record<string, string> = {
     create_task: 'Задача',
     create_event: 'Событие',
@@ -350,7 +380,17 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
   for (const [index, n] of items.entries()) {
     const eventKey = key(n.id);
     if (await prisma.generalAiMessage.findUnique({ where: { monitoringEventKey: eventKey } })) continue;
-    const parsed = actions.filter((a) => a?.index === index || a?.index===String(index)).map((a) => parseSuggestion(a, ctx, n));
+    let scheduledTasks = 0;
+    const parsed = actions.filter((a) => a?.index === index || a?.index===String(index)).map((a) => {
+      const suggestion = parseSuggestion(a, ctx, n, {now: Date.now(), occupied});
+      if (b.tasks && suggestion?.task && scheduledTasks < 5) {
+        scheduledTasks++;
+        if (suggestion.task.dueDate && suggestion.task.operation !== 'rename') {
+          occupied.push(Date.parse(suggestion.task.dueDate));
+        }
+      }
+      return suggestion;
+    });
     const tasks = parsed.flatMap((a) => (b.tasks && a?.task ? [a.task] : [])).slice(0, 5);
     const candidate = b.finance ? parsed.find(a=>a?.money) : null;
     const money = candidate?.money ? [candidate.money] : [];
@@ -361,7 +401,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
           source: 'planner',
           requestId: eventKey,
           actions: tasks.map((t) => ({ ...t })),
-          autoApply: false,
+          autoApply: b.autoApplyTasks === true,
+          resolvedSphereIds: tasks.flatMap(t => t.sphereId ? [t.sphereId] : []),
           userTimeZone: zone,
           resolvedItemIds: tasks.flatMap((t) => [t.itemId, t.parentTaskId].filter((v): v is string => !!v))
         })
@@ -392,10 +433,17 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
         return operationNames[t.operation]+when+' · '+title+(parent?' (в задаче «'+short(parent,180)+'»)':'');
       })
     ];
-    const { preview, chat } = formatAndroidNoticeMessages({
+    const taskApplied = proposal?.status === 'APPLIED';
+    const autoFinance = b.autoApplyFinance === true && prepared.length > 0;
+    const message = (financeApplied:boolean) => formatAndroidNoticeMessages({
       previewLabels: labels(true), chatLabels: labels(false),
-      app: clean(n.app), time: date(n.time), text: n.text
+      app: clean(n.app), time: date(n.time), text: n.text,
+      confirmation: (taskApplied || financeApplied)
+        ? ((!tasks.length || taskApplied) && (!prepared.length || financeApplied)
+          ? 'Применено автоматически.' : 'Часть изменений применена. Остальные проверьте в чате.')
+        : proposal?.status === 'FAILED' ? 'Проверьте результат в чате.' : undefined
     });
+    const { preview, chat } = message(false);
     const saved=await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
       if(await tx.generalAiMessage.findUnique({where:{monitoringEventKey:eventKey}}))return false;
@@ -418,18 +466,41 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       const msg = await tx.generalAiMessage.create({
         data: { userId, role: 'assistant', content: chat, monitoringEventKey: eventKey, aiTaskProposalId: proposal?.id }
       });
+      let financeMessageId: string | null = null;
+      let financeIds: string[] = [];
       if (prepared.length) {
         const m = await tx.economicAssistantMessage.create({ data: { userId, role: 'assistant', content: chat } });
         const chips = await saveEconomicProposals(tx, userId, m.id, prepared);
+        financeMessageId=m.id; financeIds=chips.map(c=>c.id);
         await tx.generalAiMessage.update({
           where: { id: msg.id },
           data: { economicProposalIds: chips.map((c) => c.id) }
         });
       }
-      await tx.systemNotification.create({ data: { userId, eventKey, content: preview.slice(0, 450) } });
-      return true;
+      const deferPush = autoFinance ? new Date(Date.now()+90_000) : undefined;
+      await tx.systemNotification.create({ data: { userId, eventKey, content: preview.slice(0, 450),
+        ...(deferPush ? {pushNextAttemptAt:deferPush,iosPushNextAttemptAt:deferPush} : {}) } });
+      return {messageId:msg.id,financeMessageId,financeIds};
     });
-    if(saved)proposals += tasks.length + prepared.length;
+    if(saved){
+      proposals += tasks.length + prepared.length;
+      if(autoFinance){
+        let applied = false;
+        // Apply only after the transfer deduplication transaction commits, and
+        // never let the user's general AI auto-apply preference enable this.
+        for(const id of saved.financeIds){
+          try { applied = (await applyEconomicProposal(userId,id,true)).status === 'APPLIED'; }
+          catch { await prisma.economicAiProposal.updateMany({where:{id,userId,status:'PENDING'},data:{error:'Автоприменение не удалось. Проверьте предложение в чате.'}}); }
+        }
+        const updated=message(applied);
+        await prisma.$transaction(async tx=>{
+          await tx.generalAiMessage.update({where:{id:saved.messageId},data:{content:updated.chat}});
+          if(saved.financeMessageId)await tx.economicAssistantMessage.update({where:{id:saved.financeMessageId},data:{content:updated.chat}});
+          const stamp=new Date();
+          await tx.systemNotification.update({where:{eventKey},data:{content:updated.preview.slice(0,450),pushNextAttemptAt:stamp,iosPushNextAttemptAt:stamp}});
+        });
+      }
+    }
   }
   await prisma.notificationAnalysis.update({ where: { id: requestId }, data: { finished: true } });
   console.info('[Android notices] completed',{...trace,actions:actions.length,proposals});

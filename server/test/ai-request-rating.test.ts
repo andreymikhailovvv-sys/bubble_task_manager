@@ -42,8 +42,8 @@ test('a successful AI request adds the adjusted AI bonus once, preserving other 
     assert.equal(await grantAiChatRequestRating('user-1', 'task:abc'), true);
     assert.equal(await grantAiChatRequestRating('user-1', 'task:abc'), false);
     assert.equal(await grantAiChatRequestRating('user-1', 'general:abc'), true);
-    assert.equal(score.ai, 0.4925);
-    assert.equal(total, 6.4925);
+    assert.equal(score.ai, 0.51175);
+    assert.equal(total, 6.51175);
     assert.equal(score.task, 3);
     assert.equal(score.habit, 2);
     assert.equal(score.focus, 1);
@@ -73,7 +73,7 @@ test('only completed chat requests earn rating, and focus timer earns the matchi
   assert.match(style, /\.topbar-overdue-popover/);
 });
 
-test('goal reward adds 5.5 actual task points once, capped at 100',async()=>{
+test('goal reward adds 6.05 actual task points once, capped at 100',async()=>{
  const recorded=new Set<string>();
  let score={efficiencyTaskScore:12,efficiencyHabitScore:3,efficiencyAiScore:4,efficiencyFocusScore:1,efficiencyScore:20,efficiencyLastActivityAt:new Date(),timeZone:'UTC'};
  let stages=['DONE','TODO'];
@@ -83,19 +83,19 @@ test('goal reward adds 5.5 actual task points once, capped at 100',async()=>{
   aiRequestRatingGrant:{createMany:async({data,skipDuplicates}:any)=>{assert.equal(skipDuplicates,true);const key=data[0].userId+':'+data[0].requestKey;if(recorded.has(key))return {count:0};recorded.add(key);return {count:1};}},
   plannerGoal:{findFirst:async({where}:any)=>{assert.deepEqual(where.tasks,{some:{},every:{status:'DONE'}});assert.equal(where.kind,'stages');return stages.length&&stages.every(x=>x==='DONE')?{id:where.id}:null;}}
  } as unknown as Parameters<typeof grantGoalCompletionRating>[0];
- assert.equal(GOAL_COMPLETION_RATING_BONUS,5.5);
+ assert.equal(GOAL_COMPLETION_RATING_BONUS,6.05);
  assert.equal(await grantGoalCompletionRating(tx,'u','quantity'),true);
- assert.equal(score.efficiencyScore,25.5);
- assert.equal(score.efficiencyTaskScore,17.5);
+ assert.equal(score.efficiencyScore,26.05);
+ assert.equal(score.efficiencyTaskScore,18.05);
  assert.equal(await grantGoalCompletionRating(tx,'u','quantity'),false);
- assert.equal(score.efficiencyScore,25.5);
+ assert.equal(score.efficiencyScore,26.05);
  assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
  stages=[];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
  stages=['DONE','DONE'];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),true);
- assert.equal(score.efficiencyScore,31);
+ assert.equal(score.efficiencyScore,32.1);
  stages=['TODO','DONE'];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
  stages=['DONE','DONE'];assert.equal(await grantCompletedStageGoalRating(tx,'u','stage'),false);
- assert.equal(score.efficiencyScore,31);
+ assert.equal(score.efficiencyScore,32.1);
  score={...score,efficiencyTaskScore:90,efficiencyScore:98};
  assert.equal(await grantGoalCompletionRating(tx,'u','cap'),true);
  assert.equal(score.efficiencyScore,100);
@@ -115,15 +115,15 @@ test('goal reward is attached to progress mutations and the goals title is not r
  assert.ok(!view.includes('<h2>Мои цели</h2>'));
 });
 
-test('daily and all-task completion award exactly 5.5 and 11 only once per day',async()=>{
+test('daily and all-task completion award exactly 6.05 and 12.1 only once per day',async()=>{
  const now=new Date('2026-12-15T12:00:00Z');
  let score={efficiencyTaskScore:12,efficiencyHabitScore:3,efficiencyAiScore:4,efficiencyFocusScore:1,efficiencyScore:20,efficiencyLastActivityAt:now,timeZone:'UTC'};
  const recorded=new Set<string>();
  const items=[{status:'DONE',dueDate:now,parentTaskId:null,collaboration:null},{status:'TODO',dueDate:new Date('2026-12-16T12:00:00Z'),parentTaskId:null,collaboration:null}];
  const tx={$queryRaw:async()=>[],user:{findUnique:async()=>score,update:async({data}:any)=>{score={...score,...data};}},task:{findMany:async()=>items},aiRequestRatingGrant:{createMany:async({data}:any)=>{const key=data[0].requestKey;if(recorded.has(key))return {count:0};recorded.add(key);return {count:1};}}} as any;
- await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,25.5);
- await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,25.5);
- items[1].status='DONE';await grantTaskCompletionRewards(tx,'u',[items[1].dueDate],now);assert.equal(score.efficiencyScore,36.5);
- await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,36.5);
+ await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,26.05);
+ await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,26.05);
+ items[1].status='DONE';await grantTaskCompletionRewards(tx,'u',[items[1].dueDate],now);assert.equal(score.efficiencyScore,38.15);
+ await grantTaskCompletionRewards(tx,'u',[now],now);assert.equal(score.efficiencyScore,38.15);
  assert.equal(recorded.size,2);
 });

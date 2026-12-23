@@ -34,8 +34,8 @@ test('night penalty is half daytime penalty and follows account timezone',()=>{
  assert.equal(projectEfficiencyScores(initial,new Date('2026-12-10T19:00:00Z'),new Date('2026-12-10T23:00:00Z'),'Europe/Riga').task,98.5195);
 });
 
-test('ordinary and direct rewards increase 10%; inactivity penalty decreases 6%',()=>{
- assert.equal(EFFICIENCY_GAIN_MULTIPLIER,0.77);
+test('ordinary and direct rewards increase another 10%; inactivity penalty stays unchanged',()=>{
+ assert.equal(EFFICIENCY_GAIN_MULTIPLIER,0.847);
  assert.equal(EFFICIENCY_PENALTY_MULTIPLIER,0.74025);
- assert.ok(Math.abs(EFFICIENCY_DIRECT_GAIN_MULTIPLIER-0.9625)<1e-10);
+ assert.ok(Math.abs(EFFICIENCY_DIRECT_GAIN_MULTIPLIER-1.05875)<1e-10);
 });

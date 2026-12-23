@@ -8,7 +8,7 @@ internal fun hasRubles(text:String)=rubles.containsMatchIn(text)
 internal data class NoticeOptions(val owner:String="",val finance:Boolean=false,val tasks:Boolean=false,
     val taskApps:Set<String> = emptySet(),val financeApps:Set<String> = emptySet(),val guidance:String="",
     val rules:Map<String,ChatRule> = emptyMap(),val accounts:Map<String,String> = emptyMap(),
-    val financeGuidance:String=""){
+    val financeGuidance:String="",val autoApplyTasks:Boolean=false,val autoApplyFinance:Boolean=false){
     fun instructions(money:Boolean)=if(money)financeGuidance else guidance
     val apps get()=(if(tasks)taskApps else emptySet())+(if(finance)financeApps else emptySet())
     val active get()=owner.isNotBlank() && apps.isNotEmpty()
