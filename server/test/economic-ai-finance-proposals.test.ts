@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { economicOperationTitle } from '../src/lib/economic-operation-details.js';
 import { canonicalEconomicAction, parseEconomicToolActions } from '../src/services/economic-ai-action-validation.service.js';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 const service=read('../src/services/economic-ai-proposals.service.ts');
@@ -88,4 +89,28 @@ test('large category-only batches are bounded, unique and cannot change money',(
   assert.throws(()=>parseEconomicToolActions(JSON.stringify([...changes,{...changes[0],targetId:'operation_extra'}])),/100/);
   assert.throws(()=>parseEconomicToolActions(JSON.stringify([...changes.slice(0,5),{...changes[5],payload:{category:'Продукты',amountMinor:'500'}}])),/1 до 5/);
   assert.throws(()=>parseEconomicToolActions(JSON.stringify([changes[0],changes[0]])),/дважды/);
+});
+
+
+test('operation names are optional on each client and in the manual and AI APIs',()=>{
+  assert.equal(economicOperationTitle(undefined,'EXPENSE'),'Расход');
+  assert.equal(economicOperationTitle('   ','INCOME'),'Доход');
+  assert.equal(economicOperationTitle(null,'TRANSFER'),'Перевод');
+  assert.equal(economicOperationTitle(' Кофе ','EXPENSE'),'Кофе');
+  for(const malformed of [123,'а'.repeat(161),'x\u0000y'])assert.equal(economicOperationTitle(malformed,'EXPENSE'),null);
+  const fields={kind:'EXPENSE',amountMinor:'500',sourceAccountId:'c123456789'};
+  assert.equal(canonicalEconomicAction({entity:'operation',action:'create',payload:fields}).payload.title,'Расход');
+  assert.equal(canonicalEconomicAction({entity:'operation',action:'create',payload:{...fields,title:''}}).payload.title,'Расход');
+  assert.equal(canonicalEconomicAction({entity:'operation',action:'update',targetId:'c123456789',payload:{title:''}}).payload.title,'');
+  assert.throws(()=>canonicalEconomicAction({entity:'operation',action:'create',payload:{...fields,title:'x'.repeat(161)}}));
+  assert.match(router,/economicOperationTitle\(body.title, kind\)/);
+  assert.match(router,/economicOperationTitle\(body.title, body.kind\)/);
+  const web=read('../../client/src/EconomicApp.tsx');
+  const android=read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/NativeEconomicEditor.kt');
+  const ios=read('../../ios-app/Planirovych/NativeEconomicEditorSheet.swift');
+  assert.match(web,/Название \(необязательно\)<input maxLength=\{160\}/);
+  assert.match(android,/EcoInput\("Название \(необязательно\)"/);
+  assert.doesNotMatch(android,/value\("title"\)\.trim\(\)\.isNotBlank/);
+  assert.match(ios,/TextField\("Название \(необязательно\)"/);
+  assert.doesNotMatch(ios,/!title\.trimmingCharacters/);
 });

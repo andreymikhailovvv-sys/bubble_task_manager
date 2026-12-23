@@ -301,3 +301,36 @@ test('Economic AI applies and reverses real PostgreSQL ledger changes without cr
     await prisma.$disconnect();
   }
 });
+
+test('manual and AI operations may omit or clear a name without changing ledger amounts',async()=>{
+  const {economicRouter}=await import('../src/routes/economic.js');
+  const owner=await prisma.user.create({data:{email:'optional-operation-'+randomUUID()+'@example.test'}});
+  try{
+    const account=await prisma.economicAccount.create({data:{userId:owner.id,name:'Карта',isPrimary:true}});
+    function request(method:'post'|'patch',body:Record<string,unknown>,id?:string){
+      const route=economicRouter.stack.find(layer=>layer.route?.path===(method==='post'?'/operations':'/operations/:id')&&layer.route?.methods[method])!.route!;
+      return new Promise<{status:number;body:any}>((resolve,reject)=>{
+        let status=200;
+        const res={status(code:number){status=code;return res;},json(data:unknown){resolve({status,body:data});}};
+        route.stack[0].handle({user:{id:owner.id},body,params:{id}} as any,res as any,reject);
+      });
+    }
+    const created=await request('post',{kind:'EXPENSE',amountMinor:'500',sourceAccountId:account.id});
+    assert.equal(created.status,201);
+    assert.equal(created.body.operation.title,'Расход');
+    const id=created.body.operation.id;
+    assert.equal((await request('patch',{title:'Кофе'},id)).status,200);
+    assert.equal((await request('patch',{amountMinor:'600'},id)).status,200);
+    assert.equal((await prisma.economicOperation.findUniqueOrThrow({where:{id}})).title,'Кофе');
+    assert.equal((await request('patch',{title:'  '},id)).status,200);
+    assert.equal((await prisma.economicOperation.findUniqueOrThrow({where:{id}})).title,'Расход');
+    assert.equal((await request('patch',{title:'а'.repeat(161)},id)).status,400);
+    assert.equal(await economicAccountMovementMinor(prisma,owner.id,account.id),-600n);
+    const input=action('operation','create',{kind:'INCOME',amountMinor:'800',sourceAccountId:account.id});
+    const proposal=await prisma.economicAiProposal.create({data:{userId:owner.id,entity:input.entity,action:input.action,payload:input.payload}});
+    const applied=await applyEconomicProposal(owner.id,proposal.id);
+    assert.equal(applied.status,'APPLIED');
+    assert.equal((await prisma.economicOperation.findUniqueOrThrow({where:{id:applied.appliedEntityId!}})).title,'Доход');
+    assert.equal(await economicAccountMovementMinor(prisma,owner.id,account.id),200n);
+  }finally{await prisma.user.delete({where:{id:owner.id}});await prisma.$disconnect();}
+});

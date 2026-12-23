@@ -1,4 +1,4 @@
-import { normalizeEconomicPositions } from '../lib/economic-operation-details.js';
+import { normalizeEconomicPositions, economicOperationTitle } from '../lib/economic-operation-details.js';
 /** Strict allowlist for every AI-proposed financial mutation.
  * The LLM is untrusted: numbers, links and identities are verified again at
  * apply time inside the user's DB transaction.
@@ -24,7 +24,7 @@ const FIELDS: Record<EconomicEntity, readonly string[]> = {
 };
 const REQUIRED: Record<EconomicEntity, readonly string[]> = {
   account: ['name'],
-  operation: ['kind','amountMinor','sourceAccountId','title'],
+  operation: ['kind','amountMinor','sourceAccountId'],
   debt: ['direction','counterparty','amountMinor'],
   loan: ['name','principalMinor','annualRateBps','termMonths','startDate'],
   category: ['kind','name']
@@ -76,6 +76,7 @@ export function canonicalEconomicAction(value:unknown):EconomicAction {
       try { result[key]=normalizeEconomicPositions(raw); } catch(cause) { throw new EconomicActionError((cause as Error).message); }
       continue;
     }
+    if(target==='operation' && key==='title' && (raw==null || (typeof raw==='string' && !raw.trim()))){result.title='';continue;}
     if(raw===null && OPTIONAL_NULL.has(key)){result[key]=null;continue;}
     if(key.endsWith('Minor')){
       if(typeof raw!=='string' || !/^-?\d{1,15}$/.test(raw))throw new EconomicActionError('Укажите сумму в копейках строкой.');
@@ -121,6 +122,7 @@ export function canonicalEconomicAction(value:unknown):EconomicAction {
     throw new EconomicActionError('Для кредитной карты укажите кредитный лимит и доступный остаток.');
   if(target==='category' && result.kind && !['INCOME','EXPENSE'].includes(String(result.kind)))
     throw new EconomicActionError('Категория может быть только доходом или расходом.');
+  if(target==='operation' && operation==='create')result.title=economicOperationTitle(result.title,result.kind)??'';
   if(target==='operation' && result.kind==='TRANSFER' && operation==='create' &&
     (!result.targetAccountId || result.targetAccountId===result.sourceAccountId))
     throw new EconomicActionError('Для перевода нужны два разных счёта.');

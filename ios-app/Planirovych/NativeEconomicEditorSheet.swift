@@ -218,7 +218,7 @@ struct NativeEconomicEditorSheet: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: kind) { _, _ in category = "" }
-                TextField("Название", text: $title)
+                TextField("Название (необязательно)", text: $title)
                 moneyInput("Сумма, ₽", value: $amount, calculator: true)
                 if EcoMoney.isExpression(amount) {
                     Text(EcoMoney.calculate(amount).map { "= " + EcoMoney.formatted($0) } ?? "Введите корректное выражение")
@@ -504,8 +504,7 @@ struct NativeEconomicEditorSheet: View {
 
         case .operations:
             guard ["INCOME","EXPENSE","TRANSFER"].contains(kind),
-                  !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  title.count <= 160 else { throw ValidationError.invalid("Введите название операции до 160 символов.") }
+                  title.trimmingCharacters(in: .whitespacesAndNewlines).count <= 160 else { throw ValidationError.invalid("Проверьте тип и название операции (до 160 символов).") }
             guard !sourceID.isEmpty else { throw ValidationError.invalid("Выберите счёт.") }
             if kind == "TRANSFER" && (targetID.isEmpty || targetID == sourceID) {
                 throw ValidationError.invalid("Для перевода выберите другой счёт зачисления.")

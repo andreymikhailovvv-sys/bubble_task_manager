@@ -72,11 +72,27 @@ test('visible Economic statuses reflect real async request stages and animate', 
   assert.doesNotMatch(economic, /Брюс Хуй/);
 });
 
-test('Economych hover chat closes after leaving both hover surfaces and cancels on re-entry', () => {
-  const app = readFileSync(new URL('../src/EconomicApp.tsx', import.meta.url), 'utf8');
-  assert.match(app, /onHover=\{openAssistant\} onLeave=\{scheduleAssistantClose\}/);
-  assert.match(app, /assistantCloseTimer\.current = window\.setTimeout\(\(\) => \{[\s\S]*?setAssistantOpen\(false\);[\s\S]*?\}, 220\)/);
-  assert.match(app, /role="dialog" aria-label="Экономыч AI, финансовый помощник" onPointerEnter=\{event => \{ if \(event.pointerType === 'mouse'\) cancelAssistantClose\(\); \}\} onPointerLeave=\{event => \{ if \(event.pointerType === 'mouse'\) scheduleAssistantClose\(\); \}\}/);
+test('Economych chat opens by mascot click and stays open when the pointer leaves',()=>{
+  const app=read('../src/EconomicApp.tsx');
+  assert.match(app,/type="button" onClick=\{onClick\}/);
+  assert.match(app,/onClick=\{toggleAssistant\}/);
+  assert.match(app,/setAssistantOpen\(previous=>!previous\)/);
+  assert.doesNotMatch(app,/scheduleAssistantClose|assistantCloseTimer|onHover=\{openAssistant\}/);
+  assert.match(app,/onClick=\{closeAssistant\}/);
+});
+
+test('all overview finance metrics open centered native-parity details with month-scoped data',()=>{
+  const detail=read('../src/EconomicMetricDialog.tsx');
+  for(const kind of ['balance','income','expense','category'])assert.ok(economic.includes("setMetricDetail('"+kind+"')"));
+  assert.match(economic,/aria-haspopup="dialog"/);
+  assert.match(detail,/role="dialog" aria-modal="true"/);
+  assert.match(detail,/report\?period=month&offset=0/);
+  assert.match(detail,/report\/operations\?/);
+  assert.match(detail,/Date.UTC\(year,month,1\)/);
+  assert.match(detail,/CREDIT_CARD/);
+  assert.match(detail,/График по категориям/);
+  assert.match(detail,/Разбивка по категориям/);
+  assert.match(economicCss,/\.econ-root \.econ-stat-interactive:hover/);
 });
 
 

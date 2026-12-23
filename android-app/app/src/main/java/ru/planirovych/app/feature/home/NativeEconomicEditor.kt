@@ -144,8 +144,8 @@ internal fun EcoEditorSheet(
                     "operations" -> {
                         val kind=value("kind")
                         require(kind in listOf("INCOME","EXPENSE","TRANSFER")){"Выберите тип операции"}
-                        require(value("title").trim().isNotBlank() && value("title").length<=160) {
-                            "Укажите название операции (до 160 символов)"
+                        require(value("title").trim().length<=160) {
+                            "Название операции — до 160 символов"
                         }
                         require(value("sourceAccountId").isNotBlank()){"Выберите счёт"}
                         if(kind=="TRANSFER")require(value("targetAccountId").isNotBlank() &&
@@ -287,7 +287,7 @@ internal fun EcoEditorSheet(
                                 "TRANSFER" to "Перевод"),colors,true) {
                             change("kind",it);change("category","");newCategoryOpen=false
                         }
-                        EcoInput("Название",value("title"),colors,160,
+                        EcoInput("Название (необязательно)",value("title"),colors,160,
                             placeholder="Что купили или получили") {change("title",it)}
                         EcoInput("Сумма, ₽",value("amount"),colors,240,money=true,
                             placeholder="0,00 или 1 000 + 200"){change("amount",it)}
