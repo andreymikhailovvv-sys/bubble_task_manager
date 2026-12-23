@@ -26,17 +26,24 @@ import ru.planirovych.app.core.network.PlanirovychApi
 import ru.planirovych.app.data.model.*
 
 class WorkspaceRepository(private val api: PlanirovychApi,private val context:Context) {
-    suspend fun establishSession() = api.me().user.also { current->
+    private val offline=OfflineWorkspace(context,api)
+    val offlineStatus=offline.status
+    fun isOnline()=offline.online()
+    fun scheduleOfflineSync()=OfflineWorkspace.schedule(context)
+    suspend fun syncOfflineChanges()=offline.sync()
+    suspend fun discardOfflineChanges()=offline.discardPending()
+    suspend fun workspaceSession(expectedOwner:String?=null)=offline.session(allowOffline=true,expectedOwner=expectedOwner).also { current->
+        val owner=NoticeArchive.options(context).owner
+        if(owner.isNotBlank() && owner!=current.id)NoticeArchive.configure(context,NoticeOptions())
+    }
+    suspend fun establishSession() = offline.session().also { current->
         val owner=NoticeArchive.options(context).owner
         if(owner.isNotBlank() && owner!=current.id)NoticeArchive.configure(context,NoticeOptions())
     }
     suspend fun analyzeNotices(payload:JsonObject)=api.analyzeNotices(payload)
     suspend fun performNotificationAction(id:String,command:String,account:String,replyHash:String?,actionHash:String?):JsonObject =
         api.androidNotificationAction(id,buildJsonObject{put("command",command);put("account",account);replyHash?.let{put("replyHash",it)};actionHash?.let{put("actionHash",it)}})
-    suspend fun loadWorkspace() = coroutineScope {
-        val spheres = async { api.spheres() }; val tasks = async { api.tasks() }; val habits = async { api.habits() }
-        Workspace(spheres.await(), tasks.await(), habits.await())
-    }
+    suspend fun loadWorkspace() = offline.workspace()
     suspend fun creditCatalog():AiCreditCatalog=api.creditPacks()
     suspend fun creditStatistics():AiCreditUsage=api.creditUsage().statistics
     suspend fun purchaseCredits(packKey:String,requestId:String,email:String?):AiCreditPurchaseStart =
@@ -75,21 +82,21 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
             put("name",name.trim());put("color",color);put("icon",icon)
             put("generalPrompt",prompt)
         }
-        return if(id==null) api.createSphere(body) else api.updateSphere(id,body)
+        return offline.onlineWrite { if(id==null) api.createSphere(body) else api.updateSphere(id,body) }
     }
-    suspend fun removeSphere(id:String) { api.deleteSphere(id) }
-    suspend fun loadSpheres():List<Sphere> = api.spheres()
+    suspend fun removeSphere(id:String) { offline.onlineWrite { api.deleteSphere(id) } }
+    suspend fun loadSpheres():List<Sphere> = offline.spheres()
 
-    suspend fun loadTasks(): List<Task> = api.tasks()
-    suspend fun updateTask(id: String, changes: JsonObject): Task = api.updateTask(id, changes)
+    suspend fun loadTasks(): List<Task> = offline.tasks()
+    suspend fun updateTask(id: String, changes: JsonObject): Task = offline.updateTask(id, changes)
     suspend fun updateStatus(id: String, status: TaskStatus, scope: String = "me"): Task =
-        api.updateTask(id, buildJsonObject {
+        offline.updateTask(id, buildJsonObject {
             put("status", status.name)
             // Mirror MiniApp's default collaborative scope: act on my own copy.
             put("collaborationScope", scope)
         })
     suspend fun createSubtask(parent: Task, title: String, description: String, dueDate: String?): Task =
-        api.createTask(buildJsonObject {
+        offline.createTask(buildJsonObject {
             put("title", title)
             put("parentTaskId", parent.id)
             if (description.isBlank()) put("description", JsonNull) else put("description", description)
@@ -97,7 +104,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
             if (parent.sphereId == null) put("sphereId", JsonNull) else put("sphereId", parent.sphereId)
             put("importance", parent.importance.coerceIn(1, 5))
         })
-    suspend fun deleteTask(id: String, scope: String = "me") { api.deleteTask(id, scope) }
+    suspend fun deleteTask(id: String, scope: String = "me") { offline.deleteTask(id, scope) }
     suspend fun postponeOverdue(tasks: List<Task>, timeZone:String?, minutes:Int?=null, tomorrow:Boolean=false): Int {
         val zone=runCatching { java.time.ZoneId.of(timeZone.orEmpty()) }.getOrDefault(java.time.ZoneId.systemDefault())
         val now=java.time.ZonedDateTime.now(zone)
@@ -111,7 +118,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
                 ((if(tomorrow)1L else 0L)..3L).asSequence()
                     .map { now.toLocalDate().plusDays(it).atTime(clock).atZone(zone) }
                     .first { it.toLocalTime()==clock && it.isAfter(now) }
-            api.updateTask(task.id, buildJsonObject { put("dueDate",next.toInstant().toString()) })
+            offline.updateTask(task.id, buildJsonObject { put("dueDate",next.toInstant().toString()) })
             postponedCount += 1
         }
         return postponedCount
@@ -143,12 +150,12 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     suspend fun loadTaskAttachments(taskId: String) = api.taskAttachments(taskId)
     suspend fun addTaskAttachment(taskId: String, name: String, mime: String, bytes: ByteArray) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            api.addTaskAttachment(taskId, buildJsonObject {
+            offline.onlineWrite { api.addTaskAttachment(taskId, buildJsonObject {
                 put("name", name)
                 put("mimeType", mime)
                 put("size", bytes.size)
                 put("contentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
-            })
+            }) }
         }
     suspend fun removeTaskAttachment(taskId: String, attachmentId: String) {
         api.removeTaskAttachment(taskId, attachmentId)
@@ -436,24 +443,24 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     }
     suspend fun taskAiDocumentLink(id:String):String? =
         api.taskAiDocumentLink(id).optString("url")
-    suspend fun loadHabits() = api.habits()
-    suspend fun loadHabitHistory(id: String) = api.habitHistory(id)
+    suspend fun loadHabits() = offline.habits()
+    suspend fun loadHabitHistory(id: String) = offline.habitHistory(id)
     suspend fun recordHabit(id: String,dateKey: String,amount: Int): Habit =
-        api.completeHabit(id,buildJsonObject {
+        offline.onlineWrite { api.completeHabit(id,buildJsonObject {
             put("dateKey",dateKey)
             put("amount",amount)
             val recordedDate=java.time.LocalDate.parse(dateKey).atTime(12,0)
                 .atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
             put("completedAt",recordedDate)
-        })
+        }) }
     suspend fun undoHabit(id: String,dateKey: String,amount: Int): Habit =
-        api.uncompleteHabit(id,buildJsonObject { put("dateKey",dateKey);put("amount",amount) })
-    suspend fun editHabit(id: String,changes: JsonObject): Habit = api.updateHabit(id,changes)
-    suspend fun finishHabit(id: String) { api.finishHabit(id) }
-    suspend fun deleteHabit(id: String) { api.deleteHabit(id) }
-    suspend fun completeHabit(id: String) { api.completeHabit(id, buildJsonObject { put("dateKey", java.time.LocalDate.now().toString()) }) }
-    suspend fun createHabit(payload: JsonObject): Habit = api.createHabit(payload)
-    suspend fun createTopLevelTask(payload: JsonObject): Task = api.createTask(payload)
+        offline.onlineWrite { api.uncompleteHabit(id,buildJsonObject { put("dateKey",dateKey);put("amount",amount) }) }
+    suspend fun editHabit(id: String,changes: JsonObject): Habit = offline.onlineWrite { api.updateHabit(id,changes) }
+    suspend fun finishHabit(id: String) { offline.onlineWrite { api.finishHabit(id) } }
+    suspend fun deleteHabit(id: String) { offline.onlineWrite { api.deleteHabit(id) } }
+    suspend fun completeHabit(id: String) { offline.onlineWrite { api.completeHabit(id, buildJsonObject { put("dateKey", java.time.LocalDate.now().toString()) }) } }
+    suspend fun createHabit(payload: JsonObject): Habit = offline.onlineWrite { api.createHabit(payload) }
+    suspend fun createTopLevelTask(payload: JsonObject): Task = offline.createTask(payload)
     suspend fun parseTaskRecurrence(text:String):RecurrenceParseResponse =
         api.parseRecurrence(buildJsonObject {
             put("text",text)
@@ -462,7 +469,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     suspend fun createDraftSubtask(parent:Task,title:String,description:String,dueDate:String?) =
         createSubtask(parent,title,description,dueDate)
     suspend fun createHabit(name: String) {
-        api.createHabit(buildJsonObject {
+        createHabit(buildJsonObject {
             put("name", name.trim())
             put("icon", "✨")
             put("color", "#22c55e")
@@ -470,44 +477,45 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
             put("recurrenceType", "DAILY")
         })
     }
-    suspend fun loadNotes() = api.notes()
-    suspend fun loadNoteGroups() = api.noteGroups()
+    suspend fun loadNotes() = offline.notes()
+    suspend fun loadNoteGroups() = offline.groups()
     suspend fun createNoteGroup(name: String, color: String) =
-        api.createNoteGroup(buildJsonObject { put("name",name);put("color",color) })
+        offline.onlineWrite { api.createNoteGroup(buildJsonObject { put("name",name);put("color",color) }) }
     suspend fun updateNoteGroup(id:String,name:String,color:String) =
-        api.updateNoteGroup(id,buildJsonObject { put("name",name);put("color",color) })
-    suspend fun deleteNoteGroup(id:String) { api.deleteNoteGroup(id) }
+        offline.onlineWrite { api.updateNoteGroup(id,buildJsonObject { put("name",name);put("color",color) }) }
+    suspend fun deleteNoteGroup(id:String) { offline.onlineWrite { api.deleteNoteGroup(id) } }
     suspend fun assignNoteGroup(id:String,groupId:String?) =
-        api.updateNote(id,buildJsonObject {
+        offline.updateNote(id,buildJsonObject {
             if(groupId==null)put("groupId",JsonNull) else put("groupId",groupId)
         })
     suspend fun createNote(title: String, content: String,groupId:String?=null) =
-        api.createNote(buildJsonObject {
+        offline.createNote(buildJsonObject {
             put("title", title); put("content", content)
             if(groupId==null)put("groupId",JsonNull)else put("groupId",groupId)
         })
     suspend fun saveNote(id: String, title: String, content: String,groupId:String?=null) =
-        api.updateNote(id, buildJsonObject {
+        offline.updateNote(id, buildJsonObject {
             put("title", title); put("content", content)
             if(groupId==null)put("groupId",JsonNull)else put("groupId",groupId)
         })
-    suspend fun deleteNote(id: String) { api.deleteNote(id) }
+    suspend fun deleteNote(id: String) { offline.deleteNote(id) }
     suspend fun login(login: String, password: String):CurrentUser {
         AndroidNotificationDelivery.clearIdentity(context)
-        val user=api.login(LoginRequest(login,password)).user
+        val user=offline.auth(login,{api.login(LoginRequest(login,password))}){it.user}.user
         AndroidNotificationDelivery.enqueueRefresh(context)
         return user
     }
     suspend fun register(login: String, password: String, email: String, name: String, consent: Boolean):CurrentUser {
         AndroidNotificationDelivery.clearIdentity(context)
-        val user=api.register(RegisterRequest(login,email,password,name.ifBlank { null },consent)).user
+        val user=offline.auth(action={api.register(RegisterRequest(login,email,password,name.ifBlank { null },consent))}){it.user}.user
         AndroidNotificationDelivery.enqueueRefresh(context)
         return user
     }
     suspend fun logout() {
+        offline.assertCanLogout()
         NoticeArchive.configure(context,NoticeOptions())
         AndroidNotificationDelivery.unregisterDevice(context)
-        api.logout()
+        offline.logout { api.logout() }
     }
 }
 

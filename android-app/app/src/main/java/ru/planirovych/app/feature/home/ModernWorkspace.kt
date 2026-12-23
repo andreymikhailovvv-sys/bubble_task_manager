@@ -348,6 +348,10 @@ fun ModernWorkspace(
                         }
                         searchExpanded=false
                     },settings=settings,onCredits={creditsOpen=true},updateAvailable=updateAvailable,onAbout={dashboardDetail=DashboardDetail.ABOUT})
+                if(state.offline || state.pendingSync>0 || state.syncIssue!=null){
+                    OfflineWorkspaceStatus(state,vm)
+                    Spacer(Modifier.height(6.dp))
+                }
                 if(searchActiveHere) {
                     Spacer(Modifier.height(8.dp))
                     WorkspaceSearchField(state.query,colors,search,

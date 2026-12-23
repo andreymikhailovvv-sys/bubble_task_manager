@@ -84,7 +84,8 @@ data class HomeState(val loading: Boolean = true, val user: CurrentUser? = null,
     val taskAttachments: List<TaskAttachment> = emptyList(),
     val taskAttachmentsBusy: Boolean = false, val taskAttachmentsError: String? = null,
     val sectorBusy:Boolean=false,val sectorError:String?=null,
-    val profileBusy:Boolean=false,val profileError:String?=null)
+    val profileBusy:Boolean=false,val profileError:String?=null,
+    val offline:Boolean=false, val pendingSync:Int=0, val syncIssue:String?=null)
 class HomeViewModel(private val repository: WorkspaceRepository, private val themes: ThemePreferences) : ViewModel() {
     private val mutable = MutableStateFlow(HomeState())
     private val wardrobeMutable=MutableStateFlow<MascotWardrobeState?>(null)
@@ -715,7 +716,42 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
 
     val state = mutable.asStateFlow()
     val themeMode = themes.mode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
-    init { refresh() }
+    init {
+        refresh()
+        viewModelScope.launch {
+            var wasOnline=repository.isOnline()
+            var lastGeneration=repository.offlineStatus.value.generation
+            var scheduled=false
+            while(true){
+                val connected=repository.isOnline()
+                val status=repository.offlineStatus.value
+                mutable.update{it.copy(offline=!connected,pendingSync=status.pending,syncIssue=status.issue)}
+                val active=mutable.value.user
+                if(active!=null && !mutable.value.loading && !mutable.value.taskBusy && !mutable.value.notesBusy && !mutable.value.habitBusy && connected &&
+                    ((!wasOnline && status.pending==0) || status.generation!=lastGeneration)){
+                    refreshWorkspaceInPlace().join()
+                    loadNotes().join()
+                    lastGeneration=status.generation
+                }
+                if(active!=null && connected && status.pending>0 && status.issue==null && !scheduled){
+                    // WorkManager handles background persistence; foreground also schedules
+                    // a reconnect attempt, including after process death.
+                    repository.scheduleOfflineSync();scheduled=true
+                }
+                if(!connected || status.pending==0)scheduled=false
+                wasOnline=connected
+                delay(2000)
+            }
+        }
+    }
+    fun retryOfflineSync() {
+        repository.scheduleOfflineSync()
+    }
+    fun discardOfflineChanges()=viewModelScope.launch {
+        try{repository.discardOfflineChanges()}
+        catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:Exception){mutable.update{it.copy(taskError=e.userMessage())}}
+    }
     // AI credit UI runs only while its dialog is visible. Purchases are always
     // initiated through the existing YooKassa backend, never via local balance.
     fun loadCreditCatalog(onResult:(AiCreditCatalog)->Unit,onError:(String)->Unit){
@@ -814,10 +850,11 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
     }
     fun refresh() = viewModelScope.launch {
         mutable.value = HomeState(loading = true)
-        runCatching { repository.establishSession() to repository.loadWorkspace() }
+        runCatching { repository.workspaceSession() to repository.loadWorkspace() }
             .onSuccess { (user, workspace) ->
                 Log.i("PlanikWorkspace", "Initial workspace loaded taskCount=${workspace.tasks.size}")
-                mutable.value = HomeState(false, user, workspace.spheres, workspace.tasks, workspace.habits)
+                mutable.value = HomeState(false, user, workspace.spheres, workspace.tasks, workspace.habits, offline=!repository.isOnline())
+                loadNotes()
             }
             .onFailure { mutable.value = HomeState(loading=false, error=it.userMessage()) }
     }
@@ -924,6 +961,10 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
 
     fun createChildWithFiles(parent:Task,title:String,description:String,dueDate:String?,files:List<TaskCreationFile>,done:()->Unit){
         if(mutable.value.taskBusy)return
+        if(files.isNotEmpty() && (!repository.isOnline() || repository.offlineStatus.value.pending>0)){
+            mutable.update{it.copy(taskError="Для создания подзадачи с файлами подключитесь к интернету и дождитесь синхронизации.")}
+            return
+        }
         val account=mutable.value.user?.id
         viewModelScope.launch {
             mutable.update{it.copy(taskBusy=true,taskError=null)}
@@ -963,7 +1004,7 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         val account=previous.user.id
         mutable.update{it.copy(workspaceRefreshing=true)}
         try {
-            val user=repository.establishSession()
+            val user=repository.workspaceSession(account)
             if(user.id!=account)return@launch
             val workspace=repository.loadWorkspace()
             mutable.update{current->if(current.user?.id!=account || current.taskBusy || current.habitBusy || current.tasks!=previous.tasks || current.habits!=previous.habits || current.spheres!=previous.spheres)current else current.copy(
@@ -1065,6 +1106,11 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
     fun createDetailedTask(payload:JsonObject,
         subtasks:List<TaskCreationChild>,attachments:List<TaskCreationFile>,done:()->Unit){
         if(mutable.value.taskBusy)return
+        if((attachments.isNotEmpty() || subtasks.any{it.files.isNotEmpty()}) &&
+            (!repository.isOnline() || repository.offlineStatus.value.pending>0)){
+            mutable.update{it.copy(taskError="Для создания задачи с файлами подключитесь к интернету и дождитесь синхронизации.")}
+            return
+        }
         viewModelScope.launch {
             mutable.update{it.copy(taskBusy=true,taskError=null)}
             var parent:Task?=null
@@ -1314,11 +1360,17 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
     fun register(login: String, password: String, email: String, name: String, consent: Boolean, done: () -> Unit) = authAction(done) { repository.register(login.trim(), password, email.trim(), name.trim(), consent) }
     private fun authAction(done: () -> Unit, action: suspend () -> CurrentUser) = viewModelScope.launch {
         mutable.update { it.copy(authBusy=true, authError=null) }
-        runCatching { action() to repository.loadWorkspace() }.onSuccess { (user, workspace) -> mutable.value=HomeState(false,user,workspace.spheres,workspace.tasks,workspace.habits); done() }.onFailure { error -> mutable.update { it.copy(authBusy=false,authError=error.userMessage()) } }
+        runCatching { action() to repository.loadWorkspace() }.onSuccess { (user, workspace) -> mutable.value=HomeState(false,user,workspace.spheres,workspace.tasks,workspace.habits); loadNotes(); done() }.onFailure { error -> mutable.update { it.copy(authBusy=false,authError=error.userMessage()) } }
     }
     fun logout(done: () -> Unit) = viewModelScope.launch {
-        mutable.value = HomeState(loading=true)
-        runCatching { repository.logout(); repository.establishSession() to repository.loadWorkspace() }.onSuccess { (user,w) -> mutable.value=HomeState(false,user,w.spheres,w.tasks,w.habits); done() }.onFailure { mutable.value=HomeState(false,error=it.userMessage()) }
+        val previous=mutable.value
+        mutable.update{it.copy(authBusy=true,authError=null)}
+        runCatching { repository.logout() }.onFailure { error->
+            mutable.value=previous.copy(authError=error.userMessage(),taskError=error.userMessage())
+            return@launch
+        }
+        mutable.value=HomeState(loading=true)
+        runCatching { repository.establishSession() to repository.loadWorkspace() }.onSuccess { (user,w) -> mutable.value=HomeState(false,user,w.spheres,w.tasks,w.habits); loadNotes(); done() }.onFailure { mutable.value=HomeState(false,error=it.userMessage()) }
     }
     class Factory(private val repo: WorkspaceRepository, private val themes: ThemePreferences): ViewModelProvider.Factory { override fun <T: ViewModel> create(modelClass: Class<T>): T { @Suppress("UNCHECKED_CAST") return HomeViewModel(repo,themes) as T } }
 }
