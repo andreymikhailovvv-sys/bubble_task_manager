@@ -9,11 +9,12 @@ const money = {
   operation: 'money',
   kind: 'EXPENSE',
   title: 'Кофе',
+  note: 'Покупка в кафе по заказу на вынос',
   category: 'Кафе',
   amountMinor: '12300',
   sourceAccountId: 'bank_12345'
 };
-const task = { index: 0, operation: 'create_task', title: 'Проверить бюджет' };
+const task = { index: 0, operation: 'create_task', title: 'Проверить бюджет', description: 'Проверить, относится ли покупка 123 ₽ к расходам на кафе.' };
 let calls = 0;
 import { Response } from 'undici';
 import type { openAiFetch } from '../src/lib/openai-fetch.js';
@@ -24,6 +25,16 @@ const provider: typeof openAiFetch = async (_, options) => {
   assert.equal(body.tools, undefined);
   const input = JSON.parse(body.input);
   assert.equal(input.items.length, 1);
+  assert.match(body.instructions, /В note переноси значимый дополнительный контекст/);
+  const variants = body.text.format.schema.properties.actions.items;
+  if (variants.anyOf) {
+    assert.match(body.instructions, /обязательно заполняй description/);
+    assert.ok(variants.anyOf[0].required.includes('description'));
+    assert.ok(variants.anyOf[0].required.includes('location'));
+    assert.ok(variants.anyOf[1].required.includes('note'));
+  } else {
+    assert.ok(variants.required.includes('note'));
+  }
   assert.equal(input.guidance,"Учитывай покупки");
   const actions = [{ ...money, sourceAccountId: input.accounts[0].id }, task];
   return Response.json({
@@ -89,6 +100,28 @@ test('notifications allow only scoped suggestions', () => {
     'reschedule'
   );
 });
+test('new objects retain model context, fallback to the original notice and never overwrite existing descriptions', () => {
+  const ctx = { accounts: [{ id: 'bank_12345', name: 'Bank', currency: 'RUB' }], tasks: [{ id: 'mine', title: 'Work', parentTaskId: null }] };
+  const n = {...notice, text:'Иван: принести подписанный договор завтра в 15:00, офис 3'};
+  const description = 'Иван просит принести подписанный договор. Офис 3, завтра в 15:00.';
+  for (const operation of ['create_task','create_subtask','create_event','create_reminder']) {
+    const raw = {operation, title:'Договор', description, location:'Офис 3', parentTaskId:'mine', dueDate:'2027-01-02T10:00:00Z'};
+    const parsed = parseSuggestion(raw,ctx,n)?.task;
+    assert.equal(parsed?.description,description);
+    assert.equal(parsed?.location,'Офис 3');
+    assert.equal(parseSuggestion({...raw,description:null},ctx,n)?.task?.description,n.text);
+    assert.equal(parseSuggestion({...raw,description:'x'.repeat(3000)},ctx,n)?.task?.description?.length,2000);
+  }
+  for(const operation of ['rename','reschedule']) {
+    const raw={operation,itemId:'mine',title:'Договор',description,location:'Офис 3',dueDate:'2027-01-02T10:00:00Z'};
+    assert.equal(parseSuggestion(raw,ctx,n)?.task?.description,null);
+    assert.equal(parseSuggestion(raw,ctx,n)?.task?.location,null);
+  }
+  assert.equal(parseSuggestion({...task,description:'Код подтверждения 123456'},ctx,n)?.task?.description,n.text);
+  assert.equal(parseSuggestion({...money,note:'Заказ на вынос\nКафе'},ctx,notice)?.money?.payload.note,'Заказ на вынос Кафе');
+  assert.equal(parseSuggestion({...money,note:'Код подтверждения 123456'},ctx,notice)?.money?.payload.note,null);
+  assert.equal(String(parseSuggestion({...money,note:'x'.repeat(700)},ctx,notice)?.money?.payload.note).length,500);
+});
 test(
   'pending chips survive auto-apply preferences, filter OTP, meter once and replay safely',
   { skip: process.env.RUN_NOTICE_DB !== '1' },
@@ -142,6 +175,8 @@ test(
       assert.equal((await applyEconomicProposal(userId, f.id)).status, 'APPLIED');
       assert.equal(await prisma.task.count({ where }), 1);
       assert.equal(await prisma.economicOperation.count({ where }), 1);
+      assert.equal((await prisma.task.findFirstOrThrow({where})).description,task.description);
+      assert.equal((await prisma.economicOperation.findFirstOrThrow({where})).note,money.note);
       await prisma.notificationAnalysis.createMany({
         data: Array.from({ length: 95 }, () => ({ id: randomUUID(), batchKey: randomUUID(), userId }))
       });
@@ -353,7 +388,7 @@ test('event and reminder previews show local time before long titles and source'
     try{
       const items=['a','b'].map(letter=>({...notice,id:letter.repeat(64),app:'Почта',text:'Встреча в 15:00'}));
       const actions=['create_event','create_reminder'].map((operation,index)=>({
-        index,operation,title:'Встреча '+ 'с командой '.repeat(10),dueDate:'2030-01-03T12:00:00Z'
+        index,operation,title:'Встреча '+ 'с командой '.repeat(10),dueDate:'2030-01-03T12:00:00Z',description:'Встреча в 15:00 по уведомлению из почты',location:null
       }));
       const result=await analyzeNotifications(userId,{...batch,owner:userId,finance:false,items},async()=>Response.json({
         status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:100,total_tokens:200},

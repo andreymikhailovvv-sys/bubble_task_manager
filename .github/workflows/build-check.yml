@@ -322,7 +322,7 @@ jobs:
         run: node --import tsx --test server/test/mobile-workspace-parity.test.ts server/test/miniapp-timeline-topbar-cards.test.ts server/test/miniapp-focus-task-ai-header.test.ts server/test/overdue-actions-notifications.test.ts
       - name: Verify idempotent AI chat rating, time selection and global overdue toolbar
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
-        run: node --import tsx --test server/test/ai-request-rating.test.ts
+        run: node --import tsx --test server/test/ai-request-rating.test.ts server/test/efficiency-rating.service.test.ts
       - name: Verify user-controlled trigger cancellation, Quick AI newline and checkup cards
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test server/test/followup-cancel-quickai-checkup-ui.test.ts

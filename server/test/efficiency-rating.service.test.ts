@@ -24,18 +24,18 @@ test('frequent profile reads do not extend the inactivity grace period or double
  const initial={task:100,habit:0,ai:0,focus:0};
  const last=new Date('2026-12-10T09:00:00Z');
  for(let i=0;i<4;i++)assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T12:59:00Z'),'UTC').task,100);
- assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T13:00:00Z'),'UTC').task,96.85);
- assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T14:00:00Z'),'UTC').task,93.7);
+ assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T13:00:00Z'),'UTC').task,97.039);
+ assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-10T14:00:00Z'),'UTC').task,94.078);
  assert.equal(initial.task,100);
  assert.equal(projectEfficiencyScores(initial,last,new Date('2026-12-12T14:00:00Z'),'UTC').task,0);
 });
-test('night penalty is ten percent lower and follows account timezone',()=>{
+test('night penalty is half daytime penalty and follows account timezone',()=>{
  const initial={task:100,habit:0,ai:0,focus:0};
- assert.equal(projectEfficiencyScores(initial,new Date('2026-12-10T19:00:00Z'),new Date('2026-12-10T23:00:00Z'),'Europe/Riga').task,98.425);
+ assert.equal(projectEfficiencyScores(initial,new Date('2026-12-10T19:00:00Z'),new Date('2026-12-10T23:00:00Z'),'Europe/Riga').task,98.5195);
 });
 
-test('ordinary and direct rewards unchanged; inactivity penalty reduced another ten percent',()=>{
- assert.equal(EFFICIENCY_GAIN_MULTIPLIER,0.7);
- assert.equal(EFFICIENCY_PENALTY_MULTIPLIER,0.7875);
- assert.ok(Math.abs(EFFICIENCY_DIRECT_GAIN_MULTIPLIER-0.875)<1e-10);
+test('ordinary and direct rewards increase 10%; inactivity penalty decreases 6%',()=>{
+ assert.equal(EFFICIENCY_GAIN_MULTIPLIER,0.77);
+ assert.equal(EFFICIENCY_PENALTY_MULTIPLIER,0.74025);
+ assert.ok(Math.abs(EFFICIENCY_DIRECT_GAIN_MULTIPLIER-0.9625)<1e-10);
 });

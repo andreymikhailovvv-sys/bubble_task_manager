@@ -28,8 +28,8 @@ export const deductEfficiencyPenalty = (
 };
 
 // Adjust every penalty path consistently, without resetting existing scores.
-export const EFFICIENCY_GAIN_MULTIPLIER = 0.7;
-export const EFFICIENCY_PENALTY_MULTIPLIER = 0.7875;
+export const EFFICIENCY_GAIN_MULTIPLIER = 0.77;
+export const EFFICIENCY_PENALTY_MULTIPLIER = 0.74025;
 
 /** A profile read is not activity. Project inactivity from the last real
  * action without mutating its timestamp or repeatedly charging the same hour. */
