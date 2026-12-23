@@ -5,8 +5,9 @@ import { api } from './lib/api';
 import type { AiTaskProposal, Sphere } from './lib/types';
 import type { EconomicAiProposal } from './components/EconomicAiProposalCard';
 import { minorToRublesInput, rublesToMinor } from './lib/economicMoney';
+import { proposalPreviewText } from './lib/proposal-preview';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
-import { humanDescription } from './components/AiTaskProposalCard';
+import { proposalDescriptionPreview } from './components/AiTaskProposalCard';
 import './components/AiTaskProposalCard.css';
 import { CustomSelect } from './components/CustomSelect';
 
@@ -191,9 +192,9 @@ export function TestPageTaskProposal({initial,spheres,onApplied}:{initial:AiTask
     <div className="tp-proposal-head"><ClipboardCheck size={19}/><div><strong>{proposal.operations.some(item=>item.type.startsWith("goal_"))?"Изменения целей":"Изменения задач"}</strong><small>{proposal.operations.length} действий · {statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
     <div className="tp-proposal-items">{proposal.operations.map((item,i)=><div className="tp-proposal-item" key={i}>
       {checkup&&proposal.status==='PENDING'&&<input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i].sort((a,b)=>a-b):old.filter(k=>k!==i))}/>}
-      <div><small>{taskLabels[item.type]||'Изменение'}</small><ProposalObjectTitle target={item.target}>{item.editable?.title||item.title}</ProposalObjectTitle>
+      <div><small>{taskLabels[item.type]||'Изменение'}</small><ProposalObjectTitle target={item.target}>{proposalPreviewText(item.editable?.title||item.title)}</ProposalObjectTitle>
         {item.parentTitle&&<span>В задаче «{item.parentTitle}»</span>}
-        {(item.editable?.description||item.after||item.details?.length) ? <div className="ai-proposal-description" tabIndex={0}><WorkAiMessageBody content={[item.editable?.description,humanDescription(item),...(item.details||[])].filter(Boolean).join('\n')}/></div> : null}
+        {(proposalDescriptionPreview(item)) ? <div className="ai-proposal-description" tabIndex={0}><WorkAiMessageBody content={proposalDescriptionPreview(item)}/></div> : null}
       </div>
     </div>)}</div>
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}
@@ -285,9 +286,9 @@ export function TestPageFinanceProposal({initial,onApplied}:{initial:EconomicAiP
   };
   return <div className="tp-proposal tp-finance-proposal" data-test-finance-proposal={proposal.id}>
     <div className="tp-proposal-head"><Coins size={19}/><div><strong>{proposal.entity==='operation'?'Финансовая операция':'Изменение финансов'}</strong><small>{statusLabels[proposal.status]||proposal.status}</small></div>{proposal.status==='APPLIED'&&<CheckCircle2 size={18}/>}</div>
-    <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':proposal.action==='delete'?'Удаление':'Редактирование'}</small><ProposalObjectTitle target={economicTarget(proposal)}>{proposal.description||proposal.title}</ProposalObjectTitle>
-      {proposal.description&&<span>{proposal.description}</span>}
-      {(proposal.details||[]).slice(0,5).map((detail,i)=><span key={i}>{detail}</span>)}
+    <div className="tp-proposal-items"><div className="tp-proposal-item"><div><small>{proposal.action==='create'?'Создание':proposal.action==='delete'?'Удаление':'Редактирование'}</small><ProposalObjectTitle target={economicTarget(proposal)}>{proposalPreviewText(proposal.description||proposal.title)}</ProposalObjectTitle>
+      {proposal.description&&<span>{proposalPreviewText(proposal.description)}</span>}
+      {(proposal.details||[]).slice(0,5).map((detail,i)=><span key={i}>{proposalPreviewText(detail)}</span>)}
     </div></div></div>
     {(error||proposal.error)&&<p className="tp-proposal-error" role="alert">{error||proposal.error}</p>}
     <div className="tp-proposal-actions">

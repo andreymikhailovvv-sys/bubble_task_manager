@@ -108,9 +108,21 @@ struct NativeAIProposalChip: View {
         }
     }
 
+    private func proposalPreviewText(_ value: String) -> String {
+        var plain = NativeRichNote.compactText(NativeTaskReferences.clean(value))
+        for _ in 0..<3 {
+            guard plain.range(of: #"(?i)</?[a-z][a-z0-9:-]*(?=[\s/>]|$)|&(?:lt|gt|amp|nbsp|#\d+|#x[0-9a-f]+);"#, options: .regularExpression) != nil else { break }
+            let next = NativeRichNote.compactText("<div>"+plain+"</div>")
+            if next == plain { break }
+            plain = next
+        }
+        return plain.replacingOccurrences(of: #"(?i)</?[a-z][a-z0-9:-]*(?:\s[^<>]*)?$"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func markdownPreview(_ value: String) -> some View {
         ScrollView {
-            Text(NativeRichNote.compactText(NativeTaskReferences.clean(value)))
+            Text(proposalPreviewText(value))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,8 +154,9 @@ struct NativeAIProposalChip: View {
             if !economic, let operations = remoteOperations ?? proposal.operations, !operations.isEmpty {
                 ForEach(Array(operations.enumerated()), id: \.offset) { _, operation in
                     VStack(alignment: .leading, spacing: 3) {
-                        objectTitle(NativeRichNote.compactText(NativeTaskReferences.clean(operation.title ?? humanTaskAction(operation.type))), target: operation.target)
-                        let preview = operation.editable?.description ?? operation.after ?? ""
+                        objectTitle(proposalPreviewText(operation.title ?? humanTaskAction(operation.type)), target: operation.target)
+                        let description = proposalPreviewText(operation.descriptionPreview ?? operation.editable?.description ?? "")
+                        let preview = description.isEmpty ? ([operation.after ?? ""] + (operation.details ?? [])).map { proposalPreviewText($0) }.filter { !$0.isEmpty }.joined(separator: "\n") : description
                         if !preview.isEmpty {
                             markdownPreview(preview)
                         }
@@ -156,19 +169,19 @@ struct NativeAIProposalChip: View {
                     .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
                 }
             } else if let rawTitle = proposal.title, !rawTitle.isEmpty {
-                objectTitle(economic ? (proposal.description ?? rawTitle) : NativeRichNote.compactText(NativeTaskReferences.clean(rawTitle)), target: financeTarget)
+                objectTitle(proposalPreviewText(economic ? (proposal.description ?? rawTitle) : rawTitle), target: financeTarget)
             }
 
             if economic {
                 if let description = proposal.description, !description.isEmpty {
-                    Text(description)
+                    Text(proposalPreviewText(description))
                         .font(.subheadline)
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let details = resolvedDetails ?? proposal.details, !details.isEmpty {
                     ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
-                        Text("• " + detail)
+                        Text("• " + proposalPreviewText(detail))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

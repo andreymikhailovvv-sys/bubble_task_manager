@@ -1,3 +1,4 @@
+import { proposalPreviewText } from '../lib/proposal-preview';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardCheck, Loader2, X } from 'lucide-react';
 import { api, type WorkAiProposal } from '../lib/api';
@@ -68,7 +69,7 @@ export function WorkAiProposalCard({organizationId,initial,onChanged}:{
             create_subtask:'Новая подзадача',update_subtask:'Изменение подзадачи'} as Record<string,string>)[item.type]||'Изменение'
         }</span>
         <span className="block break-words font-semibold">{item.title}</span>
-        {item.details?.map((detail,j)=><div key={j} className="ai-task-proposal__muted mt-1 break-words text-xs">{detail}</div>)}
+        {item.details?.map((detail,j)=><div key={j} className="ai-task-proposal__muted mt-1 break-words text-xs">{proposalPreviewText(detail)}</div>)}
       </div>)}
       {proposal.operations.length>4&&<button type="button"
         className="ai-task-proposal__expand flex w-full items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold"

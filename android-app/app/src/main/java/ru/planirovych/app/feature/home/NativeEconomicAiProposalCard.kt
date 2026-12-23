@@ -330,7 +330,7 @@ internal fun NativeEconomicAiProposalCard(
             (proposal["description"] as? JsonPrimitive)?.contentOrNull
                 ?.takeIf{it.isNotBlank()}?.let{
                     val canOpen=(status=="APPLIED"&&proposal.ecoText("action")!="delete"&&proposal.ecoText("appliedEntityId").isNotBlank())||(status=="PENDING"&&!created&&proposal.ecoText("targetId").isNotBlank())
-                    Text(it,modifier=if(canOpen)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openObject()}.padding(5.dp) else Modifier,color=ink,fontSize=13.sp,lineHeight=18.sp,
+                    Text(proposalPreviewText(it),modifier=if(canOpen)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openObject()}.padding(5.dp) else Modifier,color=ink,fontSize=13.sp,lineHeight=18.sp,
                         fontWeight=FontWeight.Bold)
                 }
             if(draft.isNotEmpty()){
@@ -353,7 +353,7 @@ internal fun NativeEconomicAiProposalCard(
                     }
                     if(shown.isNotBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         Text(label,Modifier.weight(.45f),color=muted,fontSize=10.sp)
-                        Text(shown,Modifier.weight(.55f),color=ink,fontSize=11.sp)
+                        Text(proposalPreviewText(shown),Modifier.weight(.55f),color=ink,fontSize=11.sp)
                     }
                 }
                 val receipt=(proposal["payload"] as? JsonObject)?.get("positionsJson") as? JsonPrimitive
@@ -362,14 +362,14 @@ internal fun NativeEconomicAiProposalCard(
                     Text("Позиции чека",color=muted,fontSize=11.sp,fontWeight=FontWeight.Bold)
                     positions.take(30).forEach{position->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            Text(position.name,Modifier.weight(1f),color=ink,fontSize=11.sp)
+                            Text(proposalPreviewText(position.name),Modifier.weight(1f),color=ink,fontSize=11.sp)
                             Text(position.amount+" ₽",color=ink,fontSize=11.sp)
                         }
                     }
                     if(positions.size>30)Text("Ещё "+(positions.size-30)+" поз.",color=muted,fontSize=10.sp)
                 }
             }else (proposal["details"] as? JsonArray).orEmpty().forEach{entry->
-                (entry as? JsonPrimitive)?.contentOrNull?.let{Text(it,color=muted,fontSize=11.sp)}
+                (entry as? JsonPrimitive)?.contentOrNull?.let{Text(proposalPreviewText(it),color=muted,fontSize=11.sp)}
             }
         }
         val err=error?:(proposal["error"] as? JsonPrimitive)?.contentOrNull
@@ -537,7 +537,7 @@ internal fun NativeEconomicAiProposalCard(
         }else{
             (proposal["details"] as? JsonArray).orEmpty().take(8).forEach{entry->
                 (entry as? JsonPrimitive)?.contentOrNull?.let{
-                    Text(it,color=muted,fontSize=11.sp)
+                    Text(proposalPreviewText(it),color=muted,fontSize=11.sp)
                 }
             }
         }

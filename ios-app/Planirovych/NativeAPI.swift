@@ -184,6 +184,7 @@ struct NativeProposalOperation: Codable {
     let dueDate: String?
     let details: [String]?
     let editable: NativeProposalEditable?
+    let descriptionPreview: String?
 }
 
 struct NativeAIProposal: Codable, Identifiable {

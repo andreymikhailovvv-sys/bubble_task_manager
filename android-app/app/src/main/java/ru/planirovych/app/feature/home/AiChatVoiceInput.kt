@@ -426,20 +426,22 @@ internal fun rememberAiChatSpeechInput(
             }
         }else Dialog(onDismissRequest={},properties=DialogProperties(
             dismissOnBackPress=false,dismissOnClickOutside=false)){
-            Surface(shape=RoundedCornerShape(25.dp),
-                color=if(dark)Color(0xFF17243A) else Color.White,
+            val palette=chatColors(dark)
+            val neutralButton=if(dark)Color(0xFF29364A) else Color(0xFFF0F2F6)
+            Surface(shape=RoundedCornerShape(24.dp),
+                color=palette.panel,border=BorderStroke(1.dp,palette.border),
                 shadowElevation=18.dp,modifier=Modifier.fillMaxWidth()){
-                Column(Modifier.fillMaxWidth().padding(20.dp),
+                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=18.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.spacedBy(15.dp)){
+                    verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                        Icon(Icons.Default.Mic,null,tint=Color(0xFF67E8F9),
+                        Icon(Icons.Default.Mic,null,tint=palette.text,
                             modifier=Modifier.size(20.dp))
                         Text(if(recordingNow)"Голосовой ввод"
                             else "Расшифровываем запись…",
                             fontWeight=FontWeight.Bold,
-                            color=if(dark)Color.White else Color(0xFF172238),fontSize=17.sp)
+                            color=if(dark)Color.White else Color(0xFF172238),fontSize=15.sp)
                     }
                     Row(Modifier.fillMaxWidth().height(61.dp),
                         horizontalArrangement=Arrangement.spacedBy(3.dp),
@@ -470,36 +472,35 @@ internal fun rememberAiChatSpeechInput(
                     if(recordingNow){
                         Row(Modifier.fillMaxWidth(),
                             horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            val buttonShape=RoundedCornerShape(12.dp)
-                            Box(Modifier.weight(1f).height(42.dp)
-                                .clip(buttonShape)
-                                .background(if(dark)Color(0xFF422B3D)
-                                    else Color(0xFFFFE8ED))
-                                .border(1.dp,if(dark)Color(0xFF744258)
-                                    else Color(0xFFF2C6D2),buttonShape)
+                            val buttonShape=CircleShape
+                            Row(Modifier.weight(1f).height(42.dp)
+                                .clip(buttonShape).background(neutralButton)
                                 .clickable {releaseRecorder(true)},
-                                contentAlignment=Alignment.Center){
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.Center){
+                                Icon(Icons.Default.Close,null,tint=palette.text,modifier=Modifier.size(15.dp))
+                                Spacer(Modifier.width(3.dp))
                                 Text("Отмена",fontSize=11.sp,fontWeight=FontWeight.SemiBold,
-                                    maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis,
-                                    color=if(dark)Color(0xFFFFB6CB) else Color(0xFFB42350))
+                                    maxLines=1,color=palette.text)
                             }
-                            Box(Modifier.weight(1f).height(42.dp)
-                                .clip(buttonShape)
-                                .background(if(dark)Color(0xFF164952)
-                                    else Color(0xFFDBFAF9))
-                                .border(1.dp,if(dark)Color(0xFF24717B)
-                                    else Color(0xFFB5EAE6),buttonShape)
+                            Row(Modifier.weight(1f).height(42.dp)
+                                .clip(buttonShape).background(neutralButton)
                                 .clickable {finishRecording(false)},
-                                contentAlignment=Alignment.Center){
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.Center){
+                                Icon(Icons.Default.Stop,null,tint=palette.text,modifier=Modifier.size(14.dp))
+                                Spacer(Modifier.width(3.dp))
                                 Text("В текст",fontSize=11.sp,fontWeight=FontWeight.SemiBold,
-                                    maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis,
-                                    color=if(dark)Color(0xFF8BECE4) else Color(0xFF137D7B))
+                                    maxLines=1,color=palette.text)
                             }
-                            Box(Modifier.weight(1.3f).height(42.dp)
+                            Row(Modifier.weight(1.3f).height(42.dp)
                                 .clip(buttonShape)
                                 .background(Color(0xFF7C3AED))
                                 .clickable {finishRecording(true)},
-                                contentAlignment=Alignment.Center){
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.Center){
+                                Icon(Icons.Default.Send,null,tint=Color.White,modifier=Modifier.size(14.dp))
+                                Spacer(Modifier.width(3.dp))
                                 Text("Отправить",fontSize=11.sp,
                                     fontWeight=FontWeight.Bold,maxLines=1,
                                     softWrap=false,overflow=TextOverflow.Ellipsis,
@@ -511,10 +512,10 @@ internal fun rememberAiChatSpeechInput(
                             modifier=Modifier.size(25.dp),strokeWidth=3.dp,
                             color=Color(0xFF67E8F9))
                     }
-                    Text("Распознавание GPT оплачивается ИИ-кредитами. " +
-                        "Запись отправляется в чат только по команде.",
+                    Text("До 5 минут. По окончании времени запрос отправится автоматически. " +
+                        "Распознавание оплачивается кредитами.",
                         fontSize=11.sp,lineHeight=15.sp,
-                        color=if(dark)Color(0xFF9BAFC7) else Color(0xFF64748B))
+                        color=palette.secondary,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }

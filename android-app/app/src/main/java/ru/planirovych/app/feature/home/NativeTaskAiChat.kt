@@ -35,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
@@ -125,9 +124,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
     val scope=rememberCoroutineScope()
     val listState= rememberLazyListState()
     var draft by remember(task.id){mutableStateOf("")}
-    var model by rememberSaveable(task.id){mutableStateOf("gpt-6-luna")}
     var showCapabilities by remember(task.id){mutableStateOf(false)}
-    var modelMenu by remember{mutableStateOf(false)}
     var reply by remember{mutableStateOf<ReplyTarget?>(null)}
     val files=remember(task.id){mutableStateListOf<TaskAiFile>()}
     var attaching by remember{mutableStateOf(false)}
@@ -163,25 +160,15 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
     var currentTime by remember(task.id){mutableLongStateOf(System.currentTimeMillis())}
     val messages=if(ui.taskId==task.id)ui.messages else emptyList()
     val error=if(ui.taskId==task.id)ui.error else null
-    val modelOptions=listOf(
-        "gpt-6-luna" to "GPT-6 Luna",
-        "gpt-6.1-terra" to "GPT-6.1 Terra",
-        "gpt-6.1-sol" to "GPT-6.1 Sol"
-    )
     val canMonitor=task.taskType==TaskType.TASK &&
         task.parentTaskId==null && !task.isCollaborative
-    val displayModel=if(task.aiMonitoringEnabled)
-        task.aiMonitoringModel?:"gpt-6-luna" else model
-    val modelLabel=modelOptions.firstOrNull{it.first==displayModel}
-        ?.second?:"GPT-6 Luna"
-    LaunchedEffect(task.id,task.aiMonitoringEnabled,task.aiMonitoringModel){
-        if(task.aiMonitoringEnabled)model=task.aiMonitoringModel?:"gpt-6-luna"
-    }
+    // Keep an already-configured monitoring model; ordinary chat uses the existing default.
+    val model=if(task.aiMonitoringEnabled)task.aiMonitoringModel?:"gpt-6-luna" else "gpt-6-luna"
     fun changeMonitoring(enabled:Boolean){
         if(!canMonitor || home.taskBusy)return
         vm.saveTask(task.id,kotlinx.serialization.json.buildJsonObject{
             put("aiMonitoringEnabled",enabled)
-            put("aiMonitoringModel",if(enabled)model else displayModel)
+            put("aiMonitoringModel",model)
         }){
             vm.refreshTaskAiMonitoring(task.id)
         }
@@ -365,38 +352,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                     horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     val controlBg=if(dark)Color(0xE11B2A43) else Color(0xF2FFFFFF)
                     val controlBorder=if(dark)Color(0xFF3B4C67) else Color(0xFFDCE3EF)
-                    Box(Modifier.weight(1.04f)){
-                        Row(Modifier.fillMaxWidth().height(53.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(controlBg)
-                            .border(1.dp,controlBorder,RoundedCornerShape(14.dp))
-                            .clickable(enabled=!task.aiMonitoringEnabled){modelMenu=true}
-                            .padding(horizontal=9.dp),
-                            verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            Box(Modifier.size(8.dp).background(Color(0xFFA779ED),CircleShape))
-                            Column(Modifier.weight(1f),
-                                verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                Text("МОДЕЛЬ ИИ",color=c.secondary,fontSize=9.sp,
-                                    fontWeight=FontWeight.Bold)
-                                Text(modelLabel,color=c.text,fontSize=12.sp,
-                                    maxLines=1,overflow=TextOverflow.Ellipsis,
-                                    fontWeight=FontWeight.Bold)
-                            }
-                            Icon(Icons.Default.ExpandMore,null,tint=c.secondary,
-                                modifier=Modifier.size(15.dp))
-                        }
-                        DropdownMenu(expanded=modelMenu && !task.aiMonitoringEnabled,
-                            onDismissRequest={modelMenu=false}){
-                            modelOptions.forEach{(key,title)->
-                                DropdownMenuItem(text={Text(title)},
-                                    onClick={model=key;modelMenu=false},
-                                    trailingIcon={if(model==key)
-                                        Icon(Icons.Default.Check,null,tint=c.accent)})
-                            }
-                        }
-                    }
-                    Row(Modifier.weight(1.2f).height(53.dp)
+                    Row(Modifier.weight(1f).height(53.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(controlBg)
                         .border(1.dp,controlBorder,RoundedCornerShape(14.dp))

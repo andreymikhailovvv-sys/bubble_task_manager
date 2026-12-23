@@ -1,3 +1,4 @@
+import { proposalPreviewText } from '../lib/proposal-preview';
 import {ProposalObjectTitle,economicTarget} from './ProposalObjectTitle';
 import { announceAppliedEconomicProposals } from './EconomicMoneyGesture';
 import { useEffect, useState } from 'react';
@@ -185,7 +186,7 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     if(key==='accountType')return value==='CREDIT_CARD'?'Кредитная карта':'Денежный счёт';
     if(typeof value==='boolean')return value?'Да':'Нет';
     if(key.endsWith('Minor'))return String(value)+' ₽';
-    return String(value);
+    return proposalPreviewText(String(value));
   };
   const renderField=(key:string,value:Value)=>{
     if(key==='accountType'){
@@ -248,7 +249,7 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     <div className="econ-finance-proposal-head">
       <span className="econ-finance-proposal-icon"><ClipboardCheck size={17}/></span>
       <div className="econ-finance-proposal-title">
-        <ProposalObjectTitle target={economicTarget(proposal)}>{proposal.description||proposal.title}</ProposalObjectTitle>
+        <ProposalObjectTitle target={economicTarget(proposal)}>{proposalPreviewText(proposal.description||proposal.title)}</ProposalObjectTitle>
         <small>{proposal.autoApplied&&applied?'Применено автоматически':STATUS[proposal.status]||proposal.status}</small>
       </div>
       {applied?<CheckCircle2 size={17} className="econ-finance-success"/>:null}
@@ -257,10 +258,10 @@ export function EconomicAiProposalCard({initial,autoApply,onAutoApplyChange,onRe
     {entries.length>0||proposal.description||proposal.details?.length>0
       ? <div className="econ-finance-proposal-details econ-finance-proposal-inner">
         <span className="econ-finance-inner-label">{innerLabel}</span>
-        {proposal.description&&<p className="econ-finance-description">{proposal.description}</p>}
+        {proposal.description&&<p className="econ-finance-description">{proposalPreviewText(proposal.description)}</p>}
         {entries.length>0 ? <div className="econ-finance-summary-fields">{entries.filter(([key],index)=>index<5||accountKeys.includes(key)).map(([key,value])=><div key={key} className="econ-finance-summary-row"><span>{LABELS[key]}</span><strong>{previewValue(key,value)}</strong></div>)}</div>
-          : proposal.details?.map((item,index)=><div key={index}>{item}</div>)}
-        {readEconomicPositions(String(draft.positionsJson??'[]')).map((position,index)=><div key={index} className="econ-finance-summary-row"><span>{position.name}</span><strong>{formatMinorRub(position.amountMinor)}</strong></div>)}
+          : proposal.details?.map((item,index)=><div key={index}>{proposalPreviewText(item)}</div>)}
+        {readEconomicPositions(String(draft.positionsJson??'[]')).map((position,index)=><div key={index} className="econ-finance-summary-row"><span>{proposalPreviewText(position.name)}</span><strong>{formatMinorRub(position.amountMinor)}</strong></div>)}
       </div> : null}
     {error||proposal.error?<div role="alert" className="econ-finance-proposal-error">{error||proposal.error}</div>:null}
     {proposal.status==='PENDING'&&entries.length>0?<button type="button" className="econ-finance-edit-link" disabled={busy} onClick={openEditor}><Pencil size={13}/>Изменить поля</button>:null}
