@@ -686,6 +686,7 @@ model Sphere {
 
 model PlannerGoal {
   id String @id @default(cuid())
+  icon String @default("target")
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   title String
