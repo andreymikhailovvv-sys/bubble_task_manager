@@ -6,7 +6,7 @@ import {grantGoalCompletionRating} from './ai-request-rating.service.js';
 type Db=Prisma.TransactionClient;
 const selectTasks={id:true,title:true,status:true,sphereId:true,dueDate:true} as const;
 const goalInclude={tasks:{select:selectTasks,orderBy:{createdAt:'asc' as const}}};
-type GoalInput={title:string;description:string|null;sphereId:string|null;dueDate:Date;kind:'quantity'|'stages';actionLabel:string|null;target:number|null};
+type GoalInput={icon:string;title:string;description:string|null;sphereId:string|null;dueDate:Date;kind:'quantity'|'stages';actionLabel:string|null;target:number|null};
 export type GoalAction=Record<string,unknown>&{operation:'goal_action';action:'create'|'attach'|'create_task'|'adjust'|'complete_task';goalId:string|null;title:string|null;description:string|null;sphereId:string|null;dueDate:string|null;kind:'quantity'|'stages'|null;actionLabel:string|null;target:number|null;delta:number|null;taskId:string|null;taskTitles:string[];taskIds:string[];expectedUpdatedAt?:string};
 function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw new TypeError('Некорректные параметры цели.');return value as Record<string,unknown>;}
 function string(value:unknown,label:string,max:number,optional=false):string|null{if(optional&&(value===null||value===undefined||value===''))return null;if(typeof value!=='string'||!value.trim()||value.length>max)throw new TypeError(label);return value.trim();}
@@ -15,7 +15,10 @@ function date(value:unknown){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T/.
 export function normalizeGoalInput(raw:unknown):GoalInput{
  const a=object(raw),kind=a.kind;
  if(kind!=='quantity'&&kind!=='stages')throw new TypeError('Выберите вид цели.');
- return {title:string(a.title,'Укажите название цели (до 180 символов).',180)!,description:string(a.description,'Описание слишком длинное.',100000,true),sphereId:string(a.sphereId,'Некорректный сектор.',160,true),dueDate:date(a.dueDate),kind,actionLabel:kind==='quantity'?string(a.actionLabel,'Укажите действие.',100):null,target:kind==='quantity'?integer(a.target,1,1000000000,'Укажите количество от 1 до 1 000 000 000.'):null};
+ const allowedIcons=new Set(['target','flag','trophy','graduation-cap','dumbbell','briefcase-business','piggy-bank','heart','plane','book-open','house','rocket']);
+ const icon=a.icon===undefined||a.icon===null?'target':a.icon;
+ if(typeof icon!=='string'||!allowedIcons.has(icon))throw new TypeError('Выберите допустимую иконку цели.');
+ return {icon,title:string(a.title,'Укажите название цели (до 180 символов).',180)!,description:string(a.description,'Описание слишком длинное.',100000,true),sphereId:string(a.sphereId,'Некорректный сектор.',160,true),dueDate:date(a.dueDate),kind,actionLabel:kind==='quantity'?string(a.actionLabel,'Укажите действие.',100):null,target:kind==='quantity'?integer(a.target,1,1000000000,'Укажите количество от 1 до 1 000 000 000.'):null};
 }
 async function ownSphere(db:Db,userId:string,id:string|null){if(id&&!await db.sphere.findFirst({where:{id,userId},select:{id:true}}))throw new TypeError('Сектор недоступен.');}
 async function ownGoal(db:Db,userId:string,id:string){const goal=await db.plannerGoal.findFirst({where:{id,userId},include:goalInclude});if(!goal)throw new TypeError('Цель не найдена или недоступна.');return goal;}
@@ -38,7 +41,7 @@ export const plannerGoalsService={
  get:(userId:string,id:string)=>ownGoal(prisma,userId,id),
  async create(userId:string,raw:unknown){const a=object(raw),payload=normalizeGoalInput(a),taskIds=strings(a.taskIds,160,'Некорректные задачи.'),titles=strings(a.taskTitles,180,'Некорректное название задачи.');
   return serial(async db=>{await ownSphere(db,userId,payload.sphereId);const row=await db.plannerGoal.create({data:{...payload,userId},include:goalInclude});if(taskIds.length)await attach(db,userId,row,taskIds);await createSteps(db,userId,row,titles);return ownGoal(db,userId,row.id);});},
- async update(userId:string,id:string,raw:unknown){const payload=normalizeGoalInput(raw);return serial(async db=>{const goal=await ownGoal(db,userId,id);await ownSphere(db,userId,payload.sphereId);
+ async update(userId:string,id:string,raw:unknown){const payload=normalizeGoalInput(raw);return serial(async db=>{const goal=await ownGoal(db,userId,id);if((raw as Record<string,unknown>).icon===undefined)payload.icon=goal.icon;await ownSphere(db,userId,payload.sphereId);
   if(goal.kind!==payload.kind)throw new TypeError('Вид созданной цели изменить нельзя.');
   if(goal.tasks.length&&goal.sphereId!==payload.sphereId)throw new TypeError('Сначала отвяжите задачи, чтобы сменить сектор цели.');
   return db.plannerGoal.update({where:{id},data:{...payload,count:payload.kind==='quantity'?Math.min(goal.count,payload.target!):0},include:goalInclude});});},
