@@ -95,6 +95,11 @@ export function selectPilotTools(question:string|undefined,required?:string,cont
     if(required)add(required);
   }
   if(task&&!note&&/созда|добав/.test(q)&&/подзадач/.test(q)&&!/описани|прочитай|проанализ|содержим|перечисли/.test(q)){selected.delete('get_task');selected.delete('edit_task_description');}
+  // A short follow-up such as "перенеси их на субботу" must not spend
+  // its discovery budget looking for the task mutation tools.
+  const taskReschedule=/(?:перенес|переноси|перенести|перенесите|отложи)/i.test(q)
+    && /(?:на\\s+(?:сегодня|завтра|послезавтра|понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|\\d)|\\d{1,2}:\\d{2}|\\[\\[task_ref=)/i.test(q);
+  if(taskReschedule)add('search_tasks','list_tasks','get_task_summary','get_task','task_action','task_actions');
   if(shouldOfferPilotCode(q,scope))add('run_code');
   // An empty selection is intentional: ordinary conversation still gets the
   // concise discovery catalog and the existing native web search if available.
