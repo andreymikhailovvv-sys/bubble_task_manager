@@ -514,7 +514,7 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
   }
   let webReservation: AiCreditReservation | null = null;
   // External image searches must use the native web tool when eligible.
-  const explicitWebSearch = /(?:в интернете|в сети|веб[- ]поиск|найди (?:мне )?(?:фото|фотографии|изображени\\w*|картин\\w*)|поищи (?:фото|фотографии|изображени\\w*|картин\\w*))/i.test(input.pilotQuestion??'');
+  const explicitWebSearch = /(?:в интернете|в сети|веб[- ]поиск|найди (?:мне )?(?:фото|фотографии|изображени[а-яё]*|картин[а-яё]*)|поищи (?:фото|фотографии|изображени[а-яё]*|картин[а-яё]*))/i.test(input.pilotQuestion??'');
   let webSearchAvailable = Boolean(input.dynamicBilling);
   let webSearchUsed = false;
   let webSearchCallsActual = 0;
