@@ -189,3 +189,12 @@ test('bulk financial reclassification offers both Code Mode and direct finance t
   const tools=selectPilotTools(q);
   for(const name of ['run_code','read_economic_overview','find_economic_records','propose_economic_changes'])assert.ok(tools?.has(name),name);
 });
+
+test('short follow-up reschedule offers mutation tools without extra discovery',()=>{
+ const selection=selectPilotTools('Перенеси их на субботу в 14:00');
+ assert.ok(selection?.has('search_tasks'));
+ assert.ok(selection?.has('task_actions'));
+ assert.ok(selection?.has('task_action'));
+ const byRef=selectPilotTools('Перенеси [[task_ref=cmu53uvo7001tqp2f8gahgenq]] на 28 декабря');
+ assert.ok(byRef?.has('task_actions'));
+});
