@@ -36,6 +36,28 @@ export function isSocialLogo(value:unknown):value is string{
  const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);return w>0&&h>0&&w<=512&&h<=512;
 }
 export function isSocialLogoScale(value:unknown):value is number{return typeof value==='number'&&Number.isInteger(value)&&value>=50&&value<=155;}
+export const MAX_SOCIAL_LOGOS=12;
+export type SocialSavedLogo={id:string;name:string;logo:string;scale:number};
+export function parseSocialLogoLibrary(raw:unknown):SocialSavedLogo[]|null{
+ if(!Array.isArray(raw)||raw.length>MAX_SOCIAL_LOGOS)return null;
+ const result:SocialSavedLogo[]=[],ids=new Set<string>(),images=new Set<string>();
+ for(const item of raw){
+  if(!item||typeof item!=='object'||Array.isArray(item))return null;
+  const {id,name,logo,scale}=item as Record<string,unknown>;
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(id)||ids.has(id)||typeof name!=='string'||!name.trim()||name.trim().length>80||/[\r\n\t]/.test(name)||!isSocialLogo(logo)||images.has(logo)||!isSocialLogoScale(scale))return null;
+  ids.add(id);images.add(logo);result.push({id,name:name.trim(),logo,scale});
+ }
+ return result;
+}
+// Make the previous single organization logo available in the library without a migration.
+export function socialLogoLibrary(raw:unknown,defaultLogo:string,defaultScale=120){
+ const logos=parseSocialLogoLibrary(raw)??[];
+ if(isSocialLogo(defaultLogo)&&!logos.some(item=>item.logo===defaultLogo)&&logos.length<MAX_SOCIAL_LOGOS){
+  let id='legacy-default';while(logos.some(item=>item.id===id))id+='-1';
+  logos.unshift({id,name:'Основной логотип',logo:defaultLogo,scale:defaultScale});
+ }
+ return logos;
+}
 export function socialBranding(raw:unknown){const v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:{};return {brand:typeof v.brand==='string'&&v.brand.length<=60?v.brand:'',logo:isSocialLogo(v.logo)?v.logo:'',...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{})};}
 export const MAX_SOCIAL_FONT_BYTES=2*1024*1024;
 type SocialFont={name:string;data:string};
@@ -58,7 +80,7 @@ export function parseSocialFonts(raw:unknown):SocialFonts|null{
  }
  return result;
 }
-type CommonVisual={brand:string;season:'normal'|'winter';logo?:string;logoScale?:number};
+type CommonVisual={brand:string;season:'normal'|'winter';logo?:string;logoScale?:number;logoMode?:'custom'|'none'};
 export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;value:string;unit:string;caption:string};
 export type SpaceThreeVisual=CommonVisual&{template:typeof SPACE_THREE_TEMPLATE;title:string;detail1:string;detail2:string;detail3:string};
 export type SocialPhotoCrop={zoom:number;x:number;y:number};
@@ -98,8 +120,8 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
  };
  const optional=(key:string,max:number)=>v[key]===undefined?undefined:field(key,max);
  const brand=field('brand',60);
- if(brand===null||v.logo!==undefined&&v.logo!==''&&!isSocialLogo(v.logo)||v.logoScale!==undefined&&!isSocialLogoScale(v.logoScale))return null;
- const common={brand,season,...(typeof v.logo==='string'&&v.logo?{logo:v.logo}:{}),...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{})} as CommonVisual;
+ if(brand===null||v.logo!==undefined&&v.logo!==''&&!isSocialLogo(v.logo)||v.logoScale!==undefined&&!isSocialLogoScale(v.logoScale)||v.logoMode!==undefined&&v.logoMode!=='custom'&&v.logoMode!=='none'||v.logoMode==='custom'&&!isSocialLogo(v.logo)||v.logoMode==='none'&&!!v.logo)return null;
+ const common={brand,season,...(typeof v.logo==='string'&&v.logo?{logo:v.logo}:{}),...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{}),...(v.logoMode==='custom'||v.logoMode==='none'?{logoMode:v.logoMode}:{})} as CommonVisual;
  const cards:SocialCard[]=[];
  if(v.cards!==undefined){
   if((v.template!==BIRTHDAY_TEMPLATE&&v.template!==UNIVERSAL_TEMPLATE)||!Array.isArray(v.cards)||v.cards.length>19)return null;

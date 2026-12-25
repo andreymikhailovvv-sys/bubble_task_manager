@@ -2,10 +2,14 @@ import type {WorkSocialVisual,WorkSocialBranding,WorkSocialPhotoCrop,WorkSocialM
 
 export function applyVisualBranding(value:WorkSocialVisual,branding:WorkSocialBranding|null){
  if(!branding)return value;
- const logo=branding.logoConfigured?branding.logo||undefined:branding.logo||value.logo,brand=branding.brand||value.brand,logoScale=branding.logoScale??value.logoScale;
+ // Saved selections belong to the individual layout, while the organization setting is a default for legacy/new layouts.
+ const ownLogo=value.logoMode==='custom'||value.logoMode==='none'||value.logo!==undefined;
+ const logo=value.logoMode==='none'?undefined:ownLogo?value.logo:branding.logoConfigured?branding.logo||undefined:branding.logo||value.logo;
+ const brand=branding.brand||value.brand,logoScale=ownLogo?value.logoScale??branding.logoScale:branding.logoScale??value.logoScale;
  return logo===value.logo&&brand===value.brand&&logoScale===value.logoScale?value:{...value,logo,brand,logoScale};
 }
-export const DEFAULT_VISUAL_LOGO_SCALE=140;
+export const DEFAULT_VISUAL_LOGO_SCALE=120;
+export const MAX_VISUAL_SAVED_LOGOS=12;
 export const MIN_VISUAL_LOGO_SCALE=50;
 export const MAX_VISUAL_LOGO_SCALE=155;
 export function isVisualLogoScale(value:unknown):value is number{return typeof value==='number'&&Number.isInteger(value)&&value>=MIN_VISUAL_LOGO_SCALE&&value<=MAX_VISUAL_LOGO_SCALE;}
@@ -69,7 +73,7 @@ export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
 export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined,maxZoom=2.5){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=maxZoom&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  const field=(s:string,max:number,required=false)=>s.length<=max&&!/[\r\n\t]/.test(s)&&(!required||!!s.trim());
- if(v.logoScale!==undefined&&!isVisualLogoScale(v.logoScale)||v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
+ if(v.logoMode!==undefined&&v.logoMode!=='custom'&&v.logoMode!=='none'||v.logoMode==='custom'&&(!v.logo||!isVisualLogo(v.logo))||v.logoMode==='none'&&!!v.logo||v.logoScale!==undefined&&!isVisualLogoScale(v.logoScale)||v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if('cards' in v&&v.cards&&(v.cards.length>19||!v.cards.every(c=>field(c.caption,300,!c.photo)&&validPhotoCrop(c.crop)&&(c.photo===undefined||isVisualPhoto(c.photo)))))return false;
  if(v.template==='space-question-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.question,180,true)&&v.slides.length>=1&&v.slides.length<=19&&v.slides.every(s=>guessIcons.some(k=>k.id===s.icon)&&field(s.text,300,true));
  if(v.template==='space-universal-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.title,90)&&field(v.caption,300,!v.photo&&!v.title.trim());
@@ -269,7 +273,7 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.bezierCurveTo(length*.87,depth*.04,length*.74,depth*.54,length*.58,depth*.33);ctx.bezierCurveTo(length*.4,depth*.06,length*.3,depth*.84,length*.12,depth*.68);ctx.quadraticCurveTo(depth*.3,depth*.9,0,depth);ctx.closePath();
   ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=g;ctx.fill();ctx.restore();
  };
- // A deeper snow shelf keeps all the tree trunks inside the snow rather than over empty space.
+ // Soft snow shelf in the upper-left corner.
  const topSnow=ctx.createLinearGradient(0,0,0,66);topSnow.addColorStop(0,'#FBFEFF');topSnow.addColorStop(.63,'#EAF5FF');topSnow.addColorStop(1,'#B7D4E9');
  ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(265,0);ctx.bezierCurveTo(180,18,150,35,118,43);ctx.bezierCurveTo(82,49,55,56,0,64);ctx.closePath();ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=topSnow;ctx.fill();ctx.restore();
  snow(225,62,true);
@@ -304,15 +308,6 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
  ctx.fillStyle='#F49A46';ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(15,-25);ctx.lineTo(0,-23);ctx.closePath();ctx.fill();
  ctx.fillStyle='#D74747';ctx.fillRect(-13,-17,26,4);ctx.fillRect(7,-14,5,14);
  ctx.strokeStyle='#6C5340';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-16,-12);ctx.lineTo(-27,-22);ctx.moveTo(16,-12);ctx.lineTo(27,-22);ctx.stroke();ctx.restore();
- // Decorated fir trees emerging from the upper-left snow.
- const fir=(x:number,y:number,scale:number)=>{
-  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-  ctx.fillStyle='#795540';ctx.fillRect(-3,-8,6,16);
-  for(const [dy,w] of [[-53,16],[-40,23],[-25,30]]){ctx.beginPath();ctx.moveTo(0,dy-15);ctx.lineTo(-w,dy+13);ctx.lineTo(w,dy+13);ctx.closePath();ctx.fillStyle='#28765D';ctx.fill();}
-  for(const [bx,by,c] of ([[-8,-42,'#F5C96B'],[9,-28,'#F27370'],[-12,-16,'#B3E5FF'],[9,-13,'#FFD783']] as const)){ctx.beginPath();ctx.arc(bx,by,3,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
-  ctx.fillStyle='#FFE7A0';ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?3:7;const px=Math.cos(a)*r,py=Math.sin(a)*r-65;if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);}ctx.closePath();ctx.fill();ctx.restore();
- };
- fir(35,49,.62);fir(79,43,.52);fir(123,36,.40);
  for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
  ctx.restore();
 }
@@ -468,10 +463,10 @@ function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{tem
  const factSize=sharedText(ctx,v.facts.map(f=>f||'Интересный факт'),fw-48,130,28);
  v.facts.forEach((fact,i)=>{const x=80+i*(fw+gapFacts),y=730,h=210;region(ctx,'fact.'+i,x,y,fw,h);card(ctx,x,y,fw,h);marker(ctx,x+35,y+36,i+1,18,'light');ctx.fillStyle='#FFFFFF';topAlignedText(ctx,fact||'Интересный факт',x+24,y+64,fw-48,h-80,factSize);});
 }
-export function guessIcon(ctx:CanvasRenderingContext2D,id:WorkSocialGuessIcon,x:number,y:number){
+export function guessIcon(ctx:CanvasRenderingContext2D,id:WorkSocialGuessIcon,x:number,y:number,light=false){
  if(id==='none')return;
  ctx.save();ctx.translate(x,y);
- ctx.strokeStyle='#285575';ctx.fillStyle='rgba(133,185,217,.12)';
+ ctx.strokeStyle=light?'#D3E5F5':'#285575';ctx.fillStyle=light?'rgba(168,217,238,.18)':'rgba(133,185,217,.12)';
  ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';
  const line=(...p:number[])=>{ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.stroke();};
  const circle=(a:number,b:number,r:number)=>{ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.stroke();};
@@ -584,7 +579,7 @@ function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:
  }
 }
 // The cover and subsequent pages deliberately have independent typography.
-const seriesTextWidth=792;
+const seriesTextPaddingX=64,seriesTextWidth=920-2*seriesTextPaddingX;
 export const seriesTextPaddingY=(hasPhoto:boolean)=>hasPhoto?48:64;
 function seriesCaptionFrame(hasPhoto:boolean,cover:boolean){
  return hasPhoto?{y:cover?636:706,height:cover?304:234}:{y:cover?170:280,height:cover?770:550};
@@ -615,7 +610,7 @@ function renderSeriesStory(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{
   region(ctx,'photo',80,170,920,bottom-170);drawPhoto(ctx,image,{x:80,y:170,width:920,height:bottom-170},cover?v.crop:next?.crop);
  }
  if(hasText||(!hasPhoto&&!heading.trim())){
-  const padX=64,padY=seriesTextPaddingY(hasPhoto);
+  const padX=seriesTextPaddingX,padY=seriesTextPaddingY(hasPhoto);
   const commonSize=cover?undefined:(v.cards??[]).reduce((size,c)=>{
    if(!c.caption.trim()&&c.photo)return size;
    const photo=!!c.photo,box=seriesCaptionFrame(photo,false);
@@ -658,7 +653,9 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
   ctx.textAlign='center';ctx.fillStyle='#A8D9EE';ctx.font='700 30px '+visualFontFamily(ctx);
   ctx.fillText((index+1)+'/'+total,540,893);
   const slide=v.slides[index-1];
-  const commonAnswerSize=sharedText(ctx,v.slides.map(s=>s.text),820,450,56,600);
+  const answerFrame={x:80,y:224,width:920,height:632},paddingY=seriesTextPaddingY(false);
+  const answerTextFrame=(icon:boolean)=>({y:answerFrame.y+paddingY+(icon?120:0),height:answerFrame.height-2*paddingY-(icon?120:0)});
+  const commonAnswerSize=v.slides.reduce((size,s)=>Math.min(size,sharedText(ctx,[s.text||'Текст ответа'],seriesTextWidth,answerTextFrame(s.icon!=='none').height,56,600)),56);
   if(!slide){
    if(!images.photo)region(ctx,'photo',80,174,920,690,false);
    if(images.photo){
@@ -668,11 +665,11 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
    region(ctx,'question',120,180,840,660);ctx.fillStyle='#FFFFFF';
    centeredText(ctx,v.question||'Ваш вопрос?',540,180,840,660,88,700);
   }else{
-   glassAnswerCard(ctx,80,224,920,632);
-   const icon=slide.icon!=='none';region(ctx,'caption',80,224,920,632);region(ctx,'icon',450,240,180,126);
-   if(icon){ctx.save();ctx.translate(540,302);ctx.scale(1.6,1.6);guessIcon(ctx,slide.icon,0,0);ctx.restore();}
-   ctx.fillStyle='#18324B';
-   centeredText(ctx,slide.text||'Текст ответа',540,icon?366:266,820,icon?450:548,56,600,commonAnswerSize);
+   card(ctx,answerFrame.x,answerFrame.y,answerFrame.width,answerFrame.height);
+   const icon=slide.icon!=='none',textFrame=answerTextFrame(icon);region(ctx,'caption',answerFrame.x,answerFrame.y,answerFrame.width,answerFrame.height);region(ctx,'icon',450,answerFrame.y+paddingY,180,104,icon);
+   if(icon){ctx.save();ctx.translate(540,answerFrame.y+paddingY+48);ctx.scale(1.6,1.6);guessIcon(ctx,slide.icon,0,0,true);ctx.restore();}
+   ctx.fillStyle='#FFFFFF';
+   centeredText(ctx,slide.text||'Текст ответа',540,textFrame.y,seriesTextWidth,textFrame.height,56,600,commonAnswerSize);
   }
  }else if(v.template==='space-number-v1')renderNumber(canvas,v);
  else if(v.template==='space-three-v1')renderThree(canvas,v);

@@ -226,7 +226,11 @@ body[data-theme="dark"] .work-social-rubric-chip[data-color="9"]{--rubric-fg:#d8
 .work-social-page-fields,.work-social-settings-panel{display:grid;gap:14px;min-width:0}
 .work-social-page-fields[hidden],.work-social-settings-panel[hidden]{display:none!important}
 .work-social-settings-button[aria-pressed=true]{color:var(--work-accent);background:var(--work-surface-raised);border-color:var(--work-accent)}
-.work-social-series-navigation{flex-wrap:wrap;justify-content:center;gap:6px}
+.work-social-series-navigation{display:grid;gap:6px;min-width:0}
+.work-social-page-navigation{display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);align-items:center;gap:6px;width:min(100%,310px);justify-self:center}
+.work-social-page-navigation strong{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.work-social-page-navigation button{width:100%;justify-content:center}
+.work-social-series-actions{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap}
 .work-social-series-navigation button{white-space:nowrap}
 .work-social-font-settings{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--work-border)}
 .work-social-font-row{display:grid;gap:6px;padding:10px;border:1px solid var(--work-border);border-radius:10px;background:var(--work-surface)}
@@ -235,3 +239,14 @@ body[data-theme="dark"] .work-social-rubric-chip[data-color="9"]{--rubric-fg:#d8
 @media(max-width:720px){.work-social-series-navigation button{padding:5px 7px;font-size:11px}.work-social-region-highlight{border-width:1.5px}}
 
 @media(max-width:720px){.work-social-visual-dialog .work-social-visual-grid{grid-template-rows:minmax(0,48%) minmax(0,1fr)}}
+
+.work-social-logo-library{display:grid;gap:8px;min-width:0;padding:12px 0 2px;border-top:1px solid var(--work-border)}
+.work-social-logo-library-item{display:grid;gap:8px;padding:8px;border:1px solid var(--work-border);border-radius:12px;background:var(--work-surface);min-width:0}
+.work-social-branding-fields .work-social-logo-select{display:flex;align-items:center;gap:10px;width:100%;min-width:0;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:6px}
+.work-social-logo-select[aria-pressed=true]{border-color:var(--work-accent);color:var(--work-accent)}
+.work-social-logo-select img{width:68px;height:46px;object-fit:contain;flex-shrink:0;background:#243c63;border-radius:7px;padding:4px}
+.work-social-logo-select span{display:grid;gap:3px;flex:1;min-width:0}
+.work-social-logo-select strong{overflow-wrap:anywhere}
+.work-social-logo-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px}
+.work-social-logo-actions button{min-height:32px}
+.work-social-series-export{min-width:117px;justify-content:center}

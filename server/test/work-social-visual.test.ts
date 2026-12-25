@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding,isSocialLogoScale,parseSocialFonts} from '../src/lib/work-social-visual.js';
+import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding,isSocialLogoScale,parseSocialFonts,parseSocialLogoLibrary,socialLogoLibrary,MAX_SOCIAL_LOGOS} from '../src/lib/work-social-visual.js';
 const visual={template:'space-number-v1',value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
 test('template requires explicit organization package and valid fields',()=>{
  assert.deepEqual(parseSocialVisual(visual,'space-v1'),{...visual,season:'normal'});
@@ -354,7 +354,7 @@ test('logo scale is validated, saved with the visual and reusable in organizatio
   assert.equal(validSpaceVisual({...input,logoScale:bad as number}),false);
   assert.equal(socialBranding({logoScale:bad}).logoScale,undefined);
  }
- assert.equal(visualLogoSlot().width,240*DEFAULT_VISUAL_LOGO_SCALE/100);
+ assert.equal(DEFAULT_VISUAL_LOGO_SCALE,120);assert.equal(visualLogoSlot().width,240*DEFAULT_VISUAL_LOGO_SCALE/100);
  assert.ok(visualLogoSlot().width>240);
  const max=visualLogoSlot(155);assert.ok(max.y>=0&&max.y+max.height<=170&&max.x+max.width<=1080);
 });
@@ -401,15 +401,14 @@ test('universal cover header aligns with the logo and continuation captions shar
  }
 });
 
-test('winter decorations stay in the corner snowbanks and clear the page counter',()=>{
+test('winter keeps the snowman and garland, without fir trees',()=>{
  const {canvas}=recordingCanvas();
  const ctx=canvas.getContext('2d')!,translations:{x:number;y:number}[]=[];
  ctx.translate=(x,y)=>{translations.push({x,y});};
  renderSpaceVisual(canvas,{template:'space-universal-v1',season:'winter',brand:'',title:'Тема',caption:'Текст',cards:[{caption:'Дальше'}]});
  assert.ok(translations.some(p=>p.x>1027&&p.y>1040&&p.y+20<1080));
- assert.ok(translations.some(p=>p.x===35&&p.y===49));
- assert.ok(translations.some(p=>p.x===79&&p.y===43));
- assert.ok(translations.some(p=>p.x===123&&p.y===36));
+ assert.ok(!translations.some(p=>p.x===35&&p.y===49||p.x===79&&p.y===43||p.x===123&&p.y===36));
+ assert.ok(translations.some(p=>p.x===1068&&p.y===12));
 });
 
 test('font settings accept bounded font files and reject invalid payloads',()=>{
@@ -454,10 +453,52 @@ test('comparison separate-page crops are validated and drawn independently from 
  assert.deepEqual(photos[0],original);
 });
 
-test('saved organization branding overrides old snapshots but legacy defaults do not erase them',()=>{
+test('organization branding supplies a logo default without replacing existing snapshots',()=>{
  const v={...visual,template:'space-number-v1' as const,logo:'legacy',logoScale:120};
  const defaults={brand:'Новая площадка',logo:'new-logo',logoScale:145,suggestion:'',logoConfigured:true};
- assert.deepEqual(applyVisualBranding(v,defaults),{...v,brand:defaults.brand,logo:defaults.logo,logoScale:145});
- assert.equal(applyVisualBranding(v,{...defaults,logo:''}).logo,undefined);
+ assert.deepEqual(applyVisualBranding(v,defaults),{...v,brand:defaults.brand});
+ assert.equal(applyVisualBranding(v,{...defaults,logo:''}).logo,v.logo);
+ assert.equal(applyVisualBranding({...v,logo:undefined,logoScale:undefined},defaults).logo,defaults.logo);
  assert.equal(applyVisualBranding(v,{brand:'',logo:'',suggestion:''}),v);
+});
+
+test('logo library migrates the former default, stores multiple named entries, and bounds or rejects malformed input',()=>{
+ const first='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII=';
+ const second='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==';
+ assert.ok(isSocialLogo(first)&&isSocialLogo(second));
+ const entries=[{id:'one',name:'Центр',logo:first,scale:120},{id:'two',name:'ВДНХ',logo:second,scale:145}];
+ assert.deepEqual(parseSocialLogoLibrary(entries),entries);
+ assert.deepEqual(socialLogoLibrary([],first),[{id:'legacy-default',name:'Основной логотип',logo:first,scale:120}]);
+ assert.deepEqual(socialLogoLibrary(entries,first,120),entries);
+ assert.equal(parseSocialLogoLibrary([...entries,{...entries[0],id:'duplicate'}]),null);
+ assert.equal(parseSocialLogoLibrary([{...entries[0],scale:156}]),null);
+ assert.equal(parseSocialLogoLibrary([{...entries[0],logo:'data:image/svg+xml;base64,AAAA'}]),null);
+ assert.equal(parseSocialLogoLibrary(Array(MAX_SOCIAL_LOGOS+1).fill(entries[0])),null);
+ assert.deepEqual(parseSocialLogoLibrary([]),[]);
+});
+test('a selected or removed logo is a per-layout snapshot and survives organization default changes',()=>{
+ const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII=';
+ const input={...visual,template:'space-number-v1' as const,season:'normal' as const,logo,logoScale:125,logoMode:'custom' as const};
+ const defaults={brand:input.brand,logo:'new-logo',logoScale:150,suggestion:'',logoConfigured:true};
+ assert.ok(validSpaceVisual(input));assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
+ const packed=splitSocialVisual(input);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),input);
+ assert.equal(applyVisualBranding(input,defaults).logo,logo);
+ assert.equal(applyVisualBranding(input,defaults).logoScale,125);
+ const removed={...input,logo:undefined,logoMode:'none' as const};
+ assert.ok(validSpaceVisual(removed));assert.equal(applyVisualBranding(removed,defaults).logo,undefined);
+ assert.equal(parseSocialVisual({...removed,logoMode:'custom'},'space-v1'),null);
+ assert.equal(parseSocialVisual({...input,logoMode:'none'},'space-v1'),null);
+ assert.equal(parseSocialVisual(removed,'space-v1')?.logoMode,'none');
+});
+test('visitor answer cards use the universal translucent gradient, white text and four-sided padding',()=>{
+ const {canvas}=recordingCanvas(),ctx=canvas.getContext('2d')!,colors:string[]=[],rows:{y:number;width:number;color:unknown;font:string}[]=[];
+ ctx.createLinearGradient=()=>({addColorStop:(_offset:number,color:string)=>colors.push(color)}) as CanvasGradient;
+ ctx.fillText=(text,x,y,width)=>{if(y>=224&&y<=856&&text!=='Вопрос')rows.push({y,width:width??0,color:ctx.fillStyle,font:ctx.font});};
+ const v={template:'space-question-v1' as const,brand:'',question:'Вопрос',slides:[{icon:'none' as const,text:'Краткий ответ'},{icon:'moon' as const,text:('Длинный ответ посетителю о космической станции и её работе. ').repeat(4)}]};
+ renderSpaceVisual(canvas,v,{},1);
+ assert.ok(colors.includes('rgba(148,200,234,.18)')&&colors.includes('rgba(112,155,205,.07)'));
+ assert.ok(rows.length&&rows.every(row=>row.width===792&&row.color==='#FFFFFF'&&row.y>=224+64&&row.y<=856-64));
+ const first=rows[0].font;rows.length=0;
+ renderSpaceVisual(canvas,v,{},2);
+ assert.ok(rows.length&&rows.every(row=>row.font===first&&row.width===792&&row.y>=224+64+120&&row.y<=856-64));
 });

@@ -5,7 +5,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
-import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,isSocialLogoScale,parseSocialFonts,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
+import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,isSocialLogoScale,parseSocialFonts,parseSocialLogoLibrary,socialLogoLibrary,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {uploadSocialData,readSocialData,removeSocialData} from '../lib/work-social-s3.js';
 import {WorkS3Error} from '../lib/work-s3.js';
@@ -146,7 +146,8 @@ async function storedBranding(organizationId:string){
   if(isSocialLogo(logo))saved.logo=logo;
  }
  const fonts=typeof raw.fontsFileId==='string'?parseSocialFonts(await readSocialData(organizationId,raw.fontsFileId)):null;
- return {...saved,fonts:fonts??{},logoConfigured:raw.logoConfigured===true||typeof raw.logoFileId==='string'||!!saved.logo};
+ const logos=typeof raw.logosFileId==='string'?await readSocialData(organizationId,raw.logosFileId):[];
+ return {...saved,fonts:fonts??{},logos:socialLogoLibrary(logos,saved.logo,saved.logoScale),logosVersion:typeof raw.logosFileId==='string'?raw.logosFileId:null,logoConfigured:raw.logoConfigured===true||typeof raw.logoFileId==='string'||!!saved.logo};
 }
 workSocialRouter.get(root+'/visual-branding',handle(async(req,res)=>{
  const actor=await access(prisma,req,'social.read');
@@ -160,7 +161,11 @@ workSocialRouter.patch(root+'/visual-branding',handle(async(req,res)=>{
  const raw=row.socialVisualBranding&&typeof row.socialVisualBranding==='object'&&!Array.isArray(row.socialVisualBranding)?row.socialVisualBranding as Record<string,unknown>:{};
  const oldFileId=typeof raw.logoFileId==='string'?raw.logoFileId:null;
  const oldFontsFileId=typeof raw.fontsFileId==='string'?raw.fontsFileId:null;
- let nextFileId=oldFileId,nextFontsFileId=oldFontsFileId;
+ const oldLogosFileId=typeof raw.logosFileId==='string'?raw.logosFileId:null;
+ let nextFileId=oldFileId,nextFontsFileId=oldFontsFileId,nextLogosFileId=oldLogosFileId;
+ const logos=req.body?.logos===undefined?undefined:parseSocialLogoLibrary(req.body.logos);
+ if(logos===null)return fail(400,'Некорректная библиотека логотипов (до 12 изображений)');
+ if(logos!==undefined&&req.body?.logosVersion!==oldLogosFileId)return fail(409,'Библиотека логотипов изменилась. Откройте настройки заново.');
  const fonts=req.body?.fonts===undefined?undefined:parseSocialFonts(req.body.fonts);
  if(fonts===null)return fail(400,'Некорректный файл шрифта (TTF, OTF, WOFF или WOFF2, до 2 МБ)');
  if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\\r\\n\\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
@@ -175,16 +180,20 @@ workSocialRouter.patch(root+'/visual-branding',handle(async(req,res)=>{
   if(!fonts.regular&&!fonts.bold)nextFontsFileId=null;
   else nextFontsFileId=(await uploadSocialData(actor.organizationId,'visuals','Шрифты организации.json',fonts,req.user!.id)).id;
  }
+ if(logos!==undefined){
+  nextLogosFileId=logos.length?(await uploadSocialData(actor.organizationId,'visuals','Библиотека логотипов.json',logos,req.user!.id)).id:null;
+ }
   await prisma.$transaction(async tx=>{
    // Recheck stored branding after staging S3 objects to avoid losing another editor's settings.
    const latest=await tx.organization.findUniqueOrThrow({where:{id:actor.organizationId},select:{socialVisualBranding:true}});
    if(JSON.stringify(latest.socialVisualBranding)!==JSON.stringify(row.socialVisualBranding))return fail(409,'Настройки изменились. Откройте их заново.');
-   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:{brand:saved.brand,...(nextFileId?{logoFileId:nextFileId}:{}),...((req.body?.logo!==undefined||oldFileId||raw.logoConfigured===true)?{logoConfigured:true}:{}),...(nextFontsFileId?{fontsFileId:nextFontsFileId}:{}),...(saved.logoScale!==undefined?{logoScale:saved.logoScale}:{})}}});
+   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:{brand:saved.brand,...(nextFileId?{logoFileId:nextFileId}:req.body?.logo===undefined&&saved.logo?{logo:saved.logo}:{}),...(nextLogosFileId?{logosFileId:nextLogosFileId}:{}),...((req.body?.logo!==undefined||oldFileId||raw.logoConfigured===true)?{logoConfigured:true}:{}),...(nextFontsFileId?{fontsFileId:nextFontsFileId}:{}),...(saved.logoScale!==undefined?{logoScale:saved.logoScale}:{})}}});
    await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
- }catch(e){if(nextFileId&&nextFileId!==oldFileId)await removeSocialData(actor.organizationId,nextFileId).catch(()=>{});if(nextFontsFileId&&nextFontsFileId!==oldFontsFileId)await removeSocialData(actor.organizationId,nextFontsFileId).catch(()=>{});throw e;}
+ }catch(e){if(nextFileId&&nextFileId!==oldFileId)await removeSocialData(actor.organizationId,nextFileId).catch(()=>{});if(nextFontsFileId&&nextFontsFileId!==oldFontsFileId)await removeSocialData(actor.organizationId,nextFontsFileId).catch(()=>{});if(nextLogosFileId&&nextLogosFileId!==oldLogosFileId)await removeSocialData(actor.organizationId,nextLogosFileId).catch(()=>{});throw e;}
  if(oldFileId&&oldFileId!==nextFileId)await removeSocialData(actor.organizationId,oldFileId).catch(()=>{});
  if(oldFontsFileId&&oldFontsFileId!==nextFontsFileId)await removeSocialData(actor.organizationId,oldFontsFileId).catch(()=>{});
+ if(oldLogosFileId&&oldLogosFileId!==nextLogosFileId)await removeSocialData(actor.organizationId,oldLogosFileId).catch(()=>{});
  res.json({...await storedBranding(actor.organizationId),suggestion:socialVisualBrand(actor.organization.name)||SPACE_BRAND});
 }));
 // Saved rubric presets are stored as S3 files. PostgreSQL retains only file references.
