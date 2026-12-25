@@ -157,11 +157,20 @@ export function passportTextLayout(text:string,width:number,height:number,start:
  for(const word of words){const chars=Array.from(word);let from=0;while(from<chars.length){let end=from+1;while(end<chars.length&&measure(chars.slice(from,end+1).join(''),size)<=width)end++;if(chars.length-end===1&&end-from>2)end--;lines.push(chars.slice(from,end).join(''));from=end;}}
  const fitted=Math.min(size,height/(Math.max(1,lines.length)*1.22));return {lines,size:fitted,lineHeight:fitted*1.22};
 }
-function centeredText(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,height:number,start:number,weight=500){
+// Resolve the smallest legible size once for the whole set rather than per card/page.
+export function sharedVisualTextSize(values:readonly string[],width:number,height:number,start:number,measure:(value:string,size:number)=>number){
+ return values.reduce((size,value)=>Math.min(size,passportTextLayout(value,width,height,start,measure).size),start);
+}
+function sharedText(ctx:CanvasRenderingContext2D,values:readonly string[],width:number,height:number,start:number,weight=500){
+ return sharedVisualTextSize(values,width,height,start,(text,size)=>{ctx.font=weight+' '+size+'px Arial, sans-serif';return ctx.measureText(text).width;});
+}
+function centeredText(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,height:number,start:number,weight=500,lockedSize?:number){
  const layout=passportTextLayout(value,width,height,start,(text,size)=>{ctx.font=weight+' '+size+'px Arial, sans-serif';return ctx.measureText(text).width;});
- ctx.font=weight+' '+layout.size+'px Arial, sans-serif';ctx.textBaseline='middle';
- const top=y+(height-layout.lines.length*layout.lineHeight)/2;
- layout.lines.forEach((row,i)=>ctx.fillText(row,x,top+(i+.5)*layout.lineHeight,width));
+ const size=lockedSize??layout.size;
+ const lines=lockedSize===undefined?layout.lines:passportTextLayout(value,width,height,size,(text,font)=>{ctx.font=weight+' '+font+'px Arial, sans-serif';return ctx.measureText(text).width;}).lines;
+ ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.textBaseline='middle';
+ const top=y+(height-lines.length*size*1.22)/2;
+ lines.forEach((row,i)=>ctx.fillText(row,x,top+(i+.5)*size*1.22,width));
  ctx.textBaseline='top';
 }
 function textBlock(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,height:number,start:number,weight=500){
@@ -223,7 +232,7 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   for(let i=1;i<points.length-1;i++){const p=points[i],n=points[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}
   ctx.lineTo(points[points.length-1].x,points[points.length-1].y);ctx.strokeStyle='rgba(113,155,150,.77)';ctx.lineWidth=2;ctx.stroke();
  };
- const accents=[{x:12,y:12,angle:0},{x:1068,y:12,angle:Math.PI/2},{x:1068,y:1068,angle:Math.PI}];
+ const accents=[{x:1068,y:12,angle:Math.PI/2}];
  const points=Array.from({length:13},(_,i)=>({x:i*15,y:12+9*Math.sin(i*.48)}));
  function bulb(x:number,y:number,i:number,angle:number){
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);
@@ -238,6 +247,23 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   ctx.save();ctx.translate(accent.x,accent.y);ctx.rotate(accent.angle);wire(points);
   for(let i=1;i<points.length;i+=3){const p=points[i];bulb(p.x,p.y+4,i+index*2,.18*Math.sin(i));}ctx.restore();
  }
+ // A small snowman on the lower-right snowbank.
+ ctx.save();ctx.translate(972,1025);
+ const ball=(x:number,y:number,r:number)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='#F8FCFF';ctx.fill();ctx.strokeStyle='#B8D9E9';ctx.lineWidth=1.5;ctx.stroke();};
+ ball(0,0,20);ball(0,-29,15);
+ ctx.fillStyle='#172C42';for(const eye of [-5,5]){ctx.beginPath();ctx.arc(eye,-33,1.8,0,Math.PI*2);ctx.fill();}
+ ctx.fillStyle='#F49A46';ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(15,-25);ctx.lineTo(0,-23);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#D74747';ctx.fillRect(-13,-17,26,4);ctx.fillRect(7,-14,5,14);
+ ctx.strokeStyle='#6C5340';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-16,-12);ctx.lineTo(-27,-22);ctx.moveTo(16,-12);ctx.lineTo(27,-22);ctx.stroke();ctx.restore();
+ // Decorated fir trees emerging from the upper-left snow.
+ const fir=(x:number,y:number,scale:number)=>{
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+  ctx.fillStyle='#795540';ctx.fillRect(-3,-8,6,16);
+  for(const [dy,w] of [[-53,16],[-40,23],[-25,30]]){ctx.beginPath();ctx.moveTo(0,dy-15);ctx.lineTo(-w,dy+13);ctx.lineTo(w,dy+13);ctx.closePath();ctx.fillStyle='#28765D';ctx.fill();}
+  for(const [bx,by,c] of ([[-8,-42,'#F5C96B'],[9,-28,'#F27370'],[-12,-16,'#B3E5FF'],[9,-13,'#FFD783']] as const)){ctx.beginPath();ctx.arc(bx,by,3,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
+  ctx.fillStyle='#FFE7A0';ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?3:7;const px=Math.cos(a)*r,py=Math.sin(a)*r-65;if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);}ctx.closePath();ctx.fill();ctx.restore();
+ };
+ fir(75,55,.66);fir(126,46,.48);fir(176,35,.36);
  for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
  ctx.restore();
 }
@@ -313,11 +339,12 @@ function renderThenNow(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{temp
   drawPhoto(ctx,side.image,frame,side.crop);
   photoLabel(ctx,side.title,frame,'title');photoLabel(ctx,side.year??'',frame,'year');
  });
+ const blockSize=sharedText(ctx,[v.changed,v.benefit],406,250,36);
  [v.changed,v.benefit].forEach((description,i)=>{
   const x=80+i*470;
   card(ctx,x,650,450,290);
   ctx.fillStyle='#FFFFFF';ctx.textAlign='center';
-  centeredText(ctx,description||'Описание объекта',x+225,670,406,250,36);
+  centeredText(ctx,description||'Описание объекта',x+225,670,406,250,36,500,blockSize);
  });
 }
 export const archivePhotoFrame:PhotoRect={x:80,y:170,width:920,height:545};
@@ -385,7 +412,8 @@ function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{tem
   ctx.fillStyle='#18324B';centeredText(ctx,item.value||'Значение',x+24,y+headerH+23,w-48,Math.max(20,height-headerH-35),compact?23:30,500);
  });
  const gapFacts=12,facts=v.facts.length,fw=(920-gapFacts*(facts-1))/Math.max(1,facts);
- v.facts.forEach((fact,i)=>{const x=80+i*(fw+gapFacts),y=730,h=210;card(ctx,x,y,fw,h);marker(ctx,x+35,y+36,i+1,18,'light');ctx.fillStyle='#FFFFFF';centeredText(ctx,fact||'Интересный факт',x+24,y+64,fw-48,h-80,28,500);});
+ const factSize=sharedText(ctx,v.facts,fw-48,130,28);
+ v.facts.forEach((fact,i)=>{const x=80+i*(fw+gapFacts),y=730,h=210;card(ctx,x,y,fw,h);marker(ctx,x+35,y+36,i+1,18,'light');ctx.fillStyle='#FFFFFF';centeredText(ctx,fact||'Интересный факт',x+24,y+64,fw-48,h-80,28,500,factSize);});
 }
 export function guessIcon(ctx:CanvasRenderingContext2D,id:WorkSocialGuessIcon,x:number,y:number){
  if(id==='none')return;
@@ -469,7 +497,7 @@ export async function loadTemplateImages(v:WorkSocialVisual,load=loadVisualPhoto
  await Promise.all(Object.entries(visualSources(v)).map(async([key,src])=>{result[key]=await load(src);}));
  return result;
 }
-function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:string,image:HTMLImageElement|undefined,crop:WorkSocialPhotoCrop|undefined,neutral:boolean,logo:boolean){
+function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:string,image:HTMLImageElement|undefined,crop:WorkSocialPhotoCrop|undefined,neutral:boolean,logo:boolean,seriesSize?:number){
  canvas.width=canvas.height=1080;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось создать изображение');
  let top=170;
@@ -499,23 +527,26 @@ function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:
   const h=image?234:Math.min(550,940-top),y=image?top:top+(940-top-h)/2;
   card(ctx,80,y,920,h);
   ctx.fillStyle='#FFFFFF';ctx.textAlign='center';
-  centeredText(ctx,caption||'Текст публикации',540,y+20,854,h-40,image?38:56);
+  centeredText(ctx,caption||'Текст публикации',540,y+20,854,h-40,image?38:56,500,seriesSize);
  }
 }
 function comparisonPage(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages,page:number){
  if(page===1||page===2){
   const then=page===1;
+  const captions=[v.thenCaption.trim()||v.changed,v.nowCaption.trim()||v.benefit];
+  const size=sharedText(canvas.getContext('2d')!,captions,854,194,38);
   storyPage(canvas,v.brand,then?'ТОГДА':'СЕЙЧАС',then?v.thenCaption.trim()||v.changed:v.nowCaption.trim()||v.benefit,
-   then?images.thenPhoto:images.nowPhoto,then?v.thenCrop:v.nowCrop,false,!!images.logo);
+   then?images.thenPhoto:images.nowPhoto,then?v.thenCrop:v.nowCrop,false,!!images.logo,size);
   return;
  }
  const ctx=photoBase(canvas,'ВЫВОДЫ',v.brand),rows=v.conclusions??[v.changed,v.benefit];
  const h=Math.min(300,(764-16*(rows.length-1))/rows.length);
  ctx.textAlign='center';
+ const commonSize=sharedText(ctx,rows,854,h-20,48,600);
  rows.forEach((row,i)=>{
   const y=555-(rows.length*(h+16)-16)/2+i*(h+16);
   card(ctx,80,y,920,h);ctx.fillStyle='#FFFFFF';
-  centeredText(ctx,row||'Вывод '+(i+1),540,y+10,854,h-20,48,600);
+  centeredText(ctx,row||'Вывод '+(i+1),540,y+10,854,h-20,48,600,commonSize);
  });
 }
 export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,images:VisualImages={},page=0){
@@ -523,8 +554,12 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  page=Math.max(0,Math.min(page,count-1));
  if(v.template==='space-universal-v1'||(v.template==='space-birthday-v1'&&page>0)){
   const next=v.cards?.[page-1],universal=v.template==='space-universal-v1';
+  const captions=[universal?v.caption:'',...(v.cards??[]).map(c=>c.caption)].filter(Boolean);
+  const hasImages=!!images.photo||Boolean(v.cards?.some((c,i)=>images['card'+i]));
+  const ctx=canvas.getContext('2d');
+  const commonSize=ctx?sharedText(ctx,captions,854,hasImages?194:510,hasImages?38:56):undefined;
   storyPage(canvas,v.brand,universal?(page?'':v.title):v.title,next?.caption??(universal?v.caption:''),
-   page?images['card'+(page-1)]:images.photo,next?next.crop:v.crop,universal,!!images.logo);
+   page?images['card'+(page-1)]:images.photo,next?next.crop:v.crop,universal,!!images.logo,commonSize);
  }else if(v.template==='space-then-now-v1'&&page>0)comparisonPage(canvas,v,images,page);
  else if(v.template==='space-question-v1'){
   const ctx=photoBase(canvas,questionTemplate.rubric,v.brand);
@@ -532,6 +567,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
   ctx.textAlign='center';ctx.fillStyle='#A8D9EE';ctx.font='700 30px Arial, sans-serif';
   ctx.fillText((index+1)+'/'+total,540,893);
   const slide=v.slides[index-1];
+  const commonAnswerSize=sharedText(ctx,v.slides.map(s=>s.text),820,450,56,600);
   if(!slide){
    if(images.photo){
     drawPhoto(ctx,images.photo,{x:80,y:174,width:920,height:690},v.crop);
@@ -544,7 +580,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
    const icon=slide.icon!=='none';
    if(icon){ctx.save();ctx.translate(540,302);ctx.scale(1.6,1.6);guessIcon(ctx,slide.icon,0,0);ctx.restore();}
    ctx.fillStyle='#18324B';
-   centeredText(ctx,slide.text||'Текст ответа',540,icon?366:266,820,icon?450:548,56,600);
+   centeredText(ctx,slide.text||'Текст ответа',540,icon?366:266,820,icon?450:548,56,600,commonAnswerSize);
   }
  }else if(v.template==='space-number-v1')renderNumber(canvas,v);
  else if(v.template==='space-three-v1')renderThree(canvas,v);
@@ -560,7 +596,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  if(v.season==='winter'){const ctx=canvas.getContext('2d');if(ctx)renderWinterOverlay(ctx);}
  if(images.logo){
   const ctx=canvas.getContext('2d');if(ctx){
-   const logo=images.logo,margin=20,slot={x:860,y:margin,w:200,h:86};
+   const logo=images.logo,margin=20,slot={x:820,y:margin,w:240,h:103};
    const r=containedPhotoRect(logo.naturalWidth,logo.naturalHeight,slot.x,slot.y,slot.w,slot.h);
    ctx.drawImage(logo,r.x,r.y,r.width,r.height);
   }
