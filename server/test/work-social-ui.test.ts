@@ -109,7 +109,7 @@ test('review actions ignore empty bodies and footer contains calendar icons unde
  assert.doesNotMatch(editor,/busy\|\|!post.body.trim/);assert.doesNotMatch(week,/p.body.trim/);
  assert.match(route,/weeks\/:weekStart\/review',write\('social.review'/);
  assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}.*work-social-post-icons/);
- assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/const accents=/);
+ assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/renderCornerGarland\(ctx\)/);
 });
 
 test('all visual editors expose reusable branding, minimum passport rows and numbered facts',async()=>{
@@ -169,4 +169,14 @@ test('visual selection follows a single active page and edit regions are separat
  assert.match(brand,/Основной шрифт/);assert.match(brand,/Полужирный шрифт/);
  assert.match(css,/pointer-events:none/);
  assert.match(editor,/renderSpaceVisual\(target,value,loaded,index,\{fontFamily\}\)/);
+});
+
+test('series navigation has a fixed pagination row independent of card actions',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [editor,css,branding,route]=await Promise.all([read('WorkSocialVisualEditor.tsx'),read('WorkSocial.css'),read('WorkSocialBrandingFields.tsx'),readFile(new URL('../src/routes/business-social.ts',import.meta.url),'utf8')]);
+ assert.match(editor,/className="work-social-page-navigation"[\s\S]*Далее →[\s\S]*className="work-social-series-actions"/);
+ assert.match(css,/\.work-social-page-navigation\{display:grid;grid-template-columns:/);
+ assert.match(editor,/page===0\|\|\(value.template==='space-question-v1'/);
+ assert.match(branding,/Библиотека логотипов/);assert.match(branding,/logoMode:'custom'/);
+ assert.match(branding,/Сделать основным/);assert.match(route,/logosFileId/);
 });
