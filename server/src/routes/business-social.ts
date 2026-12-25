@@ -5,7 +5,7 @@ import {requireAuth} from '../middleware/auth.js';
 import {asyncHandler} from '../middleware/async-handler.js';
 import {permissionFields,hasWorkPermission,type WorkPermission} from '../lib/work-permissions.js';
 import {workModuleEnabled} from '../lib/work-modules.js';
-import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
+import {SOCIAL_VISUAL_PACKAGE,parseSocialVisual,normalizeSocialRubric,socialRubricKey,socialVisualBrand,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialLogo,isSocialLogoScale,socialBranding,SPACE_BRAND,type SocialVisual} from '../lib/work-social-visual.js';
 import {recordWorkAudit} from '../lib/work-audit.js';
 import {uploadSocialData,readSocialData,removeSocialData} from '../lib/work-social-s3.js';
 import {WorkS3Error} from '../lib/work-s3.js';
@@ -160,6 +160,7 @@ workSocialRouter.patch(root+'/visual-branding',handle(async(req,res)=>{
  const oldFileId=typeof raw.logoFileId==='string'?raw.logoFileId:null;
  let nextFileId=oldFileId;
  if(req.body?.brand!==undefined){const brand=string(req.body.brand,60);if(/[\\r\\n\\t]/.test(brand))return fail(400,'Некорректная подпись');saved.brand=brand;}
+ if(req.body?.logoScale!==undefined){if(!isSocialLogoScale(req.body.logoScale))return fail(400,'Некорректный размер логотипа');saved.logoScale=req.body.logoScale;}
  if(req.body?.logo!==undefined){
   if(req.body.logo!==''&&!isSocialLogo(req.body.logo))return fail(400,'Некорректный логотип');
   if(req.body.logo==='')nextFileId=null;
@@ -167,7 +168,7 @@ workSocialRouter.patch(root+'/visual-branding',handle(async(req,res)=>{
  }
  try{
   await prisma.$transaction(async tx=>{
-   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:{brand:saved.brand,...(nextFileId?{logoFileId:nextFileId}:{})}}});
+   await tx.organization.update({where:{id:actor.organizationId},data:{socialVisualBranding:{brand:saved.brand,...(nextFileId?{logoFileId:nextFileId}:{}),...(saved.logoScale!==undefined?{logoScale:saved.logoScale}:{})}}});
    await audit(tx,req,'SOCIAL_VISUAL_UPDATED',actor.organizationId,'branding');
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
  }catch(e){if(nextFileId&&nextFileId!==oldFileId)await removeSocialData(actor.organizationId,nextFileId).catch(()=>{});throw e;}
