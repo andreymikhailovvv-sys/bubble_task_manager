@@ -4085,3 +4085,11 @@ body:has(.tp-workspace.tp-dark) .tp-task-filter-menu[data-theme="dark"] :is(.cus
 .tp-root .tp-all-habits-active-grid .tp-habit-item {box-shadow:var(--tp-depth-tile,none);}
 .tp-root .tp-all-habits-active-grid .tp-habit-item:hover {border-color:var(--tp-accent-strong);}
 .tp-root .tp-all-habit-icon-finished {filter:grayscale(1);color:var(--tp-muted);flex:none;}
+
+/* Goal icon picker: compact, accessible and consistent with existing cards. */
+.tp-goal-icon-picker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;max-width:320px;width:100%;}
+.tp-goal-icon-option{display:grid;place-items:center;min-height:42px;border:1px solid var(--tp-border);border-radius:11px;background:var(--tp-panel2);color:var(--tp-text);cursor:pointer;transition:background .16s ease,border-color .16s ease;}
+.tp-goal-icon-option:hover{background:var(--tp-panel);border-color:var(--tp-brand);}
+.tp-goal-icon-option.selected{background:color-mix(in srgb,var(--tp-brand) 12%,var(--tp-panel2));border-color:var(--tp-brand);color:var(--tp-brand);}
+.tp-goal-icon-option:focus-visible{outline:2px solid var(--tp-brand);outline-offset:2px;}
+@media(max-width:400px){.tp-goal-icon-picker{grid-template-columns:repeat(4,minmax(0,1fr));}}

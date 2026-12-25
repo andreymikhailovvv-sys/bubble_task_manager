@@ -1,0 +1,1 @@
+ALTER TABLE "PlannerGoal" ADD COLUMN "icon" TEXT NOT NULL DEFAULT 'target';
