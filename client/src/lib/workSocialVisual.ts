@@ -260,7 +260,7 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
   ctx.fillStyle='#795540';ctx.fillRect(-3,-8,6,16);
   for(const [dy,w] of [[-53,16],[-40,23],[-25,30]]){ctx.beginPath();ctx.moveTo(0,dy-15);ctx.lineTo(-w,dy+13);ctx.lineTo(w,dy+13);ctx.closePath();ctx.fillStyle='#28765D';ctx.fill();}
-  for(const [bx,by,c] of [[-8,-42,'#F5C96B'],[9,-28,'#F27370'],[-12,-16,'#B3E5FF'],[9,-13,'#FFD783']]){ctx.beginPath();ctx.arc(bx,by,3,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
+  for(const [bx,by,c] of ([[-8,-42,'#F5C96B'],[9,-28,'#F27370'],[-12,-16,'#B3E5FF'],[9,-13,'#FFD783']] as const)){ctx.beginPath();ctx.arc(bx,by,3,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
   ctx.fillStyle='#FFE7A0';ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?3:7;const px=Math.cos(a)*r,py=Math.sin(a)*r-65;if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);}ctx.closePath();ctx.fill();ctx.restore();
  };
  fir(75,55,.66);fir(126,46,.48);fir(176,35,.36);
