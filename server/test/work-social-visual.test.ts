@@ -401,14 +401,30 @@ test('universal cover header aligns with the logo and continuation captions shar
  }
 });
 
-test('winter keeps the snowman and garland, without fir trees',()=>{
- const {canvas}=recordingCanvas();
- const ctx=canvas.getContext('2d')!,translations:{x:number;y:number}[]=[];
- ctx.translate=(x,y)=>{translations.push({x,y});};
- renderSpaceVisual(canvas,{template:'space-universal-v1',season:'winter',brand:'',title:'Тема',caption:'Текст',cards:[{caption:'Дальше'}]});
- assert.ok(translations.some(p=>p.x>1027&&p.y>1040&&p.y+20<1080));
- assert.ok(!translations.some(p=>p.x===35&&p.y===49||p.x===79&&p.y===43||p.x===123&&p.y===36));
- assert.ok(translations.some(p=>p.x===1068&&p.y===12));
+test('both seasons render the corner cosmonaut, with cap and edge-to-edge garland only in winter',()=>{
+ const v={template:'space-universal-v1' as const,brand:'',title:'Тема',caption:'Текст',cards:[{caption:'Дальше'}]};
+ for(const page of [0,1])for(const season of ['normal','winter'] as const){
+  const {canvas,labels}=recordingCanvas();
+  const ctx=canvas.getContext('2d')!,translations:{x:number;y:number}[]=[],colors:string[]=[],curves:number[][]=[];
+  let start:number[]=[];
+  ctx.translate=(x,y)=>{translations.push({x,y});};
+  ctx.moveTo=(x,y)=>{start=[x,y];};
+  ctx.bezierCurveTo=(...args)=>{curves.push([...start,...args]);};
+  ctx.createLinearGradient=()=>({addColorStop:(_offset:number,color:string)=>colors.push(color)}) as unknown as CanvasGradient;
+  renderSpaceVisual(canvas,{...v,season},{},page);
+  assert.ok(translations.some(p=>p.x===1047&&p.y===1074));
+  assert.ok(labels.some(l=>l.text===(page+1)+'/2'&&l.x<=1000));
+  assert.ok(colors.includes('#FFF1AF')&&colors.includes('#AA711D')); // closed gold visor
+  assert.equal(colors.includes('#C94048'),season==='winter'); // red holiday hat
+  const cable=curves.find(c=>c[0]===1052&&c[1]===-18);
+  if(season==='winter'){
+   assert.ok(cable&&cable[1]<0&&cable[6]>1080&&cable[7]>0&&cable[7]<1080);
+   assert.ok(colors.includes('#FBFEFF')); // corner snow
+  }else{
+   assert.equal(cable,undefined);assert.ok(!colors.includes('#FBFEFF'));
+  }
+  assert.ok(!translations.some(p=>p.x===35&&p.y===49||p.x===79&&p.y===43||p.x===123&&p.y===36||p.x===1044&&p.y===1050));
+ }
 });
 
 test('font settings accept bounded font files and reject invalid payloads',()=>{

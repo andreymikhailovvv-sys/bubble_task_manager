@@ -109,7 +109,7 @@ test('review actions ignore empty bodies and footer contains calendar icons unde
  assert.doesNotMatch(editor,/busy\|\|!post.body.trim/);assert.doesNotMatch(week,/p.body.trim/);
  assert.match(route,/weeks\/:weekStart\/review',write\('social.review'/);
  assert.match(view,/WorkSocialRubric rubric=\{post.rubric\}.*work-social-post-icons/);
- assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/const accents=/);
+ assert.match(fields,/PassportPhotoFields/);assert.match(renderer,/renderPassport/);assert.match(renderer,/renderCornerGarland\(ctx\)/);
 });
 
 test('all visual editors expose reusable branding, minimum passport rows and numbered facts',async()=>{

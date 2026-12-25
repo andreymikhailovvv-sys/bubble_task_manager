@@ -264,6 +264,82 @@ function glassAnswerCard(ctx:CanvasRenderingContext2D,x:number,y:number,w:number
 function whiteCard(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
  rounded(ctx,x,y,w,h);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.strokeStyle='#C9DCEB';ctx.lineWidth=1.5;ctx.stroke();
 }
+// A single cable enters from above the canvas and leaves through its right edge.
+const winterGarlandCurve=[{x:1052,y:-18},{x:1016,y:50},{x:1033,y:151},{x:1100,y:192}] as const;
+function renderCornerGarland(ctx:CanvasRenderingContext2D){
+ const [a,b,c,d]=winterGarlandCurve;
+ ctx.save();ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.bezierCurveTo(b.x,b.y,c.x,c.y,d.x,d.y);
+ ctx.strokeStyle='rgba(113,155,150,.85)';ctx.lineWidth=2;ctx.stroke();
+ const palette=['#B2E3FF','#BCEBD0','#FFD99A','#FFC0B4','#FFF2D7'];
+ // Place bulbs along the same cubic curve, oriented towards the inside of the card.
+ for(let i=0;i<5;i++){
+  const t=.15+i*.17,u=1-t;
+  const x=u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x,y=u*u*u*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t*t*t*d.y;
+  const dx=3*u*u*(b.x-a.x)+6*u*t*(c.x-b.x)+3*t*t*(d.x-c.x),dy=3*u*u*(b.y-a.y)+6*u*t*(c.y-b.y)+3*t*t*(d.y-c.y);
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));
+  const color=palette[i],r=4.2;
+  ctx.strokeStyle='#89a8a4';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,6);ctx.stroke();
+  ctx.fillStyle='#9bb7ad';ctx.fillRect(-2,4,4,4);
+  const halo=ctx.createRadialGradient(0,12,0,0,12,15);halo.addColorStop(0,color+'88');halo.addColorStop(1,color+'00');ctx.fillStyle=halo;ctx.fillRect(-15,-3,30,30);
+  ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,12,r,r*1.35,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.82)';ctx.beginPath();ctx.ellipse(-1.2,10,1.1,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
+ }
+ ctx.restore();
+}
+
+// Compact Orlan-style EVA suit: rigid torso and backpack, bellows, chest controls and an opaque gold visor.
+// Coordinates are confined to the right margin (outside the page counter), with boots on the snow in winter.
+function renderCornerCosmonaut(ctx:CanvasRenderingContext2D,winter:boolean){
+ ctx.save();ctx.translate(1047,1074);ctx.scale(.8,.8);ctx.lineJoin='round';ctx.lineCap='round';
+ const outline='#70869D',white='#F4F8FC',shade='#C5D5E4',blue='#477AA7',dark='#334A60';
+ const shape=(draw:()=>void,fill:string|CanvasGradient,stroke=outline,width=1.5)=>{ctx.beginPath();draw();ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();};
+ const rect=(x:number,y:number,w:number,h:number,r:number,fill:string|CanvasGradient,stroke=outline)=>shape(()=>ctx.roundRect(x,y,w,h,r),fill,stroke);
+ const oval=(x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient,stroke=outline)=>shape(()=>ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2),fill,stroke);
+ const suit=ctx.createLinearGradient(-24,0,24,0);suit.addColorStop(0,'#BACDDF');suit.addColorStop(.4,white);suit.addColorStop(.77,'#E5EEF5');suit.addColorStop(1,'#A7BBCF');
+ ctx.fillStyle=winter?'rgba(75,112,142,.28)':'rgba(4,17,34,.34)';ctx.beginPath();ctx.ellipse(0,1,33,3,0,0,Math.PI*2);ctx.fill();
+ // Rear entry life-support module.
+ rect(-24,-75,48,48,9,shade);
+ // Two articulated trouser legs and the EVA boots.
+ for(const side of [-1,1]){
+  ctx.save();ctx.scale(side,1);
+  shape(()=>{ctx.moveTo(3,-40);ctx.lineTo(20,-40);ctx.quadraticCurveTo(23,-22,19,-9);ctx.lineTo(4,-9);ctx.quadraticCurveTo(1,-23,3,-40);},suit);
+  rect(4,-23,16,5,2,blue);
+  rect(3,-13,17,6,3,shade);
+  shape(()=>{ctx.moveTo(4,-9);ctx.lineTo(19,-9);ctx.quadraticCurveTo(25,-5,24,-1);ctx.lineTo(3,-1);ctx.quadraticCurveTo(1,-6,4,-9);},white);
+  ctx.fillStyle=dark;ctx.fillRect(3,-2,21,2.4);
+  ctx.restore();
+ }
+ // Ribbed sleeves and pressurized gloves.
+ for(const side of [-1,1]){
+  ctx.save();ctx.scale(side,1);
+  shape(()=>{ctx.moveTo(16,-69);ctx.quadraticCurveTo(30,-72,32,-57);ctx.lineTo(35,-40);ctx.quadraticCurveTo(32,-33,25,-35);ctx.lineTo(21,-47);ctx.lineTo(17,-54);},suit);
+  for(const y of [-60,-55,-50]){ctx.strokeStyle=outline;ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(24,y+2);ctx.lineTo(31+(y+60)*.15,y);ctx.stroke();}
+  ctx.save();ctx.translate(30,-37);ctx.rotate(-.16);rect(-6,-7,11,7,2,blue);oval(0,3,6.8,8,white);oval(-4,1,2.6,4,shade);ctx.restore();
+  ctx.restore();
+ }
+ // Rigid upper torso, waist ring, communications and control console.
+ shape(()=>{ctx.moveTo(-18,-72);ctx.quadraticCurveTo(0,-77,18,-72);ctx.lineTo(21,-43);ctx.quadraticCurveTo(18,-36,0,-36);ctx.quadraticCurveTo(-18,-36,-21,-43);},suit);
+ rect(-19,-43,38,5,2,shade);
+ rect(-12,-63,24,18,3,'#E0EAF0');
+ rect(-8,-60,16,7,1.5,'#405A70');
+ ctx.fillStyle='#A8D9EE';ctx.fillRect(-6,-58,10,2);
+ for(let i=0;i<3;i++){ctx.fillStyle=i===2?'#C76D52':'#6F9DB7';ctx.fillRect(-7+i*5,-50,3,2.5);}
+ ctx.fillStyle=blue;ctx.fillRect(-18,-65,4,13);ctx.fillRect(14,-65,4,13);
+ // Helmet collar and closed, reflective gold sun visor (no face or eye marks).
+ oval(0,-72,21,8,shade);
+ oval(0,-83,23,23,suit);
+ const gold=ctx.createLinearGradient(-18,-99,16,-66);gold.addColorStop(0,'#FFF1AF');gold.addColorStop(.26,'#E9BD59');gold.addColorStop(.55,'#AA711D');gold.addColorStop(.78,'#D6A444');gold.addColorStop(1,'#724A17');
+ shape(()=>{ctx.moveTo(-19,-84);ctx.bezierCurveTo(-20,-97,20,-97,19,-84);ctx.bezierCurveTo(18,-69,10,-66,0,-66);ctx.bezierCurveTo(-10,-66,-18,-69,-19,-84);},gold,'#906226',1.8);
+ shape(()=>{ctx.moveTo(-15,-85);ctx.quadraticCurveTo(-14,-92,-3,-93);ctx.quadraticCurveTo(-9,-85,-11,-78);ctx.quadraticCurveTo(-14,-80,-15,-85);},'rgba(255,250,218,.56)','rgba(255,250,218,0)',0.1);
+ if(winter){
+  const red=ctx.createLinearGradient(-20,-111,20,-91);red.addColorStop(0,'#F16A68');red.addColorStop(.5,'#C94048');red.addColorStop(1,'#9D263B');
+  shape(()=>{ctx.moveTo(-22,-100);ctx.quadraticCurveTo(-18,-119,-1,-120);ctx.quadraticCurveTo(18,-119,28,-102);ctx.lineTo(23,-97);ctx.quadraticCurveTo(11,-108,6,-101);ctx.lineTo(-22,-97);},red,'#A53445');
+  oval(28,-101,5.8,5.8,white,shade);
+  rect(-24,-103,48,8,4,white,shade);
+ }
+ ctx.restore();
+}
+
 // Softly sculpted corner snow, sparse edge flakes and a single fine, flowing light cable.
 export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
  ctx.save();
@@ -277,37 +353,7 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
  const topSnow=ctx.createLinearGradient(0,0,0,66);topSnow.addColorStop(0,'#FBFEFF');topSnow.addColorStop(.63,'#EAF5FF');topSnow.addColorStop(1,'#B7D4E9');
  ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(265,0);ctx.bezierCurveTo(180,18,150,35,118,43);ctx.bezierCurveTo(82,49,55,56,0,64);ctx.closePath();ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=topSnow;ctx.fill();ctx.restore();
  snow(225,62,true);
- const palette=['#FFD99A','#B2E3FF','#FFC0B4','#BCEBD0','#FFF2D7'];
- // Short decorative corner accents, never a continuous border.
- const wire=(points:{x:number;y:number}[])=>{
-  ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
-  for(let i=1;i<points.length-1;i++){const p=points[i],n=points[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}
-  ctx.lineTo(points[points.length-1].x,points[points.length-1].y);ctx.strokeStyle='rgba(113,155,150,.77)';ctx.lineWidth=2;ctx.stroke();
- };
- const accents=[{x:1068,y:12,angle:Math.PI/2}];
- const points=Array.from({length:13},(_,i)=>({x:i*15,y:12+9*Math.sin(i*.48)}));
- function bulb(x:number,y:number,i:number,angle:number){
-  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-  const c=palette[(i*3+Math.floor(i/4))%palette.length],r=3.5+(i%3)*.65;
-  ctx.strokeStyle='#89a8a4';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(0,-1);ctx.stroke();
-  ctx.fillStyle='#9bb7ad';ctx.fillRect(-2,-3,4,4);
-  const halo=ctx.createRadialGradient(0,4,0,0,4,15);halo.addColorStop(0,c+'88');halo.addColorStop(1,c+'00');ctx.fillStyle=halo;ctx.fillRect(-15,-11,30,30);
-  ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(0,5,r,r*1.35,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,.78)';ctx.beginPath();ctx.ellipse(-r*.25,3,1.1,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
- }
- for(const [index,accent] of accents.entries()){
-  ctx.save();ctx.translate(accent.x,accent.y);ctx.rotate(accent.angle);wire(points);
-  for(let i=1;i<points.length;i+=3){const p=points[i];bulb(p.x,p.y+4,i+index*2,.18*Math.sin(i));}ctx.restore();
- }
- // A small snowman on the lower-right snowbank.
- ctx.save();ctx.translate(1044,1050);
- ctx.fillStyle='rgba(87,130,161,.28)';ctx.beginPath();ctx.ellipse(0,21,23,5,0,0,Math.PI*2);ctx.fill();
- const ball=(x:number,y:number,r:number)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='#F8FCFF';ctx.fill();ctx.strokeStyle='#B8D9E9';ctx.lineWidth=1.5;ctx.stroke();};
- ball(0,0,20);ball(0,-29,15);
- ctx.fillStyle='#172C42';for(const eye of [-5,5]){ctx.beginPath();ctx.arc(eye,-33,1.8,0,Math.PI*2);ctx.fill();}
- ctx.fillStyle='#F49A46';ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(15,-25);ctx.lineTo(0,-23);ctx.closePath();ctx.fill();
- ctx.fillStyle='#D74747';ctx.fillRect(-13,-17,26,4);ctx.fillRect(7,-14,5,14);
- ctx.strokeStyle='#6C5340';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-16,-12);ctx.lineTo(-27,-22);ctx.moveTo(16,-12);ctx.lineTo(27,-22);ctx.stroke();ctx.restore();
+ renderCornerGarland(ctx);
  for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
  ctx.restore();
 }
@@ -682,7 +728,8 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
   const ctx=canvas.getContext('2d');
   if(ctx){ctx.save();ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.font='700 28px '+visualFontFamily(ctx);ctx.fillStyle='#D3E5F5';ctx.fillText((page+1)+'/'+count,1000,1010);ctx.restore();}
  }
- if(v.season==='winter'){const ctx=canvas.getContext('2d');if(ctx)renderWinterOverlay(ctx);}
+ if(v.season==='winter')renderWinterOverlay(renderCtx);
+ renderCornerCosmonaut(renderCtx,v.season==='winter');
  const right=v.template==='space-universal-v1'?1012:1000;
  region(renderCtx,'brand',v.template==='space-universal-v1'?68:80,977,810,50);
  if(images.logo){
