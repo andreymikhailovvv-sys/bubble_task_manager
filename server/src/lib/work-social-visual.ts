@@ -35,8 +35,9 @@ export function isSocialLogo(value:unknown):value is string{
  if(bytes.length<45||bytes.toString('base64')!==encoded||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||bytes.readUInt32BE(8)!==13||bytes.toString('ascii',12,16)!=='IHDR'||bytes.toString('ascii',bytes.length-8,bytes.length-4)!=='IEND')return false;
  const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);return w>0&&h>0&&w<=512&&h<=512;
 }
-export function socialBranding(raw:unknown){const v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:{};return {brand:typeof v.brand==='string'&&v.brand.length<=60?v.brand:'',logo:isSocialLogo(v.logo)?v.logo:''};}
-type CommonVisual={brand:string;season:'normal'|'winter';logo?:string};
+export function isSocialLogoScale(value:unknown):value is number{return typeof value==='number'&&Number.isInteger(value)&&value>=50&&value<=155;}
+export function socialBranding(raw:unknown){const v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:{};return {brand:typeof v.brand==='string'&&v.brand.length<=60?v.brand:'',logo:isSocialLogo(v.logo)?v.logo:'',...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{})};}
+type CommonVisual={brand:string;season:'normal'|'winter';logo?:string;logoScale?:number};
 export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;value:string;unit:string;caption:string};
 export type SpaceThreeVisual=CommonVisual&{template:typeof SPACE_THREE_TEMPLATE;title:string;detail1:string;detail2:string;detail3:string};
 export type SocialPhotoCrop={zoom:number;x:number;y:number};
@@ -76,8 +77,8 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
  };
  const optional=(key:string,max:number)=>v[key]===undefined?undefined:field(key,max);
  const brand=field('brand',60);
- if(brand===null||v.logo!==undefined&&v.logo!==''&&!isSocialLogo(v.logo))return null;
- const common={brand,season,...(typeof v.logo==='string'&&v.logo?{logo:v.logo}:{})} as CommonVisual;
+ if(brand===null||v.logo!==undefined&&v.logo!==''&&!isSocialLogo(v.logo)||v.logoScale!==undefined&&!isSocialLogoScale(v.logoScale))return null;
+ const common={brand,season,...(typeof v.logo==='string'&&v.logo?{logo:v.logo}:{}),...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{})} as CommonVisual;
  const cards:SocialCard[]=[];
  if(v.cards!==undefined){
   if((v.template!==BIRTHDAY_TEMPLATE&&v.template!==UNIVERSAL_TEMPLATE)||!Array.isArray(v.cards)||v.cards.length>19)return null;

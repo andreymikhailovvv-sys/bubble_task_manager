@@ -1,5 +1,14 @@
 import type {WorkSocialVisual,WorkSocialPhotoCrop,WorkSocialMarkerStyle,WorkSocialPassportIcon,WorkSocialGuessIcon} from './api';
 
+export const DEFAULT_VISUAL_LOGO_SCALE=140;
+export const MIN_VISUAL_LOGO_SCALE=50;
+export const MAX_VISUAL_LOGO_SCALE=155;
+export function isVisualLogoScale(value:unknown):value is number{return typeof value==='number'&&Number.isInteger(value)&&value>=MIN_VISUAL_LOGO_SCALE&&value<=MAX_VISUAL_LOGO_SCALE;}
+export function visualLogoSlot(scale=DEFAULT_VISUAL_LOGO_SCALE){
+ const factor=(isVisualLogoScale(scale)?scale:DEFAULT_VISUAL_LOGO_SCALE)/100;
+ const width=240*factor,height=103*factor;
+ return {x:1048-width,y:90-height/2,width,height};
+}
 export const spaceTemplate={id:'space-number-v1',rubric:'Космос в цифрах',width:1080,height:1080} as const;
 export const threeTemplate={id:'space-three-v1',rubric:'Три детали (архивный макет)',width:1080,height:1080} as const;
 export const detailsTemplate={id:'space-details-v1',rubric:'Интересные детали',width:1080,height:1080} as const;
@@ -55,7 +64,7 @@ export const defaultPhotoCrop:WorkSocialPhotoCrop={zoom:1,x:.5,y:.5};
 export function validPhotoCrop(v:WorkSocialPhotoCrop|undefined,maxZoom=2.5){return v===undefined||Boolean(v&&Number.isFinite(v.zoom)&&v.zoom>=1&&v.zoom<=maxZoom&&Number.isFinite(v.x)&&v.x>=0&&v.x<=1&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1);}
 export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  const field=(s:string,max:number,required=false)=>s.length<=max&&!/[\r\n\t]/.test(s)&&(!required||!!s.trim());
- if(v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
+ if(v.logoScale!==undefined&&!isVisualLogoScale(v.logoScale)||v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if('cards' in v&&v.cards&&(v.cards.length>19||!v.cards.every(c=>field(c.caption,300,!c.photo)&&validPhotoCrop(c.crop)&&(c.photo===undefined||isVisualPhoto(c.photo)))))return false;
  if(v.template==='space-question-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.question,180,true)&&v.slides.length>=1&&v.slides.length<=19&&v.slides.every(s=>guessIcons.some(k=>k.id===s.icon)&&field(s.text,300,true));
  if(v.template==='space-universal-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.title,90)&&field(v.caption,300,!v.photo&&!v.title.trim());
@@ -164,6 +173,11 @@ export function sharedVisualTextSize(values:readonly string[],width:number,heigh
 function sharedText(ctx:CanvasRenderingContext2D,values:readonly string[],width:number,height:number,start:number,weight=500){
  return sharedVisualTextSize(values,width,height,start,(text,size)=>{ctx.font=weight+' '+size+'px Arial, sans-serif';return ctx.measureText(text).width;});
 }
+function topAlignedText(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,height:number,size:number,weight=500){
+ const layout=passportTextLayout(value,width,height,size,(text,font)=>{ctx.font=weight+' '+font+'px Arial, sans-serif';return ctx.measureText(text).width;});
+ ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.textBaseline='top';
+ layout.lines.forEach((row,i)=>ctx.fillText(row,x,y+i*size*1.22,width));
+}
 function centeredText(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,height:number,start:number,weight=500,lockedSize?:number){
  const layout=passportTextLayout(value,width,height,start,(text,size)=>{ctx.font=weight+' '+size+'px Arial, sans-serif';return ctx.measureText(text).width;});
  const size=lockedSize??layout.size;
@@ -224,7 +238,10 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.bezierCurveTo(length*.87,depth*.04,length*.74,depth*.54,length*.58,depth*.33);ctx.bezierCurveTo(length*.4,depth*.06,length*.3,depth*.84,length*.12,depth*.68);ctx.quadraticCurveTo(depth*.3,depth*.9,0,depth);ctx.closePath();
   ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=g;ctx.fill();ctx.restore();
  };
- snow(240,48);snow(225,45,true);
+ // A deeper snow shelf keeps all the tree trunks inside the snow rather than over empty space.
+ const topSnow=ctx.createLinearGradient(0,0,0,66);topSnow.addColorStop(0,'#FBFEFF');topSnow.addColorStop(.63,'#EAF5FF');topSnow.addColorStop(1,'#B7D4E9');
+ ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(265,0);ctx.bezierCurveTo(180,18,150,35,118,43);ctx.bezierCurveTo(82,49,55,56,0,64);ctx.closePath();ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=topSnow;ctx.fill();ctx.restore();
+ snow(225,62,true);
  const palette=['#FFD99A','#B2E3FF','#FFC0B4','#BCEBD0','#FFF2D7'];
  // Short decorative corner accents, never a continuous border.
  const wire=(points:{x:number;y:number}[])=>{
@@ -248,7 +265,8 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   for(let i=1;i<points.length;i+=3){const p=points[i];bulb(p.x,p.y+4,i+index*2,.18*Math.sin(i));}ctx.restore();
  }
  // A small snowman on the lower-right snowbank.
- ctx.save();ctx.translate(972,1025);
+ ctx.save();ctx.translate(1044,1050);
+ ctx.fillStyle='rgba(87,130,161,.28)';ctx.beginPath();ctx.ellipse(0,21,23,5,0,0,Math.PI*2);ctx.fill();
  const ball=(x:number,y:number,r:number)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='#F8FCFF';ctx.fill();ctx.strokeStyle='#B8D9E9';ctx.lineWidth=1.5;ctx.stroke();};
  ball(0,0,20);ball(0,-29,15);
  ctx.fillStyle='#172C42';for(const eye of [-5,5]){ctx.beginPath();ctx.arc(eye,-33,1.8,0,Math.PI*2);ctx.fill();}
@@ -263,7 +281,7 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   for(const [bx,by,c] of ([[-8,-42,'#F5C96B'],[9,-28,'#F27370'],[-12,-16,'#B3E5FF'],[9,-13,'#FFD783']] as const)){ctx.beginPath();ctx.arc(bx,by,3,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
   ctx.fillStyle='#FFE7A0';ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?3:7;const px=Math.cos(a)*r,py=Math.sin(a)*r-65;if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);}ctx.closePath();ctx.fill();ctx.restore();
  };
- fir(75,55,.66);fir(126,46,.48);fir(176,35,.36);
+ fir(35,49,.62);fir(79,43,.52);fir(123,36,.40);
  for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
  ctx.restore();
 }
@@ -402,18 +420,20 @@ function renderPassport(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{tem
  const photo={x:birthday?right:left,y:170,width:half,height:540};
  drawPhoto(ctx,images.photo,photo,v.crop);photoLabel(ctx,v.title,photo,'title');
  const count=Math.max(1,v.items.length),height=(540-gap*(count-1))/count;
+ const compact=count>=5,iconSize=compact?43:48,headerH=Math.min(compact?42:49,Math.max(34,height*.39));
+ const labelSize=sharedText(ctx,v.items.map(item=>item.label||'Название'),half-iconSize-64,headerH,compact?24:27,700);
+ const valueSize=sharedText(ctx,v.items.map(item=>item.value||'Значение'),half-48,Math.max(20,height-headerH-35),compact?23:30,500);
  v.items.forEach((item,i)=>{const x=birthday?left:right,y=170+i*(height+gap),w=half;rounded(ctx,x,y,w,height);
   ctx.fillStyle='rgba(247,251,255,.91)';ctx.fill();ctx.strokeStyle='rgba(220,237,251,.72)';ctx.lineWidth=1.5;ctx.stroke();
-  const compact=count>=5,iconSize=compact?43:48,headerH=Math.min(compact?42:49,Math.max(34,height*.39));
   ctx.save();rounded(ctx,x+23,y+14,iconSize,iconSize);ctx.fillStyle='rgba(91,153,194,.13)';ctx.fill();ctx.restore();
   passportIcon(ctx,item.icon,x+23+iconSize/2,y+14+headerH/2,'#285575');
-  ctx.fillStyle='#285575';centeredText(ctx,item.label||'Название',x+iconSize+39,y+12,w-iconSize-64,headerH,compact?24:27,700);
+  ctx.fillStyle='#285575';centeredText(ctx,item.label||'Название',x+iconSize+39,y+12,w-iconSize-64,headerH,compact?24:27,700,labelSize);
   ctx.fillStyle='rgba(65,111,144,.2)';ctx.fillRect(x+23,y+16+headerH,w-46,1.5);
-  ctx.fillStyle='#18324B';centeredText(ctx,item.value||'Значение',x+24,y+headerH+23,w-48,Math.max(20,height-headerH-35),compact?23:30,500);
+  ctx.fillStyle='#18324B';centeredText(ctx,item.value||'Значение',x+24,y+headerH+23,w-48,Math.max(20,height-headerH-35),compact?23:30,500,valueSize);
  });
  const gapFacts=12,facts=v.facts.length,fw=(920-gapFacts*(facts-1))/Math.max(1,facts);
- const factSize=sharedText(ctx,v.facts,fw-48,130,28);
- v.facts.forEach((fact,i)=>{const x=80+i*(fw+gapFacts),y=730,h=210;card(ctx,x,y,fw,h);marker(ctx,x+35,y+36,i+1,18,'light');ctx.fillStyle='#FFFFFF';centeredText(ctx,fact||'Интересный факт',x+24,y+64,fw-48,h-80,28,500,factSize);});
+ const factSize=sharedText(ctx,v.facts.map(f=>f||'Интересный факт'),fw-48,130,28);
+ v.facts.forEach((fact,i)=>{const x=80+i*(fw+gapFacts),y=730,h=210;card(ctx,x,y,fw,h);marker(ctx,x+35,y+36,i+1,18,'light');ctx.fillStyle='#FFFFFF';topAlignedText(ctx,fact||'Интересный факт',x+24,y+64,fw-48,h-80,factSize);});
 }
 export function guessIcon(ctx:CanvasRenderingContext2D,id:WorkSocialGuessIcon,x:number,y:number){
  if(id==='none')return;
@@ -530,6 +550,45 @@ function storyPage(canvas:HTMLCanvasElement,brand:string,heading:string,caption:
   centeredText(ctx,caption||'Текст публикации',540,y+20,854,h-40,image?38:56,500,seriesSize);
  }
 }
+// The cover and subsequent pages deliberately have independent typography.
+const seriesTextWidth=792,seriesTextPaddingY=36;
+function seriesCaptionFrame(hasPhoto:boolean,cover:boolean){
+ return hasPhoto?{y:cover?636:706,height:cover?304:234}:{y:cover?170:280,height:cover?770:550};
+}
+function renderSeriesStory(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-universal-v1'|'space-birthday-v1'}>,images:VisualImages,page:number){
+ const universal=v.template==='space-universal-v1',cover=page===0;
+ canvas.width=canvas.height=1080;
+ const ctx=universal?canvas.getContext('2d'):photoBase(canvas,'',v.brand);
+ if(!ctx)throw Error('Не удалось создать изображение');
+ if(universal){
+  ctx.fillStyle='#162638';ctx.fillRect(0,0,1080,1080);
+  ctx.fillStyle='#A8BDCF';ctx.fillRect(68,965,944,1);
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';fit(ctx,v.brand.trim(),804,28,500);ctx.fillText(v.brand.trim(),68,1010,804);
+ }
+ const heading=universal?(cover?v.title:''):v.title;
+ if(heading.trim()){
+  const width=images.logo||v.logo?visualLogoSlot(v.logoScale).x-104:920;
+  ctx.fillStyle=universal?'#FFFFFF':'#A8D9EE';ctx.textAlign='left';
+  centeredText(ctx,heading,80,54,width,72,universal?48:35,700);
+ }
+ const next=v.cards?.[page-1],caption=next?.caption??(universal?v.caption:''),hasText=!!caption.trim();
+ const image=cover?images.photo:images['card'+(page-1)],hasPhoto=Boolean(image||(cover?v.photo:next?.photo));
+ const frame=seriesCaptionFrame(hasPhoto,cover);
+ if(hasPhoto){
+  const bottom=hasText?frame.y-16:940;
+  drawPhoto(ctx,image,{x:80,y:170,width:920,height:bottom-170},cover?v.crop:next?.crop);
+ }
+ if(hasText||(!hasPhoto&&!heading.trim())){
+  const padX=cover?33:64,padY=cover?24:seriesTextPaddingY;
+  const commonSize=cover?undefined:(v.cards??[]).reduce((size,c)=>{
+   if(!c.caption.trim()&&c.photo)return size;
+   const photo=!!c.photo,box=seriesCaptionFrame(photo,false);
+   return Math.min(size,sharedText(ctx,[c.caption||'Текст публикации'],seriesTextWidth,box.height-2*seriesTextPaddingY,photo?38:56));
+  },56);
+  card(ctx,80,frame.y,920,frame.height);ctx.fillStyle='#FFFFFF';ctx.textAlign='center';
+  centeredText(ctx,caption||'Текст публикации',540,frame.y+padY,920-2*padX,frame.height-2*padY,hasPhoto?38:56,500,commonSize);
+ }
+}
 function comparisonPage(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages,page:number){
  if(page===1||page===2){
   const then=page===1;
@@ -553,13 +612,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  const count=visualPageCount(v);
  page=Math.max(0,Math.min(page,count-1));
  if(v.template==='space-universal-v1'||(v.template==='space-birthday-v1'&&page>0)){
-  const next=v.cards?.[page-1],universal=v.template==='space-universal-v1';
-  const captions=[universal?v.caption:'',...(v.cards??[]).map(c=>c.caption)].filter(Boolean);
-  const hasImages=!!images.photo||Boolean(v.cards?.some((c,i)=>images['card'+i]));
-  const ctx=canvas.getContext('2d');
-  const commonSize=ctx?sharedText(ctx,captions,854,hasImages?194:510,hasImages?38:56):undefined;
-  storyPage(canvas,v.brand,universal?(page?'':v.title):v.title,next?.caption??(universal?v.caption:''),
-   page?images['card'+(page-1)]:images.photo,next?next.crop:v.crop,universal,!!images.logo,commonSize);
+  renderSeriesStory(canvas,v,images,page);
  }else if(v.template==='space-then-now-v1'&&page>0)comparisonPage(canvas,v,images,page);
  else if(v.template==='space-question-v1'){
   const ctx=photoBase(canvas,questionTemplate.rubric,v.brand);
@@ -596,8 +649,8 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  if(v.season==='winter'){const ctx=canvas.getContext('2d');if(ctx)renderWinterOverlay(ctx);}
  if(images.logo){
   const ctx=canvas.getContext('2d');if(ctx){
-   const logo=images.logo,margin=20,slot={x:820,y:margin,w:240,h:103};
-   const r=containedPhotoRect(logo.naturalWidth,logo.naturalHeight,slot.x,slot.y,slot.w,slot.h);
+   const logo=images.logo,slot=visualLogoSlot(v.logoScale);
+   const r=containedPhotoRect(logo.naturalWidth,logo.naturalHeight,slot.x,slot.y,slot.width,slot.height);
    ctx.drawImage(logo,r.x,r.y,r.width,r.height);
   }
  }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding} from '../src/lib/work-social-visual.js';
+import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding,isSocialLogoScale} from '../src/lib/work-social-visual.js';
 const visual={template:'space-number-v1',value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
 test('template requires explicit organization package and valid fields',()=>{
  assert.deepEqual(parseSocialVisual(visual,'space-v1'),{...visual,season:'normal'});
@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {visualPageCount,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload} from '../../client/src/lib/workSocialVisual.js';
+import {visualPageCount,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -341,4 +341,73 @@ test('universal heading is above the image, text-only pages omit it, question ov
  events.length=0;
  renderSpaceVisual(canvas,{template:'space-question-v1',photo:jpeg,brand:'',question:'Почему?',slides:[{icon:'none',text:'Ответ'}]},{photo});
  assert.ok(events.includes('photo')&&events.indexOf('Почему?')>events.indexOf('photo'));
+});
+
+test('logo scale is validated, saved with the visual and reusable in organization branding',()=>{
+ const input={...visual,template:'space-number-v1' as const,season:'normal' as const,logoScale:150};
+ assert.ok(validSpaceVisual(input));assert.deepEqual(parseSocialVisual(input,'space-v1'),input);
+ const packed=splitSocialVisual(input);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),input);
+ assert.equal(socialBranding({logoScale:150}).logoScale,150);
+ for(const bad of [49,156,100.5,'140',null,NaN]){
+  assert.equal(isSocialLogoScale(bad),false);
+  assert.equal(parseSocialVisual({...input,logoScale:bad},'space-v1'),null);
+  assert.equal(validSpaceVisual({...input,logoScale:bad as number}),false);
+  assert.equal(socialBranding({logoScale:bad}).logoScale,undefined);
+ }
+ assert.equal(visualLogoSlot().width,240*DEFAULT_VISUAL_LOGO_SCALE/100);
+ assert.ok(visualLogoSlot().width>240);
+ const max=visualLogoSlot(155);assert.ok(max.y>=0&&max.y+max.height<=170&&max.x+max.width<=1080);
+});
+
+function recordingCanvas(){
+ const labels:{text:string;x:number;y:number;font:string;baseline:string}[]=[];
+ const photos:{image:unknown;x:number;y:number;w:number;h:number}[]=[];
+ const ctx=new Proxy({
+  font:'500 30px Arial, sans-serif',textBaseline:'top',
+  createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),
+  measureText(s:string){return {width:s.length*Number(this.font.match(/([\d.]+)px/)?.[1]??30)*.53};},
+  fillText(s:string,x:number,y:number){labels.push({text:s,x,y,font:this.font,baseline:this.textBaseline});},
+  drawImage(image:unknown,x:number,y:number,w:number,h:number){photos.push({image,x,y,w,h});}
+ },{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
+ return {canvas:{getContext:()=>ctx} as unknown as HTMLCanvasElement,labels,photos};
+}
+test('passport and birthday characteristic values use one size and facts start directly below their numbers',()=>{
+ const items=[{icon:'info' as const,label:'Первый',value:'Кратко'},{icon:'info' as const,label:'Очень длинное название характеристики',value:'Объёмное описание содержит значительно больше слов и должно задавать размер шрифта'},{icon:'info' as const,label:'Третий',value:'Мало'}];
+ for(const template of ['space-passport-v1','space-birthday-v1'] as const){
+  const {canvas,labels}=recordingCanvas();
+  renderSpaceVisual(canvas,{template,brand:'',title:'Экспонат',photo:jpeg,items,facts:['Короткий факт','Обширный факт включает много слов, и потому занимает несколько строк на своей плашке','Третий факт']});
+  const first=(prefix:string)=>labels.find(l=>l.text.startsWith(prefix))!;
+  assert.equal(first('Кратко').font,first('Объёмное').font);assert.equal(first('Мало').font,first('Объёмное').font);
+  assert.equal(first('Первый').font,first('Очень длинное').font);assert.equal(first('Третий').font,first('Первый').font);
+  const facts=['Короткий факт','Обширный факт','Третий факт'].map(first);
+  assert.ok(facts.every(f=>f.y===794&&f.baseline==='top'&&f.font===facts[0].font));
+ }
+});
+test('universal cover header aligns with the logo and continuation captions share a smaller padded layout in both series',()=>{
+ const photo={naturalWidth:900,naturalHeight:400} as HTMLImageElement,logo={naturalWidth:240,naturalHeight:103} as HTMLImageElement;
+ const cards=[{caption:'Начало',photo:jpeg},{caption:'Продолжение '+('объёмный текст '.repeat(16)).trim(),photo:jpeg},{caption:'Конец'}];
+ const {canvas,labels,photos}=recordingCanvas();
+ const universal={template:'space-universal-v1' as const,brand:'',title:'Тема',caption:'Кратко',photo:jpeg,cards};
+ const images={photo,logo,card0:photo,card1:photo};
+ renderSpaceVisual(canvas,universal,images,0);
+ const header=labels.find(l=>l.text==='Тема')!,logoDraw=photos.find(p=>p.image===logo)!;
+ assert.equal(header.y,logoDraw.y+logoDraw.h/2);assert.ok(header.x<logoDraw.x);
+ const coverFont=labels.find(l=>l.text==='Кратко')!.font;
+ const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя',photo:jpeg,items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт'],cards};
+ for(const current of [universal,birthday]){
+  const fonts=cards.map((c,i)=>{labels.length=0;renderSpaceVisual(canvas,current,images,i+1);return labels.find(l=>l.text.startsWith(c.caption.split(' ')[0]))!.font;});
+  assert.equal(fonts[0],fonts[1]);assert.equal(fonts[1],fonts[2]);
+  assert.notEqual(fonts[0],coverFont);
+ }
+});
+
+test('winter decorations stay in the corner snowbanks and clear the page counter',()=>{
+ const {canvas}=recordingCanvas();
+ const ctx=canvas.getContext('2d')!,translations:{x:number;y:number}[]=[];
+ ctx.translate=(x,y)=>{translations.push({x,y});};
+ renderSpaceVisual(canvas,{template:'space-universal-v1',season:'winter',brand:'',title:'Тема',caption:'Текст',cards:[{caption:'Дальше'}]});
+ assert.ok(translations.some(p=>p.x>1027&&p.y>1040&&p.y+20<1080));
+ assert.ok(translations.some(p=>p.x===35&&p.y===49));
+ assert.ok(translations.some(p=>p.x===79&&p.y===43));
+ assert.ok(translations.some(p=>p.x===123&&p.y===36));
 });
