@@ -37,6 +37,27 @@ export function isSocialLogo(value:unknown):value is string{
 }
 export function isSocialLogoScale(value:unknown):value is number{return typeof value==='number'&&Number.isInteger(value)&&value>=50&&value<=155;}
 export function socialBranding(raw:unknown){const v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:{};return {brand:typeof v.brand==='string'&&v.brand.length<=60?v.brand:'',logo:isSocialLogo(v.logo)?v.logo:'',...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{})};}
+export const MAX_SOCIAL_FONT_BYTES=2*1024*1024;
+type SocialFont={name:string;data:string};
+export type SocialFonts={regular?:SocialFont;bold?:SocialFont};
+export function parseSocialFonts(raw:unknown):SocialFonts|null{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const result:SocialFonts={},object=raw as Record<string,unknown>;
+ if(Object.keys(object).some(key=>key!=='regular'&&key!=='bold'))return null;
+ for(const role of ['regular','bold'] as const){
+  if(object[role]===undefined)continue;
+  const item=object[role];if(!item||typeof item!=='object'||Array.isArray(item))return null;
+  const {name,data}=item as Record<string,unknown>;
+  if(typeof name!=='string'||!name.trim()||name.length>120||/[\x00-\x1f\x7f]/.test(name)||!/\.(ttf|otf|woff2?)$/i.test(name)||typeof data!=='string'||data.length>Math.ceil(MAX_SOCIAL_FONT_BYTES/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return null;
+  const buf=Buffer.from(data,'base64');if(buf.length<12||buf.length>MAX_SOCIAL_FONT_BYTES||buf.toString('base64')!==data)return null;
+  const tag=buf.toString('ascii',0,4),sfnt=buf.readUInt32BE(0)===0x00010000||tag==='OTTO';
+  if(sfnt){const n=buf.readUInt16BE(4);if(!n||12+n*16>buf.length)return null;}
+  else if(tag==='wOFF'||tag==='wOF2'){if(buf.length<(tag==='wOFF'?44:48)||buf.readUInt32BE(8)!==buf.length||!buf.readUInt16BE(12))return null;}
+  else return null;
+  result[role]={name,data};
+ }
+ return result;
+}
 type CommonVisual={brand:string;season:'normal'|'winter';logo?:string;logoScale?:number};
 export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;value:string;unit:string;caption:string};
 export type SpaceThreeVisual=CommonVisual&{template:typeof SPACE_THREE_TEMPLATE;title:string;detail1:string;detail2:string;detail3:string};
@@ -45,7 +66,7 @@ export type SocialMarkerStyle='dark'|'light';
 export type SocialPhotoDetail={x:number;y:number;markerX?:number;markerY?:number;name:string;caption:string};
 export type SpaceDetailsVisual=CommonVisual&{template:typeof DETAILS_TEMPLATE;photo:string;title?:string;details:SocialPhotoDetail[];crop?:SocialPhotoCrop;markerStyle?:SocialMarkerStyle};
 type SocialCard={photo?:string;crop?:SocialPhotoCrop;caption:string};
-export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;thenPhoto:string;nowPhoto:string;thenCrop?:SocialPhotoCrop;nowCrop?:SocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;thenYear?:string;nowYear?:string;changed:string;benefit:string;conclusions?:string[]};
+export type SpaceThenNowVisual=CommonVisual&{template:typeof THEN_NOW_TEMPLATE;thenPhoto:string;nowPhoto:string;thenCrop?:SocialPhotoCrop;nowCrop?:SocialPhotoCrop;thenCardCrop?:SocialPhotoCrop;nowCardCrop?:SocialPhotoCrop;thenTitle:string;nowTitle:string;thenCaption:string;nowCaption:string;thenYear?:string;nowYear?:string;changed:string;benefit:string;conclusions?:string[]};
 export type SocialArchiveCallout={text:string;x:number;y:number;targetX:number;targetY:number};
 export type SpaceArchiveVisual=CommonVisual&{template:typeof ARCHIVE_TEMPLATE;photo:string;crop?:SocialPhotoCrop;title:string;year:string;callouts:SocialArchiveCallout[];description:string};
 export type SocialPassportIcon=typeof PASSPORT_ICONS[number];
@@ -136,12 +157,13 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   const thenTitle=field('thenTitle',60,true),nowTitle=field('nowTitle',60,true),thenCaption=field('thenCaption',300),nowCaption=field('nowCaption',300),changed=field('changed',150,true),benefit=field('benefit',150,true);
   if(!isSocialPhoto(v.thenPhoto)||!isSocialPhoto(v.nowPhoto)||thenTitle===null||nowTitle===null||thenCaption===null||nowCaption===null||changed===null||benefit===null)return null;
   const thenCrop=v.thenCrop===undefined?undefined:parseSocialPhotoCrop(v.thenCrop),nowCrop=v.nowCrop===undefined?undefined:parseSocialPhotoCrop(v.nowCrop);
+  const thenCardCrop=v.thenCardCrop===undefined?undefined:parseSocialPhotoCrop(v.thenCardCrop),nowCardCrop=v.nowCardCrop===undefined?undefined:parseSocialPhotoCrop(v.nowCardCrop);
   const thenYear=optional('thenYear',16),nowYear=optional('nowYear',16);
-  if(thenCrop===null||nowCrop===null||thenYear===null||nowYear===null)return null;
+  if(thenCrop===null||nowCrop===null||thenCardCrop===null||nowCardCrop===null||thenYear===null||nowYear===null)return null;
   const conclusions=v.conclusions;
   if(conclusions!==undefined&&(!Array.isArray(conclusions)||!conclusions.length||conclusions.length>6||
    !conclusions.every(c=>typeof c==='string'&&c.trim()&&c.length<=150&&!/[\r\n\t]/.test(c))))return null;
-  return {template:THEN_NOW_TEMPLATE,...(Array.isArray(conclusions)?{conclusions:conclusions.map(c=>c.trim())}:{}),thenPhoto:v.thenPhoto,nowPhoto:v.nowPhoto,thenTitle,nowTitle,thenCaption,nowCaption,changed,benefit,...common,...(thenYear!==undefined?{thenYear}:{}),...(nowYear!==undefined?{nowYear}:{}),...(thenCrop?{thenCrop}:{}),...(nowCrop?{nowCrop}:{})};
+  return {template:THEN_NOW_TEMPLATE,...(Array.isArray(conclusions)?{conclusions:conclusions.map(c=>c.trim())}:{}),thenPhoto:v.thenPhoto,nowPhoto:v.nowPhoto,thenTitle,nowTitle,thenCaption,nowCaption,changed,benefit,...common,...(thenYear!==undefined?{thenYear}:{}),...(nowYear!==undefined?{nowYear}:{}),...(thenCrop?{thenCrop}:{}),...(nowCrop?{nowCrop}:{}),...(thenCardCrop?{thenCardCrop}:{}),...(nowCardCrop?{nowCardCrop}:{})};
  }
  if(v.template===ARCHIVE_TEMPLATE){
   const title=field('title',90,true),year=field('year',16,true),description=field('description',300,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
