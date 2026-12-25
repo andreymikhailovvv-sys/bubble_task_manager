@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding,isSocialLogoScale} from '../src/lib/work-social-visual.js';
+import {parseSocialVisual,socialRubricKey,normalizeSocialRubric,socialVisualBrand,socialTemplateFor,canonicalSocialRubric,splitSocialVisual,hydrateSocialVisual,isSocialPhoto,parseSocialPhotoCrop,isSocialLogo,socialBranding,isSocialLogoScale,parseSocialFonts} from '../src/lib/work-social-visual.js';
 const visual={template:'space-number-v1',value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
 test('template requires explicit organization package and valid fields',()=>{
  assert.deepEqual(parseSocialVisual(visual,'space-v1'),{...visual,season:'normal'});
@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {visualPageCount,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE} from '../../client/src/lib/workSocialVisual.js';
+import {visualPageCount,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE,alignedLogoRect,visualRegionAt,seriesTextPaddingY,applyVisualBranding,type VisualRegion} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -410,4 +410,54 @@ test('winter decorations stay in the corner snowbanks and clear the page counter
  assert.ok(translations.some(p=>p.x===35&&p.y===49));
  assert.ok(translations.some(p=>p.x===79&&p.y===43));
  assert.ok(translations.some(p=>p.x===123&&p.y===36));
+});
+
+test('font settings accept bounded font files and reject invalid payloads',()=>{
+ const fake=Buffer.alloc(64);fake.writeUInt32BE(0x00010000,0);fake.writeUInt16BE(1,4);
+ const font={name:'Brand.ttf',data:fake.toString('base64')};
+ assert.deepEqual(parseSocialFonts({regular:font,bold:font}),{regular:font,bold:font});
+ assert.deepEqual(parseSocialFonts({}),{});
+ assert.equal(parseSocialFonts({regular:{...font,name:'brand.svg'}}),null);
+ assert.equal(parseSocialFonts({regular:{...font,data:Buffer.alloc(64).toString('base64')}}),null);
+ assert.equal(parseSocialFonts({regular:{...font,data:'not base64'}}),null);
+ assert.equal(parseSocialFonts({regular:{...font,data:'A'.repeat(3*1024*1024)}}),null);
+ assert.equal(parseSocialFonts({unknown:font}),null);
+});
+test('visible logo right edge matches the footer for narrow and wide images',()=>{
+ for(const dimensions of [[50,90],[300,100],[512,512]])for(const right of [1000,1012]){
+  const rect=alignedLogoRect(dimensions[0],dimensions[1],140,right);
+  assert.equal(rect.x+rect.width,right);assert.equal(rect.y+rect.height/2,90);
+ }
+});
+test('continuation preview maps editable regions, the exported font is used for measuring and painting, and padding is vertical as well as horizontal',()=>{
+ const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
+ const v={template:'space-universal-v1' as const,brand:'Площадка',title:'Тема',caption:'Обложка',cards:[{caption:'Подпись второй карточки'}]};
+ renderSpaceVisual(canvas,v,{},1,{fontFamily:'WorkSocialCustomTest',regions});
+ assert.ok(!regions.some(r=>r.field==='title'));
+ const c=regions.find(r=>r.field==='caption')!;
+ assert.equal(visualRegionAt(regions,c.x+c.width/2,c.y+c.height/2)?.field,'caption');
+ const text=labels.find(l=>l.text.startsWith('Подпись'))!;
+ assert.match(text.font,/WorkSocialCustomTest/);
+ assert.ok(seriesTextPaddingY(false)>=60&&seriesTextPaddingY(true)>=40);
+ assert.ok(text.y>c.y+seriesTextPaddingY(false));
+ renderSpaceVisual(canvas,v,{},0);
+ assert.doesNotMatch(labels.at(-1)!.font,/WorkSocialCustomTest/);
+});
+test('comparison separate-page crops are validated and drawn independently from cover crops',()=>{
+ const v={template:'space-then-now-v1' as const,brand:'',season:'normal' as const,thenPhoto:jpeg,nowPhoto:jpeg,thenTitle:'А',nowTitle:'Б',thenCaption:'Раньше',nowCaption:'Сегодня',changed:'Первый',benefit:'Второй',thenCrop:{x:.5,y:.5,zoom:1},nowCrop:{x:.5,y:.5,zoom:1},thenCardCrop:{x:.1,y:.3,zoom:2},nowCardCrop:{x:.8,y:.7,zoom:2.5}};
+ assert.ok(validSpaceVisual(v));assert.deepEqual(parseSocialVisual(v,'space-v1'),v);
+ const packed=splitSocialVisual(v);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),v);
+ assert.equal(parseSocialVisual({...v,nowCardCrop:{x:1.2,y:.5,zoom:2}},'space-v1'),null);
+ const image={naturalWidth:800,naturalHeight:500} as HTMLImageElement,{canvas,photos}=recordingCanvas();
+ renderSpaceVisual(canvas,v,{thenPhoto:image,nowPhoto:image},1);const original=photos[0];photos.length=0;
+ renderSpaceVisual(canvas,{...v,thenCrop:{x:0,y:0,zoom:2.5}},{thenPhoto:image,nowPhoto:image},1);
+ assert.deepEqual(photos[0],original);
+});
+
+test('saved organization branding overrides old snapshots but legacy defaults do not erase them',()=>{
+ const v={...visual,template:'space-number-v1' as const,logo:'legacy',logoScale:120};
+ const defaults={brand:'Новая площадка',logo:'new-logo',logoScale:145,suggestion:'',logoConfigured:true};
+ assert.deepEqual(applyVisualBranding(v,defaults),{...v,brand:defaults.brand,logo:defaults.logo,logoScale:145});
+ assert.equal(applyVisualBranding(v,{...defaults,logo:''}).logo,undefined);
+ assert.equal(applyVisualBranding(v,{brand:'',logo:'',suggestion:''}),v);
 });

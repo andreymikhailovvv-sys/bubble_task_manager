@@ -157,3 +157,16 @@ test('birthday preview tracks the cover and every additional photo, including re
  assert.equal(visualImagesReady({...sources,card1:'replacement'},images),false);
  assert.equal(visualImagesReady({photo:'cover'},images),false);
 });
+
+test('visual selection follows a single active page and edit regions are separate from export',async()=>{
+ const read=(name:string)=>readFile(new URL('../../client/src/'+name,import.meta.url),'utf8');
+ const [editor,fields,brand,css]=await Promise.all(['WorkSocialVisualEditor.tsx','WorkSocialPhotoFields.tsx','WorkSocialBrandingFields.tsx','WorkSocial.css'].map(read));
+ assert.match(editor,/work-social-series-navigation/);assert.match(editor,/key=\{page\}/);
+ assert.match(editor,/ThenNowPhotoFields page=\{page\}/);assert.match(fields,/cardCrop/);
+ assert.match(editor,/work-social-region-highlight/);assert.match(editor,/visualRegionAt/);
+ assert.match(editor,/onFocusCapture=\{regionFromField\}/);
+ assert.match(editor,/headerActions=\{<button[^>]*className="work-create-close work-social-settings-button"/);
+ assert.match(brand,/Основной шрифт/);assert.match(brand,/Полужирный шрифт/);
+ assert.match(css,/pointer-events:none/);
+ assert.match(editor,/renderSpaceVisual\(target,value,loaded,index,\{fontFamily\}\)/);
+});
