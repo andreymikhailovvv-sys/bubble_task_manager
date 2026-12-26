@@ -555,8 +555,15 @@ async function refundAiCreditReservation(userId: string, reservation: AiCreditRe
   console.info('[AI] AI credits refunded', { requestId, userId, credits: reservation.cost });
 }
 
-async function withAiCreditReservation<T>(userId: string, model: string, operation: () => Promise<T>, options?: { requestId?: string; tracking?: AiCreditChargeTracking }): Promise<T> {
-  const reservation = await chargeAiCredits(userId, model, { deferCommit: true });
+async function withAiCreditReservation<T>(userId: string, model: string, operation: () => Promise<T>, options?: { requestId?: string; tracking?: AiCreditChargeTracking; windowMode?: AiCreditWindowMode; onEcoFallback?: () => void }): Promise<T> {
+  let reservation: AiCreditReservation;
+  try {
+    reservation = await chargeAiCredits(userId, model, { deferCommit: true, windowMode: options?.windowMode });
+  } catch (error) {
+    if (options?.windowMode !== 'standard' || !(error instanceof Error) || error.message !== 'Недостаточно AI кредитов') throw error;
+    options?.onEcoFallback?.();
+    reservation = await chargeAiCredits(userId, model, { deferCommit: true, windowMode: 'basic' });
+  }
   try {
     const result = await operation();
     await commitAiCreditReservation(userId, reservation, options?.tracking);
@@ -1410,7 +1417,7 @@ export const aiAssistantService = {
     const assistantError = assistantFeature ? featureAccessError(rank,assistantFeature) : null;
     if (assistantError) throw assistantError;
     const model = AI_CHAT_MODEL_NANO;
-    const ecoMode = await isLunaEcoMode(input.userId);
+    let ecoMode = await isLunaEcoMode(input.userId);
     const actionRequestId = input.requestId ?? randomUUID();
     const operation = async () => {
       const now = new Date();
@@ -1581,7 +1588,7 @@ export const aiAssistantService = {
       return { ...result, answer: appendMemoryCards(titled.answer,result.remembered), ...(suggestedChatTitle ? { suggestedChatTitle } : {}), diagnostics: { requestId: actionRequestId, context } };
     };
     if (isDynamicTextBillingEnabled(input.userId)) return operation();
-    const result = await withAiCreditReservation(input.userId, model, operation, { requestId: actionRequestId, tracking: { actionId: actionRequestId, feature: 'ai_chat', model } });
+    const result = await withAiCreditReservation(input.userId, model, operation, { requestId: actionRequestId, windowMode: ecoMode ? 'basic' : 'standard', onEcoFallback: () => { ecoMode = true; }, tracking: { actionId: actionRequestId, feature: 'ai_chat', model } });
     return {
       ...result,
       billing: {
@@ -3184,7 +3191,15 @@ export const aiAssistantService = {
       model: GENERAL_CHAT_MODEL,
       apiKey,
       payload,
-      legacyCharge: () => chargeAiCredits(input.userId, GENERAL_CHAT_MODEL, { tracking: { actionId: requestId, feature: 'general_assistant', model: GENERAL_CHAT_MODEL } }),
+      legacyCharge: async () => {
+        const tracking = { actionId: requestId, feature: 'general_assistant', model: GENERAL_CHAT_MODEL };
+        try { return await chargeAiCredits(input.userId, GENERAL_CHAT_MODEL, { tracking, windowMode: ecoMode ? 'basic' : 'standard' }); }
+        catch (error) {
+          if (ecoMode || !(error instanceof Error) || error.message !== 'Недостаточно AI кредитов') throw error;
+          payload.reasoning.effort = 'none';
+          return chargeAiCredits(input.userId, GENERAL_CHAT_MODEL, { tracking, windowMode: 'basic' });
+        }
+      },
       complete: async (responseJson) => {
     const rawAnswer = extractOutputText(responseJson);
     if (!rawAnswer) {
