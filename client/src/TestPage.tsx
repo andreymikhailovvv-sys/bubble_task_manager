@@ -1181,7 +1181,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{
       if(event.target===event.currentTarget)setCreditsOpen(false);
     }}><section className="tp-dialog tp-credits-dialog" role="dialog" aria-modal="true" aria-label="Баланс и подписки">
-      <header className="tp-limit-hero"><div><span className="tp-limit-eyebrow"><Sparkles size={14}/> Больше возможностей ИИ</span><h2>{creditTab==='stats'?(activeSubscription?'Лимиты ИИ':'Статистика расхода ИИ-кредитов'):'Подписки и кредиты'}</h2><p>{activeSubscription?'Недельный лимит обновляется автоматически.':'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ.'}</p></div>
+      <header className="tp-limit-hero"><div><span className="tp-limit-eyebrow"><Sparkles size={14}/> Больше возможностей ИИ</span><h2>{creditTab==='stats'?(activeSubscription?'Лимиты ИИ':'Статистика расхода ИИ-кредитов'):'Подписки и кредиты'}</h2><p>{activeSubscription?'':'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ.'}</p></div>
         <button type="button" onClick={()=>setCreditsOpen(false)} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-credits-body">
         {activeSubscription?<div className="tp-limit-panel"><SubscriptionLimitPanel limit={user?.subscriptionLimit}/>{!user?.subscriptionLimit&&<p>Загружаем данные лимита…</p>}</div>:<div className="tp-credit-balance"><Coins size={24}/><div><span>Доступно</span><strong>{formatCredits((user?.aiCreditsMilli??(user?.aiCredits??0)*1000)/1000)} кредитов</strong></div></div>}
