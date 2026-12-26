@@ -245,7 +245,7 @@ internal fun NativeAiCreditsDialog(
     }
     val limit = user?.subscriptionLimit
     fun usageLabel(value: Long): String = milliLabel(value) + " кр."
-    if(limitHelpOpen) AlertDialog(onDismissRequest={limitHelpOpen=false},title={Text("Недельный лимит")},text={Text("Когда недельный лимит закончится, ИИ продолжит работать в экономичном режиме в пределах доступного баланса. Для обычного режима пополните баланс или дождитесь обновления лимита.")},confirmButton={TextButton(onClick={limitHelpOpen=false}){Text("Понятно")}})
+    if(limitHelpOpen) AlertDialog(onDismissRequest={limitHelpOpen=false},title={Text("Недельный лимит")},text={Text("Когда лимит закончится, ИИ продолжит работать в экономичном режиме: ответы станут компактнее, а поиск в интернете и создание изображений будут недоступны. Для обычного режима пополните баланс или дождитесь обновления лимита. Если общий баланс исчерпан, пополните его для продолжения работы.")},confirmButton={TextButton(onClick={limitHelpOpen=false}){Text("Понятно")}})
     AccountFrame(dark,if(limit != null) "Лимит ИИ" else "AI-кредиты",Icons.Default.Paid,onClose){
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(if(dark)Color(0xFF29234F)else Color(0xFFF2EBFF))
