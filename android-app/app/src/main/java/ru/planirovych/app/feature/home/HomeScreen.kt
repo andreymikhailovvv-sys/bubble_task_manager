@@ -409,13 +409,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                         NativeHoldAction("Добавить событие",Icons.Default.Event){creationType=TaskType.EVENT},
                         NativeHoldAction("Добавить напоминание",Icons.Default.Notifications){creationType=TaskType.REMINDER},
                         NativeHoldAction("Добавить привычку",Icons.Default.AutoAwesome){createHabit=true},
-                        NativeHoldAction("Добавить заметку",Icons.Default.StickyNote2){createNote=true},
-                        NativeHoldAction("Открыть заметки",Icons.Default.StickyNote2){notesRequest++},
-                        NativeHoldAction("Создать чат с ИИ",Icons.Default.Forum){
-                            requestPersonalChat=true
-                            vm.loadGeneralAi(state.user?.id)
-                            pagerScope.launch{pagerState.animateScrollToPage(2)}
-                        }
+                        NativeHoldAction("Добавить заметку",Icons.Default.StickyNote2){createNote=true}
                     )
                 )
             }
@@ -1191,7 +1185,7 @@ private fun SettingsSheet(
                 count==0->"Выберите приложения"
                 else->"Включено · приложений $count"
             }
-            SettingsLink(Icons.Default.Notifications,"Задачи и события",
+            SettingsLink(Icons.Default.Notifications,"Автозапись задач",
                 state(options?.tasks==true,options?.taskApps?.size?:0),owner!=null){noticeSection=false}
             SettingsLink(Icons.Default.AccountBalanceWallet,"Автозапись финансов",
                 state(options?.finance==true,options?.financeApps?.size?:0),owner!=null){noticeSection=true}
