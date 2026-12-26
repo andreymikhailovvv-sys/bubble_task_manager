@@ -116,7 +116,7 @@ export function MailAssistantSettings({ onClose, trainingSection }: { onClose: (
       replyIntervalMinutes: account.replyIntervalMinutes,
       taskCreationWhen: account.taskCreationWhen, taskIntervalMinutes: account.taskIntervalMinutes,
       summaryIntervalMinutes: account.summaryIntervalMinutes, summaryInstructions: account.summaryInstructions,
-      monitorModel: account.monitorModel, dailyCreditLimitMilli: account.dailyCreditLimitMilli, dailyCreditLimitPercent: account.dailyCreditLimitPercent ?? null,
+      monitorModel: 'gpt-6-luna', dailyCreditLimitMilli: account.dailyCreditLimitMilli, dailyCreditLimitPercent: account.dailyCreditLimitPercent ?? null,
       notifyImportant: account.notifyImportant, instructions: account.instructions
     });
   };
@@ -345,17 +345,10 @@ export function MailAssistantSettings({ onClose, trainingSection }: { onClose: (
                   </details>
                   <details key={selected.id+'-general'} className="telegram-ai-settings-section telegram-ai-settings-section--general">
                     <summary className="telegram-ai-settings-section__header"><span className="telegram-ai-settings-section__number">4</span>
-                      <span className="telegram-ai-settings-section__header-copy"><span className="telegram-ai-settings-section__title">Общие параметры</span><span className="telegram-ai-settings-section__description">Модель ИИ, дневной предел кредитов и уведомления</span></span>
+                      <span className="telegram-ai-settings-section__header-copy"><span className="telegram-ai-settings-section__title">Общие параметры</span><span className="telegram-ai-settings-section__description">Дневной предел кредитов и уведомления</span></span>
                       <ChevronDown size={19} className="telegram-ai-settings-section__chevron"/>
                     </summary>
                     <div className="telegram-ai-settings-section__content">
-                      <label className="block text-sm font-semibold">Модель фонового мониторинга
-                        <p className="integration-menu__muted mt-1 text-xs font-normal">Используется для анализа писем, сводок, ответов и задач.</p>
-                        <select className="telegram-integrations-modal__input mt-2 w-full rounded-xl border px-3 py-2 font-normal"
-                          value={draft.monitorModel} onChange={e=>update('monitorModel',e.target.value as MailAccountSettings['monitorModel'])}>
-                          <option value="gpt-6-luna">GPT-6 Luna</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6.1-sol">GPT-6.1 Sol</option>
-                        </select>
-                      </label>
                       {dailyCap ? <AssistantPercentSlider cap={dailyCap} legacy={draft.dailyCreditLimitMilli} value={draft.dailyCreditLimitPercent} onChange={value=>update('dailyCreditLimitPercent',value)}/> : <CreditLimitSlider key={selected.id+'-credits'} value={draft.dailyCreditLimitMilli} onChange={value=>{update('dailyCreditLimitMilli',value);update('dailyCreditLimitPercent',null);}}/>}
                       <p className="integration-menu__muted text-xs">Лимит касается только этого ящика. Используются кредиты общего баланса Планировыча.</p>
                       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={draft.notifyImportant}
