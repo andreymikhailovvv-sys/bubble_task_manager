@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { TestPageFocusAttachments, focusAttachmentPayload } from './TestPageFocusAttachments';
 import { TestPageAttachmentPopover } from './TestPageAttachmentPopover';
 import { TestPageWindowPresence } from './TestPageWindowPresence';
-import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
+import { SubscriptionLimitPanel, SubscriptionWeeklyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type CSSProperties } from 'react';
 import {
   ArrowRight, BookOpenText, Check, CheckCircle2, ChevronRight, CircleHelp,
@@ -891,7 +891,7 @@ export default function TestPage() {
             </div>}
             <TestPageCalendarAdd global onCreate={kind=>{if(!user){setAuthMode('login');return;}if(kind==='TASK')setTestTaskDialog({});else setEventDialog({day:today,kind});}}/>
             {user && <button type="button" className="tp-settings-action" aria-label="Настройки" title="Настройки" onClick={() => {setSettingsSection('home');setSettingsOpen(true);}}><Settings size={17}/><span>Настройки</span></button>}
-            {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionDailyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
+            {user&&<button type="button" className="tp-top-credit" onClick={()=>void openCredits()}>{activeSubscription?<SubscriptionWeeklyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/><span>Кредиты: {formatCredits((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</span></>}</button>}
             {user?.registrationPending&&<button type="button" className="auth-register-button" onClick={()=>setRegistrationVerify(true)}>Подтвердить почту</button>}{(!user||user.isGuest) && <><button className="auth-login-button" type="button" title="Войти" onClick={() => setAuthMode('login')}><LogIn size={16}/> <span>Войти</span></button><button className="auth-register-button" type="button" title="Регистрация" onClick={() => setAuthMode('register')}><UserPlus size={16}/> <span>Регистрация</span></button></>}
             <button type="button" className="tp-top-theme" aria-label={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} title={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} onClick={()=>changeThemeMode(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button>
             <button type="button" aria-label="Интеграции" title="Интеграции" onClick={() => setIntegrationOpen(true)}><SlidersHorizontal size={16}/><span>Интеграции</span></button>
@@ -1181,7 +1181,7 @@ export default function TestPage() {
     <TestPageWindowPresence>{creditsOpen && <div className="tp-overlay tp-credits-overlay" onMouseDown={event=>{
       if(event.target===event.currentTarget)setCreditsOpen(false);
     }}><section className="tp-dialog tp-credits-dialog" role="dialog" aria-modal="true" aria-label="Баланс и подписки">
-      <header className="tp-limit-hero"><div><span className="tp-limit-eyebrow"><Sparkles size={14}/> Больше возможностей ИИ</span><h2>{creditTab==='stats'?(activeSubscription?'Лимиты ИИ':'Статистика расхода ИИ-кредитов'):'Подписки и кредиты'}</h2><p>{activeSubscription?'Дневной и недельный лимиты обновляются автоматически.':'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ.'}</p></div>
+      <header className="tp-limit-hero"><div><span className="tp-limit-eyebrow"><Sparkles size={14}/> Больше возможностей ИИ</span><h2>{creditTab==='stats'?(activeSubscription?'Лимиты ИИ':'Статистика расхода ИИ-кредитов'):'Подписки и кредиты'}</h2><p>{activeSubscription?'Недельный лимит обновляется автоматически.':'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ.'}</p></div>
         <button type="button" onClick={()=>setCreditsOpen(false)} aria-label="Закрыть"><X size={19}/></button></header>
       <div className="tp-dialog-content tp-credits-body">
         {activeSubscription?<div className="tp-limit-panel"><SubscriptionLimitPanel limit={user?.subscriptionLimit}/>{!user?.subscriptionLimit&&<p>Загружаем данные лимита…</p>}</div>:<div className="tp-credit-balance"><Coins size={24}/><div><span>Доступно</span><strong>{formatCredits((user?.aiCreditsMilli??(user?.aiCredits??0)*1000)/1000)} кредитов</strong></div></div>}

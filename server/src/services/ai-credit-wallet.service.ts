@@ -128,10 +128,10 @@ export async function getSubscriptionWindowSnapshot(userId: string, db: WalletDa
     if (!row) return null;
     const wallet = await refreshLockedWallet(tx, row, currentAiCreditsPeriod());
     const windows = isGuestAccount(wallet) ? null : await getSubscriptionWindowLimits(tx, wallet);
-    if (windows && windows.daily.remainingPercent <= 10 && windows.daily.settledRemainingPercent > 10) {
-      console.info('[AI wallet] daily availability constrained', {
+    if (windows && windows.weekly.remainingPercent <= 10 && windows.weekly.settledRemainingPercent > 10) {
+      console.info('[AI wallet] weekly availability constrained', {
         userId, period: wallet.aiCreditsPeriod, calculatedAt: windows.calculatedAt,
-        daily: windows.daily, weekly: windows.weekly, monthlyRemainingMilli: windows.monthlyRemainingMilli
+        weekly: windows.weekly, monthlyRemainingMilli: windows.monthlyRemainingMilli
       });
     }
     return { wallet, windows };
@@ -150,8 +150,8 @@ async function spendableWallet(tx: WalletTransaction, wallet: WalletRow, mode: A
   if (mode === 'basic') return wallet;
   const limits = await getSubscriptionWindowLimits(tx, wallet);
   if (!limits) return wallet;
-  if (mode === 'premium' && limits.daily.remainingMilli <= 0) return { aiIncludedCreditsMilli: 0, aiBonusCreditsMilli: 0, aiPurchasedCreditsMilli: 0 };
-  return { ...wallet, aiIncludedCreditsMilli: limits.daily.remainingMilli };
+  if (mode === 'premium' && limits.weekly.remainingMilli <= 0) return { aiIncludedCreditsMilli: 0, aiBonusCreditsMilli: 0, aiPurchasedCreditsMilli: 0 };
+  return { ...wallet, aiIncludedCreditsMilli: limits.weekly.remainingMilli };
 }
 
 export async function reserveAiCreditsMilli(userId: string, amountMilli: number, db: WalletDatabase = prisma, mode: AiCreditWindowMode = 'standard'): Promise<AiCreditReservation> {

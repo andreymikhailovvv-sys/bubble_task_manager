@@ -31,17 +31,14 @@ struct NativeCreditsSheet: View {
                         Text(session.account?.subscriptionLimit?.planName ?? "Баланс ИИ-кредитов")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text(session.account?.subscriptionLimit.map { $0.daily.map { "\($0.percent)%" } ?? "…" } ?? currentCredits.formatted(number))
+                        Text(session.account?.subscriptionLimit.map { $0.weekly.map { "\($0.percent)%" } ?? "…" } ?? currentCredits.formatted(number))
                             .font(.system(size: 41, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text(session.account?.subscriptionLimit == nil ? "Доступно кредитов" : "Осталось дневного лимита")
+                        Text(session.account?.subscriptionLimit == nil ? "Доступно кредитов" : "Осталось недельного лимита")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         if let limit = session.account?.subscriptionLimit {
-                            limitBar("Дневной лимит", window: limit.daily)
                             limitBar("Недельный лимит", window: limit.weekly)
-                            Text("Месячный лимит: использовано \(limit.usedPercent)% · до \(String(limit.expiresAt.prefix(10)))")
-                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity)
