@@ -64,29 +64,19 @@ export function MiniGeneralAiChatHeader({
           </span>
           <ChevronDown size={15} className="miniapp-ai-context-chevron" aria-hidden="true"/>
         </button>
-        <button type="button" className="miniapp-ai-context-control miniapp-ai-context-model-control"
-          onClick={() => toggle('models')} aria-haspopup="dialog" aria-expanded={picker === 'models'}
-          aria-label={'Выбрать модель ИИ. Сейчас: ' + currentModelLabel}>
-          <span className="miniapp-ai-context-model-dot" aria-hidden="true"/>
-          <span className="miniapp-ai-context-control-copy">
-            <span className="miniapp-ai-context-control-label">МОДЕЛЬ ИИ</span>
-            <span className="miniapp-ai-context-control-value">{currentModelLabel}</span>
-          </span>
-          <ChevronDown size={15} className="miniapp-ai-context-chevron" aria-hidden="true"/>
-        </button>
       </div>
     </header>
 
-    {picker && <div className="miniapp-ai-context-picker-layer">
+    {picker === 'chats' && <div className="miniapp-ai-context-picker-layer">
       <button type="button" className="miniapp-ai-context-picker-dismiss"
         aria-label="Закрыть список" onClick={() => onSetPicker(null)}/>
       <div ref={dialogRef} tabIndex={-1} className="miniapp-ai-context-picker"
         role="dialog" aria-modal="true"
-        aria-label={picker === 'chats' ? 'Выбор чата' : 'Выбор модели ИИ'}>
+        aria-label="Выбор чата">
         <div className="miniapp-ai-context-picker-heading">
           <div>
-            <h3>{picker === 'chats' ? 'Чаты' : 'Модель ИИ'}</h3>
-            <p>{picker === 'chats' ? 'Проект «' + (project?.title ?? 'Проект') + '»' : 'Для текущего разговора'}</p>
+            <h3>Чаты</h3>
+            <p>{'Проект «' + (project?.title ?? 'Проект') + '»'}</p>
           </div>
           <button type="button" className="miniapp-ai-context-picker-close"
             aria-label="Закрыть" onClick={() => onSetPicker(null)}>×</button>
@@ -114,14 +104,6 @@ export function MiniGeneralAiChatHeader({
               </div>}
             </div>;
           })}
-          {picker === 'models' && modelOptions.map(item =>
-            <button type="button" key={item.value} className="miniapp-ai-context-picker-option"
-              role="radio" aria-checked={model === item.value} onClick={() => onSelectModel(item.value)}>
-              <span className="miniapp-ai-context-option-symbol miniapp-ai-context-model-symbol"><Sparkles size={19}/></span>
-              <span className="miniapp-ai-context-option-copy"><span className="miniapp-ai-context-option-title">{item.label}</span></span>
-              {model === item.value && <Check size={20} className="miniapp-ai-context-selected-check"/>}
-            </button>
-          )}
         </div>
         {picker === 'chats' && canCreateChat && <button type="button" className="miniapp-ai-context-picker-create"
           onClick={onCreateChat}><Plus size={19}/> Создать новый чат</button>}
