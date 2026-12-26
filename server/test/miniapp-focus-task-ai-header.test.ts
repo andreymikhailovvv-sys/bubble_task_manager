@@ -50,7 +50,7 @@ test('completed subtasks toggle at bottom with count and preserve checked state 
   assert.match(mini, /filter\(task => task\.status === 'DONE'\)\.length/);
 });
 
-test('task AI uses general-style custom picker and monitoring mode without changing chat content', async () => {
+test('task AI keeps navigation and monitoring without a model selector', async () => {
   const [mini, taskHeader, generalHeader, css] = await Promise.all([
     read('../../client/src/MiniApp.tsx'),
     read('../../client/src/components/MiniTaskAiChatHeader.tsx'),
@@ -61,18 +61,14 @@ test('task AI uses general-style custom picker and monitoring mode without chang
   assert.match(ai, /<MiniTaskAiChatHeader/);
   assert.match(ai, /taskTitle=\{openedTask\.title\}/);
   assert.match(ai, /monitoringControl=\{taskMonitoringControl\}/);
-  assert.match(ai, /onSelectModel=\{\(model\) =>/);
   assert.doesNotMatch(ai.slice(0, ai.indexOf('miniapp-ai-chat-thread-wrap')), /<select/);
   assert.match(taskHeader, /miniapp-ai-context-main-row/);
   assert.match(generalHeader, /miniapp-ai-context-compact-row/);
   assert.match(taskHeader, /miniapp-ai-context-controls miniapp-task-ai-context-controls/);
-  assert.match(taskHeader, /Модель ИИ/);
+  assert.doesNotMatch(taskHeader, /Модель ИИ|modelPickerOpen|modelOptions\.map/);
+  assert.doesNotMatch(generalHeader, /toggle\('models'\)|modelOptions\.map/);
   assert.match(taskHeader, /Режим/);
   assert.match(taskHeader, /monitoringEnabled/);
-  assert.match(taskHeader, /modelOptions\.map/);
-  assert.match(taskHeader, /role="dialog" aria-modal="true"/);
-  assert.match(taskHeader, /role="radio" aria-checked=\{model === option\.value\}/);
-  assert.match(taskHeader, /disabled=\{monitoringEnabled\}/);
   assert.match(mini, /updateAiChatHeaderVisibility\(event\.currentTarget\.scrollTop, taskAiChatScrollTopRef, setIsTaskAiChatHeaderHidden\)/);
   assert.match(mini, /<MiniAiChatComposer/);
   assert.match(css, /\.miniapp-ai-chat-panel-task \.miniapp-task-ai-context-header/);
