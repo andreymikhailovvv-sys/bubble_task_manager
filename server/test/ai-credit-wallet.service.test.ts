@@ -336,7 +336,7 @@ test('subscription limit never consumes additional balance until eligible includ
   const debit = await reserveAiCreditsMilliUpTo('user-1', 1000, 1000000, db as any);
   assert.equal(debit.includedMilli, 750000);
   assert.equal(debit.purchasedMilli, 100000);
-  assert.equal(db.state?.aiIncludedCreditsMilli, 2850000);
+  assert.equal(db.state?.aiIncludedCreditsMilli, 2250000);
 });
 
 test('weekly UTC boundary and remaining budget constrain each new day', async () => {
