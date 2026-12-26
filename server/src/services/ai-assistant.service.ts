@@ -58,6 +58,7 @@ import {
   reserveAiCreditsMilliUpTo,
   retainActualAiCreditReservation,
   settleAiCreditReservation,
+  type AiCreditWindowMode,
   type AiCreditReservation as WalletReservation
 } from './ai-credit-wallet.service.js';
 
@@ -518,9 +519,9 @@ async function clampUserEfficiencyScore(userId: string, score: number) {
 type AiCreditReservation = WalletReservation & { cost: number };
 type AiCreditChargeTracking = { actionId: string; feature: string; model: string; requestId?: string; providerCallIndex?: number };
 
-async function chargeAiCredits(userId: string, model: string, options?: { deferCommit?: boolean; tracking?: AiCreditChargeTracking }): Promise<AiCreditReservation> {
+async function chargeAiCredits(userId: string, model: string, options?: { deferCommit?: boolean; tracking?: AiCreditChargeTracking; windowMode?: AiCreditWindowMode }): Promise<AiCreditReservation> {
   const cost = resolveModelCredits(model);
-  const walletReservation = await reserveAiCreditsMilli(userId, creditsToMilli(cost), undefined, modelCreditWindowMode(model));
+  const walletReservation = await reserveAiCreditsMilli(userId, creditsToMilli(cost), undefined, options?.windowMode ?? modelCreditWindowMode(model));
   const reservation = { ...walletReservation, cost };
   if (!options?.deferCommit) await commitAiCreditReservation(userId, reservation, options?.tracking);
   return reservation;
@@ -2341,7 +2342,7 @@ export const aiAssistantService = {
       });
     }
     if (monitoringEnabled) { const error = featureAccessError(subscriptionRank, 'monitoring'); if (error) throw error; }
-    const reasoningEffort: ReasoningEffort = ecoMode ? 'none' : 'medium';
+    let reasoningEffort: ReasoningEffort = ecoMode ? 'none' : 'medium';
     const modelCandidates = [AI_CHAT_MODEL_NANO];
 
     console.info('[AI] Starting OpenAI request', {
@@ -2360,9 +2361,16 @@ export const aiAssistantService = {
     let lastError: Error | null = null;
     const modelAttemptErrors: Array<{ model: string; status: number | 'exception' | 'empty_response'; message: string }> = [];
     const dynamicBilling = input.billingMode === 'dynamic';
-    const creditReservation = input.skipCreditsCharge || dynamicBilling
-      ? null
-      : await chargeAiCredits(input.userId, modelCandidates[0], { deferCommit: true });
+    let creditReservation: AiCreditReservation | null = null;
+    if (!input.skipCreditsCharge && !dynamicBilling) {
+      try {
+        creditReservation = await chargeAiCredits(input.userId, modelCandidates[0], { deferCommit: true, windowMode: ecoMode ? 'basic' : 'standard' });
+      } catch (error) {
+        if (ecoMode || !(error instanceof Error) || error.message !== 'Недостаточно AI кредитов') throw error;
+        reasoningEffort = 'none';
+        creditReservation = await chargeAiCredits(input.userId, modelCandidates[0], { deferCommit: true, windowMode: 'basic' });
+      }
+    }
 
     let providerCallIndex = 0;
     let inputTokensTotal=0,outputTokensTotal=0,traceToolCalls=0;
@@ -2431,7 +2439,7 @@ export const aiAssistantService = {
             providerInput.push({ role: 'system', content: 'Лимит получения дополнительных данных исчерпан. Сформируй лучший возможный финальный ответ на основе уже полученного контекста. Не запрашивай дополнительные tools.' });
           }
           const startedAt = Date.now();
-          const reasoning = supportsReasoningEffort(model) ? reasoningEffort : undefined;
+          let reasoning = supportsReasoningEffort(model) ? reasoningEffort : undefined;
           const preflightPayload = createTaskChatOpenAiPayload(model, providerInput, undefined, { reasoningEffort: reasoning, allowTools: !isForcedFinalRound, allowWebSearch, monitoringTools: monitoringEnabled, followupTools: followupToolsEnabled, forceWebSearch: forcedWebSearchRetry && allowWebSearch,forceImageTool: Boolean(numberedImageEdit) && modelProviderCallIndex === 0,pilotSelected:taskSelected,pilotExpanded:taskPilotExpanded,codeFallback:taskCodeFallback });
           let maxOutputTokens: number | undefined;
           let countedProviderInput: unknown = preflightPayload.input;
@@ -2458,7 +2466,13 @@ export const aiAssistantService = {
             if (inputTokens === null) throw new Error('AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight returned invalid usage');
             const minimum = calculateMaximumRequestCreditsMilli({ model, inputTokens, maxOutputTokens: TASK_CHAT_MIN_OUTPUT_TOKENS });
             const desired = calculateMaximumRequestCreditsMilli({ model, inputTokens, maxOutputTokens: TASK_CHAT_MAX_OUTPUT_TOKENS });
-            dynamicReservation = await reserveAiCreditsMilliUpTo(input.userId, minimum.totalCreditsMilli, desired.totalCreditsMilli, undefined, modelCreditWindowMode(model));
+            try {
+              dynamicReservation = await reserveAiCreditsMilliUpTo(input.userId, minimum.totalCreditsMilli, desired.totalCreditsMilli, undefined, reasoning === 'medium' ? 'standard' : modelCreditWindowMode(model));
+            } catch (error) {
+              if (reasoning !== 'medium' || !(error instanceof Error) || error.message !== 'Недостаточно AI кредитов') throw error;
+              reasoning = reasoningEffort = 'none';
+              dynamicReservation = await reserveAiCreditsMilliUpTo(input.userId, minimum.totalCreditsMilli, desired.totalCreditsMilli, undefined, 'basic');
+            }
             pendingDynamicReservation = dynamicReservation;
             maxOutputTokens = Math.min(TASK_CHAT_MAX_OUTPUT_TOKENS, calculateAffordableOutputTokens(model, inputTokens, dynamicReservation.totalMilli - desired.inputCreditsMilli));
             if (maxOutputTokens < TASK_CHAT_MIN_OUTPUT_TOKENS) throw new Error('Недостаточно AI кредитов');
@@ -3108,7 +3122,8 @@ export const aiAssistantService = {
     });
     const userTimeZone = input.userTimeZone || MOSCOW_TIMEZONE;
     const taskContext = formatGeneralTasksContext(tasks, userTimeZone);
-    const history = normalizeGeneralHistory(input.history);
+    const ecoMode = await isLunaEcoMode(input.userId);
+    const history = ecoMode ? normalizeGeneralHistory(input.history).slice(-12) : normalizeGeneralHistory(input.history);
     const now = new Date();
     const localNow = now.toLocaleString('ru-RU', { timeZone: userTimeZone });
     const systemPrompt = [
@@ -3154,7 +3169,7 @@ export const aiAssistantService = {
     const payload = {
       model: GENERAL_CHAT_MODEL,
       input: messages,
-      reasoning: { effort: await isLunaEcoMode(input.userId) ? 'none' as const : 'medium' as const }
+      reasoning: { effort: ecoMode ? 'none' as const : 'medium' as const }
     };
 
     return runTextWorkflow({
