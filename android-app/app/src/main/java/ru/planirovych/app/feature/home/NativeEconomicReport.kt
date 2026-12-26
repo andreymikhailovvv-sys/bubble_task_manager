@@ -100,7 +100,8 @@ internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int) {
 }
 
 @Composable
-internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, onOpenReport:(()->Unit)?=null) {
+internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, onOpenReport:(()->Unit)?=null,
+    snapshot:JsonObject?=null,onEditOperation:((JsonObject)->Unit)?=null,onDeleteOperation:((JsonObject)->Unit)?=null) {
     val selected=report.ecoObject(kind)
     val total=selected.ecoText("totalMinor").toBigIntegerOrNull() ?: BigInteger.ZERO
     val rows=selected.ecoItems("categories")
@@ -123,11 +124,6 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
             }
             if(preview && onOpenReport!=null) TextButton(onClick=onOpenReport,contentPadding=PaddingValues(horizontal=4.dp)) {
                 Text("Отчёт",color=colors.goldSoft,fontSize=12.sp)
-            }
-            if(preview) IconButton(onClick={expanded=!expanded}) {
-                Icon(if(expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    if(expanded) "Свернуть финансовый отчёт" else "Развернуть финансовый отчёт",
-                    tint=colors.goldSoft)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -175,17 +171,17 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
             Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth(),color=colors.gold)
         }
-        if(preview && !expanded) {
+        if(preview) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(13.dp)) {
                 EcoReportDonut(total,selection,colors,130.dp)
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Column(Modifier.weight(1f).height(130.dp),verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)) {
                     if(selection.isEmpty()) {
                         Text(if(busy) "Загрузка…" else "Категорий пока нет",
                             color=colors.muted,fontSize=12.sp)
                     }
-                    selection.forEach { (name,_,color) ->
+                    selection.take(4).forEach { (name,_,color) ->
                         Row(verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                             Box(Modifier.size(9.dp).clip(RoundedCornerShape(9.dp))
@@ -194,6 +190,7 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
                                 maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
+                    if(selection.size>4) Text("Ещё ${selection.size-4} · В отчёт",color=colors.goldSoft,fontSize=11.sp,maxLines=1)
                 }
             }
         } else {
@@ -232,7 +229,7 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
                     Text("${"%.1f".format(Locale.US,ratio*100)}%",color=colors.muted,
                         modifier=Modifier.fillMaxWidth(),fontSize=10.sp)
                 }
-                if(open) ReportOperations(api,colors,report.ecoText("start"),report.ecoText("end"),kind,name)
+                if(open && snapshot!=null && onEditOperation!=null && onDeleteOperation!=null) ReportOperations(api,colors,report.ecoText("start"),report.ecoText("end"),kind,name,snapshot,onEditOperation,onDeleteOperation)
             }
         }
         }
@@ -270,7 +267,8 @@ private fun EcoReportDonut(total:BigInteger,selection:List<Triple<String,BigInte
 }
 
 @Composable
-private fun ReportOperations(api:PlanirovychApi, colors:EcoColors, start:String, end:String, kind:String, name:String) {
+private fun ReportOperations(api:PlanirovychApi, colors:EcoColors, start:String, end:String, kind:String, name:String,
+    snapshot:JsonObject,onEdit:(JsonObject)->Unit,onDelete:(JsonObject)->Unit) {
     var rows by remember { mutableStateOf(emptyList<JsonObject>()) }
     var cursor by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(0) }
@@ -292,14 +290,13 @@ private fun ReportOperations(api:PlanirovychApi, colors:EcoColors, start:String,
     Column(Modifier.fillMaxWidth().background(colors.field,RoundedCornerShape(12.dp)).padding(10.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         rows.forEach { op ->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end=6.dp)) {
-                    Text(op.ecoText("title"),fontSize=13.sp,color=colors.text)
-                    Text(reportDate(op.ecoText("occurredAt"))+" · "+op.ecoText("accountName"),
-                        fontSize=11.sp,color=colors.muted)
-                }
-                Text((if(kind=="expense") "−" else "+")+ecoRubles(op.ecoText("amountMinor")),
-                    fontSize=12.sp,color=colors.text)
+            // The report endpoint returns a summary; the full operation is fetched
+            // by ID on edit so positions, account and date are never overwritten.
+            val display=kotlinx.serialization.json.JsonObject(op+mapOf(
+                "kind" to kotlinx.serialization.json.JsonPrimitive(kind.uppercase(Locale.ROOT)),
+                "category" to kotlinx.serialization.json.JsonPrimitive(name)))
+            EcoPanel(colors) {
+                EcoOperationRow(display,snapshot,colors,onEdit={_,_->onEdit(op)},onDelete={onDelete(op)},standalone=true)
             }
         }
         when {
