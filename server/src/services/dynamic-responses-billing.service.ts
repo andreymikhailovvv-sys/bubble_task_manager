@@ -205,7 +205,17 @@ export async function runDynamicResponsesCall(input: { userId: string; actionId:
   if (inputTokens === null) throw new Error('AI_DYNAMIC_PREFLIGHT_FAILED: OpenAI input token preflight returned invalid usage');
   const minimum = calculateMaximumRequestCreditsMilli({ model, inputTokens, maxOutputTokens: limits.min }).totalCreditsMilli;
   const desired = calculateMaximumRequestCreditsMilli({ model, inputTokens, maxOutputTokens: limits.max }).totalCreditsMilli;
-  const reservation = await reserveAiCreditsMilliUpTo(input.userId, minimum, desired, undefined, modelCreditWindowMode(model));
+  // A normal Luna request uses weekly or additional credits first. If that
+  // capacity cannot fund even the minimum, use Eco and the remaining wallet.
+  const normalLuna = model === 'gpt-6-luna' && (cleanPayload.reasoning as {effort?:string}|undefined)?.effort === 'medium';
+  let reservation: AiCreditReservation;
+  try {
+    reservation = await reserveAiCreditsMilliUpTo(input.userId, minimum, desired, undefined, normalLuna ? 'standard' : modelCreditWindowMode(model));
+  } catch (error) {
+    if (!normalLuna || !(error instanceof Error) || error.message !== 'Недостаточно AI кредитов') throw error;
+    cleanPayload.reasoning = { effort: 'none' };
+    reservation = await reserveAiCreditsMilliUpTo(input.userId, minimum, desired, undefined, 'basic');
+  }
   const inputCost = calculateMaximumRequestCreditsMilli({ model, inputTokens, maxOutputTokens: 0 }).inputCreditsMilli;
   const affordable = calculateAffordableOutputTokens(model, inputTokens, Math.max(0, reservation.totalMilli - inputCost));
   const maxOutputTokens = Math.max(limits.min, Math.min(limits.max, affordable));
