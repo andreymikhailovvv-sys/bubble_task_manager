@@ -169,6 +169,7 @@ internal fun NativeAiCreditsDialog(
     var catalog by remember{mutableStateOf<AiCreditCatalog?>(null)}
     var usage by remember{mutableStateOf<AiCreditUsage?>(null)}
     var usagePeriod by remember{mutableStateOf("month")}
+    var limitHelpOpen by remember{mutableStateOf(false)}
     var loadingCatalog by remember{mutableStateOf(true)}
     var loadingStats by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -243,7 +244,8 @@ internal fun NativeAiCreditsDialog(
             })
     }
     val limit = user?.subscriptionLimit
-    fun usageLabel(value: Long): String = limit?.allowanceMilli?.takeIf{it>0}?.let{ java.lang.String.format(java.util.Locale("ru"),"%.2f%%",value*100.0/it) } ?: milliLabel(value)
+    fun usageLabel(value: Long): String = milliLabel(value) + " кр."
+    if(limitHelpOpen) AlertDialog(onDismissRequest={limitHelpOpen=false},title={Text("Недельный лимит")},text={Text("Когда недельный лимит закончится, ИИ продолжит работать в экономичном режиме в пределах доступного баланса. Для обычного режима пополните баланс или дождитесь обновления лимита.")},confirmButton={TextButton(onClick={limitHelpOpen=false}){Text("Понятно")}})
     AccountFrame(dark,if(limit != null) "Лимит ИИ" else "AI-кредиты",Icons.Default.Paid,onClose){
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(if(dark)Color(0xFF29234F)else Color(0xFFF2EBFF))
@@ -260,10 +262,16 @@ internal fun NativeAiCreditsDialog(
                         val percent=window.remainingPercent.coerceIn(0,100)
                         val ink=if(percent>=70)Color(0xFF36B982) else if(percent>=30)Color(0xFFE6B84F) else Color(0xFFE36A79)
                         Spacer(Modifier.height(10.dp))
-                        Text("$title · осталось $percent%",color=fore(dark),fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                        Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            Text("$title · осталось $percent%",color=fore(dark),fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                            IconButton(onClick={limitHelpOpen=true},modifier=Modifier.size(28.dp)){
+                                Icon(Icons.Default.HelpOutline,"Что будет, когда закончится лимит?",tint=muted(dark),modifier=Modifier.size(18.dp))
+                            }
+                        }
                         Box(Modifier.fillMaxWidth().padding(vertical=6.dp).height(7.dp).clip(CircleShape).background(ink.copy(alpha=.15f))){
                             Box(Modifier.fillMaxWidth(percent/100f).fillMaxHeight().clip(CircleShape).background(ink))
                         }
+                        window.usedMilli?.let { used -> Text("Списано: "+milliLabel(used)+" из "+milliLabel(window.capMilli)+" кредитов",fontSize=11.sp,color=muted(dark)) }
                         Text("Обновление: "+runCatching{java.time.OffsetDateTime.parse(window.resetsAt).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm"))}.getOrDefault(window.resetsAt.take(10)),fontSize=11.sp,color=muted(dark))
                     }
                 }
