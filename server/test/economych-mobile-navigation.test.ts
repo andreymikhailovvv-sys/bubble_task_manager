@@ -199,7 +199,7 @@ test('native Economic overview tiles are compact and emphasize the leading categ
   assert.match(androidVersion,/versionName = "1\.0\.\d+"/);
 });
 
-test('Economic preview report follows accounts and starts collapsed on Android and Mini App',()=>{
+test('Economic preview report follows accounts, stays compact on Android and starts collapsed in Mini App',()=>{
   const overview=native.slice(native.indexOf('"overview" -> {'),native.indexOf('"report" -> {'));
   const accounts=overview.indexOf('EcoPanelHeader("Мои счета"');
   const reportPosition=overview.indexOf('summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"}');
@@ -400,14 +400,14 @@ test('Android finance overview opens all four iOS metric details with authoritat
   assert.match(detail,/accountType"\)=="CREDIT_CARD"/);
   assert.match(detail,/operations=\(operations\+filtered\)\.distinctBy/);
   assert.match(report,/Modifier\.clickable\(onClick=onOpenReport\)/);
-  assert.match(report,/if\(preview\) IconButton\(onClick=\{expanded=!expanded\}\)/);
+  assert.match(report,/selection\.take\(4\)/);
 });
 
 test('Android report loading stays outside recycled list items and has stable effect keys',()=>{
-  const billing=native.indexOf('summaryReport.LoadReport(api,revision)');
+  const billing=native.indexOf('summaryReport.LoadReport(api,revision');
   assert.ok(billing>=0 && billing<native.indexOf('LazyColumn('));
-  assert.ok(native.includes('fullReport.LoadReport(api,revision)'));
-  assert.ok(report.includes('LaunchedEffect(this,revision,query)'));
+  assert.ok(native.includes('fullReport.LoadReport(api,revision'));
+  assert.ok(report.includes('LaunchedEffect(this,revision,query'));
   assert.doesNotMatch(report,/LaunchedEffect\(api,/);
   assert.ok(report.includes('if(loadedQuery!=query){report=null;loadedQuery=null}'));
   assert.ok(native.includes('PullToRefreshBox(isRefreshing=pulling'));
