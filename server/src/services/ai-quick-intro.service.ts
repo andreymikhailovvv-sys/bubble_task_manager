@@ -14,8 +14,8 @@ export type IntroRequest = (input: IntroInput) => Promise<void>;
 const MAX_INTRO_CHARACTERS = 160;
 const INTRO_FALLBACK_TEXT = 'Работаю над вашим запросом..';
 const DEFAULT_INTRO_DEADLINE_MS = 5000;
-const INTRO_MODEL = process.env.OPENAI_AI_INTRO_MODEL?.trim() || 'gpt-5-nano';
-const INTRO_BACKUP_MODEL = 'gpt-5-mini';
+const INTRO_MODEL = 'gpt-6-luna';
+const INTRO_BACKUP_MODEL = 'gpt-6-luna';
 
 /** Optional fast-model refinement. Never charged to the user's wallet. */
 async function requestShortIntro({ question, context, onText, signal }: IntroInput): Promise<void> {
@@ -50,8 +50,7 @@ async function requestShortIntro({ question, context, onText, signal }: IntroInp
         signal,
         body: JSON.stringify({
           ...payload, model,
-          ...(['gpt-5-nano', 'gpt-5-mini'].includes(model)
-            ? { reasoning: { effort: 'minimal' } } : {})
+          reasoning: { effort: 'none' }
         })
       }, { requestId: 'quick-intro:' + randomUUID(), model });
       if (!response.ok) {
