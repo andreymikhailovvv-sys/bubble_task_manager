@@ -194,6 +194,7 @@ object AndroidNotificationDelivery {
             else if(finance)content.substringBefore(" · ")+" · Подтвердите"
             else if(plannerProposal)content.substringBefore(". Подтвердите в чате.")
             else if(autoNotice)content.substringBefore(". Применено автоматически.").substringBefore(". Часть изменений применена.")
+            else if(eventKey?.startsWith("subscription-welcome:")==true) "Подписка активирована"
             else if(monitoring)lines[0].trim() else "Планировыч"
         val displayContent=content+listOfNotNull(spec.status,spec.preview).joinToString("\n",prefix=if(spec.status!=null||spec.preview!=null)"\n\n" else "")
         val contextLine=when {
@@ -277,7 +278,7 @@ object AndroidNotificationDelivery {
             // with historical events, which may go back days or weeks.
             if(!firstSync && canNotify(context)){
                 createChannel(context)
-                fresh.filter{it.readAt==null}.forEach{entry->
+                fresh.filter{it.readAt==null || it.eventKey?.startsWith("subscription-welcome:")==true}.forEach{entry->
                     publish(context,account,entry.id,entry.content,
                         entry.taskId,entry.eventKey,entry.androidActions)
                 }
