@@ -544,6 +544,10 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                         "Автомониторинг задачи включён"
                         else "Автомониторинг задачи выключен",
                         color=c.secondary,fontSize=12.sp)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text("Автомониторинг",Modifier.weight(1f),color=c.text,fontSize=13.sp)
+                        Switch(checked=task.aiMonitoringEnabled,onCheckedChange={changeMonitoring(it)},enabled=canMonitor&&!home.taskBusy)
+                    }
                     if(monitoringStatuses.isEmpty())Text("Пока нет статусов.",
                         color=c.secondary,fontSize=12.sp)
                     monitoringStatuses.forEach{status->
