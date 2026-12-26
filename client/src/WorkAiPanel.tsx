@@ -2,7 +2,6 @@ import WorkCreateDialog from './WorkCreateDialog';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Bot, Send, RefreshCw, Radar, Plus, X, Wallet, Search, Maximize2, Minimize2, SendHorizontal, Loader2, Check, Copy, ChevronDown} from 'lucide-react';
-import {AiModelChip} from './components/AiModelChip';
 import {AutoGrowingTextarea} from './components/AutoGrowingTextarea';
 import {TaskAiEmptyState} from './components/TaskAiEmptyState';
 import {AiProgress} from './components/AiProgress';
