@@ -8,7 +8,7 @@ import { openAiFetch } from '../lib/openai-fetch.js';
 import { readOpenAiResponsesStreamWithRecovery, retrieveOpenAiResponse } from './openai-responses-stream.service.js';
 import { settleCompanyCredits, reserveCompanyCredits, getCompanyCreditSnapshot } from './work-ai-wallet.service.js';
 
-const MODEL='gpt-6.1-terra';
+const MODEL='gpt-6-luna';
 const MAX_OUTPUT_TOKENS=4200;
 export const MAX_WORK_AI_QUESTION=3000;
 const safeText=(value:unknown,max:number)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -41,7 +41,7 @@ export async function askCompanyAi(input:{
   });
   if(!org)throw new Error('Организация не найдена');
   if(!workChatEnabled(org))throw new Error('Модуль ИИ отключён');
-  const selected=org.aiModel||MODEL;
+  const selected=MODEL;
   if(!['gpt-6-luna','gpt-6.1-terra','gpt-6.1-sol'].includes(selected))
     throw new Error('Модель ИИ организации не поддерживается');
   const task=taskId?await prisma.organizationWorkTask.findFirst({
@@ -106,7 +106,7 @@ export async function askCompanyAi(input:{
       ...recent.reverse().map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.content.slice(0,2000)})),
       {role:'user',content:question}
     ],
-    ...(selected==='gpt-6.1-terra'?{reasoning:{effort:'none'}}:{})
+    reasoning:{effort:'medium'}
   };
   const serialized=JSON.stringify({...payload,stream:true});
   // Conservative byte ceiling covers every token in the encoded payload plus
