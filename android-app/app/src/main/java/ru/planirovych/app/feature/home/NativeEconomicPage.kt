@@ -17,9 +17,9 @@ import androidx.compose.ui.unit.dp
  * JavaScript bridge or duplicated financial calculations.
  */
 @Composable
-fun NativeEconomicPage(userId: String?, dark: Boolean, active: Boolean = true,
+fun NativeEconomicPage(userId: String?, dark: Boolean, active: Boolean = true, offline:Boolean=false,
     onQuickVoice:()->Unit={},voiceAwaiting:Boolean=false,notificationLoanId:String?=null,notificationRequestId:Int=0) {
-    EconomicComposePage(userId=userId, dark=dark, active=active,
+    EconomicComposePage(userId=userId, dark=dark, active=active,offline=offline,
         onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId)
 }
 
