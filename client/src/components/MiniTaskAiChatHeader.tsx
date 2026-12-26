@@ -32,7 +32,7 @@ export function MiniTaskAiChatHeader({
         <button type="button" className="miniapp-ai-context-icon-button"
           aria-label="Закрыть диалог с ИИ и вернуться к задаче" onClick={onClose}><X size={21}/></button>
       </div>
-      <div className="miniapp-ai-context-controls miniapp-task-ai-context-controls">
+      <div className="miniapp-ai-context-controls miniapp-task-ai-context-controls" style={{gridTemplateColumns:"minmax(0, 1fr)"}}>
         <div className="miniapp-ai-context-control miniapp-task-ai-monitor-control">
           <span className="miniapp-ai-context-control-copy">
             <span className="miniapp-ai-context-control-label">Режим</span>
