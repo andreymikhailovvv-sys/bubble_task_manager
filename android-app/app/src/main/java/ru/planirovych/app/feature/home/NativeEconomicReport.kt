@@ -68,13 +68,13 @@ private fun ReportDatePicker(label:String,date:String,colors:EcoColors,onChange:
 internal class EcoReportState(val preview:Boolean) {
     var period by mutableStateOf("month")
     var kind by mutableStateOf("expense")
-    var expanded by mutableStateOf(!preview)
     var offset by mutableIntStateOf(0)
     var start by mutableStateOf(LocalDate.now().withDayOfMonth(1).toString())
     var end by mutableStateOf(LocalDate.now().toString())
     var report by mutableStateOf<JsonObject?>(null)
     var busy by mutableStateOf(true)
     var error by mutableStateOf("")
+    var loadedFromCache=false
     var loadedRevision=-1
     var loadedQuery:List<String>?=null
 }
@@ -83,15 +83,16 @@ internal class EcoReportState(val preview:Boolean) {
 internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int,cache:EconomicOfflineCache?=null,offline:Boolean=false) {
     val query=listOf(period,offset.toString(),if(period=="custom")start else "",if(period=="custom")end else "")
     LaunchedEffect(this,revision,query,offline) {
-        if(loadedRevision==revision && loadedQuery==query && error.isEmpty() && !offline)return@LaunchedEffect
+        if(loadedRevision==revision && loadedQuery==query && error.isEmpty() && !offline && !loadedFromCache)return@LaunchedEffect
         if(loadedQuery!=query){report=null;loadedQuery=null}
         busy=true
         error=""
         try {
             val fetch:suspend ()->JsonObject={api.economicReport(period,offset,
                 start.takeIf{period=="custom"},end.takeIf{period=="custom"})}
-            val result=if(cache!=null)cache.load(EconomicOfflineCache.key("report",*query.toTypedArray()),offline,fetch=fetch).value else fetch()
-            report=result
+            val result=if(cache!=null)cache.load(EconomicOfflineCache.key("report",*query.toTypedArray()),offline,fetch=fetch) else EconomicOfflineCache.Result(fetch(),false,System.currentTimeMillis())
+            report=result.value
+            loadedFromCache=result.cached
             loadedQuery=query
             loadedRevision=revision
         } catch(cancel:kotlinx.coroutines.CancellationException) { throw cancel }
@@ -166,7 +167,7 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
                 }
             }
         }
-        if(error.isNotBlank()){
+        if(error.isNotBlank() && !preview){
             Spacer(Modifier.height(9.dp))
             Text(error,color=Color(0xFFE99D75),fontSize=12.sp)
         }
@@ -181,7 +182,7 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
                 EcoReportDonut(total,selection,colors,130.dp)
                 Column(Modifier.weight(1f).height(130.dp),verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)) {
                     if(selection.isEmpty()) {
-                        Text(if(busy) "Загрузка…" else "Категорий пока нет",
+                        Text(if(busy) "Загрузка…" else if(error.isNotBlank()) "Отчёт недоступен" else "Категорий пока нет",
                             color=colors.muted,fontSize=12.sp)
                     }
                     selection.take(4).forEach { (name,_,color) ->
