@@ -148,12 +148,6 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
     }}
   />;
   if(personalFocus){
-    const modelAvailable=credits&&(['gpt-6-luna','gpt-6.1-terra','gpt-6.1-sol'].includes(credits.aiModel));
-    const modelControl=(extraClass='')=>modelAvailable?<AiModelChip
-      className={extraClass} value={credits.aiModel as AiChatModel}
-      ariaLabel="Выбрать модель ИИ для корпоративной задачи"
-      disabled={!canSetModel||monitoring}
-      onChange={model=>{void api.workAiSetModel(organizationId,model).then(()=>load()).catch(e=>setError(errText(e)));}}/>:null;
     const monitoringPill=<button type="button" disabled={monitorBusy||!canManage}
       title={canManage?'Включить или выключить автомониторинг':'Управление доступно руководителю'}
       className={`work-focus-monitor-pill ${monitoring?'enabled':''}`}
@@ -230,7 +224,6 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
       </div>
       {showTriggers&&triggers}
       <div className="focused-task-ai-thread-region relative mb-2 min-h-0 flex-1">
-        {modelControl('absolute left-1/2 top-0 z-20 -translate-x-1/2')}
         <div className="chat-thread focused-task-ai-thread-through h-full min-h-0 space-y-2 overflow-y-auto rounded-xl p-3 pt-12">
           {messageList()}
         </div>
@@ -252,7 +245,6 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
               <button type="button" title="Закрыть" onClick={()=>{setFocusExpanded(false);onCloseFocus?.();}} className="focused-task-ai-icon-button"><X size={15}/></button>
             </div>
           </div>
-          {modelControl('absolute left-1/2 top-[4.5rem] z-20 -translate-x-1/2')}
           <div className="chat-thread focused-task-ai-thread-through min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl p-4 pt-12">
             {messageList(true)}
           </div>
@@ -268,11 +260,6 @@ export default function WorkAiPanel({organizationId,taskId,canManage,canSetModel
         {credits&&<div className="work-ai-dispatcher-wallet" title="Баланс организации. Точный баланс учитывается сервером" aria-label="Баланс организации">
           <Wallet size={16}/><span>{Math.floor(credits.aiCreditsMilli/1000).toLocaleString('ru-RU')} кр.</span>
         </div>}
-        {credits&&<label className="work-ai-dispatcher-model" aria-label="Выбранная модель ИИ">
-          <select value={credits.aiModel} disabled={!canSetModel||busy} onChange={e=>{
-            void api.workAiSetModel(organizationId,e.target.value).then(()=>load()).catch(err=>setError(errText(err)));
-          }}>{models.map(([id,title])=><option value={id} key={id}>{title}</option>)}</select>
-        </label>}
         <button type="button" title="Обновить историю" aria-label="Обновить историю" disabled={busy}
           onClick={()=>void load().catch(e=>setError(errText(e)))}><RefreshCw size={16}/></button>
       </div>
