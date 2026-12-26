@@ -950,7 +950,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const [subscriptionPlansError, setSubscriptionPlansError] = useState(false);
   const activeSubscription = Boolean(currentUser?.subscriptionExpiresAt &&
     new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now());
-  const professionalModelSelection=currentUser?.professionalAiModelSelection===true&&currentUser?.plannerWorkspaceMode==='professional';
+  const professionalModelSelection = false;
   const shortLimitExhausted = activeSubscription && currentUser?.subscriptionLimit?.weekly?.remainingMilli === 0;
   const subscriptionUserId = currentUser?.id;
   useEffect(() => {
@@ -7778,7 +7778,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               <button className="absolute right-4 top-4 rounded-full p-2 text-muted transition hover:bg-white/10" onClick={() => setIsSubscriptionModalOpen(false)} aria-label="Закрыть окно подписки"><X size={18} /></button>
               <div className="subscription-eyebrow inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium"><Sparkles size={14} /> Больше возможностей ИИ</div>
               <h2 className="mt-3 max-w-2xl text-2xl font-bold text-primary">{creditModalView === 'statistics' ? (activeSubscription ? 'Лимиты ИИ' : 'Статистика расхода AI-кредитов') : 'Выберите подписку'}</h2>
-              <p className="mt-2 max-w-2xl text-sm text-muted">{creditModalView === 'statistics' ? (activeSubscription ? 'Недельный лимит обновляется автоматически.' : 'Посмотрите расход за день, неделю и 30 дней, а также разбивку по моделям и ИИ-инструментам.') : 'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ. Это не фиксированное число запросов.'}</p>
+              <p className="mt-2 max-w-2xl text-sm text-muted">{creditModalView === 'statistics' ? (activeSubscription ? '' : 'Посмотрите расход за день, неделю и 30 дней, а также разбивку по моделям и ИИ-инструментам.') : 'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ. Это не фиксированное число запросов.'}</p>
               {activeSubscription && (<SubscriptionLimitPanel limit={currentUser?.subscriptionLimit}/>)}
                <div className="credit-view-toggle mt-4 inline-flex rounded-xl border p-1">
                 <button type="button" className={`credit-view-toggle-button rounded-lg px-3 py-1.5 text-sm font-semibold ${creditModalView === 'purchase' ? 'is-active is-purchase' : ''}`} onClick={() => setCreditModalView('purchase')}>Пополнить</button>
