@@ -2571,6 +2571,11 @@ export const aiAssistantService = {
               providerInput.push(item as OpenAiFunctionCall);
           }
           for (const call of toolCalls.slice(0, 1)) {
+            if (reasoningEffort === 'none' && call.name === 'generate_image') {
+              toolCallsExecuted += 1;
+              providerInput.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify({ok:false,code:'WEEKLY_LIMIT_EXHAUSTED',message:'Создание изображений недоступно в экономичном режиме. Пополните баланс или дождитесь обновления лимита.'})});
+              continue;
+            }
             const feature = premiumToolFeature(call.name);
             const unavailable = feature ? featureAccessError(subscriptionRank, feature) : null;
             if (unavailable) {
