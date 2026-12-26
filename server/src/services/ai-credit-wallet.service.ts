@@ -140,6 +140,13 @@ export async function getSubscriptionWindowSnapshot(userId: string, db: WalletDa
 
 // The real wallet is never truncated: only the included amount eligible for
 // this reservation is limited. Bonus and purchased credits remain available.
+// Additional balance restores the normal mode; reservations do not trigger a permanent downgrade.
+export async function isLunaEcoMode(userId: string, db: WalletDatabase = prisma): Promise<boolean> {
+  const snapshot = await getSubscriptionWindowSnapshot(userId, db);
+  return Boolean(snapshot?.windows && snapshot.windows.weekly.remainingMilli <= 0 &&
+    snapshot.wallet.aiBonusCreditsMilli + snapshot.wallet.aiPurchasedCreditsMilli <= 0);
+}
+
 export type AiCreditWindowMode = 'standard' | 'basic' | 'premium';
 // Only explicit, server-selected inexpensive models can spend from the monthly
 // balance after a short window expires. Unknown models fail closed.
@@ -150,7 +157,6 @@ async function spendableWallet(tx: WalletTransaction, wallet: WalletRow, mode: A
   if (mode === 'basic') return wallet;
   const limits = await getSubscriptionWindowLimits(tx, wallet);
   if (!limits) return wallet;
-  if (mode === 'premium' && limits.weekly.remainingMilli <= 0) return { aiIncludedCreditsMilli: 0, aiBonusCreditsMilli: 0, aiPurchasedCreditsMilli: 0 };
   return { ...wallet, aiIncludedCreditsMilli: limits.weekly.remainingMilli };
 }
 
@@ -388,6 +394,14 @@ async function finalizeAiCreditReservation(
             : `Использовано ${threshold}% месячного лимита ИИ по подписке.`
         }));
       if (notifications.length) await tx.systemNotification.createMany({ data: notifications, skipDuplicates: true });
+      const windows = await getSubscriptionWindowLimits(tx, { ...wallet, ...next });
+      if (windows && (windows.weekly.usedMilli >= windows.weekly.capMilli || next.aiIncludedCreditsMilli + (pending._sum.includedMilli ?? 0) <= 0)) {
+        await tx.systemNotification.createMany({ data: [{
+          userId: reservation.userId,
+          eventKey: `subscription-limit:${reservation.userId}:weekly:${windows.weekly.resetsAt}`,
+          content: 'Недельный лимит ИИ исчерпан. ИИ продолжит работать в экономичном режиме в пределах доступного баланса. Пополните баланс или дождитесь обновления лимита.'
+        }], skipDuplicates: true });
+      }
     }
 
     console.info('[AI wallet] reservation finalized', {
