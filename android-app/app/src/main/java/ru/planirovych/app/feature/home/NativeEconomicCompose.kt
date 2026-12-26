@@ -370,7 +370,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                         item(key="overview-report") {
                             Box(Modifier.fillMaxWidth()) {
-                                summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"})
+                                summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"},cache=cache,offline=offlineMode)
                             }
                         }
                         item {
@@ -429,7 +429,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 if(offlineMode){error="Для редактирования операции подключитесь к интернету."}else scope.launch {
                                     try {
                                         val record=api.economicOperation(op.ecoText("id")).ecoObject("operation")
-                                            ?: error("Операция недоступна")
+                                            ?: throw IllegalStateException("Операция недоступна")
                                         editor=EcoEditorRequest("operations",record)
                                     }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
                                     catch(cause:Exception){error=readableEconomicError(cause)}
@@ -709,7 +709,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             val request=editor!!
             EcoEditorSheet(
                 request=request,snapshot=current,user=economicUser,colors=colors,
-                saving=busy,externalError=error,
+                saving=busy,externalError=if(offlineMode)"Офлайн: изменения доступны после подключения к интернету." else error,
                 onDismiss={if(!busy){editor=null;error=""}},
                 onSubmit={body->mutate(request.resource,request.record?.takeIf { it.ecoText("id").isNotBlank() },body)},
                 onCreateCategory={kind,name,done->
