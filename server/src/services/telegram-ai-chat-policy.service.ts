@@ -136,6 +136,8 @@ export function validateTelegramAiChatSettings(payload: unknown): TelegramAiChat
   if (typeof p.notifyImportant !== 'boolean') {
     throw new TelegramUserClientError(400, 'Настройка уведомлений должна быть логическим значением');
   }
+  // Accept known legacy selections for older clients, but never execute them.
+  oneOf(normalizeSelectableAiChatModel(p.monitorModel), TELEGRAM_AI_MONITOR_MODELS, 'модель мониторинга');
   const taskIntervalMonths = validateTelegramScanMonths(p.taskIntervalMonths, 'добавление задач');
   const autoReplyIntervalMonths = validateTelegramScanMonths(p.autoReplyIntervalMonths, 'автоответы');
   const summaryIntervalMonths = validateTelegramScanMonths(p.summaryIntervalMonths, 'сводки');
