@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   calculateDebitBreakdown,
   modelCreditWindowMode,
+  isLunaEcoMode,
   creditsToMilli,
   currentAiCreditsPeriod,
   getAiCreditWallet,
@@ -352,18 +353,26 @@ test('weekly UTC boundary and remaining budget constrain each new day', async ()
   assert.equal(limit?.weekly.resetsAt,'2026-11-30T00:00:00.000Z');
 });
 
-test('short subscription limits block costly reservations but keep Luna and nano on the real monthly balance', async () => {
+test('additional credits restore premium eligibility and Eco starts when additional balance is exhausted', async () => {
   const db = wallet({ subscriptionPlan: 'start', subscriptionAllowanceMilli: 3000000, subscriptionExpiresAt: new Date(Date.now() + 86400000), aiCreditsPeriod: 'subscription:test', aiCredits: 3100, aiIncludedCreditsMilli: 3000000, aiPurchasedCreditsMilli: 100000 });
   const first = await reserveAiCreditsMilli('user-1', 750000, db as any, 'premium');
   await settleAiCreditReservation(first, 750000, db as any);
-  await assert.rejects(reserveAiCreditsMilli('user-1', 1, db as any, 'premium'), /Недостаточно/);
+  assert.equal(await isLunaEcoMode('user-1', db as any), false);
+  const extra = await reserveAiCreditsMilli('user-1', 100000, db as any, 'premium');
+  assert.equal(extra.includedMilli, 0);
+  assert.equal(extra.purchasedMilli, 100000);
+  await settleAiCreditReservation(extra, 100000, db as any);
+  assert.equal(await isLunaEcoMode('user-1', db as any), true);
   await assert.rejects(reserveAiCreditsMilliUpTo('user-1', 1, 1000, db as any, 'premium'), /Недостаточно/);
   const luna = await reserveAiCreditsMilliUpTo('user-1', 1000, 2000, db as any, modelCreditWindowMode('gpt-6-luna'));
   await settleAiCreditReservation(luna, 2000, db as any);
   const nano = await reserveAiCreditsMilli('user-1', 1000, db as any, modelCreditWindowMode('gpt-5-nano'));
   await settleAiCreditReservation(nano, 1000, db as any);
   assert.equal(db.state?.aiIncludedCreditsMilli, 2247000);
-  assert.equal(db.state?.aiPurchasedCreditsMilli, 100000);
+  assert.equal(db.state?.aiPurchasedCreditsMilli, 0);
+  assert.equal([...db.notifications.keys()].filter(k=>k.includes(':weekly:')).length, 1);
+  await grantPurchasedCreditsMilli('user-1', 1000, db as any);
+  assert.equal(await isLunaEcoMode('user-1', db as any), false);
   assert.equal(modelCreditWindowMode('gpt-6.1-terra'), 'premium');
   assert.equal(modelCreditWindowMode('gpt-6.1-sol'), 'premium');
   assert.equal(modelCreditWindowMode('unknown'), 'premium');
