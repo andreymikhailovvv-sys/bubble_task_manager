@@ -146,6 +146,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     var wardrobeOpen by remember(state.user?.id) { mutableStateOf(false) }
     LaunchedEffect(state.user?.id){vm.refreshMascotWardrobe(state.user?.id)}
     var accountOpen by remember { mutableStateOf(false) }
+    var workspaceSearchRequest by remember { mutableIntStateOf(0) }
+    var taskChatCreditsOpen by remember { mutableStateOf(false) }
     var creationType by remember { mutableStateOf<TaskType?>(null) }
     var createHabit by remember { mutableStateOf(false) }
     var createNote by remember { mutableStateOf(false) }
@@ -503,6 +505,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                 notesRequest=notesRequest,
                 notificationLoanId=notificationLoanId?.takeIf{notificationAccount==state.user?.id},notificationRequestId=notificationRequestId,
                 updateAvailable=updateAvailable,
+                workspaceSearchRequest=workspaceSearchRequest,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -707,6 +710,11 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         state.tasks.firstOrNull{it.id==id}?.let{aiTask->
             NativeTaskAiChat(task=aiTask,vm=vm,dark=dark,
                 onClose={taskAiChatId=null},
+                onAccount={taskAiChatId=null;accountOpen=true},
+                onSearch={taskAiChatId=null;workspaceSearchRequest++},
+                onSettings={taskAiChatId=null;settings=true},
+                onCredits={taskChatCreditsOpen=true},
+                updateAvailable=updateAvailable,
                 onOpenTaskReference={referenceId->
                     if(state.tasks.any{it.id==referenceId}){
                         taskAiChatId=null
@@ -720,6 +728,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                 })
         }
     }
+    if(taskChatCreditsOpen) NativeAiCreditsDialog(vm,state.user,dark){taskChatCreditsOpen=false}
 }
 
 @Composable
