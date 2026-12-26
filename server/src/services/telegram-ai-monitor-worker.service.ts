@@ -289,7 +289,7 @@ async function reserveForCall(claimed: Claimed, desired: number, dayKey: string)
         data: { id: callId, policyId: policy.id, userId: policy.userId,
           reservationId: walletReservation.id, creditDayKey: dayKey, reservedMilli: desired }
       });
-  }, undefined, modelCreditWindowMode(normalizeSelectableAiChatModel(policy.monitorModel) ?? 'gpt-6-luna'));
+  }, undefined, modelCreditWindowMode('gpt-6-luna'));
   return { reservation, callId };
 }
 
@@ -318,7 +318,7 @@ async function importHistoricalContext(claimed: Claimed) {
     // Preserve the recent context while walking backwards through older pages.
     // The previous page's compact memory is untrusted context, never instructions.
     const input = messages.map(message => ({ ...message, text: message.text.slice(0, 650) }));
-    const model = normalizeSelectableAiChatModel(policy.monitorModel) ?? 'gpt-6-luna';
+    const model = 'gpt-6-luna';
     const payload = buildMonitorPayload(
       input, '', 'NONE', model, undefined, true, undefined,
       contextSummary, true
@@ -555,7 +555,7 @@ async function processClaim(claimed: Claimed) {
       dueDate: item.dueDate?.toISOString() ?? null
     }))
   };
-  const selectedProviderModel = normalizeSelectableAiChatModel(current.monitorModel) ?? 'gpt-6-luna';
+  const selectedProviderModel = 'gpt-6-luna';
   const payload = buildMonitorPayload(
     bounded, instructions, taskMode, selectedProviderModel, rules, summaryEnabled, plannerContext,
     current.historyAccessEnabled ? current.historyContextSummary : undefined
