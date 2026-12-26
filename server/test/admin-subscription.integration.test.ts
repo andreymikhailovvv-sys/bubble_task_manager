@@ -40,7 +40,10 @@ test('admin grants are atomic, free, idempotent, audited and use the ordinary pa
     const weekly = await reserveAiCreditsMilli(user.id, 625000, prisma, 'premium');
     assert.equal(weekly.includedMilli, 625000);
     await settleAiCreditReservation(weekly, 625000);
-    await assert.rejects(() => reserveAiCreditsMilli(user.id, 1000, prisma, 'premium'), /Недостаточно AI кредитов/);
+    const extra = await reserveAiCreditsMilli(user.id, 1000, prisma, 'premium');
+    assert.equal(extra.includedMilli, 0);
+    assert.equal(extra.bonusMilli, 1000);
+    await refundAiCreditReservation(extra);
     const spend = await reserveAiCreditsMilli(user.id, 125000, prisma, 'basic');
     assert.equal(spend.includedMilli, 125000);
     await settleAiCreditReservation(spend, 125000);
