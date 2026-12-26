@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import retrofit2.HttpException
 import ru.planirovych.app.core.network.NetworkModule
+import ru.planirovych.app.data.repository.EconomicOfflineCache
+import java.io.IOException
 
 internal data class EcoEditorRequest(val resource: String, val record: JsonObject? = null)
 private data class EcoRemoval(val resource: String, val record: JsonObject)
@@ -58,12 +60,16 @@ private val economicTabs = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean,
+internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean,offline:Boolean=false,
     onQuickVoice:()->Unit={},voiceAwaiting:Boolean=false,notificationLoanId:String?=null,notificationRequestId:Int=0) {
     val colors = remember(dark) { ecoColors(dark) }
     val context = LocalContext.current
     val api = remember(context) { NetworkModule.api(context) }
     val scope = rememberCoroutineScope()
+    val cache=remember(context,userId){userId?.takeIf{it.isNotBlank()}?.let{EconomicOfflineCache(context,it)}}
+    var cachedMode by remember(userId){mutableStateOf(false)}
+    var cachedAt by remember(userId){mutableLongStateOf(0L)}
+    val offlineMode=offline || cachedMode
     var snapshot by remember(userId) { mutableStateOf<JsonObject?>(null) }
     var economicUser by remember(userId) { mutableStateOf<JsonObject?>(null) }
     var pulling by remember(userId){mutableStateOf(false)}
@@ -83,8 +89,8 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     }
     if(active && snapshot!=null){
         when(section){
-            "overview"->summaryReport.LoadReport(api,revision)
-            "report"->fullReport.LoadReport(api,revision)
+            "overview"->summaryReport.LoadReport(api,revision,cache,offlineMode)
+            "report"->fullReport.LoadReport(api,revision,cache,offlineMode)
         }
     }
     var showAbout by remember(userId){mutableStateOf(false)}
@@ -117,7 +123,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     var nextCursor by remember(userId) { mutableStateOf("") }
     var operationsBusy by remember { mutableStateOf(false) }
 
-    LaunchedEffect(userId, active, revision) {
+    LaunchedEffect(userId, active, revision,offline) {
         if (!active) return@LaunchedEffect
         if (userId.isNullOrBlank()) {
             error = "Войдите в аккаунт Планировыча."
@@ -127,35 +133,49 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
         }
         loading=true
         try {
-            // Same first-party OkHttp cookie jar as all other native screens.
-            val result = api.economicSnapshot()
-            snapshot = result
-            economicUser = try { api.economicSession().ecoObject("user") }
-                catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
-                catch(_:Exception){null}
-            error = ""
+            val result=checkNotNull(cache).load("snapshot",offline,
+                cacheValue={JsonObject(it.filterKeys{key->key!="assistantMessages"})}){
+                val session=api.economicSession().ecoObject("user")
+                check(session.ecoText("id")==userId){"Аккаунт изменился. Откройте приложение заново."}
+                economicUser=session
+                api.economicSnapshot()
+            }
+            snapshot=result.value
+            cachedMode=result.cached
+            cachedAt=result.savedAt
+            if(result.cached) economicUser=null
+            error=""
         } catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
         catch (cause: Exception) {
+            if(cause !is IOException){snapshot=null;economicUser=null}
+            else cachedMode=true
             error = readableEconomicError(cause)
         } finally { loading = false;pulling=false }
     }
-    LaunchedEffect(userId, active, revision, section, kindFilter, accountFilter, categoryFilter) {
-        if (!active || userId.isNullOrBlank() || section !in listOf("operations","overview")) return@LaunchedEffect
+    LaunchedEffect(userId, active, revision, section, kindFilter, accountFilter, categoryFilter,offlineMode,snapshot!=null) {
+        if (!active || userId.isNullOrBlank() || snapshot==null || section !in listOf("operations","overview")) return@LaunchedEffect
         operationsBusy = true
         // Keep the existing rows visible until the new filtered response arrives.
         try {
-            val result = api.economicOperations(
-                kindFilter.ifBlank { null }, accountFilter.ifBlank { null },
-                categoryFilter.ifBlank { null })
-            operationTotals=result.ecoObject("totals")
-            operations = result.ecoItems("operations")
-            nextCursor = result.ecoText("nextCursor")
+            val key=EconomicOfflineCache.key("operations",kindFilter,accountFilter,categoryFilter,"")
+            val result=checkNotNull(cache).load(key,offlineMode){
+                api.economicOperations(kindFilter.ifBlank{null},accountFilter.ifBlank{null},categoryFilter.ifBlank{null})
+            }
+            operationTotals=result.value.ecoObject("totals")
+            operations=result.value.ecoItems("operations")
+            nextCursor=result.value.ecoText("nextCursor")
+            if(result.cached)cachedMode=true
         } catch (cause: kotlinx.coroutines.CancellationException) { throw cause }
-        catch (cause: Exception) { error = readableEconomicError(cause) }
+        catch (cause: Exception) {
+            operationTotals=null;nextCursor=""
+            operations=if(offlineMode && filterCount==0)snapshot.ecoItems("recent") else emptyList()
+            if(!offlineMode || filterCount!=0)error=readableEconomicError(cause)
+        }
         finally { operationsBusy = false }
     }
     fun refresh() { revision++ }
     fun mutate(resource: String, record: JsonObject?, payload: JsonObject) {
+        if(offlineMode){error="Для сохранения финансовых изменений подключитесь к интернету.";return}
         if (busy) return
         busy = true
         scope.launch {
@@ -175,7 +195,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     val amount=adjustment.ecoText("amountMinor")
                     if(amount.isNotBlank())adjustmentNotice="Добавлена корректирующая операция на сумму "+(if(!amount.startsWith("-"))"+" else "")+ecoRubles(amount)+" на счёт "+adjustment.ecoText("accountName")
                 }
-                runCatching{api.economicSnapshot()}.onSuccess{snapshot=it}
+                runCatching{api.economicSnapshot()}.onSuccess{snapshot=it;cache?.save("snapshot",JsonObject(it.filterKeys{key->key!="assistantMessages"}))}
                     .onFailure{error="Изменения сохранены, но финансовый обзор пока не обновился."}
                 refresh()
             } catch (cause: Exception) {
@@ -184,6 +204,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
         }
     }
     fun remove(resource: String, record: JsonObject) {
+        if(offlineMode){error="Для удаления финансовых записей подключитесь к интернету.";return}
         removing = EcoRemoval(resource, record)
     }
     val current = snapshot
@@ -297,6 +318,12 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                     }
                 }
+                if(offlineMode) item {
+                    EcoPanel(colors){
+                        Text("Офлайн · только просмотр",color=colors.goldSoft,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                        Text(if(cachedAt>0)"Данные на "+java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.getDefault()).format(java.util.Date(cachedAt))+". Для изменений нужен интернет." else "Показаны сохранённые данные. Для изменений нужен интернет.",color=colors.muted,fontSize=12.sp)
+                    }
+                }
                 if (error.isNotBlank()) item {
                     EcoPanel(colors) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -398,8 +425,8 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     }
                     "report" -> {
                         item(key="full-report") { fullReport.EcoReportPanel(api,colors,revision,
-                            snapshot=current,onEditOperation={op->
-                                scope.launch {
+                            snapshot=current,cache=cache,offline=offlineMode,onEditOperation={op->
+                                if(offlineMode){error="Для редактирования операции подключитесь к интернету."}else scope.launch {
                                     try {
                                         val record=api.economicOperation(op.ecoText("id")).ecoObject("operation")
                                             ?: error("Операция недоступна")
@@ -479,9 +506,10 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                     operationsBusy=true
                                     scope.launch {
                                         try {
-                                            val result=api.economicOperations(
-                                                kindFilter.ifBlank{null},accountFilter.ifBlank{null},
-                                                categoryFilter.ifBlank{null},nextCursor)
+                                            val cursor=nextCursor
+                                            val result=checkNotNull(cache).load(EconomicOfflineCache.key("operations",kindFilter,accountFilter,categoryFilter,cursor),offlineMode){
+                                                api.economicOperations(kindFilter.ifBlank{null},accountFilter.ifBlank{null},categoryFilter.ifBlank{null},cursor)
+                                            }.value
                                             operationTotals=result.ecoObject("totals")
                                             operations=(operations+result.ecoItems("operations")).distinctBy{it.ecoText("id")}
                                             nextCursor=result.ecoText("nextCursor")
@@ -685,7 +713,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 onDismiss={if(!busy){editor=null;error=""}},
                 onSubmit={body->mutate(request.resource,request.record?.takeIf { it.ecoText("id").isNotBlank() },body)},
                 onCreateCategory={kind,name,done->
-                    scope.launch {
+                    if(offlineMode)done(null,"Для создания категории подключитесь к интернету.") else scope.launch {
                         try {
                             val result=api.economicCreate("categories",
                                 buildJsonObject{put("kind",kind);put("name",name)})
@@ -709,6 +737,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 confirmButton={
                     TextButton(enabled=!busy,onClick={
                         if(busy)return@TextButton
+                        if(offlineMode){removing=null;error="Для удаления финансовых записей подключитесь к интернету.";return@TextButton}
                         busy=true
                         scope.launch {
                             try {
