@@ -16,13 +16,13 @@ export const formatCreditsMilli = (creditsMilli: number) => {
   return credits.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 };
 
-export function CreditUsageStats({ statistics, loading = false, error = null, compact = false, allowanceMilli }: CreditUsageStatsProps) {
+export function CreditUsageStats({ statistics, loading = false, error = null, compact = false }: CreditUsageStatsProps) {
   const [period,setPeriod]=useState<'day'|'week'|'month'>('month');
   if (loading) return <div className="rounded-xl border border-slate-500/20 p-4 text-sm text-muted">Загружаем статистику…</div>;
   if (error) return <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{error}</div>;
   if (!statistics) return <div className="rounded-xl border border-slate-500/20 p-4 text-sm text-muted">Статистика пока недоступна.</div>;
 
-  const format = (value: number) => allowanceMilli && allowanceMilli > 0 ? `${(value * 100 / allowanceMilli).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%` : formatCreditsMilli(value);
+  const format = formatCreditsMilli;
   const summary = [
     ['Сегодня', statistics.todayCreditsMilli],
     ['7 дней', statistics.weekCreditsMilli],
@@ -74,7 +74,7 @@ export function CreditUsageStats({ statistics, loading = false, error = null, co
         {renderBreakdown('По ИИ-инструментам · '+periodLabel, selected.byFeature)}
       </div>:<p className="text-xs text-muted">Разбивка за этот период пока недоступна.</p>}
       <p className="text-[10px] leading-relaxed text-muted">
-        {allowanceMilli ? 'Расход за выбранные интервалы в процентах от текущего общего лимита. Включены все подтверждённые списания, в том числе из дополнительного баланса.' : 'Учитываются подтверждённые списания, записанные после включения этой статистики.'}
+        Учитываются подтверждённые списания в кредитах.
       </p>
     </div>
   );

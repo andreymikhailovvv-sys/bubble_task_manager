@@ -1061,11 +1061,12 @@ test('goal notices are triggered by a real transition rather than historical com
  assert.ok(!dialog.includes('tp-task-monitor-model'));
  assert.ok(read('../src/TestPage.tsx').includes("monitoringAllowed={Boolean(user?.subscriptionPlan==='max'&&activeSubscription)}"));
  });
- test('professional model choices default to off and are configurable in admin',()=>{
+ test('professional model choices are disabled on all accounts',()=>{
  const app=read('../src/App.tsx'),admin=read('../src/AdminPage.tsx'),schema=read('../../server/prisma/schema.prisma'),api=read('../../server/src/routes/api.ts');
- assert.ok(app.includes("currentUser?.professionalAiModelSelection===true&&currentUser?.plannerWorkspaceMode==='professional'"));
+ assert.ok(app.includes('const professionalModelSelection = false'));
  assert.equal((app.match(/showModelSelection=\{false\}/g)||[]).length,4);
- assert.ok(admin.includes('adminSetProfessionalModelSelection'));
+ assert.ok(!admin.includes('adminSetProfessionalModelSelection'));
+ assert.ok(api.includes('professionalAiModelSelection:false'));
  assert.ok(schema.includes('professionalAiModelSelection Boolean @default(false)'));
  assert.ok(api.includes("'/admin/users/:userId/professional-model-selection'"));
  });

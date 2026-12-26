@@ -1,6 +1,5 @@
 import { createDeviceTools } from '../services/android-device-tools.service.js';
 import { SubscriptionAccessError } from '../services/subscription-access.service.js';
-import { normalizeSelectableAiChatModel } from '../lib/ai-chat-model.js';
 import { startAiIntroOverlay } from '../services/ai-quick-intro.service.js';
 import { consumeTelegramAiReadRequest } from '../services/telegram-ai-read-consent.service.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
@@ -11,15 +10,8 @@ import { cancelPendingMonitoringTriggers } from '../services/task-monitoring.ser
 import { telegramService } from '../services/telegram.service.js';
 import { prisma } from '../db/prisma.js';
 
-// Native clients keep their existing contract. Professional web selection is
-// opt-in by administrator, never inferred from a client-supplied flag alone.
-async function permittedChatModel(req:Request){
-  const requested=normalizeSelectableAiChatModel(req.body?.model);
-  if(req.body?.clientSurface!=='web')return requested;
-  if(req.body?.simpleWorkspace===true)return 'gpt-6-luna' as const;
-  const user=await prisma.user.findUnique({where:{id:req.user!.id},select:{professionalAiModelSelection:true,plannerWorkspaceMode:true}});
-  return user?.professionalAiModelSelection&&user.plannerWorkspaceMode==='professional'?requested:'gpt-6-luna' as const;
-}
+// Model selection is server-owned for all client surfaces, including older clients.
+async function permittedChatModel(_req: Request) { return 'gpt-6-luna' as const; }
 
 import { computeNextRecurringDueDate } from '../services/task.service.js';
 import { createAiBillingSystemNotification } from '../services/ai-billing-notification.service.js';

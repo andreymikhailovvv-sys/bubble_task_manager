@@ -12,7 +12,7 @@ import { normalizeMonitorTaskAction } from './telegram-ai-monitor-summary.servic
 import { canonicalEconomicAction } from './economic-ai-action-validation.service.js';
 import { prepareEconomicProposals, saveEconomicProposals, applyEconomicProposal } from './economic-ai-proposals.service.js';
 
-export const models = ['gpt-5-nano', 'gpt-5-mini', 'gpt-6-luna'];
+export const models = ['gpt-6-luna'];
 const day = 86400000;
 type Notice = { accountId?:string; id: string; app: string; text: string; time: number };
 type Batch = { guidance?: string; owner: string; finance: boolean; tasks: boolean; autoApplyTasks?: boolean; autoApplyFinance?: boolean; items: Notice[] };
@@ -176,7 +176,7 @@ async function requestAnalysis(userId:string,size:number,provider:typeof openAiF
     const model=compatibility?'gpt-6-luna':selected;
     const maxOutputTokens=Math.min(8000,1800+size*300);
     const payload=JSON.stringify({
-      model,store:false,instructions,max_output_tokens:maxOutputTokens,
+      model,store:false,instructions,max_output_tokens:maxOutputTokens,reasoning:{effort:'none'},
       ...(compatibility?{}:{text:{format:noticeFormat(tasks,finance)}}),input
     });
     const estimate=calculateMaximumRequestCreditsMilli({

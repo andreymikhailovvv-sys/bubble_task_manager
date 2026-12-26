@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 data class SubscriptionLimit(val usedPercent: Int, val expiresAt: String, val planName: String, val allowanceMilli: Int? = null,
     val daily: SubscriptionWindow? = null, val weekly: SubscriptionWindow? = null)
 @Serializable
-data class SubscriptionWindow(val capMilli: Long, val remainingMilli: Long, val remainingPercent: Int, val resetsAt: String)
+data class SubscriptionWindow(val capMilli: Long, val remainingMilli: Long, val remainingPercent: Int, val resetsAt: String, val usedMilli: Long? = null)
 
 @Serializable
 data class CurrentUser(

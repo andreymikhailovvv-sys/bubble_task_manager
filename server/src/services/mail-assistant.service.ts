@@ -33,7 +33,7 @@ function settings(data: Record<string, unknown>) {
   const intervalMinutes = frequency(data.intervalMinutes ?? 5, 'проверка');
   const taskMode = data.taskMode ?? 'SUGGEST';
   const replyMode = data.replyMode ?? 'OBSERVE';
-  const model = data.monitorModel ?? 'gpt-6-luna';
+  const model = 'gpt-6-luna';
   const instructions = typeof data.instructions === 'string' ? data.instructions.trim() : '';
   const taskCreationWhen = typeof data.taskCreationWhen === 'string' ? data.taskCreationWhen.trim() : '';
   const suggestWhen = typeof data.suggestWhen === 'string' ? data.suggestWhen.trim() : '';
@@ -84,7 +84,7 @@ function publicAccount(a: EmailMailbox) {
     replyIntervalMinutes: a.replyIntervalMinutes, summaryIntervalMinutes: a.summaryIntervalMinutes,
     summaryInstructions: a.summaryInstructions, suggestWhen: a.suggestWhen, suggestHow: a.suggestHow,
     autoReplyWhen: a.autoReplyWhen, autoReplyHow: a.autoReplyHow,
-    monitorModel: a.monitorModel, dailyCreditLimitMilli: a.dailyCreditLimitMilli, dailyCreditLimitPercent: a.dailyCreditLimitPercent,
+    monitorModel: 'gpt-6-luna', dailyCreditLimitMilli: a.dailyCreditLimitMilli, dailyCreditLimitPercent: a.dailyCreditLimitPercent,
     notifyImportant: a.notifyImportant, instructions: a.instructions,
     lastSummary: a.lastSummary, lastSummaryAt: a.lastSummaryAt,
     manualDigestRequestedAt: a.manualDigestRequestedAt,
@@ -197,7 +197,7 @@ function payload(message: MailMessage, account: EmailMailbox, zone: string) {
   const content = JSON.stringify({ from: message.from, subject: message.subject, date: message.date,
     body: message.text, truncated: message.text.length >= 12_000, hasAttachments: message.hasAttachments });
   return {
-    model: account.monitorModel, store: false, tool_choice: 'none' as const, max_output_tokens: 1500,
+    model: 'gpt-6-luna', reasoning: { effort: 'none' as const }, store: false, tool_choice: 'none' as const, max_output_tokens: 1500,
     text: { format: { type: 'json_schema' as const, name: 'mail_assistant_analysis', strict: true,
       schema: { type: 'object', additionalProperties: false, properties: {
         summary: { type: 'string' }, important: { type: 'boolean' },
@@ -260,7 +260,7 @@ function normalize(data: Record<string, unknown>) {
 }
 async function analyze(account: EmailMailbox, message: MailMessage, requestId: string) {
   const rank = await getSubscriptionRank(account.userId);
-  const unavailable = featureAccessError(rank,'mail') ?? modelAccessError(rank,account.monitorModel);
+  const unavailable = featureAccessError(rank,'mail') ?? modelAccessError(rank,'gpt-6-luna');
   if(unavailable) throw unavailable;
   const timeZone = (await prisma.user.findUnique({ where: { id: account.userId }, select: { timeZone: true } }))?.timeZone || 'Europe/Moscow';
   const request = payload(message, account, timeZone);
@@ -268,7 +268,7 @@ async function analyze(account: EmailMailbox, message: MailMessage, requestId: s
   if (!apiKey) throw new Error('OpenAI API недоступен');
   const bound = Buffer.byteLength(JSON.stringify(request), 'utf8') + 200;
   const estimate = calculateMaximumRequestCreditsMilli({
-    model: account.monitorModel, inputTokens: bound, maxOutputTokens: 1500
+    model: 'gpt-6-luna', inputTokens: bound, maxOutputTokens: 1500
   }).totalCreditsMilli;
   const latest = await prisma.emailMailbox.findFirst({ where: {
     id: account.id, userId: account.userId, enabled: true, revision: account.revision
@@ -280,20 +280,20 @@ async function analyze(account: EmailMailbox, message: MailMessage, requestId: s
   const limit = effectiveAssistantDailyLimit(latest.dailyCreditLimitMilli,latest.dailyCreditLimitPercent,owner);
   if (limit !== null && daily + estimate > limit)
     throw new Error('Дневной лимит кредитов достигнут');
-  const reservation = await reserveAiCreditsMilli(account.userId, Math.max(1, estimate), undefined, modelCreditWindowMode(account.monitorModel));
+  const reservation = await reserveAiCreditsMilli(account.userId, Math.max(1, estimate), undefined, modelCreditWindowMode('gpt-6-luna'));
   let settled = false;
   try {
     const response = await openAiFetch('https://api.openai.com/v1/responses', {
       method: 'POST', headers: { 'Content-Type': 'application/json',
         Authorization: 'Bearer ' + apiKey, 'X-Client-Request-Id': requestId },
       body: JSON.stringify(request), signal: AbortSignal.timeout(65_000)
-    }, { requestId, model: account.monitorModel });
+    }, { requestId, model: 'gpt-6-luna' });
     if (!response.ok) throw new Error('OpenAI analysis unavailable');
     const data = await response.json() as Record<string, unknown> & { usage?: OpenAiUsage; id?: unknown };
     if (!data.usage || typeof data.usage.input_tokens !== 'number' || typeof data.usage.output_tokens !== 'number') {
       throw new Error('Unknown AI usage');
     }
-    const cost = calculateOpenAiUsageCost(account.monitorModel, data.usage).estimatedCreditsMilli;
+    const cost = calculateOpenAiUsageCost('gpt-6-luna', data.usage).estimatedCreditsMilli;
     if (cost === null) throw new Error('Unknown model pricing');
     const settlement = await settleAiCreditReservation(reservation, cost);
     settled = true;
@@ -301,11 +301,11 @@ async function analyze(account: EmailMailbox, message: MailMessage, requestId: s
       data: { creditDayKey: dayKey, dailySpentMilli: latest.creditDayKey === dayKey ? { increment: settlement.chargedMilli } : settlement.chargedMilli,
         totalSpentMilli: { increment: settlement.chargedMilli } } });
     await recordOpenAiUsageShadow({ userId: account.userId, requestId, actionId: requestId,
-      providerCallIndex: 1, feature: 'email_monitor', model: account.monitorModel, usage: data.usage,
+      providerCallIndex: 1, feature: 'email_monitor', model: 'gpt-6-luna', usage: data.usage,
       openAiResponseId: typeof data.id === 'string' ? data.id : null, billingMode: 'DYNAMIC' });
     if (settlement.chargedMilli > 0) {
       await recordAiCreditCharge({ userId: account.userId, requestId: requestId + ':charge',
-        actionId: requestId, providerCallIndex: 1, feature: 'email_monitor', model: account.monitorModel,
+        actionId: requestId, providerCallIndex: 1, feature: 'email_monitor', model: 'gpt-6-luna',
         creditsSpentMilli: settlement.chargedMilli });
     }
     return { ...normalize(data), creditsSpentMilli: settlement.chargedMilli };

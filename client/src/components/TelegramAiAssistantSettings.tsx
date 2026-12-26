@@ -314,7 +314,7 @@ export function TelegramAiAssistantSettings({ onClose, trainingSection }: Props)
       summaryInstructions: existing.summaryInstructions ?? '',
       suggestWhen: existing.suggestWhen ?? '',
       suggestHow: existing.suggestHow ?? '',
-      monitorModel: existing.monitorModel,
+      monitorModel: 'gpt-6-luna',
       dailyCreditLimitMilli: existing.dailyCreditLimitMilli,
       dailyCreditLimitPercent: existing.dailyCreditLimitPercent ?? null,
        autoReplyWhen: existing.autoReplyWhen ?? '',
@@ -670,22 +670,11 @@ export function TelegramAiAssistantSettings({ onClose, trainingSection }: Props)
                       <span className="telegram-ai-settings-section__number" aria-hidden="true">4</span>
                       <span className="telegram-ai-settings-section__header-copy">
                         <span className="telegram-ai-settings-section__title">Общие параметры</span>
-                        <span className="telegram-ai-settings-section__description">Модель ИИ, дневной предел кредитов и уведомления</span>
+                        <span className="telegram-ai-settings-section__description">Дневной предел кредитов и уведомления</span>
                       </span>
                       <ChevronDown size={19} className="telegram-ai-settings-section__chevron" aria-hidden="true"/>
                     </summary>
                     <div className="telegram-ai-settings-section__content">
-                  <label className="block text-sm font-semibold">
-                    Модель фонового мониторинга
-                    <p className="integration-menu__muted mt-1 text-xs font-normal">Используется для фонового анализа, предложений ответов, автоответов, сводок и задач. Модель ручных запросов выбирается отдельно.</p>
-                    <select className="telegram-integrations-modal__input mt-2 w-full rounded-xl border px-3 py-2 text-sm font-normal"
-                      value={draft.monitorModel}
-                      onChange={e => update('monitorModel', e.target.value as TelegramAiChatSettings['monitorModel'])}>
-                      <option value="gpt-6-luna">GPT-6 Luna</option>
-                      <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
-                      <option value="gpt-6.1-sol">GPT-6.1 Sol</option>
-                    </select>
-                  </label>
                   {dailyCap ? <AssistantPercentSlider cap={dailyCap} legacy={draft.dailyCreditLimitMilli} value={draft.dailyCreditLimitPercent} onChange={value=>update('dailyCreditLimitPercent',value)}/> : <CreditLimitSlider key={selectedId + '-credits'} value={draft.dailyCreditLimitMilli} onChange={value => { update('dailyCreditLimitMilli', value); update('dailyCreditLimitPercent', null); }}/>}
                   <p className="integration-menu__muted text-xs leading-relaxed">
                     Расходы учитываются по фактическим токенам модели и списываются из общего баланса. При исчерпании лимита новые анализы не выполняются.

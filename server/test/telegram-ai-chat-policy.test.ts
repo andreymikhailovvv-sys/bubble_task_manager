@@ -83,7 +83,7 @@ test('all valid slider positions and nullable unlimited budget round-trip', () =
     assert.equal(validateTelegramAiChatSettings({ ...v, summaryIntervalMinutes: interval }).summaryIntervalMinutes, interval);
   }
   for (const model of TELEGRAM_AI_MONITOR_MODELS) {
-    assert.equal(validateTelegramAiChatSettings({ ...v, monitorModel: model }).monitorModel, model);
+    assert.equal(validateTelegramAiChatSettings({ ...v, monitorModel: model }).monitorModel, 'gpt-6-luna');
   }
   for (const tier of TELEGRAM_AI_DAILY_CREDIT_TIERS_MILLI) {
     assert.equal(validateTelegramAiChatSettings({ ...v, dailyCreditLimitMilli: tier }).dailyCreditLimitMilli, tier);

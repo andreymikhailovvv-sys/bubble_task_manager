@@ -9,6 +9,7 @@ struct NativeCreditsSheet: View {
     @State private var errorMessage: String?
     @State private var selectedTab = 0
     @State private var usagePeriod = "month"
+    @State private var limitHelpOpen = false
 
     private var accent: Color { Color(red: 0.53, green: 0.39, blue: 0.89) }
     private var currentCredits: Double {
@@ -96,6 +97,7 @@ struct NativeCreditsSheet: View {
             }
         }
         .task { await load() }
+        .alert("Недельный лимит", isPresented: $limitHelpOpen) { Button("Понятно", role: .cancel) {} } message: { Text("Когда лимит закончится, ИИ продолжит работать в экономичном режиме: ответы станут компактнее, а поиск в интернете и создание изображений будут недоступны. Для обычного режима пополните баланс или дождитесь обновления лимита. Если общий баланс исчерпан, пополните его для продолжения работы.") }
     }
 
     private func limitBar(_ title: String, window: SubscriptionWindow?) -> some View {
@@ -103,13 +105,22 @@ struct NativeCreditsSheet: View {
             if let window {
                 let percent = window.percent
                 let color: Color = percent >= 70 ? .green : percent >= 30 ? .orange : .red
-                Text("\(title) · осталось \(percent)%").font(.caption.weight(.semibold))
+                HStack(spacing: 6) {
+                    Text("\(title) · осталось \(percent)%").font(.caption.weight(.semibold))
+                    Button { limitHelpOpen = true } label: { Image(systemName: "questionmark.circle").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Что будет, когда закончится лимит?")
+                }
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
                         Capsule().fill(color.opacity(0.15))
                         Capsule().fill(color).frame(width: geometry.size.width * CGFloat(percent) / 100)
                     }
                 }.frame(height: 7)
+                if let used = window.usedMilli, let cap = window.capMilli {
+                    Text("Списано: \((Double(used) / 1000).formatted(number)) из \((Double(cap) / 1000).formatted(number)) кредитов")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 Text("Обновление: " + resetLabel(window.resetsAt))
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
@@ -127,10 +138,7 @@ struct NativeCreditsSheet: View {
     }
 
     private func usageLabel(_ value: Int) -> String {
-        if let total = session.account?.subscriptionLimit?.allowanceMilli, total > 0 {
-            return (Double(value) * 100 / Double(total)).formatted(number) + "%"
-        }
-        return (Double(value) / 1000).formatted(number)
+        return (Double(value) / 1000).formatted(number) + " кр."
     }
 
     private func metric(_ title: String, _ value: Int) -> some View {

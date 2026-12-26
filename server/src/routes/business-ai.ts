@@ -75,8 +75,8 @@ workAiRouter.patch('/:organizationId/ai/model',asyncHandler(async(req,res)=>{
   if(!['gpt-6-luna','gpt-6.1-terra','gpt-6.1-sol'].includes(value)){
     res.status(400).json({error:'Неизвестная модель'});return;
   }
-  await prisma.organization.update({where:{id:req.params.organizationId},data:{aiModel:value}});
-  res.json({model:value});
+  await prisma.organization.update({where:{id:req.params.organizationId},data:{aiModel:'gpt-6-luna'}});
+  res.json({model:'gpt-6-luna'});
 }));
 // Quick requests have a private thread per member. Never expose the
 // company-wide dispatcher or unrelated project tasks to ordinary employees.

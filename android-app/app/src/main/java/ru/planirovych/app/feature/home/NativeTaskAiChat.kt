@@ -107,7 +107,8 @@ internal fun isChatAttachmentAllowed(name:String):Boolean =
 
 @Composable
 fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
-    onOpenTaskReference:((String)->Unit)={}){
+    onOpenTaskReference:((String)->Unit)={},
+    onAccount:()->Unit={},onSearch:()->Unit={},onSettings:()->Unit={},onCredits:()->Unit={},updateAvailable:Boolean=false){
     val c=remember(dark){chatColors(dark)}
     val ctx=LocalContext.current
     val planikLauncher = rememberLauncherForActivityResult(
@@ -163,7 +164,7 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
     val canMonitor=task.taskType==TaskType.TASK &&
         task.parentTaskId==null && !task.isCollaborative
     // Keep an already-configured monitoring model; ordinary chat uses the existing default.
-    val model=if(task.aiMonitoringEnabled)task.aiMonitoringModel?:"gpt-6-luna" else "gpt-6-luna"
+    val model="gpt-6-luna"
     fun changeMonitoring(enabled:Boolean){
         if(!canMonitor || home.taskBusy)return
         vm.saveTask(task.id,kotlinx.serialization.json.buildJsonObject{
@@ -340,52 +341,16 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                     listOf(c.bg,Color(0xFF101B30))
                     else listOf(Color(0xFFF2F7FF),Color(0xFFF0F4FF),Color(0xFFEDF5FF))
                 ))){
-                AnimatedVisibility(
-                    visible=!headerHidden,
-                    enter=expandVertically(animationSpec=tween(170))+fadeIn(),
-                    exit=shrinkVertically(animationSpec=tween(150))+fadeOut()
-                ){
-                Row(Modifier.fillMaxWidth()
-                    .background(c.panel.copy(alpha=if(dark).86f else .93f))
-                    .padding(horizontal=10.dp,vertical=8.dp),
-                    verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                    val controlBg=if(dark)Color(0xE11B2A43) else Color(0xF2FFFFFF)
-                    val controlBorder=if(dark)Color(0xFF3B4C67) else Color(0xFFDCE3EF)
-                    Row(Modifier.weight(1f).height(53.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(controlBg)
-                        .border(1.dp,controlBorder,RoundedCornerShape(14.dp))
-                        .clickable(enabled=canMonitor){
-                            vm.refreshTaskAiMonitoring(task.id)
-                            monitoringPanelOpen=true
+                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=9.dp)){
+                    WorkspaceTopbar(home,workspaceColors(dark),dark,onAccount=onAccount,onSearchToggle=onSearch,
+                        settings=onSettings,onCredits=onCredits,updateAvailable=updateAvailable)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        IconButton(onClick=onClose){Icon(Icons.Default.Close,"Закрыть чат задачи",tint=c.text)}
+                        Text(task.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,color=c.text,fontSize=13.sp)
+                        if(canMonitor) IconButton(onClick={vm.refreshTaskAiMonitoring(task.id);monitoringPanelOpen=true}){
+                            Icon(Icons.Default.AutoAwesome,"Автомониторинг",tint=c.accent)
                         }
-                        .padding(start=9.dp,end=3.dp),
-                        verticalAlignment=Alignment.CenterVertically,
-                        horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                        Column(Modifier.weight(1f),
-                            verticalArrangement=Arrangement.spacedBy(3.dp)){
-                            Text("РЕЖИМ",fontSize=9.sp,color=c.secondary,
-                                fontWeight=FontWeight.Bold)
-                            Text(if(task.aiMonitoringEnabled)"Автомониторинг" else "По запросу",
-                                fontSize=11.sp,color=c.text,fontWeight=FontWeight.Bold,
-                                maxLines=1,overflow=TextOverflow.Ellipsis)
-                        }
-                        Switch(checked=task.aiMonitoringEnabled,
-                            onCheckedChange={changeMonitoring(it)},
-                            enabled=canMonitor&&!home.taskBusy,
-                            modifier=Modifier.scale(.72f).width(39.dp))
                     }
-                    IconButton(onClick={showCapabilities=true},modifier=Modifier.size(32.dp)) {
-                        Icon(Icons.Default.AutoAwesome,"Возможности ИИ",tint=c.accent,modifier=Modifier.size(19.dp))
-                    }
-                    Box(Modifier.size(33.dp).clip(CircleShape)
-                        .background(controlBg).border(1.dp,controlBorder,CircleShape)
-                        .clickable(onClick=onClose),contentAlignment=Alignment.Center){
-                        Icon(Icons.Default.Close,"Закрыть чат задачи",tint=c.text,
-                            modifier=Modifier.size(19.dp))
-                    }
-                }
                 }
                 Box(Modifier.weight(1f)){
                     if(ui.taskId==task.id && ui.loading){
@@ -579,6 +544,10 @@ fun NativeTaskAiChat(task:Task,vm:HomeViewModel,dark:Boolean,onClose:()->Unit,
                         "Автомониторинг задачи включён"
                         else "Автомониторинг задачи выключен",
                         color=c.secondary,fontSize=12.sp)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text("Автомониторинг",Modifier.weight(1f),color=c.text,fontSize=13.sp)
+                        Switch(checked=task.aiMonitoringEnabled,onCheckedChange={changeMonitoring(it)},enabled=canMonitor&&!home.taskBusy)
+                    }
                     if(monitoringStatuses.isEmpty())Text("Пока нет статусов.",
                         color=c.secondary,fontSize=12.sp)
                     monitoringStatuses.forEach{status->

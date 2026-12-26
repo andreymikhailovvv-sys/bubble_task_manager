@@ -3410,8 +3410,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const visibleAiChatMessages = activeAiChat?.id === QUICK_AI_CHAT_ID && pinnedManualCheckup
     ? reconcileAiChatMessagesWithChips(activeAiChat.messages, [pinnedManualCheckup])
     : (activeAiChat?.messages ?? []);
-  const generalAiChatModel = activeAiChat?.id === QUICK_AI_CHAT_ID
-    ? quickAiChatModel : (readSavedAiChatModel(activeAiChat?.model) ?? DEFAULT_MOBILE_PROJECT_CHAT_MODEL);
+  const generalAiChatModel: AiChatModel = DEFAULT_TASK_AI_CHAT_MODEL;
   const changeGeneralAiChatModel = (model: AiChatModel) => {
     if (activeAiChat?.id === QUICK_AI_CHAT_ID) {
       setQuickAiChatModel(model);
@@ -4237,8 +4236,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
         clientRequestId,
         question: serializeAiReply(question || 'Пользователь отправил сообщение с вложением. Проанализируй содержимое файлов.', replyToTask),
         userMessage,
-        mode: (openedTask.aiMonitoringEnabled ? openedTask.aiMonitoringModel : selectedAiChatModel) === 'gpt-6.1-sol' ? 'smart' : 'fast',
-        model: openedTask.aiMonitoringEnabled ? (openedTask.aiMonitoringModel ?? DEFAULT_TASK_AI_CHAT_MODEL) : selectedAiChatModel,
+        mode: 'smart',
+        model: DEFAULT_TASK_AI_CHAT_MODEL,
         clientSurface,
         attachments: attachmentsPayload
       }, { onStatus: (status) => setAiProgressByTask((current) => ({ ...current, [openedTask.id]: status })), onUploadProgress: setTaskAiUploadProgress, ...textStreamForTask(openedTask.id) });
@@ -4476,8 +4475,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   }, []);
 
   const taskMonitoringControl = openedTask ? (
-              <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && currentUser?.subscriptionExpiresAt && new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now())} taskId={openedTask.id}
-                model={openedTask.aiMonitoringModel}
+              <TaskMonitoringStatuses subscriptionAllowed={Boolean(currentUser?.subscriptionPlan === 'max' && currentUser?.subscriptionExpiresAt && new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now())} taskId={openedTask.id} showModelSelection={false}
+                model={DEFAULT_TASK_AI_CHAT_MODEL}
                  generation={openedTask.aiMonitoringGeneration}
                  enabled={openedTask.aiMonitoringEnabled === true}
                 allowed={openedTask.taskType === 'TASK' && !openedTask.parentTaskId && !openedTask.isCollaborative}
@@ -5789,11 +5788,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               hidden={isTaskAiChatHeaderHidden}
               telegramFullscreen={useTelegramCompactChatHeader}
               onClose={() => closeMiniWindowWithMotion('task-ai', () => setIsAiDialogOpen(false))}
-              onSelectModel={(model) => {
-                if (openedTask.aiMonitoringEnabled) return;
-                taskChatModelByIdRef.current[openedTask.id] = model;
-                setSelectedAiChatModel(model);
-              }}
+              onSelectModel={() => {}}
             />
             <div className="miniapp-ai-chat-thread-wrap relative min-h-0 flex-1">
               <div ref={fullscreenAiDialogContainerRef} onScroll={(event) => updateAiChatHeaderVisibility(event.currentTarget.scrollTop, taskAiChatScrollTopRef, setIsTaskAiChatHeaderHidden)} className="miniapp-ai-chat-thread h-full min-h-0 space-y-3 overflow-y-auto p-3">
@@ -5959,7 +5954,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               onShowHeader={() => setIsGeneralAiChatHeaderHidden(false)}
               onOpenMenu={() => { setTelegramChatPicker(null); setIsAiChatMenuOpen(true); }}
               onSelectChat={(chatId) => { setActiveAiChatId(chatId); setTelegramChatPicker(null); }}
-              onSelectModel={(nextModel) => { changeGeneralAiChatModel(nextModel); setTelegramChatPicker(null); }}
+              onSelectModel={() => setTelegramChatPicker(null)}
               onCreateChat={() => { setTelegramChatPicker(null); createAiChatThread(); }}
               onRenameChat={(chat) => { setTelegramChatPicker(null); setRenamingAiChatId(chat.id); setAiChatRenameDraft(chat.title); }}
               onDeleteChat={(chat) => { setTelegramChatPicker(null); deleteAiChatThread(chat.id); }}

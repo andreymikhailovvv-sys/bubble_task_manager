@@ -34,7 +34,7 @@ test('corporate expanded AI is personal ExpandedAiChat, with Work API adapter',a
   assert.match(shared,/attachmentsEnabled=true/);
 });
 
-test('corporate Focus uses same extracted window frame, model chip and composer as personal Focus',async()=>{
+test('corporate Focus uses same extracted window frame and composer without model selection as personal Focus',async()=>{
   const [app,work,frame,ai,chip]=await Promise.all([
     read('../../client/src/App.tsx'),
     read('../../client/src/WorkTaskFocusDialog.tsx'),
@@ -55,7 +55,7 @@ test('corporate Focus uses same extracted window frame, model chip and composer 
   assert.match(work,/type="datetime-local"/);
   assert.doesNotMatch(work,/TaskMonitoringBadge/);
   assert.doesNotMatch(work,/personalFocus/);
-  assert.match(ai,/AiModelChip/);
+  assert.doesNotMatch(ai,/<AiModelChip|workAiSetModel/);
   assert.match(ai,/TaskAiEmptyState/);
   assert.match(ai,/AutoGrowingTextarea/);
   assert.match(chip,/ai-chat-model-cap/);

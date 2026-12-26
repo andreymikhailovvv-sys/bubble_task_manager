@@ -136,6 +136,8 @@ export function validateTelegramAiChatSettings(payload: unknown): TelegramAiChat
   if (typeof p.notifyImportant !== 'boolean') {
     throw new TelegramUserClientError(400, 'Настройка уведомлений должна быть логическим значением');
   }
+  // Accept known legacy selections for older clients, but never execute them.
+  oneOf(normalizeSelectableAiChatModel(p.monitorModel), TELEGRAM_AI_MONITOR_MODELS, 'модель мониторинга');
   const taskIntervalMonths = validateTelegramScanMonths(p.taskIntervalMonths, 'добавление задач');
   const autoReplyIntervalMonths = validateTelegramScanMonths(p.autoReplyIntervalMonths, 'автоответы');
   const summaryIntervalMonths = validateTelegramScanMonths(p.summaryIntervalMonths, 'сводки');
@@ -156,7 +158,7 @@ export function validateTelegramAiChatSettings(payload: unknown): TelegramAiChat
     summaryInstructions: typeof p.summaryInstructions === 'string' ? p.summaryInstructions.trim() : '',
     suggestWhen: typeof p.suggestWhen === 'string' ? p.suggestWhen.trim() : '',
     suggestHow: typeof p.suggestHow === 'string' ? p.suggestHow.trim() : '',
-    monitorModel: oneOf(normalizeSelectableAiChatModel(p.monitorModel), TELEGRAM_AI_MONITOR_MODELS, 'модель мониторинга'),
+    monitorModel: 'gpt-6-luna',
     autoReplyWhen: typeof p.autoReplyWhen === 'string' ? p.autoReplyWhen.trim() : '',
     autoReplyHow: typeof p.autoReplyHow === 'string' ? p.autoReplyHow.trim() : '',
     notifyImportant: p.notifyImportant,
@@ -188,7 +190,7 @@ export const telegramAiChatPolicyService = {
     return {
       policies: policies.map(policy => ({
         ...policy,
-        monitorModel: normalizeSelectableAiChatModel(policy.monitorModel) ?? 'gpt-6-luna',
+        monitorModel: 'gpt-6-luna',
         spentTodayMilli: policy.creditDayKey === dayKey ? policy.dailySpentMilli : 0,
         reservedTodayMilli: policy.creditDayKey === dayKey ? policy.dailyReservedMilli : 0
       })),

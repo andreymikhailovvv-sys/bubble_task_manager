@@ -21,7 +21,7 @@ test('server and database use Luna for future monitored tasks without rewriting 
     read('../prisma/migrations/20261030190000_task_monitoring_model_default_luna/migration.sql')
   ]);
   assert.match(schema, /aiMonitoringModel String @default\("gpt-6-luna"\)/);
-  assert.match(task, /aiMonitoringModel: input.aiMonitoringModel \?\? 'gpt-6-luna'/);
+  assert.match(task, /aiMonitoringModel: 'gpt-6-luna'/);
   assert.match(task, /currentTask.aiMonitoringGeneration === 0/);
   assert.match(task, /input.aiMonitoringModel !== undefined/);
   assert.match(migration, /ALTER COLUMN "aiMonitoringModel" SET DEFAULT 'gpt-6-luna'/);
@@ -37,8 +37,9 @@ test('new standard task chats use Luna without overriding manual model choices',
   assert.match(desktop, /aiModelByTask\[focusedTask\.id\] \?\? DEFAULT_TASK_AI_CHAT_MODEL/);
   assert.match(desktop, /aiModelByTask\[focusActiveTask\.id\] \?\? DEFAULT_TASK_AI_CHAT_MODEL/);
   assert.match(mobile, /taskChatModelByIdRef\.current\[openedTaskId\] \?\? DEFAULT_TASK_AI_CHAT_MODEL/);
-  assert.match(mobile, /taskChatModelByIdRef\.current\[openedTask\.id\] = model/);
+  assert.match(mobile, /model: DEFAULT_TASK_AI_CHAT_MODEL/);
   assert.match(settings, /initialTaskMonitoringModel\(enabled, generation, model\)/);
   assert.match(settings, /showModelSelection\?\{aiMonitoringModel:\s*monitorModel\}:next\?\{aiMonitoringModel:\s*DEFAULT_TASK_AI_CHAT_MODEL\}:\{\}/);
-  assert.match(desktop, /professionalModelSelection&&!focusedTask\.aiMonitoringEnabled/);
+  assert.match(desktop, /const professionalModelSelection = false/);
+  assert.doesNotMatch(desktop, /<AiModelChip/);
 });

@@ -252,7 +252,7 @@ model Organization {
   storageFiles OrganizationStorageFile[]
   projects    OrganizationProject[]
   aiCreditsMilli Int                   @default(0)
-  aiModel        String                @default("gpt-6.1-terra")
+  aiModel        String                @default("gpt-6-luna")
   aiChangeProposals OrganizationAiChangeProposal[]
   workNotifications OrganizationWorkNotification[]
   aiReservations OrganizationAiReservation[]

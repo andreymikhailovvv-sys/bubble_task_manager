@@ -44,7 +44,8 @@ test('mail monitoring bills exactly the analyzed provider response, summaries/ta
   const service=source('../src/services/mail-assistant.service.ts');
   const analysis=service.slice(service.indexOf('async function analyze('),service.indexOf('async function processMessage('));
   const publish=service.slice(service.indexOf('async function publishPending('),service.indexOf('async function scan('));
-  assert.match(analysis,/calculateOpenAiUsageCost\(account\.monitorModel, data\.usage\)/);
+  assert.match(analysis,/calculateOpenAiUsageCost\('gpt-6-luna', data\.usage\)/);
+  assert.match(service,/model: 'gpt-6-luna', reasoning: \{ effort: 'none' as const \}/);
   assert.match(analysis,/settleAiCreditReservation\(reservation, cost\)/);
   assert.match(analysis,/recordOpenAiUsageShadow/);
   assert.match(analysis,/recordAiCreditCharge/);

@@ -10,7 +10,7 @@ test('Android overview header uses brand, account, credits, expandable search an
     read('../../client/src/MiniApp.tsx'),
     read('../../client/src/components/MiniWorkspaceTools.tsx')
   ]);
-  const start = android.indexOf('private fun WorkspaceTopbar(');
+  const start = android.indexOf('internal fun WorkspaceTopbar(');
   const end = android.indexOf('private fun workspaceHabitNextDay(', start);
   const header = android.slice(start, end);
   assert.ok(start > 0 && end > start);
@@ -21,6 +21,8 @@ test('Android overview header uses brand, account, credits, expandable search an
   assert.match(header, /Icons\.Default\.Search/);
   assert.match(header, /Icons\.Default\.AccountCircle/);
   assert.match(android, /WorkspaceTopbar\(state,colors,dark,/);
+  const taskChat = await read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/NativeTaskAiChat.kt');
+  assert.match(taskChat, /WorkspaceTopbar\(home,workspaceColors\(dark\),dark,/);
   assert.match(android, /BasicTextField\(value=query/);
   assert.match(android, /focusRequester\(requester\)/);
   assert.match(android, /keyboard\?\.show\(\)/);
