@@ -36,6 +36,12 @@ interface PlanirovychApi {
     @GET("api/planner/strike") suspend fun plannerStrike(): ru.planirovych.app.feature.home.StrikeStatus
     @GET("api/planner/task-completion-rewards") suspend fun plannerRewards(): ru.planirovych.app.feature.home.PlannerRewards
     @GET("api/goals") suspend fun plannerGoals(): List<ru.planirovych.app.feature.home.GoalSnapshot>
+    @POST("api/goals") suspend fun createPlannerGoal(@Body body:JsonObject):ru.planirovych.app.feature.home.GoalSnapshot
+    @PATCH("api/goals/{id}") suspend fun updatePlannerGoal(@Path("id") id:String,@Body body:JsonObject):ru.planirovych.app.feature.home.GoalSnapshot
+    @DELETE("api/goals/{id}") suspend fun deletePlannerGoal(@Path("id") id:String):OkResponse
+    @POST("api/goals/{id}/adjust") suspend fun adjustPlannerGoal(@Path("id") id:String,@Body body:JsonObject):ru.planirovych.app.feature.home.GoalSnapshot
+    @POST("api/goals/{id}/tasks") suspend fun addPlannerGoalTasks(@Path("id") id:String,@Body body:JsonObject):ru.planirovych.app.feature.home.GoalSnapshot
+    @DELETE("api/goals/{id}/tasks/{taskId}") suspend fun detachPlannerGoalTask(@Path("id") id:String,@Path("taskId") taskId:String):ru.planirovych.app.feature.home.GoalSnapshot
     @GET("api/planner/achievements") suspend fun plannerAchievements(): ru.planirovych.app.feature.home.PlannerAchievementProgress
     @POST("api/ai/parse-recurrence")
     suspend fun parseRecurrence(@Body payload: JsonObject): RecurrenceParseResponse

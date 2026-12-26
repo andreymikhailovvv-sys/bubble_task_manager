@@ -157,9 +157,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     val navKey="tabs_"+state.user?.id.orEmpty()
     var tabOrder by remember(navKey){mutableStateOf(
         navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
-            .filter{it in 0..4}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
+            .filter{it in 0..5}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
     )}
-    val pagerState = rememberPagerState(initialPage=0,pageCount={5})
+    val pagerState = rememberPagerState(initialPage=0,pageCount={6})
     val plannerScrimAlpha by animateFloatAsState(
         targetValue=if(plannerMenuOpen&&pagerState.currentPage in 0..1)
             if(dark).26f else .19f else 0f,
@@ -409,13 +409,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                         NativeHoldAction("Добавить событие",Icons.Default.Event){creationType=TaskType.EVENT},
                         NativeHoldAction("Добавить напоминание",Icons.Default.Notifications){creationType=TaskType.REMINDER},
                         NativeHoldAction("Добавить привычку",Icons.Default.AutoAwesome){createHabit=true},
-                        NativeHoldAction("Добавить заметку",Icons.Default.StickyNote2){createNote=true},
-                        NativeHoldAction("Открыть заметки",Icons.Default.StickyNote2){notesRequest++},
-                        NativeHoldAction("Создать чат с ИИ",Icons.Default.Forum){
-                            requestPersonalChat=true
-                            vm.loadGeneralAi(state.user?.id)
-                            pagerScope.launch{pagerState.animateScrollToPage(2)}
-                        }
+                        NativeHoldAction("Добавить заметку",Icons.Default.StickyNote2){createNote=true}
                     )
                 )
             }
@@ -429,7 +423,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     Triple("Таймлайн",Icons.Default.CalendarViewWeek,"Таймлайн"),
                     Triple("ИИ-чат",Icons.Default.Forum,"ИИ-чат"),
                     Triple("Экономыч",Icons.Default.MonetizationOn,"Экономыч AI, финансы"),
-                    Triple("Заметки",Icons.Default.StickyNote2,"Заметки")
+                    Triple("Заметки",Icons.Default.StickyNote2,"Заметки"),
+                    Triple("Цели",Icons.Default.TrackChanges,"Цели")
                 )
                 // One uninterrupted surface behind the five tabs AND the Android
                 // gesture area. No extra border around the bottom system inset.
@@ -753,9 +748,10 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
         Surface(Modifier.padding(28.dp).widthIn(max=360.dp).graphicsLayer {
             scaleX=scale.value;scaleY=scale.value;alpha=opacity.value
         },shape=RoundedCornerShape(28.dp),color=if(dark)Color(0xFF252837) else Color.White) {
-            Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.CheckCircle,null,tint=Color(0xFF35C879),modifier=Modifier.size(58.dp))
+            Box(Modifier.fillMaxWidth()){
+            Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.CheckCircle,null,tint=Color(0xFF35C879),modifier=Modifier.size(52.dp))
                 Text(if(notice.subtask)"Подзадача выполнена!" else "Задача выполнена!",fontSize=21.sp,
                     fontWeight=FontWeight.Bold,color=if(dark)Color.White else Color(0xFF202438))
                 Text(notice.title,fontSize=14.sp,color=if(dark)Color(0xFFBEC1CE) else Color(0xFF647181),
@@ -779,6 +775,10 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
                 Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0x227C55EE),CircleShape)){
                     Box(Modifier.fillMaxWidth(rating/100f).fillMaxHeight().background(Color(0xFF9469EE),CircleShape))
                 }
+            }
+            IconButton(onClick=onDismiss,modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).size(34.dp)){
+                Icon(Icons.Default.Close,"Закрыть",tint=if(dark)Color.White else Color(0xFF202438),modifier=Modifier.size(20.dp))
+            }
             }
         }
         LaunchedEffect(notice.serial) {
@@ -1191,7 +1191,7 @@ private fun SettingsSheet(
                 count==0->"Выберите приложения"
                 else->"Включено · приложений $count"
             }
-            SettingsLink(Icons.Default.Notifications,"Задачи и события",
+            SettingsLink(Icons.Default.Notifications,"Автозапись задач",
                 state(options?.tasks==true,options?.taskApps?.size?:0),owner!=null){noticeSection=false}
             SettingsLink(Icons.Default.AccountBalanceWallet,"Автозапись финансов",
                 state(options?.finance==true,options?.financeApps?.size?:0),owner!=null){noticeSection=true}
@@ -1225,11 +1225,11 @@ private fun SettingsSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,close:()->Unit){
-    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки")
+    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки","Цели")
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Нижняя панель",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text("До пяти вкладок. Меняйте порядок, скрывайте ненужные и добавляйте Заметки. Общая вкладка остаётся доступной.")
+            Text("Меняйте порядок вкладок, скрывайте ненужные и добавляйте Заметки или Цели. Общая вкладка остаётся доступной.")
             order.forEachIndexed{index,id->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(names[id],Modifier.weight(1f))
@@ -1242,7 +1242,7 @@ private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,c
                     if(id!=0)IconButton(onClick={onChange(order.filter{it!=id})}){Icon(Icons.Default.Close,"Убрать "+names[id])}
                 }
             }
-            (1..4).filter{it !in order}.forEach{id->
+            (1..5).filter{it !in order}.forEach{id->
                 OutlinedButton(onClick={onChange(order+id)},modifier=Modifier.fillMaxWidth()){
                     Icon(Icons.Default.Add,null);Text("Добавить "+names[id])
                 }

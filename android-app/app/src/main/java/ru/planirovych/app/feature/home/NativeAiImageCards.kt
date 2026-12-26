@@ -44,8 +44,8 @@ internal fun NativeAiImageGeneratingCard(){
         infiniteRepeatable(tween(5200,easing=FastOutSlowInEasing),RepeatMode.Reverse),
         label="image-orbs")
     Box(Modifier.fillMaxWidth().padding(top=7.dp)
-        .aspectRatio(1.08f).clip(RoundedCornerShape(25.dp))
-        .border(1.dp,Color(0xFF9682EA).copy(alpha=.65f),RoundedCornerShape(25.dp))){
+        .height(144.dp).clip(RoundedCornerShape(18.dp))
+        .border(1.dp,Color(0xFF9682EA).copy(alpha=.65f),RoundedCornerShape(18.dp))){
         Canvas(Modifier.fillMaxSize()){
             drawRect(Brush.linearGradient(listOf(
                 Color(0xFF192952),Color(0xFF6031A3),Color(0xFF0B556F))))
@@ -75,7 +75,7 @@ internal fun NativeAiImageGeneratingCard(){
         }
         Icon(Icons.Default.ImageIcon,contentDescription="Создаётся изображение",
             tint=Color.White.copy(alpha=.94f),
-            modifier=Modifier.size(49.dp).align(Alignment.Center))
+            modifier=Modifier.size(36.dp).align(Alignment.Center))
     }
 }
 

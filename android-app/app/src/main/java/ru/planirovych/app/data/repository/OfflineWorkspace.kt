@@ -123,6 +123,7 @@ internal class OfflineWorkspace(private val context: Context, private val api: P
         val old=data
         if(old==null || old.user.id!=user.id) {
             ensureNoPending()
+            EconomicOfflineCache.clear(context)
             file.delete()
             data=null
             save(OfflineSnapshot(user))
@@ -159,6 +160,7 @@ internal class OfflineWorkspace(private val context: Context, private val api: P
     suspend fun logout(action:suspend ()->Unit)=locked {
         ensureNoPending()
         action()
+        EconomicOfflineCache.clear(context)
         file.delete()
         data=null; publish()
     }

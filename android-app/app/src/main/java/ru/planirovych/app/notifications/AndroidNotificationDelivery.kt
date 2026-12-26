@@ -161,6 +161,13 @@ object AndroidNotificationDelivery {
                 content.contains("подготовил изменения",ignoreCase=true)) ||
             content.contains("Планировыч подготовил изменения",ignoreCase=true) ||
             content.contains("Планировщик подготовил изменения",ignoreCase=true))return
+        val welcome=eventKey?.startsWith("subscription-welcome:")==true
+        val welcomePrefs=context.getSharedPreferences("planirovych_native_notification_ids",Context.MODE_PRIVATE)
+        val deliveredWelcomes=runCatching{
+            val list=JSONArray(welcomePrefs.getString("seenSubscriptionWelcomes","[]")?:"[]")
+            List(list.length()){list.getString(it)}
+        }.getOrDefault(emptyList())
+        if(welcome && id in deliveredWelcomes)return
         createChannel(context)
         val spec=NotificationActionSpec.from(eventKey,taskId,content,metadata)
         if(spec.hide)return
@@ -194,6 +201,7 @@ object AndroidNotificationDelivery {
             else if(finance)content.substringBefore(" · ")+" · Подтвердите"
             else if(plannerProposal)content.substringBefore(". Подтвердите в чате.")
             else if(autoNotice)content.substringBefore(". Применено автоматически.").substringBefore(". Часть изменений применена.")
+            else if(eventKey?.startsWith("subscription-welcome:")==true) "Подписка активирована"
             else if(monitoring)lines[0].trim() else "Планировыч"
         val displayContent=content+listOfNotNull(spec.status,spec.preview).joinToString("\n",prefix=if(spec.status!=null||spec.preview!=null)"\n\n" else "")
         val contextLine=when {
@@ -239,6 +247,7 @@ object AndroidNotificationDelivery {
             .build()
         context.getSystemService(NotificationManager::class.java)
             .notify(requestCode,notification)
+        if(welcome)welcomePrefs.edit().putString("seenSubscriptionWelcomes",JSONArray((deliveredWelcomes+id).distinct().takeLast(100)).toString()).apply()
     }
 
     private fun createChannel(context:Context){
@@ -275,9 +284,18 @@ object AndroidNotificationDelivery {
                 .filterNot{it.id in selected}
             // Initial connection is a baseline: don't flood the notification tray
             // with historical events, which may go back days or weeks.
-            if(!firstSync && canNotify(context)){
+            if(canNotify(context)){
                 createChannel(context)
-                fresh.filter{it.readAt==null}.forEach{entry->
+                // A just-activated subscription must reach the tray even if the
+                // welcome was read on the website or registration happened afterward.
+                val cutoff=java.time.Instant.now().minusSeconds(86_400)
+                val recentWelcomes=feed.notifications.filter{entry->
+                    entry.id.isNotBlank() && entry.content.isNotBlank() &&
+                    entry.eventKey?.startsWith("subscription-welcome:")==true &&
+                    runCatching{java.time.Instant.parse(entry.createdAt).isAfter(cutoff)}.getOrDefault(false)
+                }
+                val regular=if(firstSync)emptyList() else fresh.filter{it.readAt==null || it.eventKey?.startsWith("subscription-welcome:")==true}
+                (regular+recentWelcomes).distinctBy{it.id}.forEach{entry->
                     publish(context,account,entry.id,entry.content,
                         entry.taskId,entry.eventKey,entry.androidActions)
                 }

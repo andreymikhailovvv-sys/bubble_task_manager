@@ -39,7 +39,7 @@ export async function dispatchPendingAndroidPush(): Promise<void> {
       if (!claimed.count) continue;
       let retry = false;
       try {
-        if (!event.readAt) {
+        if (!event.readAt || event.eventKey.startsWith('subscription-welcome:')) {
           const actions = await describeAndroidNotification(event);
           if (actions.hide) {
             await prisma.systemNotification.updateMany({ where: { id: event.id, pushClaimedAt: claimedAt }, data: { pushDispatchedAt: new Date(), pushClaimedAt: null } });

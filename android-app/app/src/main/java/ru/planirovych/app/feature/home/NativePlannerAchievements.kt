@@ -33,14 +33,14 @@ data class PlannerAchievementProgress(val level:Int=1,val tasks:Int=0,val subtas
 @Serializable data class LevelReward(val variant:String,val kind:String,val name:String)
 
 @Composable
-internal fun NativeSaveCheck(onClick:()->Unit,dark:Boolean,enabled:Boolean=true){
+internal fun NativeSaveCheck(onClick:()->Unit,dark:Boolean,enabled:Boolean=true,trailingGap:Boolean=true){
     val green=if(dark)Color(0xFF69DEA1) else Color(0xFF16834E)
     IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(34.dp)){
         Box(Modifier.size(34.dp).background(green.copy(alpha=.13f),CircleShape),contentAlignment=Alignment.Center){
             Icon(Icons.Default.Check,"Сохранить",tint=if(enabled)green else green.copy(alpha=.4f),modifier=Modifier.size(23.dp))
         }
     }
-    Spacer(Modifier.width(14.dp))
+    if(trailingGap) Spacer(Modifier.width(14.dp))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,8 +140,8 @@ private fun AchievementBars(progress:PlannerAchievementProgress?,colors:Workspac
 @Serializable data class Reward(val id:String,val scope:String,val bonus:Int)
 @Serializable data class HabitReward(val id:String,val title:String)
 @Serializable data class PlannerRewards(val userId:String,val rewards:List<Reward>,val habitCompletions:List<HabitReward> = emptyList())
-@Serializable data class GoalStep(val status:String)
-@Serializable data class GoalSnapshot(val id:String,val title:String,val kind:String,val count:Int=0,val target:Int?=null,val tasks:List<GoalStep> = emptyList()){
+@Serializable data class GoalStep(val status:String,val id:String="",val title:String="",val sphereId:String?=null,val dueDate:String?=null)
+@Serializable data class GoalSnapshot(val id:String,val title:String,val kind:String,val count:Int=0,val target:Int?=null,val tasks:List<GoalStep> = emptyList(),val icon:String="target",val description:String?=null,val sphereId:String?=null,val dueDate:String="",val actionLabel:String?=null){
     fun finished()=if(kind=="quantity")count>=(target?:Int.MAX_VALUE) else tasks.isNotEmpty() && tasks.all{it.status=="DONE"}
 }
 
@@ -304,12 +304,10 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
         }
         androidx.compose.ui.window.Dialog(onDismissRequest={if(!notice.manual)dismiss()}){
             Surface(shape=RoundedCornerShape(26.dp),color=if(dark)Color(0xFF252837) else Color.White,shadowElevation=12.dp){
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    IconButton(onClick=dismiss,modifier=Modifier.align(Alignment.End)){
-                        Icon(Icons.Default.Close,"Закрыть",tint=ink)
-                    }
-                    Box(Modifier.fillMaxWidth().height(98.dp),contentAlignment=Alignment.Center){
+                Box(Modifier.fillMaxWidth()){
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Box(Modifier.fillMaxWidth().height(84.dp),contentAlignment=Alignment.Center){
                         Canvas(Modifier.fillMaxSize()){
                             val t=animation.value
                             if(t<=0f)return@Canvas
@@ -322,8 +320,8 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
                         }
                         Text(notice.symbol,fontSize=(27+28*animation.value).sp)
                     }
-                    Text(notice.title,fontWeight=FontWeight.Bold,fontSize=20.sp,color=if(dark)Color.White else Color(0xFF19233A))
-                    Text(notice.detail,maxLines=4,color=if(dark)Color(0xFFCBC5EF) else Color(0xFF534975))
+                    Text(notice.title,fontWeight=FontWeight.Bold,fontSize=19.sp,color=ink,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(notice.detail,maxLines=4,fontSize=14.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=if(dark)Color(0xFFCBC5EF) else Color(0xFF534975))
                     if(notice.strike!=null){
                         StrikeRow(notice.strike,workspaceColors(dark))
                         val days=notice.strike.daysUntil
@@ -349,6 +347,10 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
                         NoticeProgress(value/notice.total.coerceAtLeast(1))
                         if(notice.total>1)Text("${value.toInt()} / ${notice.total}",color=ink)
                     }
+                }
+                IconButton(onClick=dismiss,modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).size(34.dp)){
+                    Icon(Icons.Default.Close,"Закрыть",tint=ink,modifier=Modifier.size(20.dp))
+                }
                 }
             }
         }

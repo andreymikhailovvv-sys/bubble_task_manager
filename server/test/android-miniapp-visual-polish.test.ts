@@ -12,7 +12,7 @@ test('Android list keeps existing task cards and matches the Mini App light-them
   assert.match(workspace, /Text\("Привычки",fontSize=18\.sp/);
   assert.match(workspace, /Color\(0xFFE7F6EF\)/);
   assert.match(workspace, /PathEffect\.dashPathEffect/);
-  const card = workspace.slice(workspace.indexOf('private fun ModernTaskCard('),
+  const card = workspace.slice(workspace.indexOf('internal fun ModernTaskCard('),
     workspace.indexOf('private fun TaskCompletionConfetti('));
   assert.match(card, /Column\(verticalArrangement=Arrangement\.spacedBy\(3\.dp\)\)/);
   assert.match(card, /\.padding\(15\.dp\)\.padding\(end=31\.dp\)/);

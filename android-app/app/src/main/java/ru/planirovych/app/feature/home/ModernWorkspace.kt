@@ -221,13 +221,14 @@ fun ModernWorkspace(
         beyondViewportPageCount=1) { page ->
         val searchActiveHere = searchOpenedOnPage==page && pagerState.currentPage==page
         when(page) {
+            5 -> NativeGoalsPage(state=state,vm=vm,dark=dark,active=pagerState.currentPage==5,onOpenTask=onOpenTask)
             4 -> {
                 val notesScope=rememberCoroutineScope()
                 NativeNotesPage(vm=vm,colors=colors,dark=dark,
                     modifier=Modifier.fillMaxSize(),
                     onClose={notesScope.launch{pagerState.animateScrollToPage(0)}})
             }
-            3 -> NativeEconomicPage(userId=state.user?.id,dark=dark,active=pagerState.currentPage==3,
+            3 -> NativeEconomicPage(userId=state.user?.id,dark=dark,active=pagerState.currentPage==3,offline=state.offline,
                 onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId)
             2 -> {
                 val pagerScope=rememberCoroutineScope()
@@ -980,7 +981,7 @@ private fun WorkspaceToolbar(
 }
 
 @Composable
-private fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:Boolean,
+internal fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:Boolean,
     showImportance:Boolean,busy:Boolean,onOpen:()->Unit,onComplete:()->Unit){
     val sectorColor=parseWorkspaceColor(sphere?.color ?: "#64748b")
     val isOverdue=task.dueDate!=null && dueMillis(task.dueDate)<System.currentTimeMillis()

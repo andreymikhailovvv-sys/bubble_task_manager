@@ -65,6 +65,7 @@ data class Task(
     val description: String? = null,
     val sphereId: String? = null,
     val parentTaskId: String? = null,
+    val goalId: String? = null,
     val taskType: TaskType = TaskType.TASK,
     val location: String? = null,
     val notifyBeforeMinutes: Int? = null,

@@ -571,14 +571,14 @@ internal fun NativeRichDescriptionDialog(
             shape=RoundedCornerShape(22.dp),color=bg){
             Column(Modifier.fillMaxSize()){
                 Row(Modifier.fillMaxWidth().padding(start=17.dp,end=10.dp,top=10.dp,bottom=7.dp),
-                    verticalAlignment=androidx.compose.ui.Alignment.Top){
+                    verticalAlignment=androidx.compose.ui.Alignment.Top,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Text(title,fontSize=18.sp,fontWeight=FontWeight.Bold,color=ink)
                         Text("Выделите текст для форматирования или добавьте список/чекбоксы в текущую позицию курсора.",
                             fontSize=11.sp,lineHeight=15.sp,
                             color=if(dark)Color(0xFFA5B4CA) else Color(0xFF64748B))
                     }
-                    NativeSaveCheck(onClick=onClose,dark=dark)
+                    NativeSaveCheck(onClick=onClose,dark=dark,trailingGap=false)
                     IconButton(onClick=onClose,modifier=Modifier.size(34.dp)){
                         Icon(Icons.Default.Close,"Закрыть",tint=ink)
                     }

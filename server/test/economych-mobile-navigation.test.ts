@@ -30,7 +30,7 @@ test('Mini App retains four tabs and Android defaults to four with optional Note
   assert.match(miniCss,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(miniCss,/data-active-tab='economic'/);
   assert.match(miniCss,/\.miniapp-economic-screen\{/);
-  assert.match(home,/pageCount=\{5\}/);
+  assert.match(home,/pageCount=\{6\}/);
   assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
   assert.match(home,/Triple\("Заметки",Icons\.Default\.StickyNote2/);
   assert.match(home,/tabOrder\.forEach|visibleTabs\.forEach/);
@@ -152,7 +152,7 @@ test('Economic mobile polish archives closed obligations and animates tab change
   assert.match(native,/closedDebts/);
   assert.match(native,/closedLoans/);
   assert.match(native,/height\(IntrinsicSize\.Max\)/);
-  const operationRow=native.slice(native.indexOf('private fun EcoOperationRow('),native.indexOf('private fun EcoOperationRow(')+4000);
+  const operationRow=native.slice(native.indexOf('internal fun EcoOperationRow('),native.indexOf('internal fun EcoOperationRow(')+4000);
   assert.match(operationRow,/Arrangement\.spacedBy\(4\.dp\)/);
   assert.match(operationRow,/padding\(vertical=if\(standalone\) 0\.dp else 9\.dp\)/);
   assert.match(operationRow,/Modifier\.size\(36\.dp\)/);
@@ -199,13 +199,13 @@ test('native Economic overview tiles are compact and emphasize the leading categ
   assert.match(androidVersion,/versionName = "1\.0\.\d+"/);
 });
 
-test('Economic preview report follows accounts and starts collapsed on Android and Mini App',()=>{
+test('Economic preview report follows accounts, stays compact on Android and starts collapsed in Mini App',()=>{
   const overview=native.slice(native.indexOf('"overview" -> {'),native.indexOf('"report" -> {'));
   const accounts=overview.indexOf('EcoPanelHeader("Мои счета"');
-  const reportPosition=overview.indexOf('summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"})');
+  const reportPosition=overview.indexOf('summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"}');
   assert.ok(accounts>=0 && reportPosition>accounts);
-  assert.match(report,/var expanded by mutableStateOf\(!preview\)/);
-  assert.match(report,/if\(preview && !expanded\)/);
+  assert.match(report,/selection\.take\(4\)/);
+  assert.match(report,/if\(preview\)/);
   assert.match(report,/EcoReportDonut\(total,selection,colors,130\.dp\)/);
   assert.match(report,/EcoReportDonut\(total,selection,colors,210\.dp\)/);
   assert.match(report,/Text\(ecoWholeRubles\(total\.toString\(\)\)/);
@@ -239,7 +239,7 @@ test('Native finance uses iOS-inspired visual tokens and compact hierarchy',()=>
   assert.match(financeData,/gold = Color\(0xFFDF8B25\)/);
   assert.match(economicCss,/\.econ-mobile-workspace \.econ-main\{/);
   assert.match(native,/Text\("Экономыч AI",fontSize=25\.sp,fontWeight=FontWeight\.Bold/);
-  assert.match(native,/verticalArrangement = Arrangement\.spacedBy\(13\.dp\)/);
+  assert.match(native,/verticalArrangement = Arrangement\.spacedBy\(9\.dp\)/);
   assert.match(native,/RoundedCornerShape\(21\.dp\)\)\.padding\(15\.dp\)/);
   assert.match(native,/EcoMiniAccountTile\(account,colors\)/);
   assert.match(native,/EcoMiniAccountTile\(account,colors\) \{/);
@@ -288,9 +288,9 @@ test('Android Economic dashboard follows iOS spatial rhythm and charcoal summary
   assert.match(native,/Brush\.verticalGradient\(if\(dark\) listOf\(colors\.background,colors\.background\)/);
   assert.match(native,/Color\(0xFFF8FBFF\),Color\(0xFFF1F5F9\)/);
   assert.equal((overview.match(/height\(IntrinsicSize\.Max\)/g)||[]).length,2);
-  assert.match(overview,/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/);
-  assert.equal((overview.match(/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/g)||[]).length,3);
-  assert.match(overview,/Box\(Modifier\.padding\(top=8\.dp\)\) \{\s*summaryReport\.EcoReportPanel/);
+  assert.doesNotMatch(overview,/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/);
+  assert.equal((overview.match(/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/g)||[]).length,0);
+  assert.match(overview,/Box\(Modifier\.fillMaxWidth\(\)\) \{\s*summaryReport\.EcoReportPanel/);
   assert.match(overview,/Денежные счета без кредитного лимита/);
   assert.equal((overview.match(/Без переводов между счетами/g)||[]).length,2);
   for(const tile of [firstCard,categoryCard]){
@@ -400,14 +400,14 @@ test('Android finance overview opens all four iOS metric details with authoritat
   assert.match(detail,/accountType"\)=="CREDIT_CARD"/);
   assert.match(detail,/operations=\(operations\+filtered\)\.distinctBy/);
   assert.match(report,/Modifier\.clickable\(onClick=onOpenReport\)/);
-  assert.match(report,/if\(preview\) IconButton\(onClick=\{expanded=!expanded\}\)/);
+  assert.match(report,/selection\.take\(4\)/);
 });
 
 test('Android report loading stays outside recycled list items and has stable effect keys',()=>{
-  const billing=native.indexOf('summaryReport.LoadReport(api,revision)');
+  const billing=native.indexOf('summaryReport.LoadReport(api,revision');
   assert.ok(billing>=0 && billing<native.indexOf('LazyColumn('));
-  assert.ok(native.includes('fullReport.LoadReport(api,revision)'));
-  assert.ok(report.includes('LaunchedEffect(this,revision,query)'));
+  assert.ok(native.includes('fullReport.LoadReport(api,revision'));
+  assert.ok(report.includes('LaunchedEffect(this,revision,query'));
   assert.doesNotMatch(report,/LaunchedEffect\(api,/);
   assert.ok(report.includes('if(loadedQuery!=query){report=null;loadedQuery=null}'));
   assert.ok(native.includes('PullToRefreshBox(isRefreshing=pulling'));

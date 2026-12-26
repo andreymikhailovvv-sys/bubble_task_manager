@@ -135,7 +135,7 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
             verticalArrangement=Arrangement.spacedBy(10.dp)){
             item {
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(if(money)"Автозапись финансов" else "Задачи и события",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    Text(if(money)"Автозапись финансов" else "Автозапись задач",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     TextButton(enabled=!saving,onClick=close){Text("Назад")}
                 }
                 if(access)NoticeOption(if(money)"Распознавать операции" else "Искать задачи и события",enabled){
@@ -180,6 +180,11 @@ internal fun NoticeSettings(owner:String,money:Boolean,close:()->Unit){
             if(access){
                 item {
                     Text("Приложения · выбрано ${selected.size}",style=MaterialTheme.typography.titleMedium)
+                    val availablePackages=apps.map{it.first}.toSet()
+                    if(availablePackages.isNotEmpty()) NoticeOption("Выбрать все приложения",availablePackages.all{it in selected},"Все приложения из списка, независимо от поиска"){checked->
+                        val next=if(checked)selected+availablePackages else selected-availablePackages
+                        save(if(money)options.copy(financeApps=next) else options.copy(taskApps=next))
+                    }
                     if(money)Text("В режиме «Авто» Планик сопоставляет названия счетов. Можно выбрать счёт для каждого банка.",style=MaterialTheme.typography.bodySmall)
                     if(money && accountError)Text("Не удалось загрузить счета. Откройте раздел ещё раз.")
                     if(money && accounts?.isEmpty()==true)Text("Создайте рублёвый счёт в Экономыче.",color=MaterialTheme.colorScheme.error)
