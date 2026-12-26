@@ -240,7 +240,7 @@ test('same notice can produce independent pending chips with an exhausted task b
     }
   });
 
-test('rejected nano request recovers via compatible Luna request, with a single pending card',
+test('rejected Luna schema request retries with compatible Luna and minimal reasoning, with a single pending card',
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
@@ -253,7 +253,8 @@ test('rejected nano request recovers via compatible Luna request, with a single 
         const request=JSON.parse(String(options?.body));
         requests.push(request.model);
         assert.equal(request.store,false);
-        assert.equal(request.reasoning,undefined);
+        assert.equal(request.model,'gpt-6-luna');
+        assert.deepEqual(request.reasoning,{effort:'none'});
         assert.equal(JSON.parse(request.input).responseFormat,'JSON');
         if(requests.length===1){
           assert.equal(request.text.format.type,'json_schema');
