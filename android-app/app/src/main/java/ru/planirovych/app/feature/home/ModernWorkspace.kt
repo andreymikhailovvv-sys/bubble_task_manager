@@ -221,6 +221,7 @@ fun ModernWorkspace(
         beyondViewportPageCount=1) { page ->
         val searchActiveHere = searchOpenedOnPage==page && pagerState.currentPage==page
         when(page) {
+            5 -> NativeGoalsPage(state=state,vm=vm,dark=dark,active=pagerState.currentPage==5,onOpenTask=onOpenTask)
             4 -> {
                 val notesScope=rememberCoroutineScope()
                 NativeNotesPage(vm=vm,colors=colors,dark=dark,
