@@ -243,7 +243,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     )
                 },
                 contentPadding = PaddingValues(start=15.dp,end=15.dp,top=16.dp,bottom=96.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
@@ -327,7 +327,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             }
                         }
                         item {
-                            EcoPanel(colors,Modifier.padding(top=8.dp)) {
+                            EcoPanel(colors) {
                                 EcoPanelHeader("Мои счета","",
                                     "Все счета",colors,{section="accounts"})
                                 current.ecoItems("accounts").take(4).forEach { account ->
@@ -342,12 +342,12 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             }
                         }
                         item(key="overview-report") {
-                            Box(Modifier.padding(top=8.dp)) {
+                            Box(Modifier.fillMaxWidth()) {
                                 summaryReport.EcoReportPanel(api,colors,revision,onOpenReport={section="report"})
                             }
                         }
                         item {
-                            EcoPanel(colors,Modifier.padding(top=8.dp)) {
+                            EcoPanel(colors) {
                                 EcoPanelHeader("Долги и кредиты","Платежи и прогресс погашения",
                                     "Все записи",colors,{section="debts"})
                                 val debts=current.ecoItems("debts").filterNot { it.ecoBool("isClosed") }
@@ -370,7 +370,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             }
                         }
                         item {
-                            EcoPanel(colors,Modifier.padding(top=8.dp)) {
+                            EcoPanel(colors) {
                                 EcoPanelHeader("Последние операции",
                                     current.ecoObject("totals").ecoNumber("operationCount").toString()+" записей всего",
                                     "Все операции",colors,{section="operations"})
@@ -397,7 +397,17 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                         }
                     }
                     "report" -> {
-                        item(key="full-report") { fullReport.EcoReportPanel(api,colors,revision) }
+                        item(key="full-report") { fullReport.EcoReportPanel(api,colors,revision,
+                            snapshot=current,onEditOperation={op->
+                                scope.launch {
+                                    try {
+                                        val record=api.economicOperation(op.ecoText("id")).ecoObject("operation")
+                                            ?: error("Операция недоступна")
+                                        editor=EcoEditorRequest("operations",record)
+                                    }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
+                                    catch(cause:Exception){error=readableEconomicError(cause)}
+                                }
+                            },onDeleteOperation={op->remove("operations",op)}) }
                     }
                     "accounts" -> {
                         item {
@@ -851,13 +861,13 @@ private fun EcoSectionActions(subtitle:String,colors:EcoColors,buttons:List<Pair
     }
 }
 @Composable
-private fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
+internal fun EcoOperationRow(op:JsonObject,snapshot:JsonObject,colors:EcoColors,
     onEdit:(JsonObject,String)->Unit,onDelete:()->Unit,standalone:Boolean=false) {
     val kind=op.ecoText("kind")
     val credit=kind in listOf("INCOME","DEBT_BORROWED","DEBT_RETURNED")
     val debit=kind in listOf("EXPENSE","DEBT_LENT","DEBT_REPAID")
     val source=snapshot.ecoItems("accounts").firstOrNull { it.ecoText("id")==op.ecoText("sourceAccountId") }
-        .ecoText("name").ifBlank{"Счёт"}
+        .ecoText("name").ifBlank{op.ecoText("accountName").ifBlank{"Счёт"}}
     val target=snapshot.ecoItems("accounts").firstOrNull { it.ecoText("id")==op.ecoText("targetAccountId") }
         .ecoText("name").ifBlank{"Счёт"}
     val linked=snapshot.ecoItems("debts").firstOrNull{it.ecoText("id")==op.ecoText("debtId")}
