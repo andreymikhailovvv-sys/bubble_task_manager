@@ -126,8 +126,7 @@ export default function WorkQuickAi({organizationId,role}:{organizationId:string
       activeChat={activeChat}
       quickChatId={QUICK}
       model={selectedModel}
-      modelOptions={admin?Object.entries(labels).map(([value,label])=>({value,label})):
-        [{value:selectedModel,label:labels[selectedModel]}]}
+      modelOptions={[{value:'gpt-6-luna',label:labels['gpt-6-luna']}]}
       pendingFiles={[]}
       loading={loading||fetching}
       imageGenerating={false}
