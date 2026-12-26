@@ -1,5 +1,5 @@
 import './PrimaryWorkspaceSidebar.css';
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { CurrentUser, SubscriptionPlan, SubscriptionWindow } from '../lib/api';
 export const PLAN_FEATURES = {"start":["Запросы и управление задачами","Создание Word и Excel","Поиск в интернете"],"pro":["Все функции Старта","Почтовый ИИ-ассистент","Живое общение с ИИ","Набор образов для ИИ-ассистента"],"max":["Все функции Про","Создание и редактирование изображений","Telegram ИИ-ассистент","Автомониторинг задач","Расширенный набор образов для ИИ-ассистента"]} as const;
 export const PLAN_BADGES = { start: 'Для регулярного старта', pro: 'Оптимальный выбор', max: 'Все возможности' } as const;
@@ -23,13 +23,15 @@ export function SubscriptionWeeklyRing({ limit, compact = false }: { limit: Curr
 }
 
 function WindowProgress({ title, window }: { title: string; window: SubscriptionWindow }) {
+  const [helpOpen, setHelpOpen] = useState(false);
   const left = Math.max(0, Math.min(100, window.remainingPercent));
   return <div className="mt-3">
-    <div className="flex items-center justify-between gap-2 text-sm text-secondary"><strong>{title}</strong><span>Осталось {left}%</span></div>
+    <div className="flex items-center justify-between gap-2 text-sm text-secondary"><span className="flex items-center gap-2"><strong>{title}</strong><button type="button" className="rounded-full border border-current w-5 h-5 text-xs" aria-label="Что будет, когда закончится лимит?" aria-expanded={helpOpen} onClick={() => setHelpOpen(v => !v)}>?</button></span><span>Осталось {left}%</span></div>
     <div className="primary-widget-progress mt-2" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={left}>
       <span style={{ width: left + '%', background: 'var(--accent-strong)' }}/>
     </div>
-    {window.usedMilli !== undefined && <p className="mt-1 text-xs text-muted">Списано: {(window.usedMilli / 1000).toLocaleString('ru-RU')} из {(window.capMilli / 1000).toLocaleString('ru-RU')} кредитов. Временно зарезервировано: {((window.reservedMilli ?? 0) / 1000).toLocaleString('ru-RU')}.</p>}
+    {window.usedMilli !== undefined && <p className="mt-1 text-xs text-muted">Списано: {(window.usedMilli / 1000).toLocaleString('ru-RU')} из {(window.capMilli / 1000).toLocaleString('ru-RU')} кредитов.</p>}
+    {helpOpen && <div className="mt-2 rounded-xl border border-slate-500/20 p-3 text-sm text-secondary"><button type="button" className="float-right" aria-label="Закрыть пояснение" onClick={() => setHelpOpen(false)}>×</button>Когда недельный лимит закончится, базовые функции ИИ продолжат работать в пределах доступного баланса. Недельный лимит обновится автоматически.</div>}
     <p className="mt-1 text-xs text-muted">Обновление: {new Date(window.resetsAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</p>
   </div>;
 }
@@ -40,7 +42,5 @@ export function SubscriptionLimitPanel({ limit }: { limit: CurrentUser['subscrip
   return <div className="subscription-limit-panel mt-3 rounded-2xl border border-slate-500/20 p-4">
     <strong className="text-sm text-secondary">{limit.planName}</strong>
     <WindowProgress title="Недельный лимит" window={limit.weekly}/>
-    <p className="mt-2 text-xs text-muted">Недельный лимит обновляется по UTC. В выгрузке расходы сгруппированы по часовому поясу аккаунта. Резерв не является окончательным списанием.</p>
-    {limit.weekly.remainingMilli <= 0 && <p className="mt-3 text-sm text-secondary">Функции с недельным ограничением, включая веб-поиск и изображения, недоступны до обновления лимита. Базовые функции продолжают работать в пределах доступного баланса.</p>}
   </div>;
 }
