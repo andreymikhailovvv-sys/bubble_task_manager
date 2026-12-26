@@ -54,6 +54,7 @@ import {
   refundAiCreditReservation as refundWalletReservation,
   reserveAiCreditsMilli,
   modelCreditWindowMode,
+  isLunaEcoMode,
   reserveAiCreditsMilliUpTo,
   retainActualAiCreditReservation,
   settleAiCreditReservation,
@@ -406,7 +407,7 @@ type ChatAttachment = {
 const FAST_MODEL = process.env.OPENAI_MODEL?.trim() || 'gpt-6-luna';
 const fullModelOverride = process.env.OPENAI_MODEL_FULL?.trim();
 const FULL_MODEL = !fullModelOverride || fullModelOverride === 'gpt-5.4-mini' ? 'gpt-6.1-terra' : fullModelOverride;
-const AI_CHAT_MODEL_NANO = process.env.OPENAI_MODEL_AI_CHAT_NANO?.trim() || 'gpt-6-luna';
+const AI_CHAT_MODEL_NANO = 'gpt-6-luna';
 const middleModelOverride = process.env.OPENAI_MODEL_AI_CHAT_TERRA?.trim() || process.env.OPENAI_MODEL_AI_CHAT_MINI?.trim();
 const AI_CHAT_MODEL_TERRA = !middleModelOverride || middleModelOverride === 'gpt-5.4-mini' ? 'gpt-6.1-terra' : middleModelOverride;
 const configuredAiChatFullModel = process.env.OPENAI_MODEL_AI_CHAT_FULL?.trim();
@@ -415,7 +416,7 @@ const AI_CHAT_MODEL_FULL = !configuredAiChatFullModel || configuredAiChatFullMod
   : configuredAiChatFullModel;
 const ATTACHMENTS_MODEL = process.env.OPENAI_MODEL_ATTACHMENTS?.trim() || 'gpt-6-luna';
 const RECURRENCE_MODEL = 'gpt-6-luna';
-const GENERAL_CHAT_MODEL = process.env.OPENAI_MODEL_GENERAL_CHAT?.trim() || 'gpt-6-luna';
+const GENERAL_CHAT_MODEL = 'gpt-6-luna';
 const OTHER_AI_MODEL = 'gpt-6-luna';
 export const MAX_ASSISTANT_ACTIONS = 50;
 const SMART_MODEL_FALLBACKS = [FAST_MODEL];
@@ -1404,12 +1405,11 @@ export const aiAssistantService = {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error('OPENAI_API_KEY is not configured');
     const rank = await getSubscriptionRank(input.userId);
-    const modelError = modelAccessError(rank, input.model);
-    if (modelError) throw modelError;
     const assistantFeature = input.projectId === 'telegram-ai-assistant-project' ? 'telegram' : input.projectId === 'mail-ai-assistant-project' ? 'mail' : null;
     const assistantError = assistantFeature ? featureAccessError(rank,assistantFeature) : null;
     if (assistantError) throw assistantError;
-    const model = AI_CHAT_MODEL_BY_OPTION[input.model ?? (rank >= 2 ? 'gpt-6.1-terra' : 'gpt-6-luna')] ?? AI_CHAT_MODEL_NANO;
+    const model = AI_CHAT_MODEL_NANO;
+    const ecoMode = await isLunaEcoMode(input.userId);
     const actionRequestId = input.requestId ?? randomUUID();
     const operation = async () => {
       const now = new Date();
@@ -1444,6 +1444,7 @@ export const aiAssistantService = {
           }
         }
       }
+      if (ecoMode) history = history.slice(-12);
       if (history.length) input.onProgress?.('using_chat_history');
       const numberedImageEdit = !assistantFeature ? prepareNumberedImageEditRoute(question, input.attachments) : null;
       const attachmentsMessage: OpenAiTextMessage | OpenAiUserAttachmentMessage | null = numberedImageEdit
@@ -1569,7 +1570,7 @@ export const aiAssistantService = {
       console.info('[AI chat context] prepared', { requestId: actionRequestId, userId: input.userId, projectId: input.projectId, chatId: input.chatId, clientSurface: input.clientSurface, contextMode: context.contextMode, historyMessagesAvailable: normalizedHistory.length, historyMessagesUsed: history.length, historyEstimatedTokens: history.reduce((sum, item) => sum + estimateAiChatTokens(item.content), 0), unsummarizedMessages: context.unsummarizedMessages, unsummarizedEstimatedTokens: context.unsummarizedEstimatedTokens, memoryPresent: Boolean(memoryBlock), memoryRevision: context.memoryRevision, memoryEstimatedTokens: estimateAiChatTokens(memoryBlock), memoryCompactionTriggered: context.memoryCompactionTriggered, memoryCompactionBatches: context.memoryCompactionBatches, memoryCaughtUp: context.memoryCaughtUp, fallback: context.fallback, fallbackReason: context.fallbackReason });
       input.onDiagnosticsPrepared?.({ context });
       if(input.device) messages.splice(1,0,{role:'system',content:input.device.instructions});
-      const result = await askAiChatWithTools({ userId: input.userId, device:input.device, model, messages, memoryContext:{scope:memoryScope,question}, userTimeZone, apiKey, actionRequestId, numberedImageEdit: numberedImageEdit ?? undefined, pilotQuestion:question, pilotRecentText:history.slice(-4).map(item=>item.content.slice(-1000)).join('\n'), assistantReplyContext, autoApplyTaskActions: input.autoApplyTaskActions === true, autoApplyEconomicActions: input.autoApplyEconomicActions === true, requiredLookupTool: requiresNoteCreation(question) ? 'create_note' : selectRequiredPersonalLookup(question) ?? undefined, dynamicBilling: isDynamicTextBillingEnabled(input.userId), onProgress: input.onProgress, onTextDelta: input.onTextDelta, onTextReset: input.onTextReset,
+      const result = await askAiChatWithTools({ userId: input.userId, device:input.device, model, messages, ecoMode, memoryContext:{scope:memoryScope,question}, userTimeZone, apiKey, actionRequestId, numberedImageEdit: numberedImageEdit ?? undefined, pilotQuestion:question, pilotRecentText:history.slice(-4).map(item=>item.content.slice(-1000)).join('\n'), assistantReplyContext, autoApplyTaskActions: input.autoApplyTaskActions === true, autoApplyEconomicActions: input.autoApplyEconomicActions === true, requiredLookupTool: requiresNoteCreation(question) ? 'create_note' : selectRequiredPersonalLookup(question) ?? undefined, dynamicBilling: isDynamicTextBillingEnabled(input.userId), onProgress: input.onProgress, onTextDelta: input.onTextDelta, onTextReset: input.onTextReset,
         fileTools: { userId: input.userId, projectId: input.projectId, chatId: input.chatId, catalog: fileCatalog,
           uploads: input.attachments, model, apiKey, actionId: actionRequestId, dynamicBilling: isDynamicTextBillingEnabled(input.userId) } });
       const titled = shouldTitleChat ? extractAiChatTitleFromAnswer(result.answer) : { answer: result.answer, title: null };
@@ -2047,8 +2048,7 @@ export const aiAssistantService = {
 
   askTaskAssistant: async (input: AskTaskAssistantInput) => {
     const subscriptionRank = await getSubscriptionRank(input.userId);
-    const modelError = modelAccessError(subscriptionRank, input.model);
-    if (modelError) throw modelError;
+    const ecoMode = await isLunaEcoMode(input.userId);
     input.onProgress?.('analyzing_request');
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
@@ -2262,7 +2262,8 @@ export const aiAssistantService = {
       task.parentTaskId ? { ...task, attachments: [] } : task,
       userTimeZone
     );
-    const trimmedHistory = contextV2?.recentHistory ?? trimHistoryForAttachments(history, hasAttachments);
+    const recentHistory = contextV2?.recentHistory ?? trimHistoryForAttachments(history, hasAttachments);
+    const trimmedHistory = ecoMode ? recentHistory.slice(-12) : recentHistory;
     const replyContext=prepareTaskReplyContext(question,input.history);
     const recalledHistory=recallEarlierTaskHistory(replyContext?.question??question,input.history,trimmedHistory.length);
     const messages: Array<OpenAiTextMessage | OpenAiUserAttachmentMessage> = [
@@ -2340,12 +2341,8 @@ export const aiAssistantService = {
       });
     }
     if (monitoringEnabled) { const error = featureAccessError(subscriptionRank, 'monitoring'); if (error) throw error; }
-    const reasoningEffort = resolveReasoningEffort(input.mode);
-    const modelCandidates = subscriptionRank < 2 ? [AI_CHAT_MODEL_NANO] : subscriptionRank < 3 ? [input.model === 'gpt-6-luna' ? AI_CHAT_MODEL_NANO : AI_CHAT_MODEL_TERRA] : monitoringEnabled
-      ? resolveModelCandidates(input.mode, hasAttachments, lockedMonitoringModel)
-      : isSmartPostponeRequest
-        ? Array.from(new Set([OTHER_AI_MODEL, ...resolveModelCandidates(input.mode, hasAttachments, lockedMonitoringModel)].filter(Boolean)))
-        : resolveModelCandidates(input.mode, hasAttachments, lockedMonitoringModel);
+    const reasoningEffort: ReasoningEffort = ecoMode ? 'none' : 'medium';
+    const modelCandidates = [AI_CHAT_MODEL_NANO];
 
     console.info('[AI] Starting OpenAI request', {
       requestId,
@@ -2379,7 +2376,7 @@ export const aiAssistantService = {
     const webCitations: TaskWebCitation[] = [];
     let webReservation: WalletReservation | null = null;
     try {
-      if (!numberedImageEdit) webReservation = await reserveAiCreditsMilli(input.userId, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, 'premium');
+      if (!ecoMode && !numberedImageEdit) webReservation = await reserveAiCreditsMilli(input.userId, WEB_SEARCH_CALL_CREDITS_MILLI, undefined, 'premium');
     } catch (error) {
       if (!(error instanceof Error && error.message === 'Недостаточно AI кредитов')) throw error;
     }
@@ -2392,6 +2389,7 @@ export const aiAssistantService = {
       try {
         const providerInput: TaskChatProviderInput[] = [
           ...messages,
+          ...(ecoMode ? [{role: 'system' as const, content: 'Отвечай кратко и по существу; сохраняй полноту там, где это необходимо для решения задачи. Не сокращай важные данные, документы или действия.'}] : []),
           { role: 'system', content: webReservation
             ? 'Для ЭТОГО запроса сервер предоставил инструмент web_search. Можешь использовать его, если нужны актуальные внешние факты; поиск НЕ обязателен. Не говори, что у тебя нет доступа к интернету. Поиск оплачивается только при реальном вызове.'
             : 'В ЭТОМ запросе веб-поиск недоступен из-за отсутствия резерва кредитов. Не утверждай, что весь сервис лишён интернета; уточни, что поиск в этом запросе не удалось оплатить.' }
@@ -3156,7 +3154,7 @@ export const aiAssistantService = {
     const payload = {
       model: GENERAL_CHAT_MODEL,
       input: messages,
-      ...(supportsReasoningEffort(GENERAL_CHAT_MODEL) ? { reasoning: { effort: 'low' as const } } : {})
+      reasoning: { effort: await isLunaEcoMode(input.userId) ? 'none' as const : 'medium' as const }
     };
 
     return runTextWorkflow({
