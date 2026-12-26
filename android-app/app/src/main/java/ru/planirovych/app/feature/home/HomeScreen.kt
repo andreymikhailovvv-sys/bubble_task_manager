@@ -748,9 +748,10 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
         Surface(Modifier.padding(28.dp).widthIn(max=360.dp).graphicsLayer {
             scaleX=scale.value;scaleY=scale.value;alpha=opacity.value
         },shape=RoundedCornerShape(28.dp),color=if(dark)Color(0xFF252837) else Color.White) {
-            Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.CheckCircle,null,tint=Color(0xFF35C879),modifier=Modifier.size(58.dp))
+            Box(Modifier.fillMaxWidth()){
+            Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.CheckCircle,null,tint=Color(0xFF35C879),modifier=Modifier.size(52.dp))
                 Text(if(notice.subtask)"Подзадача выполнена!" else "Задача выполнена!",fontSize=21.sp,
                     fontWeight=FontWeight.Bold,color=if(dark)Color.White else Color(0xFF202438))
                 Text(notice.title,fontSize=14.sp,color=if(dark)Color(0xFFBEC1CE) else Color(0xFF647181),
@@ -774,6 +775,10 @@ private fun NativeCompletionCelebration(notice:TaskCompletionNotice,dark:Boolean
                 Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0x227C55EE),CircleShape)){
                     Box(Modifier.fillMaxWidth(rating/100f).fillMaxHeight().background(Color(0xFF9469EE),CircleShape))
                 }
+            }
+            IconButton(onClick=onDismiss,modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).size(34.dp)){
+                Icon(Icons.Default.Close,"Закрыть",tint=if(dark)Color.White else Color(0xFF202438),modifier=Modifier.size(20.dp))
+            }
             }
         }
         LaunchedEffect(notice.serial) {
