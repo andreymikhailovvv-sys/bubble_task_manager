@@ -140,8 +140,8 @@ private fun AchievementBars(progress:PlannerAchievementProgress?,colors:Workspac
 @Serializable data class Reward(val id:String,val scope:String,val bonus:Int)
 @Serializable data class HabitReward(val id:String,val title:String)
 @Serializable data class PlannerRewards(val userId:String,val rewards:List<Reward>,val habitCompletions:List<HabitReward> = emptyList())
-@Serializable data class GoalStep(val status:String)
-@Serializable data class GoalSnapshot(val id:String,val title:String,val kind:String,val count:Int=0,val target:Int?=null,val tasks:List<GoalStep> = emptyList()){
+@Serializable data class GoalStep(val status:String,val id:String="",val title:String="",val sphereId:String?=null,val dueDate:String?=null)
+@Serializable data class GoalSnapshot(val id:String,val title:String,val kind:String,val count:Int=0,val target:Int?=null,val tasks:List<GoalStep> = emptyList(),val icon:String="target",val description:String?=null,val sphereId:String?=null,val dueDate:String="",val actionLabel:String?=null){
     fun finished()=if(kind=="quantity")count>=(target?:Int.MAX_VALUE) else tasks.isNotEmpty() && tasks.all{it.status=="DONE"}
 }
 
