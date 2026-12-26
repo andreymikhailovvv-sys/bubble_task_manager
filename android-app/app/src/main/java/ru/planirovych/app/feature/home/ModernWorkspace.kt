@@ -228,7 +228,7 @@ fun ModernWorkspace(
                     modifier=Modifier.fillMaxSize(),
                     onClose={notesScope.launch{pagerState.animateScrollToPage(0)}})
             }
-            3 -> NativeEconomicPage(userId=state.user?.id,dark=dark,active=pagerState.currentPage==3,
+            3 -> NativeEconomicPage(userId=state.user?.id,dark=dark,active=pagerState.currentPage==3,offline=state.offline,
                 onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId)
             2 -> {
                 val pagerScope=rememberCoroutineScope()
