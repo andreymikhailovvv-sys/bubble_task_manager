@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonObject
 import ru.planirovych.app.core.network.PlanirovychApi
+import ru.planirovych.app.data.repository.EconomicOfflineCache
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -79,16 +80,17 @@ internal class EcoReportState(val preview:Boolean) {
 }
 
 @Composable
-internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int) {
-    val query=listOf(period,offset.toString(),start,end)
-    LaunchedEffect(this,revision,query) {
-        if(loadedRevision==revision && loadedQuery==query && error.isEmpty())return@LaunchedEffect
+internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int,cache:EconomicOfflineCache?=null,offline:Boolean=false) {
+    val query=listOf(period,offset.toString(),if(period=="custom")start else "",if(period=="custom")end else "")
+    LaunchedEffect(this,revision,query,offline) {
+        if(loadedRevision==revision && loadedQuery==query && error.isEmpty() && !offline)return@LaunchedEffect
         if(loadedQuery!=query){report=null;loadedQuery=null}
         busy=true
         error=""
         try {
-            val result=api.economicReport(period,offset,
-                start.takeIf{period=="custom"},end.takeIf{period=="custom"})
+            val fetch:suspend ()->JsonObject={api.economicReport(period,offset,
+                start.takeIf{period=="custom"},end.takeIf{period=="custom"})}
+            val result=if(cache!=null)cache.load(EconomicOfflineCache.key("report",*query.toTypedArray()),offline,fetch=fetch).value else fetch()
             report=result
             loadedQuery=query
             loadedRevision=revision
@@ -101,7 +103,8 @@ internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int) {
 
 @Composable
 internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors, revision:Int, onOpenReport:(()->Unit)?=null,
-    snapshot:JsonObject?=null,onEditOperation:((JsonObject)->Unit)?=null,onDeleteOperation:((JsonObject)->Unit)?=null) {
+    snapshot:JsonObject?=null,onEditOperation:((JsonObject)->Unit)?=null,onDeleteOperation:((JsonObject)->Unit)?=null,
+    cache:EconomicOfflineCache?=null,offline:Boolean=false) {
     val selected=report.ecoObject(kind)
     val total=selected.ecoText("totalMinor").toBigIntegerOrNull() ?: BigInteger.ZERO
     val rows=selected.ecoItems("categories")
@@ -229,7 +232,7 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
                     Text("${"%.1f".format(Locale.US,ratio*100)}%",color=colors.muted,
                         modifier=Modifier.fillMaxWidth(),fontSize=10.sp)
                 }
-                if(open && snapshot!=null && onEditOperation!=null && onDeleteOperation!=null) ReportOperations(api,colors,report.ecoText("start"),report.ecoText("end"),kind,name,snapshot,onEditOperation,onDeleteOperation)
+                if(open && snapshot!=null && onEditOperation!=null && onDeleteOperation!=null) ReportOperations(api,colors,report.ecoText("start"),report.ecoText("end"),kind,name,snapshot,onEditOperation,onDeleteOperation,cache,offline)
             }
         }
         }
@@ -268,7 +271,7 @@ private fun EcoReportDonut(total:BigInteger,selection:List<Triple<String,BigInte
 
 @Composable
 private fun ReportOperations(api:PlanirovychApi, colors:EcoColors, start:String, end:String, kind:String, name:String,
-    snapshot:JsonObject,onEdit:(JsonObject)->Unit,onDelete:(JsonObject)->Unit) {
+    snapshot:JsonObject,onEdit:(JsonObject)->Unit,onDelete:(JsonObject)->Unit,cache:EconomicOfflineCache?,offline:Boolean) {
     var rows by remember { mutableStateOf(emptyList<JsonObject>()) }
     var cursor by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(0) }
@@ -276,7 +279,8 @@ private fun ReportOperations(api:PlanirovychApi, colors:EcoColors, start:String,
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(request) {
         try {
-            val page=api.reportOperations(start,end,kind.uppercase(Locale.ROOT),name,cursor.ifBlank { null })
+            val fetch:suspend ()->JsonObject={api.reportOperations(start,end,kind.uppercase(Locale.ROOT),name,cursor.ifBlank{null})}
+            val page=if(cache!=null)cache.load(EconomicOfflineCache.key("report-operations",start,end,kind,name,cursor),offline,fetch=fetch).value else fetch()
             check(page["operations"] != null)
             rows=rows+page.ecoItems("operations")
             cursor=page.ecoText("nextCursor")
