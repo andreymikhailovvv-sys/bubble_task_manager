@@ -136,6 +136,7 @@ fun ModernWorkspace(
     notesRequest:Int=0,updateAvailable:Boolean=false,
     modifier: Modifier = Modifier,
     notificationLoanId:String?=null,notificationRequestId:Int=0,
+    workspaceSearchRequest:Int=0,
 ) {
     LaunchedEffect(state.user?.id) {
         if(state.user?.id==null)return@LaunchedEffect
@@ -166,6 +167,7 @@ fun ModernWorkspace(
     var scoreOpen by remember { mutableStateOf(false) }
     var creditsOpen by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(workspaceSearchRequest){if(workspaceSearchRequest>0){pagerState.scrollToPage(0);searchOpenedOnPage=0;searchExpanded=false}}
     var searchNoteTarget by remember { mutableStateOf<String?>(null) }
     val searchPagerScope=rememberCoroutineScope()
     LaunchedEffect(state.user?.id,state.query.isNotBlank()) {
@@ -647,7 +649,7 @@ fun ModernWorkspace(
 
 /** A unified, naturally scrolling header shared by Overview, Timeline and AI Chat. */
 @Composable
-private fun WorkspaceTopbar(
+internal fun WorkspaceTopbar(
     state:HomeState,colors:WorkspaceColors,dark:Boolean,
     onAccount:()->Unit,onSearchToggle:()->Unit,settings:()->Unit,
     onCredits:()->Unit,updateAvailable:Boolean=false,onAbout:()->Unit={}
