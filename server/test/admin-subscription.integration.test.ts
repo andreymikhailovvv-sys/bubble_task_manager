@@ -35,11 +35,11 @@ test('admin grants are atomic, free, idempotent, audited and use the ordinary pa
     assert.equal(after.aiCredits, 2650);
     assert.equal(await prisma.subscriptionPurchase.count({ where: { userId: user.id } }), 0);
     assert.equal(await prisma.adminSubscriptionChange.count({ where: { userId: user.id } }), 1);
-    // The daily cap on Start is 125 credits. The basic model can continue
+    // The weekly cap on Start is 625 credits. The basic model can continue
     // spending monthly allowance after that window is exhausted.
-    const daily = await reserveAiCreditsMilli(user.id, 125000, prisma, 'premium');
-    assert.equal(daily.includedMilli, 125000);
-    await settleAiCreditReservation(daily, 125000);
+    const weekly = await reserveAiCreditsMilli(user.id, 625000, prisma, 'premium');
+    assert.equal(weekly.includedMilli, 625000);
+    await settleAiCreditReservation(weekly, 625000);
     await assert.rejects(() => reserveAiCreditsMilli(user.id, 1000, prisma, 'premium'), /Недостаточно AI кредитов/);
     const spend = await reserveAiCreditsMilli(user.id, 125000, prisma, 'basic');
     assert.equal(spend.includedMilli, 125000);
@@ -49,7 +49,7 @@ test('admin grants are atomic, free, idempotent, audited and use the ordinary pa
     assert.equal(await prisma.systemNotification.count({ where: { userId: user.id, eventKey: { startsWith: 'subscription-limit:' } } }), 1);
     const noRefill = await setAdminSubscription(input(await read(), 'start'));
     assert.equal(noRefill.changed, false);
-    assert.equal(noRefill.user.aiIncludedCreditsMilli, 2250000);
+    assert.equal(noRefill.user.aiIncludedCreditsMilli, 1750000);
     const reserved = await reserveAiCreditsMilli(user.id, 100000, prisma, 'basic');
     const beforeReplace = await read();
     const competing = await Promise.allSettled([

@@ -157,7 +157,7 @@ test('all skins use an expanded unclipped viewport and individually cached anima
   assert.match(live,/previewMode=\{phase==='thinking'\?'thinking':'idle'\}/);
 });
 
-test('Android uses the server daily remaining percentage and refreshes the same account', async()=>{
+test('Android uses the server weekly remaining percentage and refreshes the same account', async()=>{
   const [models,header,dialog,vm,activity,api,web]=await Promise.all([
     read('../../android-app/app/src/main/java/ru/planirovych/app/data/model/Models.kt'),
     read('../../android-app/app/src/main/java/ru/planirovych/app/feature/home/ModernWorkspace.kt'),
@@ -167,11 +167,11 @@ test('Android uses the server daily remaining percentage and refreshes the same 
     read('../../android-app/app/src/main/java/ru/planirovych/app/core/network/PlanirovychApi.kt'),
     read('../../client/src/components/SubscriptionLimitPanel.tsx')
   ]);
-  assert.match(models,/val aiBalanceLabel:[\s\S]*?limit\.daily\?\.let[\s\S]*?remainingPercent/);
+  assert.match(models,/val aiBalanceLabel:[\s\S]*?limit\.weekly\?\.let[\s\S]*?remainingPercent/);
   assert.match(models,/val monthlyAiBalanceLabel/);
-  assert.match(header,/Остаток дневного лимита ИИ/);
+  assert.match(header,/Остаток недельного лимита ИИ/);
   assert.match(header,/state\.user\?\.aiBalanceLabel/);
-  assert.match(dialog,/user\?\.monthlyAiBalanceLabel/);
+  assert.match(dialog,/user\?\.aiBalanceLabel/);
   assert.match(dialog,/window\.remainingPercent\.coerceIn\(0,100\)/);
   assert.match(dialog,/LaunchedEffect\(user\?\.id\)\{\s*vm\.refreshCreditsBalance\(\)/);
   assert.match(activity,/repeatOnLifecycle\(Lifecycle\.State\.RESUMED\)[\s\S]*?vm\.refreshCreditsBalanceNow\(\)[\s\S]*?delay\(60_000L\)/);
@@ -179,9 +179,9 @@ test('Android uses the server daily remaining percentage and refreshes the same 
   assert.match(vm,/current\.user\?\.id!=owner/);
   assert.match(vm,/else if\(profile\.id!=owner\)/);
   assert.match(api,/Cache-Control: no-cache, no-store/);
-  assert.match(web,/if \(!limit\?\.daily\) return undefined;/);
-  assert.match(web,/Math\.max\(0, Math\.min\(100, limit\.daily\.remainingPercent\)\)/);
-  assert.match(web,/const remaining = subscriptionDailyRemaining\(limit\);/);
+  assert.match(web,/if \(!limit\?\.weekly\) return undefined;/);
+  assert.match(web,/Math\.max\(0, Math\.min\(100, limit\.weekly\.remainingPercent\)\)/);
+  assert.match(web,/const remaining = subscriptionWeeklyRemaining\(limit\);/);
 });
 
 test('Android chat uses idle rather than hover and preserves explicit work phases', async()=>{

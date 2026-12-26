@@ -38,10 +38,10 @@ data class CurrentUser(
     val isGuest: Boolean = false,
 ) {
     val monthlyAiBalanceLabel: String get() = subscriptionLimit?.let { "${100 - it.usedPercent.coerceIn(0,100)}%" } ?: aiCredits.toString()
-    // Same server-computed remaining percentage as SubscriptionDailyRing.
+    // Same server-computed remaining percentage as SubscriptionWeeklyRing.
     // Missing window data is unknown, not a real zero or a monthly substitute.
     val aiBalanceLabel: String get() = subscriptionLimit?.let { limit ->
-        limit.daily?.let { "${it.remainingPercent.coerceIn(0,100)}%" } ?: "…"
+        limit.weekly?.let { "${it.remainingPercent.coerceIn(0,100)}%" } ?: "…"
     } ?: aiCredits.toString()
     val hasAccount: Boolean get() = !username.isNullOrBlank() || !email.isNullOrBlank() || !googleSub.isNullOrBlank() || hasPassword
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: username ?: email ?: "Локальный профиль"

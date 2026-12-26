@@ -10,7 +10,7 @@ import { announcePlanikSend } from './components/PlanikSendGesture';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
 import { useScrollFade } from './hooks/useScrollFade';
-import { SubscriptionLimitPanel, SubscriptionDailyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
+import { SubscriptionLimitPanel, SubscriptionWeeklyRing, PLAN_BADGES, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { subscribeAccountEmailVerified } from './lib/account-email-status-events';
@@ -951,7 +951,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const activeSubscription = Boolean(currentUser?.subscriptionExpiresAt &&
     new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now());
   const professionalModelSelection=currentUser?.professionalAiModelSelection===true&&currentUser?.plannerWorkspaceMode==='professional';
-  const shortLimitExhausted = activeSubscription && (currentUser?.subscriptionLimit?.daily?.remainingMilli === 0 || currentUser?.subscriptionLimit?.weekly?.remainingMilli === 0);
+  const shortLimitExhausted = activeSubscription && currentUser?.subscriptionLimit?.weekly?.remainingMilli === 0;
   const subscriptionUserId = currentUser?.id;
   useEffect(() => {
     if (!subscriptionUserId) return;
@@ -6134,7 +6134,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
           </div>
   );
   const renderCreditsControl = () => (
-          <button data-tour="credits" type="button" onClick={() => { if (currentUser?.isGuest) { setAuthError(null); setAuthModalMode('register'); } else { setCreditModalView('purchase'); setIsSubscriptionModalOpen(true); } }} data-subscription-limit={activeSubscription ? true : undefined} className="light-credit-badge topbar-action-button flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm transition hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-fuchsia-400" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 300 ИИ-кредитов' : 'Посмотреть подписки и увеличить ИИ-кредиты'}>{activeSubscription ? <SubscriptionDailyRing limit={currentUser?.subscriptionLimit}/> : <><Coins size={15}/><span>{`Кредиты: ${currentUser?.aiCredits ?? 0}`}</span></>}</button>
+          <button data-tour="credits" type="button" onClick={() => { if (currentUser?.isGuest) { setAuthError(null); setAuthModalMode('register'); } else { setCreditModalView('purchase'); setIsSubscriptionModalOpen(true); } }} data-subscription-limit={activeSubscription ? true : undefined} className="light-credit-badge topbar-action-button flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm transition hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-fuchsia-400" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 300 ИИ-кредитов' : 'Посмотреть подписки и увеличить ИИ-кредиты'}>{activeSubscription ? <SubscriptionWeeklyRing limit={currentUser?.subscriptionLimit}/> : <><Coins size={15}/><span>{`Кредиты: ${currentUser?.aiCredits ?? 0}`}</span></>}</button>
   );
   // Share the original, interactive mode renderers between ordinary workspace
   // and each fullscreen pane. Nothing is duplicated or displayed as a preview.
@@ -7778,7 +7778,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
               <button className="absolute right-4 top-4 rounded-full p-2 text-muted transition hover:bg-white/10" onClick={() => setIsSubscriptionModalOpen(false)} aria-label="Закрыть окно подписки"><X size={18} /></button>
               <div className="subscription-eyebrow inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium"><Sparkles size={14} /> Больше возможностей ИИ</div>
               <h2 className="mt-3 max-w-2xl text-2xl font-bold text-primary">{creditModalView === 'statistics' ? (activeSubscription ? 'Лимиты ИИ' : 'Статистика расхода AI-кредитов') : 'Выберите подписку'}</h2>
-              <p className="mt-2 max-w-2xl text-sm text-muted">{creditModalView === 'statistics' ? (activeSubscription ? 'Дневной и недельный лимиты обновляются автоматически.' : 'Посмотрите расход за день, неделю и 30 дней, а также разбивку по моделям и ИИ-инструментам.') : 'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ. Это не фиксированное число запросов.'}</p>
+              <p className="mt-2 max-w-2xl text-sm text-muted">{creditModalView === 'statistics' ? (activeSubscription ? 'Недельный лимит обновляется автоматически.' : 'Посмотрите расход за день, неделю и 30 дней, а также разбивку по моделям и ИИ-инструментам.') : 'Лимит расходуется в зависимости от модели, длины запроса и инструментов ИИ. Это не фиксированное число запросов.'}</p>
               {activeSubscription && (<SubscriptionLimitPanel limit={currentUser?.subscriptionLimit}/>)}
                <div className="credit-view-toggle mt-4 inline-flex rounded-xl border p-1">
                 <button type="button" className={`credit-view-toggle-button rounded-lg px-3 py-1.5 text-sm font-semibold ${creditModalView === 'purchase' ? 'is-active is-purchase' : ''}`} onClick={() => setCreditModalView('purchase')}>Пополнить</button>

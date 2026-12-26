@@ -506,7 +506,7 @@ test('overdue indicator opens the full list and keeps smart rescheduling, task c
  assert.match(read('../src/TestPageAchievements.tsx'),/tp-achievements-card/);
  assert.match(testPage,/canPostpone\(task\)/);
  assert.match(read('../src/TestPageSubtaskFocus.tsx'),/navigate\(onOpenParent\)/);
- assert.match(testPage,/SubscriptionDailyRing/);
+ assert.match(testPage,/SubscriptionWeeklyRing/);
  assert.match(styles,/scrollbar-gutter:stable/);
  assert.match(read('../src/hooks/useTestPageModalScroll.ts'),/window.scrollTo/);
 });

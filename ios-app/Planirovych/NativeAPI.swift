@@ -30,7 +30,7 @@ struct ServerAccount: Decodable, Equatable {
     let aiCredits: Int?
     let subscriptionLimit: SubscriptionLimit?
     let timeZone: String?
-    var aiBalanceLabel: String { subscriptionLimit.map { $0.daily.map { "\($0.percent)%" } ?? "…" } ?? String(aiCredits ?? 0) }
+    var aiBalanceLabel: String { subscriptionLimit.map { $0.weekly.map { "\($0.percent)%" } ?? "…" } ?? String(aiCredits ?? 0) }
 
     var displayName: String {
         [name, username, email].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }

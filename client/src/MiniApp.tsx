@@ -5,7 +5,7 @@ import { registerVisiblePlannerWorkspace } from './lib/browser-system-notificati
 import { PlannerModeSwitch } from './components/PlannerNavigation';
 import { AssistantSettingsProposalCard } from './components/AssistantSettingsProposalCard';
 import { announceAppliedEconomicProposals } from './components/EconomicMoneyGesture';
-import { SubscriptionLimitPanel, SubscriptionDailyRing, subscriptionDailyRemaining, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
+import { SubscriptionLimitPanel, SubscriptionWeeklyRing, subscriptionWeeklyRemaining, subscriptionPlanFeatures, isWardrobeFeature } from './components/SubscriptionLimitPanel';
 import { AiStreamingMessageBody } from './components/AiStreamingMessageBody';
 import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { subscribeAccountEmailVerified } from './lib/account-email-status-events';
@@ -4746,8 +4746,8 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
               <div className="miniapp-workspace-utilities-panel relative inline-flex shrink-0 items-center gap-1"
                 role={undefined}
                 aria-label="Управление сервисом">
-              <button type="button" onClick={() => { if (currentUser?.isGuest && isWebRuntime) { setIsCreditPurchaseOpen(false); openAuthModal('register'); } else { setCreditPopoverView('purchase'); setIsCreditPurchaseOpen((open) => !open); } }} data-subscription-limit={activeSubscription ? true : undefined} className="miniapp-credit-badge inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 300 ИИ-кредитов' : 'Купить AI-кредиты'} aria-label={activeSubscription ? `Дневной лимит ИИ: ${subscriptionDailyRemaining(currentUser?.subscriptionLimit) ?? '…'}%` : `AI-кредиты: ${aiCredits}`} aria-expanded={isCreditPurchaseOpen}>
-                {activeSubscription ? <SubscriptionDailyRing limit={currentUser?.subscriptionLimit} compact/> : <>
+              <button type="button" onClick={() => { if (currentUser?.isGuest && isWebRuntime) { setIsCreditPurchaseOpen(false); openAuthModal('register'); } else { setCreditPopoverView('purchase'); setIsCreditPurchaseOpen((open) => !open); } }} data-subscription-limit={activeSubscription ? true : undefined} className="miniapp-credit-badge inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold" title={currentUser?.isGuest ? 'Зарегистрируйтесь, чтобы получить 300 ИИ-кредитов' : 'Купить AI-кредиты'} aria-label={activeSubscription ? `Недельный лимит ИИ: ${subscriptionWeeklyRemaining(currentUser?.subscriptionLimit) ?? '…'}%` : `AI-кредиты: ${aiCredits}`} aria-expanded={isCreditPurchaseOpen}>
+                {activeSubscription ? <SubscriptionWeeklyRing limit={currentUser?.subscriptionLimit} compact/> : <>
                   <Coins size={15} />
                   {displayMode === 'timeline' ? <span className="miniapp-utility-menu-label">Кредиты</span> : null}
                   <span className={displayMode === 'timeline' ? 'miniapp-utility-menu-value' : undefined}>{aiCredits}</span>
