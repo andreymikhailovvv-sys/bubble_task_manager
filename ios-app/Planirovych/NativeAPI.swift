@@ -7,6 +7,8 @@ struct SubscriptionWindow: Decodable, Equatable {
     let remainingPercent: Int
     let resetsAt: String
     let remainingMilli: Int?
+    let usedMilli: Int?
+    let capMilli: Int?
     var percent: Int { min(100, max(0, remainingPercent)) }
 }
 struct SubscriptionLimit: Decodable, Equatable {
