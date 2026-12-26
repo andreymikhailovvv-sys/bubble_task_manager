@@ -420,7 +420,7 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; ecoMode?:boolean; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
@@ -515,7 +515,7 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
   let webReservation: AiCreditReservation | null = null;
   // External image searches must use the native web tool when eligible.
   const explicitWebSearch = /(?:в интернете|в сети|веб[- ]поиск|найди (?:мне )?(?:фото|фотографии|изображени[а-яё]*|картин[а-яё]*)|поищи (?:фото|фотографии|изображени[а-яё]*|картин[а-яё]*))/i.test(input.pilotQuestion??'');
-  let webSearchAvailable = Boolean(input.dynamicBilling);
+  let webSearchAvailable = Boolean(input.dynamicBilling) && !input.ecoMode;
   let webSearchUsed = false;
   let webSearchCallsActual = 0;
   let webSearchSearchItemsRaw = 0;
@@ -592,7 +592,7 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
           ? { type: 'web_search' as const }
           : 'auto' as const;
         const finalInput = isForcedFinalRound ? [...requestInput, { role: 'system', content: 'Заверши запрос содержательным текстом для пользователя на основе собранных данных. Инструменты больше недоступны в этом раунде. Если изменения только подготовлены в карточке, скажи, что требуется подтверждение; если не подготовлены, честно скажи об этом, но не заявляй, что сервисный инструмент недоступен без фактической ошибки. Не обещай выполнить действия позже и не выдумывай результаты.' }] : requestInput;
-        const providerPayload = { model: input.model, input: finalInput, ...(input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
+        const providerPayload = { model: input.model, input: input.ecoMode ? [...finalInput, {role:'system', content:'Отвечай кратко и по существу, но не теряй важные детали и полностью выполняй задачу пользователя.'}] : finalInput, ...(input.model === 'gpt-6-luna' ? { reasoning: { effort: input.ecoMode ? 'none' as const : 'medium' as const } } : input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
         if (input.lab) {
           const response = await input.lab.request(providerPayload, providerCallIndex);
           providerCallCount = providerCallIndex;
