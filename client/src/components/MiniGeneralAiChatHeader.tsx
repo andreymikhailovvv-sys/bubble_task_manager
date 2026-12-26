@@ -51,7 +51,7 @@ export function MiniGeneralAiChatHeader({
     <header className={'miniapp-ai-chat-header miniapp-ai-chat-header-general miniapp-ai-context-header miniapp-ai-context-header-compact' +
       (telegramFullscreen ? ' miniapp-ai-chat-header-telegram' : '') +
       (hidden ? ' miniapp-ai-chat-header-hidden' : '')}>
-      <div className="miniapp-ai-context-compact-row">
+      <div className="miniapp-ai-context-compact-row" style={{gridTemplateColumns:"auto minmax(0, 1fr)"}}>
         <button type="button" className="miniapp-ai-context-icon-button"
           aria-label="Меню проектов" onClick={onOpenMenu}><Menu size={20}/></button>
         <button type="button" className="miniapp-ai-context-control miniapp-ai-context-chat-control"
