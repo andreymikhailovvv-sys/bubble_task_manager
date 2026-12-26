@@ -157,9 +157,9 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     val navKey="tabs_"+state.user?.id.orEmpty()
     var tabOrder by remember(navKey){mutableStateOf(
         navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
-            .filter{it in 0..4}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
+            .filter{it in 0..5}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
     )}
-    val pagerState = rememberPagerState(initialPage=0,pageCount={5})
+    val pagerState = rememberPagerState(initialPage=0,pageCount={6})
     val plannerScrimAlpha by animateFloatAsState(
         targetValue=if(plannerMenuOpen&&pagerState.currentPage in 0..1)
             if(dark).26f else .19f else 0f,
@@ -423,7 +423,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     Triple("Таймлайн",Icons.Default.CalendarViewWeek,"Таймлайн"),
                     Triple("ИИ-чат",Icons.Default.Forum,"ИИ-чат"),
                     Triple("Экономыч",Icons.Default.MonetizationOn,"Экономыч AI, финансы"),
-                    Triple("Заметки",Icons.Default.StickyNote2,"Заметки")
+                    Triple("Заметки",Icons.Default.StickyNote2,"Заметки"),
+                    Triple("Цели",Icons.Default.TrackChanges,"Цели")
                 )
                 // One uninterrupted surface behind the five tabs AND the Android
                 // gesture area. No extra border around the bottom system inset.
@@ -1219,11 +1220,11 @@ private fun SettingsSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,close:()->Unit){
-    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки")
+    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки","Цели")
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Нижняя панель",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text("До пяти вкладок. Меняйте порядок, скрывайте ненужные и добавляйте Заметки. Общая вкладка остаётся доступной.")
+            Text("Меняйте порядок вкладок, скрывайте ненужные и добавляйте Заметки или Цели. Общая вкладка остаётся доступной.")
             order.forEachIndexed{index,id->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(names[id],Modifier.weight(1f))
@@ -1236,7 +1237,7 @@ private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,c
                     if(id!=0)IconButton(onClick={onChange(order.filter{it!=id})}){Icon(Icons.Default.Close,"Убрать "+names[id])}
                 }
             }
-            (1..4).filter{it !in order}.forEach{id->
+            (1..5).filter{it !in order}.forEach{id->
                 OutlinedButton(onClick={onChange(order+id)},modifier=Modifier.fillMaxWidth()){
                     Icon(Icons.Default.Add,null);Text("Добавить "+names[id])
                 }
