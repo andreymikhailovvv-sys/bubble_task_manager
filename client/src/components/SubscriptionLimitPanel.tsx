@@ -15,7 +15,7 @@ export function subscriptionWeeklyRemaining(limit: CurrentUser['subscriptionLimi
 export function SubscriptionWeeklyRing({ limit, compact = false }: { limit: CurrentUser['subscriptionLimit']; compact?: boolean }) {
   const remaining = subscriptionWeeklyRemaining(limit);
   return <span className={'subscription-daily-ring' + (compact ? ' subscription-daily-ring--compact' : '')}
-    title={remaining === undefined ? 'Загрузка недельного лимита' : `Доступно сейчас: ${remaining}% недельного лимита` + (limit?.weekly?.settledRemainingPercent !== undefined ? ` · после подтверждённых списаний: ${limit.weekly.settledRemainingPercent}%` : '')}
+    title={remaining === undefined ? 'Загрузка недельного лимита' : `Доступно сейчас: ${remaining}% недельного лимита`}
     aria-label={remaining === undefined ? 'Недельный лимит загружается' : `Осталось ${remaining}% недельного лимита`}>
     <span className="subscription-daily-ring__indicator" style={{ '--daily-remaining': `${remaining ?? 0}%` } as CSSProperties} aria-hidden="true"/>
     <span className="subscription-daily-ring__text"><span className="subscription-daily-ring__label">Лимит </span>{remaining === undefined ? '…' : remaining + '%'}</span>
@@ -31,7 +31,7 @@ function WindowProgress({ title, window }: { title: string; window: Subscription
       <span style={{ width: left + '%', background: 'var(--accent-strong)' }}/>
     </div>
     {window.usedMilli !== undefined && <p className="mt-1 text-xs text-muted">Списано: {(window.usedMilli / 1000).toLocaleString('ru-RU')} из {(window.capMilli / 1000).toLocaleString('ru-RU')} кредитов.</p>}
-    {helpOpen && <div className="mt-2 rounded-xl border border-slate-500/20 p-3 text-sm text-secondary"><button type="button" className="float-right" aria-label="Закрыть пояснение" onClick={() => setHelpOpen(false)}>×</button>Когда недельный лимит закончится, базовые функции ИИ продолжат работать в пределах доступного баланса. Недельный лимит обновится автоматически.</div>}
+    {helpOpen && <div className="mt-2 rounded-xl border border-slate-500/20 p-3 text-sm text-secondary"><button type="button" className="float-right" aria-label="Закрыть пояснение" onClick={() => setHelpOpen(false)}>×</button>Когда недельный лимит закончится, ИИ продолжит работать в экономичном режиме в пределах доступного баланса. Для обычного режима пополните баланс или дождитесь обновления лимита.</div>}
     <p className="mt-1 text-xs text-muted">Обновление: {new Date(window.resetsAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</p>
   </div>;
 }
