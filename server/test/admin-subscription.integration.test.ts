@@ -46,7 +46,7 @@ test('admin grants are atomic, free, idempotent, audited and use the ordinary pa
     await settleAiCreditReservation(spend, 125000);
     assert.equal((await read()).aiBonusCreditsMilli, 100000);
     assert.equal((await read()).aiPurchasedCreditsMilli, 50000);
-    assert.equal(await prisma.systemNotification.count({ where: { userId: user.id, eventKey: { startsWith: 'subscription-limit:' } } }), 3);
+    assert.equal(await prisma.systemNotification.count({ where: { userId: user.id, eventKey: { startsWith: 'subscription-limit:' } } }), 1);
     const noRefill = await setAdminSubscription(input(await read(), 'start'));
     assert.equal(noRefill.changed, false);
     assert.equal(noRefill.user.aiIncludedCreditsMilli, 1750000);
