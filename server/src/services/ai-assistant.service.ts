@@ -405,7 +405,7 @@ type ChatAttachment = {
   size: number;
 };
 
-const FAST_MODEL = process.env.OPENAI_MODEL?.trim() || 'gpt-6-luna';
+const FAST_MODEL = 'gpt-6-luna';
 const fullModelOverride = process.env.OPENAI_MODEL_FULL?.trim();
 const FULL_MODEL = !fullModelOverride || fullModelOverride === 'gpt-5.4-mini' ? 'gpt-6.1-terra' : fullModelOverride;
 const AI_CHAT_MODEL_NANO = 'gpt-6-luna';
@@ -415,7 +415,7 @@ const configuredAiChatFullModel = process.env.OPENAI_MODEL_AI_CHAT_FULL?.trim();
 const AI_CHAT_MODEL_FULL = !configuredAiChatFullModel || configuredAiChatFullModel === 'gpt-6-sol'
   ? 'gpt-6.1-sol'
   : configuredAiChatFullModel;
-const ATTACHMENTS_MODEL = process.env.OPENAI_MODEL_ATTACHMENTS?.trim() || 'gpt-6-luna';
+const ATTACHMENTS_MODEL = 'gpt-6-luna';
 const RECURRENCE_MODEL = 'gpt-6-luna';
 const GENERAL_CHAT_MODEL = 'gpt-6-luna';
 const OTHER_AI_MODEL = 'gpt-6-luna';
