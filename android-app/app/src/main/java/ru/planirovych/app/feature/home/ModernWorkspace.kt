@@ -981,7 +981,7 @@ private fun WorkspaceToolbar(
 }
 
 @Composable
-private fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:Boolean,
+internal fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark:Boolean,
     showImportance:Boolean,busy:Boolean,onOpen:()->Unit,onComplete:()->Unit){
     val sectorColor=parseWorkspaceColor(sphere?.color ?: "#64748b")
     val isOverdue=task.dueDate!=null && dueMillis(task.dueDate)<System.currentTimeMillis()
