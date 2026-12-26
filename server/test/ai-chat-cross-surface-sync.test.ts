@@ -257,16 +257,19 @@ test('legacy Mini selection is upgraded to Terra when a project snapshot is merg
   assert.equal(merged[0].chats?.[0].model, 'gpt-6.1-terra');
 });
 
-test('web and mobile AI chat model is stored on the chosen thread, not one global selection', () => {
+test('web and mobile use server-selected Luna while retaining historical thread metadata', () => {
   const app = source('../../client/src/App.tsx');
   const mini = source('../../client/src/MiniApp.tsx');
   const cached = source('../../client/src/lib/ai-chat-storage.ts');
   const route = source('../src/routes/api.ts');
   for (const client of [app, mini]) {
     assert.match(client,/modelChangedAt: new Date\(\)\.toISOString\(\)/);
-    assert.match(client,/readSavedAiChatModel\(activeAiChat\?\.model\)/);
     assert.match(client,/if \(activeAiChatId === QUICK_AI_CHAT_ID\) setQuickAiChatModel\(DEFAULT_QUICK_AI_CHAT_MODEL\)/);
   }
+  assert.match(app,/const professionalModelSelection = false/);
+  assert.match(mini,/const generalAiChatModel: AiChatModel = DEFAULT_TASK_AI_CHAT_MODEL/);
+  const controller = source('../src/controllers/ai.controller.ts');
+  assert.match(controller,/async function permittedChatModel\(_req: Request\) \{ return 'gpt-6-luna' as const; \}/);
   assert.match(cached,/model: chat\.model/);
   assert.match(route,/typeof item\.model === 'string'/);
 });
