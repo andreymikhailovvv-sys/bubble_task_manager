@@ -228,7 +228,8 @@ test('Telegram native selectors and safe-area colors do not alter mobile web cha
   assert.match(mini, /setActiveAiChatProjectId\(project.id\)/);
   assert.match(mini, /<MiniGeneralAiChatHeader/);
   assert.match(mini, /telegramFullscreen=\{useTelegramCompactChatHeader\}/);
-  assert.match(header, /toggle\('models'\)/);
+  assert.doesNotMatch(header, /toggle\('models'\)|modelOptions\.map/);
+  assert.match(header, /toggle\('chats'\)/);
   assert.match(mini, /showTelegramBrand/);
   assert.match(mini, /isAiChatOpen \|\| isStandaloneNotesOpen \|\| isEconomicOpen\) setIsSearchBarFloating\(false\)/);
   assert.match(css, /\.miniapp-ai-context-picker-option/);
