@@ -382,24 +382,14 @@ async function finalizeAiCreditReservation(
         where: { userId: reservation.userId, period: wallet.aiCreditsPeriod, status: 'RESERVED' },
         _sum: { includedMilli: true }
       });
-      const allowance = wallet.subscriptionAllowanceMilli || plan.creditsAmount * AI_CREDIT_MILLI_PER_CREDIT;
-      const used = Math.max(0, allowance - next.aiIncludedCreditsMilli - (pending._sum.includedMilli ?? 0));
-      const percent = Math.min(100, Math.floor(used * 100 / allowance));
-      const notifications = Array.from({ length: Math.floor(percent / 10) }, (_, i) => (i + 1) * 10)
-        .map(threshold => ({
-          userId: reservation.userId,
-          eventKey: `subscription-limit:${reservation.userId}:${wallet.subscriptionExpiresAt!.toISOString()}:${threshold}`,
-          content: threshold === 100
-            ? 'Месячный лимит ИИ по подписке исчерпан. При наличии дополнительного баланса вы можете продолжить работу.'
-            : `Использовано ${threshold}% месячного лимита ИИ по подписке.`
-        }));
-      if (notifications.length) await tx.systemNotification.createMany({ data: notifications, skipDuplicates: true });
       const windows = await getSubscriptionWindowLimits(tx, { ...wallet, ...next });
       if (windows && (windows.weekly.usedMilli >= windows.weekly.capMilli || next.aiIncludedCreditsMilli + (pending._sum.includedMilli ?? 0) <= 0)) {
         await tx.systemNotification.createMany({ data: [{
           userId: reservation.userId,
           eventKey: `subscription-limit:${reservation.userId}:weekly:${windows.weekly.resetsAt}`,
-          content: 'Недельный лимит ИИ исчерпан. ИИ продолжит работать в экономичном режиме в пределах доступного баланса. Пополните баланс или дождитесь обновления лимита.'
+          content: next.aiBonusCreditsMilli + next.aiPurchasedCreditsMilli > 0
+            ? 'Недельный лимит ИИ исчерпан. Обычный режим продолжит работать за счёт дополнительного баланса. После его исчерпания ИИ перейдёт в экономичный режим.'
+            : 'Недельный лимит ИИ исчерпан. ИИ продолжит работать в экономичном режиме в пределах доступного баланса. Пополните баланс или дождитесь обновления лимита.'
         }], skipDuplicates: true });
       }
     }
