@@ -28,7 +28,7 @@ internal class EconomicOfflineCache(context:Context,private val owner:String){
     private fun entries():JsonObject{
         val root=runCatching{Json.parseToJsonElement(file.readFully().decodeToString()).jsonObject}.getOrNull()
         return if(root?.get("owner")?.jsonPrimitive?.contentOrNull==owner)
-            root["entries"] as? JsonObject ?: JsonObject(emptyMap()) else JsonObject(emptyMap())
+            root?.get("entries") as? JsonObject ?: JsonObject(emptyMap()) else JsonObject(emptyMap())
     }
     suspend fun read(key:String):Result?=withContext(Dispatchers.IO){
         synchronized(lock){
