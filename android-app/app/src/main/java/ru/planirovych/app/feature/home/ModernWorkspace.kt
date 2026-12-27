@@ -86,6 +86,11 @@ internal fun workspaceColors(dark: Boolean, overview: Boolean = false) = if (dar
     secondaryText=Color(0xFF50627C), purple=Color(0xFF6D28D9),
     selected=Color(0xFFEFE7FF), selectedText=Color(0xFF6D28D9),
 )
+// Use the same soft, tinted exterior shadow in both native dashboards.
+// Dark cards keep the clean shadow-free surface used by Economic.
+internal fun Modifier.dashboardCardShadow(shape:androidx.compose.ui.graphics.Shape,light:Boolean):Modifier =
+    if(light) shadow(5.dp,shape,clip=false,ambientColor=Color(0x66374761),spotColor=Color(0x88374761)) else this
+
 // Cards should stay still during a drag. Clickable retains keyboard and TalkBack actions.
 internal fun Modifier.tileTap(action:()->Unit)=clickable(
     interactionSource=null,indication=null,onClick=action
@@ -828,8 +833,8 @@ private fun HabitsStrip(habits:List<Habit>, colors:WorkspaceColors, dark:Boolean
     val todayHabits = habits.filter { habitScheduledToday(it, today) }.sortedBy { isHabitDoneToday(it) }
     val otherHabits = habits.filterNot { habitScheduledToday(it, today) }
     val shape=RoundedCornerShape(23.dp)
-    Surface(onClick=onShowAll,modifier=Modifier.fillMaxWidth(),shape=shape,color=colors.card,
-        border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=4.dp) {
+    Surface(onClick=onShowAll,modifier=Modifier.fillMaxWidth().dashboardCardShadow(shape,light=!dark),shape=shape,color=colors.card,
+        border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,
                 modifier=Modifier.fillMaxWidth()) {
@@ -985,8 +990,8 @@ internal fun ModernTaskCard(task:Task,sphere:Sphere?,colors:WorkspaceColors,dark
     showImportance:Boolean,busy:Boolean,onOpen:()->Unit,onComplete:()->Unit){
     val sectorColor=parseWorkspaceColor(sphere?.color ?: "#64748b")
     val isOverdue=task.dueDate!=null && dueMillis(task.dueDate)<System.currentTimeMillis()
-    Surface(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(21.dp),color=colors.card,
-        border=BorderStroke(1.dp,colors.panelBorder),shadowElevation=4.dp) {
+    Surface(modifier=Modifier.fillMaxWidth().dashboardCardShadow(RoundedCornerShape(21.dp),light=!dark),shape=RoundedCornerShape(21.dp),color=colors.card,
+        border=BorderStroke(1.dp,colors.panelBorder)) {
         Box(Modifier.fillMaxWidth().heightIn(min=110.dp)) {
             Column(Modifier.fillMaxWidth().tileTap(onOpen).padding(15.dp).padding(end=31.dp),
                 verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -1073,7 +1078,7 @@ private fun TaskCompletionConfetti() {
 
 @Composable private fun EmptyWorkspaceMessage(message:String,colors:WorkspaceColors) {
     val shape=RoundedCornerShape(18.dp)
-    Surface(modifier=Modifier.shadow(3.dp,shape),shape=shape,color=colors.card,
+    Surface(modifier=Modifier.dashboardCardShadow(shape,light=colors.card==Color.White),shape=shape,color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Text(message,Modifier.fillMaxWidth().padding(22.dp),color=colors.secondaryText)
     }
@@ -1153,7 +1158,7 @@ private fun WorkspaceProgressCard(
     label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,
     completed:Int,total:Int,colors:WorkspaceColors,modifier:Modifier=Modifier,onClick:()->Unit
 ) {
-    Surface(modifier=modifier.fillMaxHeight().tileTap(onClick),shadowElevation=4.dp,shape=RoundedCornerShape(21.dp),color=colors.card,
+    Surface(modifier=modifier.fillMaxHeight().dashboardCardShadow(RoundedCornerShape(21.dp),light=colors.card==Color.White).tileTap(onClick),shape=RoundedCornerShape(21.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,
@@ -1177,7 +1182,7 @@ private fun WorkspaceSectorsOverview(
     spheres:List<Sphere>,tasks:List<Task>,colors:WorkspaceColors,
     selected:Set<String>,onSelect:(String?)->Unit,onSettings:()->Unit
 ) {
-    Surface(Modifier.fillMaxWidth(),shadowElevation=4.dp,shape=RoundedCornerShape(23.dp),color=colors.card,
+    Surface(Modifier.fillMaxWidth().dashboardCardShadow(RoundedCornerShape(23.dp),light=colors.card==Color.White),shape=RoundedCornerShape(23.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {

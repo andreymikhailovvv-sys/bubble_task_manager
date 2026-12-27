@@ -257,7 +257,9 @@ test('Native finance uses iOS-inspired visual tokens and compact hierarchy',()=>
   assert.match(native,/EcoLoanMetric\("Всего выплат \(оценка\)"/);
   assert.match(native,/EcoPaymentProgress\(/);
   assert.match(native,/EcoEditorRequest\("accounts",account\)/);
-  assert.match(report,/Text\("Финансовый отчёт",color=colors\.text,fontWeight=FontWeight\.SemiBold,fontSize=17\.sp\)/);
+  assert.match(report,/Text\(if\(preview\)"Расходы по категориям" else "Финансовый отчёт"/);
+  assert.doesNotMatch(report,/Расходы по категориям за текущий месяц/);
+  assert.match(report,/heightIn\(min=130\.dp\)/);
   assert.match(editor,/height\(stableSheetHeight\)/);
   assert.ok(Number(androidVersion.match(/versionCode = (\d+)/)?.[1]) >= 28);
   assert.match(androidVersion,/versionName = "1\.0\.\d+"/);
@@ -288,6 +290,10 @@ test('Android Economic dashboard follows iOS spatial rhythm and charcoal summary
   assert.match(native,/Brush\.verticalGradient\(if\(dark\) listOf\(colors\.background,colors\.background\)/);
   assert.match(native,/Color\(0xFFF8FBFF\),Color\(0xFFF1F5F9\)/);
   assert.equal((overview.match(/height\(IntrinsicSize\.Max\)/g)||[]).length,2);
+  assert.match(overview,/padding\(top=5\.dp\)\.height\(IntrinsicSize\.Max\)/);
+  assert.match(overview,/padding\(bottom=5\.dp\)\.height\(IntrinsicSize\.Max\)/);
+  assert.match(native,/dashboardCardShadow\(shape,light=colors\.background!=Color\.Black\)/);
+  assert.match(workspace,/dashboardCardShadow\(RoundedCornerShape\(21\.dp\),light=!dark\)/);
   assert.doesNotMatch(overview,/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/);
   assert.equal((overview.match(/EcoPanel\(colors,Modifier\.padding\(top=8\.dp\)\)/g)||[]).length,0);
   assert.match(overview,/Box\(Modifier\.fillMaxWidth\(\)\) \{\s*summaryReport\.EcoReportPanel/);

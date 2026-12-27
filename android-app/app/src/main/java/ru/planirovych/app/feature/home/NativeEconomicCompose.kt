@@ -17,7 +17,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -336,7 +335,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                     "overview" -> {
                         item { EcoHero(colors) }
                         item {
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            Row(Modifier.fillMaxWidth().padding(top=5.dp).height(IntrinsicSize.Max),
                                 horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 EcoStat("Общий баланс",current.ecoObject("totals").ecoText("balanceMinor"),
                                     "Денежные счета без кредитного лимита",colors,Modifier.weight(1f).fillMaxHeight(),false){metricDetail=EconomicMetricKind.BALANCE}
@@ -345,7 +344,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             }
                         }
                         item {
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(bottom=5.dp).height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 EcoStat("Расходы за месяц",current.ecoObject("totals").ecoText("monthExpenseMinor"),
                                     "Без переводов между счетами",colors,Modifier.weight(1f).fillMaxHeight(),false){metricDetail=EconomicMetricKind.EXPENSE}
                                 EcoTopCategoryStat(current.ecoObject("totals").ecoText("topExpenseCategory"),
@@ -757,8 +756,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
 
 private fun Modifier.ecoTile(colors:EcoColors):Modifier {
     val shape=RoundedCornerShape(21.dp)
-    return (if(colors.background==Color.Black)this else shadow(5.dp,shape,clip=false,
-        ambientColor=Color(0x66374761),spotColor=Color(0x88374761))).clip(shape)
+    return dashboardCardShadow(shape,light=colors.background!=Color.Black).clip(shape)
 }
 
 @Composable

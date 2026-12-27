@@ -50,7 +50,7 @@ internal fun NativePlannerAchievements(model:PlannerMilestones,colors:WorkspaceC
     val failed=model.failed
     var expanded by remember(model){mutableStateOf(false)}
     val levelTitle=if(progress?.finished==true) "Все достижения выполнены" else "Уровень ${progress?.level ?: 1}"
-    Surface(Modifier.fillMaxWidth().tileTap{expanded=true},shadowElevation=4.dp,shape=RoundedCornerShape(20.dp),color=colors.card,
+    Surface(Modifier.fillMaxWidth().dashboardCardShadow(RoundedCornerShape(20.dp),light=colors.card==Color.White).tileTap{expanded=true},shape=RoundedCornerShape(20.dp),color=colors.card,
         border=BorderStroke(1.dp,colors.panelBorder)){
         Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
