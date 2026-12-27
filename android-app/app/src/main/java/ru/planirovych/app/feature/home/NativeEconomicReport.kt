@@ -121,19 +121,18 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
     EcoPanel(colors,modifier=if(preview&&onOpenReport!=null)Modifier.clickable(onClick=onOpenReport) else Modifier) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.SpaceBetween) {
-            Row(verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Row(modifier=Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                 Icon(Icons.Default.PieChart,null,tint=colors.gold,modifier=Modifier.size(19.dp))
-                Text("Финансовый отчёт",color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=17.sp)
+                Text(if(preview)"Расходы по категориям" else "Финансовый отчёт",color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=17.sp,lineHeight=20.sp)
             }
             if(preview && onOpenReport!=null) TextButton(onClick=onOpenReport,contentPadding=PaddingValues(horizontal=4.dp)) {
                 Text("Отчёт",color=colors.goldSoft,fontSize=12.sp)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(if(preview)"Расходы по категориям за текущий месяц" else "Распределение по категориям и периодам",
-            color=colors.muted,fontSize=12.sp)
         if(!preview){
+            Spacer(Modifier.height(4.dp))
+            Text("Распределение по категориям и периодам",color=colors.muted,fontSize=12.sp)
             Spacer(Modifier.height(12.dp))
             EcoSelect("Период",period,listOf("week" to "Неделя","month" to "Месяц",
                 "year" to "Год","all" to "Всё время","custom" to "Произвольный"),colors){
@@ -176,11 +175,11 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
             LinearProgressIndicator(Modifier.fillMaxWidth(),color=colors.gold)
         }
         if(preview) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(13.dp)) {
                 EcoReportDonut(total,selection,colors,130.dp)
-                Column(Modifier.weight(1f).height(130.dp),verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)) {
+                Column(Modifier.weight(1f).heightIn(min=130.dp),verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                     if(selection.isEmpty()) {
                         Text(if(busy) "Загрузка…" else if(error.isNotBlank()) "Отчёт недоступен" else "Категорий пока нет",
                             color=colors.muted,fontSize=12.sp)
@@ -190,11 +189,11 @@ internal fun EcoReportState.EcoReportPanel(api:PlanirovychApi, colors:EcoColors,
                             horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                             Box(Modifier.size(9.dp).clip(RoundedCornerShape(9.dp))
                                 .background(color))
-                            Text(name,color=colors.muted,fontSize=12.sp,
+                            Text(name,color=colors.muted,fontSize=12.sp,lineHeight=16.sp,
                                 maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
-                    if(selection.size>4) Text("Ещё ${selection.size-4} · В отчёт",color=colors.goldSoft,fontSize=11.sp,maxLines=1)
+                    if(selection.size>4) Text("Ещё ${selection.size-4} · В отчёт",color=colors.goldSoft,fontSize=11.sp,lineHeight=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
             }
         } else {
