@@ -26,6 +26,8 @@ object NetworkModule {
                 val voiceTranscription=chain.request().method=="POST" &&
                     chain.request().url.encodedPath.endsWith("/api/ai/audio/transcribe")
                 when {
+                    chain.request().url.encodedPath.endsWith("/api/workspace/changes") ->
+                        chain.withReadTimeout(65,TimeUnit.SECONDS).proceed(chain.request())
                     taskAiSend||generalAiSend ->
                         chain.withReadTimeout(240,TimeUnit.SECONDS)
                             .proceed(chain.request())

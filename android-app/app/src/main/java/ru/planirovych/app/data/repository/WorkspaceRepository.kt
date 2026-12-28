@@ -43,6 +43,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
     suspend fun analyzeNotices(payload:JsonObject)=api.analyzeNotices(payload)
     suspend fun performNotificationAction(id:String,command:String,account:String,replyHash:String?,actionHash:String?):JsonObject =
         api.androidNotificationAction(id,buildJsonObject{put("command",command);put("account",account);replyHash?.let{put("replyHash",it)};actionHash?.let{put("actionHash",it)}})
+    suspend fun awaitWorkspaceChange(cursor:String):String = api.workspaceChanges(cursor)["revision"]?.jsonPrimitive?.contentOrNull ?: error("Missing workspace revision")
     suspend fun loadWorkspace() = offline.workspace()
     suspend fun creditCatalog():AiCreditCatalog=api.creditPacks()
     suspend fun creditStatistics():AiCreditUsage=api.creditUsage().statistics

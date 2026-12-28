@@ -1441,7 +1441,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
           const stored = oldProject?.chats.find(c => c.id === chat.id)?.messages ?? [];
           const incoming = telegramInbox.messages.filter(m => m.chatId === chat.id).map(m => ({
             id: m.id, role: 'assistant' as const, content: m.content,
-            taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: m.telegramSuggestedReply ?? undefined
+            taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: 'telegramSuggestedReply' in m ? m.telegramSuggestedReply ?? undefined : undefined, mailSuggestedReply: 'mailSuggestedReply' in m ? m.mailSuggestedReply ?? undefined : undefined
           }));
           return { id: chat.id, title: chat.title,
             messages: mergeTelegramManagedMessages(stored, incoming) };
@@ -3497,8 +3497,9 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
       aiChatProjectsPollingRef.current = true;
       try {
         if ((chatId.startsWith('telegram-ai-assistant:') || chatId.startsWith('mail-ai-assistant:'))) {
-          if(!await loadTelegramFeature())return;
-          const feed = await api.telegramAssistantInbox();
+          const isMail=chatId.startsWith('mail-ai-assistant:');
+          if(!isMail && !await loadTelegramFeature())return;
+          const feed = isMail ? await api.mailAssistantInbox() : await api.telegramAssistantInbox();
           if (!alive) return;
           setAiChatProjects(previous => {
             const project = previous.find(p => p.id === feed.projectId);
