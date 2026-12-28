@@ -165,7 +165,7 @@ test('passport accepts photo, six bounded icon rows and one to three facts',()=>
 test('passport defaults to three editable rows and preserves existing values when padding',()=>{
  const draft=emptyVisual('space-passport-v1','Космос');assert.equal(draft.template,'space-passport-v1');
  if(draft.template!=='space-passport-v1')throw Error('wrong template');
- assert.equal(draft.items.length,0);assert.equal(draft.facts.length,0);const legacy={...draft,items:[{icon:'calendar' as const,label:'Год',value:'1961'}]};
+ assert.equal(draft.items.length,3);const legacy={...draft,items:[{icon:'calendar' as const,label:'Год',value:'1961'}]};
  const padded=ensurePassportRows(legacy);assert.equal(padded.template,'space-passport-v1');if(padded.template!=='space-passport-v1')throw Error('wrong template');
  assert.equal(padded.items.length,3);assert.deepEqual(padded.items[0],legacy.items[0]);
 });
@@ -236,7 +236,7 @@ test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
 test('birthday supports a simple cover and preserves legacy characteristics',()=>{
  const draft=emptyVisual('space-birthday-v1','Космос');
  if(draft.template!=='space-birthday-v1')throw Error('wrong template');
- assert.equal(draft.items.length,3);
+ assert.equal(draft.items.length,0);assert.equal(draft.facts.length,0);
  assert.equal(templateForRubric('День рождения')?.id,'space-birthday-v1');
  assert.equal(socialTemplateFor('День рождения'),'space-birthday-v1');
  const visual={...draft,photo:jpeg,title:'Юбиляр',items:[{icon:'calendar' as const,label:'Дата',value:'1961'},{icon:'star' as const,label:'Возраст',value:'65 лет'},{icon:'info' as const,label:'Факт',value:'Годовщина'}],facts:['Историческая дата']};
