@@ -15,7 +15,7 @@ test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {visualPageCount,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE,alignedLogoRect,visualRegionAt,seriesTextPaddingY,applyVisualBranding,type VisualRegion} from '../../client/src/lib/workSocialVisual.js';
+import {visualPageCount,patchVisualCard,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE,alignedLogoRect,visualRegionAt,seriesTextPaddingY,applyVisualBranding,type VisualRegion} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -324,7 +324,7 @@ test('comparison generates four pages with independent captions and conclusions'
  }
 });
 
-test('universal and question headings overlay the photo, continuation omits the heading',()=>{
+test('universal headings bracket the photo while question overlays it and continuation omits the title',()=>{
  const events:string[]=[],positions=new Map<string,number>();
  const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:(s:string)=>({width:s.length*10}),
   fillText:(s:string,_x:number,y:number)=>{events.push(s);positions.set(s,y);},
@@ -334,7 +334,7 @@ test('universal and question headings overlay the photo, continuation omits the 
  const photo={naturalWidth:900,naturalHeight:400} as HTMLImageElement;
  const v={template:'space-universal-v1' as const,brand:'',photo:jpeg,title:'Тема',caption:'Подпись',cards:[{caption:'Продолжение'}]};
  renderSpaceVisual(canvas,v,{photo});
- assert.ok(events.indexOf('Тема')>events.indexOf('photo')&&!events.includes('Подпись'));
+ assert.ok(positions.get('Тема')!<positions.get('photo')!&&positions.get('photo')!<positions.get('Подпись')!);
  events.length=0;
  renderSpaceVisual(canvas,v,{photo},1);
  assert.ok(events.includes('Продолжение')&&!events.includes('photo'));
@@ -391,7 +391,7 @@ test('universal cover uses a large title and continuation captions share a small
  const images={photo,logo,card0:photo,card1:photo};
  renderSpaceVisual(canvas,universal,images,0);
  const header=labels.find(l=>l.text==='Тема')!,logoDraw=photos.find(p=>p.image===logo)!;
- assert.ok(header.y>logoDraw.y+logoDraw.h);assert.ok(!labels.some(l=>l.text==='Кратко'));
+ assert.ok(header.y>logoDraw.y+logoDraw.h);assert.ok(labels.some(l=>l.text==='Кратко'&&l.y>header.y));
  const coverFont=header.font;
  const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя',photo:jpeg,items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт'],cards};
  for(const current of [universal,birthday]){
@@ -542,4 +542,35 @@ test('number continuations round trip, universal accepts 120 characters, birthda
  renderSpaceVisual(canvas,number,{},1,{regions});assert.ok(labels.some(l=>l.text==='Продолжение'));
  renderSpaceVisual(canvas,{...birthday,items:[{icon:'info',label:'Старое поле',value:'Старое значение'}],facts:['Старый факт']},{},0,{regions});
  assert.ok(!regions.some(r=>r.field.startsWith('item.')||r.field.startsWith('fact.')));
+});
+
+test('universal and birthday covers keep the entire editable text areas outside the photo',()=>{
+ const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
+ const photo={naturalWidth:1080,naturalHeight:800} as HTMLImageElement;
+ const title=('Космическая станция и её история. '.repeat(5)).slice(0,120);
+ const v={template:'space-universal-v1' as const,brand:'',title,caption:'Подзаголовок',photo:jpeg};
+ renderSpaceVisual(canvas,v,{photo},0,{regions});
+ const field=(key:string)=>regions.find(r=>r.field===key)!;
+ assert.ok(field('title').y+field('title').height<field('photo').y);
+ assert.ok(field('photo').y+field('photo').height<field('caption').y);
+ assert.ok(labels.some(l=>l.text.startsWith('Космическая')&&l.x===80));
+ assert.ok(labels.some(l=>l.text==='Подзаголовок'&&l.x===80));
+ const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя именинника',photo:jpeg,items:[],facts:[]};
+ renderSpaceVisual(canvas,birthday,{photo},0,{regions});
+ assert.ok(field('title').y+field('title').height<field('photo').y);
+ assert.ok(!regions.some(r=>r.field==='caption'));
+});
+test('editing number continuation text and photos preserves the cover and other cards',()=>{
+ const v={...visual,template:'space-number-v1' as const,season:'normal' as const,cards:[{caption:''},{caption:'Другая карточка'}]};
+ const typed=patchVisualCard(v,1,{caption:'Новый текст'});
+ assert.equal(typed.template,'space-number-v1');
+ if(typed.template!=='space-number-v1')throw Error('wrong template');
+ assert.equal(typed.cards?.[0].caption,'Новый текст');
+ assert.equal(typed.cards?.[1].caption,'Другая карточка');
+ assert.equal(typed.caption,v.caption);assert.equal(v.cards[0].caption,'');
+ const updated=patchVisualCard(typed,1,{photo:jpeg,crop:{zoom:1.5,x:.5,y:.5}});
+ assert.ok(validSpaceVisual(updated));assert.deepEqual(parseSocialVisual(updated,'space-v1'),updated);
+ const packed=splitSocialVisual(updated);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),updated);
+ assert.equal(patchVisualCard(updated,0,{caption:'Не обложка'}),updated);
+ assert.equal(patchVisualCard(updated,3,{caption:'Нет карточки'}),updated);
 });

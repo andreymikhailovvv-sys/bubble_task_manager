@@ -1,4 +1,4 @@
-import type {WorkSocialVisual,WorkSocialBranding,WorkSocialPhotoCrop,WorkSocialMarkerStyle,WorkSocialPassportIcon,WorkSocialGuessIcon} from './api';
+import type {WorkSocialVisual,WorkSocialCard,WorkSocialBranding,WorkSocialPhotoCrop,WorkSocialMarkerStyle,WorkSocialPassportIcon,WorkSocialGuessIcon} from './api';
 
 export function applyVisualBranding(value:WorkSocialVisual,branding:WorkSocialBranding|null){
  if(!branding)return value;
@@ -63,6 +63,12 @@ export function visualPageCount(v:WorkSocialVisual){
  if(v.template==='space-question-v1')return v.slides.length+1;
  if(v.template==='space-then-now-v1')return 4;
  return 1+('cards' in v?v.cards?.length??0:0);
+}
+export function patchVisualCard(v:WorkSocialVisual,page:number,change:Partial<WorkSocialCard>):WorkSocialVisual{
+ if(v.template!=='space-universal-v1'&&v.template!=='space-birthday-v1'&&v.template!=='space-number-v1')return v;
+ const index=page-1;
+ if(!Number.isInteger(index)||index<0||!v.cards||index>=v.cards.length)return v;
+ return {...v,cards:v.cards.map((card,i)=>i===index?{...card,...change}:card)};
 }
 export function hasPhotoPayload(v:WorkSocialVisual){
  if(v.logo===''||('cards' in v&&v.cards?.some(c=>c.photo!==undefined&&!isVisualPhoto(c.photo))))return false;
@@ -641,11 +647,22 @@ function renderHeadlineCover(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual
  const universal=v.template==='space-universal-v1';
  const ctx=photoBase(canvas,universal?'':'ДЕНЬ РОЖДЕНИЯ',v.brand);
  if(universal){ctx.fillStyle='#162638';ctx.fillRect(0,0,1080,1080);ctx.fillStyle='#A8BDCF';ctx.fillRect(68,965,944,1);ctx.textAlign='left';ctx.textBaseline='alphabetic';fit(ctx,v.brand.trim(),804,28,500);ctx.fillText(v.brand.trim(),68,1010,804);}
- const frame={x:80,y:174,width:920,height:766};
+ const subtitle=universal?v.caption.trim():'';
+ const heading=v.title.trim()||(universal?'':'Имя именинника');
+ const titleFrame={x:80,y:170,width:920,height:universal?170:150};
+ const photoTop=titleFrame.y+titleFrame.height+16;
+ const photoBottom=subtitle?730:940;
+ const frame={x:80,y:photoTop,width:920,height:photoBottom-photoTop};
+ region(ctx,'title',titleFrame.x,titleFrame.y,titleFrame.width,titleFrame.height);
+ ctx.fillStyle='#FFFFFF';ctx.textAlign=universal?'left':'center';
+ if(heading)centeredText(ctx,heading,universal?titleFrame.x:540,titleFrame.y,titleFrame.width,titleFrame.height,universal?72:80,700);
  region(ctx,'photo',frame.x,frame.y,frame.width,frame.height,!!images.photo);
- if(images.photo){drawPhoto(ctx,images.photo,frame,v.crop);ctx.save();rounded(ctx,frame.x,frame.y,frame.width,frame.height);ctx.clip();const shade=ctx.createLinearGradient(0,frame.y,0,frame.y+frame.height);shade.addColorStop(0,'rgba(5,15,34,.10)');shade.addColorStop(.4,'rgba(5,15,34,.18)');shade.addColorStop(1,'rgba(5,15,34,.88)');ctx.fillStyle=shade;ctx.fillRect(frame.x,frame.y,frame.width,frame.height);ctx.restore();}
- const heading=v.title.trim()||(universal?v.caption.trim():'')||(universal?'Заголовок':'Имя именинника');
- region(ctx,'title',120,510,840,400);ctx.fillStyle='#FFFFFF';ctx.textAlign='center';centeredText(ctx,heading,540,510,840,400,88,700);
+ if(images.photo)drawPhoto(ctx,images.photo,frame,v.crop);
+ if(universal){
+  const captionFrame={x:80,y:750,width:920,height:190};
+  region(ctx,'caption',captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,!!subtitle);
+  if(subtitle){ctx.fillStyle='#FFFFFF';ctx.textAlign='left';centeredText(ctx,subtitle,captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,48,600);}
+ }
 }
 function comparisonPage(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages,page:number){
  if(page===1||page===2){
