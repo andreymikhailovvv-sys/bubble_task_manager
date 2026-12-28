@@ -358,8 +358,10 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     return
                 }
                 val repo=(c as PlanirovychApplication).repository
-                if(repo.establishSession().id!=settings.owner || settings!=NoticeArchive.options(c) ||
+                val user=repo.establishSession()
+                if(user.id!=settings.owner || settings!=NoticeArchive.options(c) ||
                     !NoticeArchive.granted(c))return
+                if(!user.canAutoRecord){report("Автозапись доступна с подписки Про");return}
                 currentCoroutineContext().ensureActive()
                 report("Идёт анализ · ${rows.size}")
                 val response=repo.analyzeNotices(buildJsonObject {
@@ -385,7 +387,8 @@ class NoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         catch(e:retrofit2.HttpException){
             Diagnostics.record(Stage.NOTIFICATION_BATCH,e)
             report(when(e.code()){
-                401,403->"Проверьте вход в аккаунт и доступ к анализу"
+                401->"Войдите в аккаунт"
+                403->"Автозапись доступна с подписки Про"
                 402->"Пауза · недостаточно ИИ-кредитов"
                 409->"Проверка уже идёт"
                 422->"Выберите доступный рублёвый счёт в настройках финансов"

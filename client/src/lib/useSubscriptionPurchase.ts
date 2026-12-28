@@ -3,6 +3,7 @@ import { api, type ApiError, type SubscriptionPlanKey, type SubscriptionPurchase
 
 export function useSubscriptionPurchase(options: {
   surface: 'web' | 'miniapp';
+  needsAccount?: boolean;
   onSucceeded: () => void | Promise<void>;
   openConfirmation: (url: string) => void;
 }) {
@@ -72,6 +73,10 @@ export function useSubscriptionPurchase(options: {
       else setMessage('Платёж создан, но ссылка на оплату пока не получена.');
     } catch (error) {
       const apiError = error as ApiError;
+      if (apiError.code === 'PAYMENT_ACCOUNT_REQUIRED' && optionsRef.current.surface === 'web') {
+        window.dispatchEvent(new CustomEvent('btm:open-auth', { detail: 'register' }));
+        return;
+      }
       if (apiError.code === 'RECEIPT_EMAIL_REQUIRED' || apiError.code === 'INVALID_RECEIPT_EMAIL') {
         setIsReceiptEmailRequired(true);
         setMessage('Укажите email для получения чека.');
@@ -82,6 +87,10 @@ export function useSubscriptionPurchase(options: {
   }, [check]);
 
   const start = useCallback(async (planKey: SubscriptionPlanKey) => {
+    if (optionsRef.current.needsAccount) {
+      window.dispatchEvent(new CustomEvent('btm:open-auth', { detail: 'register' }));
+      return;
+    }
     if (creating.current) return;
     const attempt = { planKey, clientRequestId: crypto.randomUUID() };
     attemptRef.current = attempt;

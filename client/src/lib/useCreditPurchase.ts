@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type ApiError, type CreditPackKey, type CreditPurchase } from './api';
 
-export function useCreditPurchase(options: { surface: 'web' | 'miniapp'; onSucceeded: () => void | Promise<void>; openConfirmation: (url: string) => void }) {
+export function useCreditPurchase(options: { surface: 'web' | 'miniapp'; needsAccount?: boolean; onSucceeded: () => void | Promise<void>; openConfirmation: (url: string) => void }) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const [creatingPackKey, setCreatingPackKey] = useState<CreditPackKey | null>(null);
@@ -63,6 +63,10 @@ export function useCreditPurchase(options: { surface: 'web' | 'miniapp'; onSucce
       else setMessage('Платёж создан, но ссылка оплаты пока недоступна.');
     } catch (error) {
       const apiError = error as ApiError;
+      if (apiError.code === 'PAYMENT_ACCOUNT_REQUIRED' && optionsRef.current.surface === 'web') {
+        window.dispatchEvent(new CustomEvent('btm:open-auth', { detail: 'register' }));
+        return;
+      }
       if (apiError.code === 'RECEIPT_EMAIL_REQUIRED' || apiError.code === 'INVALID_RECEIPT_EMAIL') {
         setIsReceiptEmailRequired(true);
         setMessage('Укажите email для получения чека.');
@@ -71,6 +75,10 @@ export function useCreditPurchase(options: { surface: 'web' | 'miniapp'; onSucce
   }, [check]);
 
   const start = useCallback(async (packKey: CreditPackKey) => {
+    if (optionsRef.current.needsAccount) {
+      window.dispatchEvent(new CustomEvent('btm:open-auth', { detail: 'register' }));
+      return;
+    }
     const attempt = { packKey, clientRequestId: crypto.randomUUID() };
     purchaseAttemptRef.current = attempt;
     setIsReceiptEmailRequired(false);

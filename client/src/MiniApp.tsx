@@ -1062,11 +1062,13 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const balanceOwner = currentUser?.id;
   useEffect(() => { if (!balanceOwner) return; let stopped = false, running = false; const refresh = async () => { if (running || document.visibilityState !== 'visible') return; running = true; try { const {user} = await api.getMe(); if (!stopped && user.id === balanceOwner) { setCurrentUser(prev => prev?.id === balanceOwner ? {...prev, subscriptionLimit:user.subscriptionLimit, subscriptionPlan:user.subscriptionPlan, subscriptionExpiresAt:user.subscriptionExpiresAt, aiCredits:user.aiCredits, aiCreditsMilli:user.aiCreditsMilli} : prev); setAiCredits(user.aiCredits ?? 0); } } catch { /* retry next minute */ } finally { running=false; } }; const timer=window.setInterval(refresh,60_000); window.addEventListener('focus',refresh); return () => { stopped=true;window.clearInterval(timer);window.removeEventListener('focus',refresh); }; }, [balanceOwner]);
   const subscriptionPurchase = useSubscriptionPurchase({
+    needsAccount: isWebRuntime && (!currentUser || Boolean(currentUser.isGuest)),
     surface: 'miniapp',
     openConfirmation: (url) => { const webApp = (window as TelegramWindow).Telegram?.WebApp; if (webApp?.openLink) webApp.openLink(url); else window.open(url, '_blank', 'noopener,noreferrer'); },
     onSucceeded: async () => { const { user } = await api.getMe(); setCurrentUser(user); setAiCredits(user.aiCredits ?? 0); }
   });
   const creditPurchase = useCreditPurchase({
+    needsAccount: isWebRuntime && (!currentUser || Boolean(currentUser.isGuest)),
     surface: 'miniapp',
     openConfirmation: (url) => { const webApp = (window as TelegramWindow).Telegram?.WebApp; if (webApp?.openLink) webApp.openLink(url); else window.open(url, '_blank', 'noopener,noreferrer'); },
     onSucceeded: async () => { const { user } = await api.getMe(); setCurrentUser(user); setAiCredits(user.aiCredits ?? 0); }
@@ -4777,7 +4779,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                     {creditPurchaseTab === 'packs' ? <>
                       <div className="mt-3 space-y-2">{creditPacks.filter((pack) => pack.isActive).map((pack) => <div key={pack.key} className="miniapp-credit-pack-card flex items-center justify-between gap-2 rounded-xl border p-2.5">
                         <div><div className="text-xs font-bold text-primary">{pack.creditsAmount.toLocaleString('ru-RU')} AI-кредитов</div><div className="mt-0.5 text-[11px] text-muted">{pack.price.toLocaleString('ru-RU')} ₽</div></div>
-                        <button type="button" disabled={!creditPurchaseAvailable || creditPurchase.creatingPackKey !== null} onClick={() => void creditPurchase.start(pack.key)} className="miniapp-credit-buy-button rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{creditPurchase.creatingPackKey === pack.key ? 'Создаём…' : 'Купить'}</button>
+                        <button type="button" disabled={(!(isWebRuntime && (!currentUser || currentUser.isGuest)) && !creditPurchaseAvailable) || creditPurchase.creatingPackKey !== null} onClick={() => void creditPurchase.start(pack.key)} className="miniapp-credit-buy-button rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{creditPurchase.creatingPackKey === pack.key ? 'Создаём…' : 'Купить'}</button>
                       </div>)}</div>
                       {creditPurchase.isReceiptEmailRequired ? <div className="mt-3 space-y-2">
                         <input type="email" autoComplete="email" value={creditPurchase.receiptEmail} onChange={(event) => creditPurchase.setReceiptEmail(event.target.value)} placeholder="Email для чека" aria-label="Email для чека" className="miniapp-credit-email-input w-full rounded-lg border px-3 py-2 text-xs" />
@@ -4787,7 +4789,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
                     </> : <>
                       <div className="mt-3 space-y-2">{subscriptionPlans.map(plan => <div key={plan.key} className="miniapp-credit-pack-card flex items-center justify-between gap-2 rounded-xl border p-2.5">
                         <div><div className="text-xs font-bold text-primary">{plan.name}</div><div className="mt-0.5 text-[11px] text-muted">{plan.price.toLocaleString('ru-RU')} ₽ за месяц</div><ul className="mt-2 space-y-1 text-[11px] text-secondary">{subscriptionPlanFeatures(plan).map(feature => <li key={feature}>✓ {feature}{isWardrobeFeature(feature)&&<button type="button" className="miniapp-credit-buy-button mt-1 block w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-white" onClick={()=>{setIsCreditPurchaseOpen(false);wardrobe.show();}}>Показать образы</button>}</li>)}</ul></div>
-                        <button type="button" disabled={!subscriptionPurchaseAvailable || (activeSubscription && currentUser?.subscriptionPlan === plan.key) || subscriptionPurchase.creatingPlanKey !== null} onClick={() => void subscriptionPurchase.start(plan.key)} className="miniapp-credit-buy-button rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{subscriptionPurchase.creatingPlanKey === plan.key ? 'Создаём…' : activeSubscription ? (currentUser?.subscriptionPlan === plan.key ? 'Подписка активна' : 'Сменить тариф') : 'Купить'}</button>
+                        <button type="button" disabled={(!(isWebRuntime && (!currentUser || currentUser.isGuest)) && !subscriptionPurchaseAvailable) || (activeSubscription && currentUser?.subscriptionPlan === plan.key) || subscriptionPurchase.creatingPlanKey !== null} onClick={() => void subscriptionPurchase.start(plan.key)} className="miniapp-credit-buy-button rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{subscriptionPurchase.creatingPlanKey === plan.key ? 'Создаём…' : activeSubscription ? (currentUser?.subscriptionPlan === plan.key ? 'Подписка активна' : 'Сменить тариф') : 'Купить'}</button>
                       </div>)}</div>
                       <p className="mt-2 text-[11px] text-muted">Подписка на один календарный месяц, без автопродления.</p>
                       {subscriptionPurchase.isReceiptEmailRequired ? <div className="mt-3 space-y-2">

@@ -21,6 +21,8 @@ data class CurrentUser(
     val aiCreditsMilli: Int = 0,
     val aiCreditsPeriod: String? = null,
     val subscriptionLimit: SubscriptionLimit? = null,
+    val subscriptionPlan: String? = null,
+    val subscriptionExpiresAt: String? = null,
     val aiEfficiencyCreditsSpent: Double = 0.0,
     val aiEfficiencyCreditsPeriod: String? = null,
     val timeZone: String? = null,
@@ -37,6 +39,8 @@ data class CurrentUser(
     val hasPassword: Boolean = false,
     val isGuest: Boolean = false,
 ) {
+    val canAutoRecord: Boolean get() = !isGuest && subscriptionPlan in listOf("pro","max") &&
+        (subscriptionExpiresAt?.let { runCatching { java.time.Instant.parse(it).isAfter(java.time.Instant.now()) }.getOrDefault(false) } == true)
     val monthlyAiBalanceLabel: String get() = subscriptionLimit?.let { "${100 - it.usedPercent.coerceIn(0,100)}%" } ?: aiCredits.toString()
     // Same server-computed remaining percentage as SubscriptionWeeklyRing.
     // Missing window data is unknown, not a real zero or a monthly substitute.

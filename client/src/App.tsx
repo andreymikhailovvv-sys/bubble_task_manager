@@ -972,10 +972,11 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     return () => { stopped = true; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, [activeSubscription, subscriptionUserId]);
   const subscriptionPurchase = useSubscriptionPurchase({
+    needsAccount: !currentUser || Boolean(currentUser.isGuest),
     surface: 'web', openConfirmation: (url) => window.location.assign(url),
     onSucceeded: async () => { const me = await api.getMe(); setCurrentUser(me.user); }
   });
-  const creditPurchase = useCreditPurchase({ surface: 'web', openConfirmation: (url) => window.location.assign(url), onSucceeded: async () => { const me = await api.getMe(); setCurrentUser(me.user); } });
+  const creditPurchase = useCreditPurchase({ needsAccount: !currentUser || Boolean(currentUser.isGuest), surface: 'web', openConfirmation: (url) => window.location.assign(url), onSucceeded: async () => { const me = await api.getMe(); setCurrentUser(me.user); } });
   const loadCreditUsageStatistics = async () => {
     setCreditUsageStatisticsLoading(true);
     setCreditUsageStatisticsError(null);
@@ -2725,22 +2726,23 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   useEffect(() => {
     if (!isFocusTimerRunning) return;
+    let remaining = focusRemainingSeconds;
     const timer = window.setInterval(() => {
-      setFocusRemainingSeconds((prev) => {
-        const elapsedSeconds = focusTimerMinutes * 60 - prev + 1;
-        const elapsedIntervals = Math.floor(elapsedSeconds / FOCUS_TIME_BONUS_INTERVAL_SECONDS);
-        if (elapsedIntervals > awardedFocusTimeIntervalsRef.current) {
-          const intervalsToAward = elapsedIntervals - awardedFocusTimeIntervalsRef.current;
-          awardedFocusTimeIntervalsRef.current = elapsedIntervals;
-          pushFocusBonusMessage('time', FOCUS_TIME_BONUS_DELTA * intervalsToAward);
-        }
-        if (prev <= 1) {
-          setIsFocusTimerRunning(false);
-          setIsFocusSessionFinished(true);
-          return 0;
-        }
-        return prev - 1;
-      });
+      if (remaining <= 0) return;
+      remaining -= 1;
+      setFocusRemainingSeconds(remaining);
+      const elapsedIntervals = Math.floor((focusTimerMinutes * 60 - remaining) / FOCUS_TIME_BONUS_INTERVAL_SECONDS);
+      if (elapsedIntervals > awardedFocusTimeIntervalsRef.current) {
+        const intervalsToAward = elapsedIntervals - awardedFocusTimeIntervalsRef.current;
+        awardedFocusTimeIntervalsRef.current = elapsedIntervals;
+        pushFocusBonusMessage('time', FOCUS_TIME_BONUS_DELTA * intervalsToAward);
+      }
+      if (remaining === 0) {
+        pushFocusBonusMessage('time', FOCUS_TIME_BONUS_DELTA * 1.5);
+        setIsFocusTimerRunning(false);
+        setIsFocusSessionFinished(true);
+        window.clearInterval(timer);
+      }
     }, 1000);
     return () => window.clearInterval(timer);
   }, [focusTimerMinutes, isFocusTimerRunning]);
@@ -3061,6 +3063,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   const handleFocusTimerMinutesChange = (minutes: number) => {
     setFocusTimerMinutes(minutes);
     if (!isFocusTimerRunning) {
+      awardedFocusTimeIntervalsRef.current = 0;
       setFocusRemainingSeconds(minutes * 60);
       setIsFocusSessionFinished(false);
     }
@@ -3244,7 +3247,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   const pushFocusBonusMessage = (type: FocusBonusType, delta: number) => {
     void persistEfficiencyBonus(delta, 'focus');
-    const creditedDelta=delta*0.7;
+    const creditedDelta=delta*0.847;
     setFocusBonusTotal((total) => total + creditedDelta);
     setFocusBonusEvents((prev) => {
       const totalDelta = (prev[type]?.totalDelta ?? 0) + creditedDelta;
@@ -3411,7 +3414,10 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
   };
 
   const startFocusTimer = () => {
-    if (focusRemainingSeconds <= 0) setFocusRemainingSeconds(focusTimerMinutes * 60);
+    if (focusRemainingSeconds <= 0 || isFocusSessionFinished) {
+      awardedFocusTimeIntervalsRef.current = 0;
+      setFocusRemainingSeconds(focusTimerMinutes * 60);
+    }
     setIsFocusSessionFinished(false);
     if (focusActiveTask) previousFocusActiveTaskIdRef.current = focusActiveTask.id;
     setIsFocusTimerRunning(true);
@@ -4688,7 +4694,6 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       await api.updateTask(task.id, { status: 'DONE', collaborationScope: scope ?? 'me' });
       // A successful update is final even if refreshing the workspace is slow.
       celebrateCompletedTask(task);
-      void persistEfficiencyBonus(EFFICIENCY_BONUSES.doneTask, 'task');
       if (isFocusBonusEligible(task.id)) pushFocusBonusMessage('task', EFFICIENCY_BONUSES.doneTask * (FOCUS_BONUS_MULTIPLIERS.task - 1));
       setEditorState((current) => current?.task?.id === task.id ? null : current);
       if (focusedTaskId === task.id) returnToPinnedFocus(task.id);
@@ -4769,7 +4774,6 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     await api.updateTask(subtask.id, { status: nextStatus });
     if (nextStatus === 'DONE') {
       celebrateCompletedTask(subtask);
-      void persistEfficiencyBonus(EFFICIENCY_BONUSES.doneSubtask, 'task');
       if (isFocusBonusEligible(subtask.parentTaskId)) pushFocusBonusMessage('subtask', EFFICIENCY_BONUSES.doneSubtask * (FOCUS_BONUS_MULTIPLIERS.subtask - 1));
     }
     if (subtask.parentTaskId) {
@@ -4778,8 +4782,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
         const shouldCloseParent = window.confirm('Все подзадачи закрыты. Закрыть основную задачу тоже?');
         if (shouldCloseParent) {
           await api.updateTask(subtask.parentTaskId, { status: 'DONE' });
-          void persistEfficiencyBonus(EFFICIENCY_BONUSES.doneTask, 'task');
-          // This route completes the parent directly, without completeTask().
+              // This route completes the parent directly, without completeTask().
           // Still show the same report proposal after server-confirmed completion.
           const completedParent = tasks.find(task => task.id === subtask.parentTaskId)
             ?? (await api.getTasks()).find(task => task.id === subtask.parentTaskId);
@@ -7806,7 +7809,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                         <li key={feature} className="subscription-feature-pill flex items-start gap-2 rounded-xl px-3 py-1.5"><Check size={15} className="mt-0.5 shrink-0 text-emerald-300" /> <div className="min-w-0 flex-1"><span>{feature}</span>{isWardrobeFeature(feature) && <button type="button" className="mt-2 w-full rounded-lg bg-gradient-to-r from-fuchsia-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white" onClick={() => { setIsSubscriptionModalOpen(false); wardrobe.show(); }}>Показать образы</button>}</div></li>
                       ))}
                     </ul>
-                    <button type="button" disabled={!subscriptionPurchaseAvailable || (activeSubscription && currentUser?.subscriptionPlan === plan.key) || subscriptionPurchase.creatingPlanKey !== null}
+                    <button type="button" disabled={((!!currentUser && !currentUser.isGuest) && !subscriptionPurchaseAvailable) || (activeSubscription && currentUser?.subscriptionPlan === plan.key) || subscriptionPurchase.creatingPlanKey !== null}
                       onClick={() => void subscriptionPurchase.start(plan.key)}
                       className="mt-3 rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50">
                       {isCreating ? 'Создаём платёж…' : activeSubscription ? (currentUser?.subscriptionPlan === plan.key ? 'Подписка активна' : 'Сменить тариф') : subscriptionPurchaseAvailable ? 'Купить на месяц' : 'Оплата недоступна'}
@@ -7837,7 +7840,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
                     <article key={pack.key} className="subscription-plan-card flex flex-col rounded-2xl border p-3 shadow-xl">
                       <div className="text-xl font-bold text-fuchsia-300">{pack.creditsAmount.toLocaleString('ru-RU')} AI-кредитов</div>
                       <div className="mt-1 text-base font-semibold text-secondary">{pack.price.toLocaleString('ru-RU')} ₽</div>
-                      <button type="button" disabled={!creditPurchaseAvailable || creditPurchase.creatingPackKey !== null} onClick={() => void creditPurchase.start(pack.key)} className="mt-2 rounded-xl bg-gradient-to-r from-cyan-600 to-fuchsia-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50">
+                      <button type="button" disabled={((!!currentUser && !currentUser.isGuest) && !creditPurchaseAvailable) || creditPurchase.creatingPackKey !== null} onClick={() => void creditPurchase.start(pack.key)} className="mt-2 rounded-xl bg-gradient-to-r from-cyan-600 to-fuchsia-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50">
                         {isCreating ? 'Создаём платёж…' : creditPurchaseAvailable ? 'Купить' : 'Оплата недоступна'}
                       </button>
                     </article>

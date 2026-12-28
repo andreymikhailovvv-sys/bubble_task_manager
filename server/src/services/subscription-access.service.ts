@@ -1,13 +1,14 @@
 import { prisma } from '../db/prisma.js';
 import { subscriptionRank, getSubscriptionPlanByKey } from '../config/subscription-plans.js';
 
-export type PremiumFeature = 'image' | 'mail' | 'live' | 'telegram' | 'monitoring';
+export type PremiumFeature = 'image' | 'mail' | 'live' | 'telegram' | 'monitoring' | 'autoRecord';
 const requirements: Record<PremiumFeature, {rank: number; label: string}> = {
   image: {rank: 3, label: 'Создание и редактирование изображений'},
   mail: {rank: 2, label: 'Почтовый ИИ-ассистент'},
   live: {rank: 2, label: 'Живое общение с ИИ'},
   telegram: {rank: 3, label: 'Telegram ИИ-ассистент'},
-  monitoring: {rank: 3, label: 'Автомониторинг задач'}
+  monitoring: {rank: 3, label: 'Автомониторинг задач'},
+  autoRecord: {rank: 2, label: 'Автозапись финансов и задач'}
 };
 export class SubscriptionAccessError extends Error {
   readonly status = 403;
