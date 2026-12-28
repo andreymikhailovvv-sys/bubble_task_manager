@@ -478,8 +478,9 @@ const buildEfficiencyUpdateData = (scores: EfficiencyBucketScores, activityAt: D
   efficiencyLastActivityAt: activityAt
 });
 
-export const persistEfficiencyDelta = async (userId: string, delta: number, bucket: EfficiencyBucketKey = 'task') => {
-  const user = await prisma.user.findUnique({
+export const persistEfficiencyDelta = async (userId: string, delta: number, bucket: EfficiencyBucketKey = 'task') => prisma.$transaction(async tx => {
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  const user = await tx.user.findUnique({
     where: { id: userId },
     select: { efficiencyTaskScore: true, efficiencyHabitScore: true, efficiencyAiScore: true, efficiencyFocusScore: true, efficiencyLastActivityAt: true, timeZone: true }
   });
@@ -495,13 +496,13 @@ export const persistEfficiencyDelta = async (userId: string, delta: number, buck
   }
 
   if(delta===0)return {...buildEfficiencyUpdateData(scores,lastActivityAt),efficiencyLastActivityAt:user.efficiencyLastActivityAt};
-  const updated = await prisma.user.update({
+  const updated = await tx.user.update({
     where: { id: userId },
     data: buildEfficiencyUpdateData(scores, now),
     select: { efficiencyScore: true, efficiencyTaskScore: true, efficiencyHabitScore: true, efficiencyAiScore: true, efficiencyFocusScore: true, efficiencyLastActivityAt: true }
   });
   return updated;
-};
+});
 
 
 const authRequestContext = (req: any) => {

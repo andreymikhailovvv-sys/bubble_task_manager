@@ -134,7 +134,7 @@ test(
     process.env.OPENAI_API_KEY = 'mock';
     const { prisma } = await import('../src/db/prisma.js');
     const { id: userId } = await prisma.user.create({
-      data: { aiPurchasedCreditsMilli: 1000000, username: randomUUID(), aiTaskAutoApply: true, economicAiAutoApply: true }
+      data: {subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000), aiPurchasedCreditsMilli: 1000000, username: randomUUID(), aiTaskAutoApply: true, economicAiAutoApply: true }
     });
     try {
       await prisma.economicAccount.create({ data: { userId, name: 'Bank' } });
@@ -210,7 +210,7 @@ test('same notice can produce independent pending chips with an exhausted task b
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{aiPurchasedCreditsMilli:1000000,username:randomUUID(),economicAiAutoApply:true}});
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),aiPurchasedCreditsMilli:1000000,username:randomUUID(),economicAiAutoApply:true}});
     try{
       const payload={...batch,owner:userId,finance:false,guidance:'Учитывай покупки'};
       const finance={...payload,finance:true,tasks:false};
@@ -244,7 +244,7 @@ test('rejected Luna schema request retries with compatible Luna and minimal reas
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{aiPurchasedCreditsMilli:1000000,username:randomUUID(),economicAiAutoApply:true}});
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),aiPurchasedCreditsMilli:1000000,username:randomUUID(),economicAiAutoApply:true}});
     try{
       const account=await prisma.economicAccount.create({data:{userId,name:'Bank'}});
       const body={...batch,owner:userId,tasks:false};
@@ -290,7 +290,7 @@ test('auth errors do not switch models or acknowledge the notification',
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{aiPurchasedCreditsMilli:1000000,username:randomUUID()}});
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),aiPurchasedCreditsMilli:1000000,username:randomUUID()}});
     try{
       let calls=0;
       const reject:typeof openAiFetch=async()=>{
@@ -328,7 +328,7 @@ test('two banks produce one pending chip per transfer, including separate batche
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),aiPurchasedCreditsMilli:1000000}});
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),username:randomUUID(),aiPurchasedCreditsMilli:1000000}});
     try{
       const from=await prisma.economicAccount.create({data:{userId,name:'Сбер'}});
       const to=await prisma.economicAccount.create({data:{userId,name:'Т-Банк'}});
@@ -356,7 +356,7 @@ test('two banks produce one pending chip per transfer, including separate batche
     }
   });
 
-test('empty balance pauses before calling the model and allows retry after top-up',
+test('free and Start cannot analyze notifications even after topping up credits',
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
@@ -369,15 +369,14 @@ test('empty balance pauses before calling the model and allows retry after top-u
         return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:100,output_tokens:50,total_tokens:150},
           output:[{content:[{text:'{"actions":[]}'}]}]});
       };
-      await assert.rejects(analyzeNotifications(userId,payload,mock),/Недостаточно AI кредитов/);
+      assert.equal((await analyzeNotifications(userId,payload,mock)).status,403);
       assert.equal(attempts,0);
       assert.equal(await prisma.notificationAnalysis.count({where:{userId}}),0);
       await prisma.user.update({where:{id:userId},data:{aiPurchasedCreditsMilli:1000000}});
-      assert.equal((await analyzeNotifications(userId,payload,mock)).status,200);
-      assert.equal(attempts,1);
-      const wallet=await prisma.user.findUniqueOrThrow({where:{id:userId}});
-      const charge=await prisma.aiUsageEvent.findFirstOrThrow({where:{userId,billingMode:'CHARGE'}});
-      assert.equal(1000000-wallet.aiPurchasedCreditsMilli,charge.estimatedCreditsMilli);
+      assert.equal((await analyzeNotifications(userId,payload,mock)).status,403);
+      await prisma.user.update({where:{id:userId},data:{subscriptionPlan:'start',subscriptionExpiresAt:new Date(Date.now()+86400000)}});
+      assert.equal((await analyzeNotifications(userId,payload,mock)).status,403);
+      assert.equal(attempts,0);
     }finally{
       await prisma.user.delete({where:{id:userId}});
       await prisma.$disconnect();
@@ -388,7 +387,7 @@ test('event and reminder previews show local time before long titles and source'
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),
       username:randomUUID(),timeZone:'Europe/Moscow',aiPurchasedCreditsMilli:1000000
     }});
     try{
@@ -428,7 +427,7 @@ test('independent notice opt-ins apply only their selected domain and keep chips
   {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
     process.env.OPENAI_API_KEY='mock';
     const {prisma}=await import('../src/db/prisma.js');
-    const {id:userId}=await prisma.user.create({data:{username:randomUUID(),aiPurchasedCreditsMilli:1000000,aiTaskAutoApply:true,economicAiAutoApply:true}});
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),username:randomUUID(),aiPurchasedCreditsMilli:1000000,aiTaskAutoApply:true,economicAiAutoApply:true}});
     try{
       const account=await prisma.economicAccount.create({data:{userId,name:'Bank'}});
       const sphere=await prisma.sphere.create({data:{userId,name:'Работа'}});

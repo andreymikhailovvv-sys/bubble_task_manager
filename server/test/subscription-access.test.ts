@@ -12,7 +12,7 @@ test('subscription rank and expiry gate expensive features',()=>{
     assert.equal(modelAccessError(rank,'gpt-6-luna'),null);
     assert.equal(Boolean(modelAccessError(rank,'gpt-6.1-terra')),rank<2);
     assert.equal(Boolean(modelAccessError(rank,'gpt-6.1-sol')),rank<3);
-    for(const feature of ['mail','live'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<2);
+    for(const feature of ['mail','live','autoRecord'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<2);
     for(const feature of ['image','telegram','monitoring'] as const) assert.equal(Boolean(featureAccessError(rank,feature)),rank<3);
   }
   assert.match(featureAccessError(2,'image')!.message,/Максимум/);

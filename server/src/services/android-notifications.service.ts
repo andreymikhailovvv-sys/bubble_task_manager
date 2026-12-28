@@ -5,6 +5,7 @@ import { taskAccessWhere } from '../lib/task-access.js';
 import { prisma } from '../db/prisma.js';
 import { openAiFetch } from '../lib/openai-fetch.js';
 import { isGuestAccount } from '../lib/guest-account.js';
+import { effectiveSubscriptionRank, featureAccessError } from './subscription-access.service.js';
 import { modelCreditWindowMode, reserveAiCreditsMilli, settleAiCreditReservation, refundAiCreditReservation } from './ai-credit-wallet.service.js';
 import { calculateMaximumRequestCreditsMilli, calculateOpenAiUsageCost, recordOpenAiUsageShadow } from './ai-usage-metering.service.js';
 import { prepareTaskProposal } from './ai-task-proposal.service.js';
@@ -266,6 +267,8 @@ async function classify(
 export async function analyzeNotifications(userId: string, b: Batch, provider = openAiFetch) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   if (isGuestAccount(user)) return { status: 403 };
+  const denied=featureAccessError(effectiveSubscriptionRank(user),'autoRecord');
+  if(denied)return {status:403,error:denied.message,code:denied.code};
   const financeOnly=b.finance && !b.tasks;
   const items = b.items.filter((n) => !secret.test(n.app + ' ' + n.text) &&
     (!financeOnly || /₽|(?:^|[^\p{L}])(?:руб(?:ль|ля|лей)?|rub|р\.)(?!\p{L})/iu.test(n.text)));
