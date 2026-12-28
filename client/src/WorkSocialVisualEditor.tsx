@@ -147,9 +147,9 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
    </>:<>{(()=>{const slide=value.slides[page-1];const update=(patch:Partial<typeof slide>)=>onChange({...value,slides:value.slides.map((s,i)=>i===page-1?{...s,...patch}:s)});return <>
     <label data-region="caption">Подпись<textarea rows={4} disabled={disabled} maxLength={300} value={slide.text} onChange={e=>update({text:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{slide.text.length}/300</small></label>
    </>;})()}</>:value.template==='space-universal-v1'?<>
-    <label data-region="title">Заголовок над фото<textarea disabled={disabled} rows={2} maxLength={65} value={value.title} onChange={e=>onChange({...value,title:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.title.length}/65</small></label>
+    <label data-region="title">Название рубрики<input disabled={disabled} placeholder="Универсальная" maxLength={65} value={value.title} onChange={e=>onChange({...value,title:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.title.length}/65</small></label>
     {optionalPhoto(value,0,patch=>onChange({...value,...patch}))}
-    <label data-region="caption">Подзаголовок под фото<textarea disabled={disabled} rows={3} maxLength={120} value={value.caption} onChange={e=>onChange({...value,caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.caption.length}/120</small></label>
+    <label data-region="caption">Заголовок под фото<textarea disabled={disabled} rows={3} maxLength={120} value={value.caption} onChange={e=>onChange({...value,caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.caption.length}/120</small></label>
    </>:value.template==='space-number-v1'?<>
     <label data-region="value">Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/><small>{(value.value).length}/14</small></label>
     <label data-region="unit">Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/><small>{(value.unit).length}/48</small></label>
