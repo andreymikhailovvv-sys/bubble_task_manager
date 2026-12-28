@@ -81,7 +81,7 @@ export function parseSocialFonts(raw:unknown):SocialFonts|null{
  return result;
 }
 type CommonVisual={brand:string;season:'normal'|'winter';logo?:string;logoScale?:number;logoMode?:'custom'|'none'};
-export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;value:string;unit:string;caption:string};
+export type SpaceNumberVisual=CommonVisual&{template:typeof SPACE_NUMBER_TEMPLATE;cards?:SocialCard[];value:string;unit:string;caption:string};
 export type SpaceThreeVisual=CommonVisual&{template:typeof SPACE_THREE_TEMPLATE;title:string;detail1:string;detail2:string;detail3:string};
 export type SocialPhotoCrop={zoom:number;x:number;y:number};
 export type SocialMarkerStyle='dark'|'light';
@@ -124,7 +124,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
  const common={brand,season,...(typeof v.logo==='string'&&v.logo?{logo:v.logo}:{}),...(isSocialLogoScale(v.logoScale)?{logoScale:v.logoScale}:{}),...(v.logoMode==='custom'||v.logoMode==='none'?{logoMode:v.logoMode}:{})} as CommonVisual;
  const cards:SocialCard[]=[];
  if(v.cards!==undefined){
-  if((v.template!==BIRTHDAY_TEMPLATE&&v.template!==UNIVERSAL_TEMPLATE)||!Array.isArray(v.cards)||v.cards.length>19)return null;
+  if((v.template!==BIRTHDAY_TEMPLATE&&v.template!==UNIVERSAL_TEMPLATE&&v.template!==SPACE_NUMBER_TEMPLATE)||!Array.isArray(v.cards)||v.cards.length>19)return null;
   for(const item of v.cards){
    if(!item||typeof item!=='object'||Array.isArray(item))return null;
    const {photo,caption}=item,crop=item.crop===undefined?undefined:parseSocialPhotoCrop(item.crop);
@@ -149,7 +149,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:QUESTION_TEMPLATE,question,slides,...common,...(v.photo?{photo:v.photo,...(crop?{crop}:{})}:{})};
  }
  if(v.template===UNIVERSAL_TEMPLATE){
-  const title=field('title',90),caption=field('caption',300);
+  const title=field('title',120),caption=field('caption',300);
   const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
   if((v.photo!==undefined&&!isSocialPhoto(v.photo))||title===null||caption===null||(!caption&&!v.photo&&!title)||crop===null)return null;
   return {template:UNIVERSAL_TEMPLATE,...extra,...(v.photo?{photo:v.photo}:{}),title,caption,...common,...(crop?{crop}:{})};
@@ -157,7 +157,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
  if(v.template===SPACE_NUMBER_TEMPLATE){
   const value=field('value',14,true),unit=field('unit',48),caption=field('caption',160,true);
   if(value===null||unit===null||caption===null||!/^[-+−≈~]?\s*\d[\d ,.]*$/.test(value))return null;
-  return {template:SPACE_NUMBER_TEMPLATE,value,unit,caption,...common};
+  return {template:SPACE_NUMBER_TEMPLATE,...extra,value,unit,caption,...common};
  }
  if(v.template===DETAILS_TEMPLATE){
   if(!isSocialPhoto(v.photo)||!Array.isArray(v.details)||v.details.length<1||v.details.length>5)return null;
@@ -214,7 +214,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
  }
  if(v.template===PASSPORT_TEMPLATE||v.template===BIRTHDAY_TEMPLATE){
   const title=field('title',90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
-  if(title===null||crop===null||!isSocialPhoto(v.photo)||!Array.isArray(v.items)||v.items.length<3||v.items.length>6||!Array.isArray(v.facts)||v.facts.length<1||v.facts.length>3)return null;
+  if(title===null||crop===null||!isSocialPhoto(v.photo)||!Array.isArray(v.items)||(v.template!==BIRTHDAY_TEMPLATE&&v.items.length<3)||v.items.length>6||!Array.isArray(v.facts)||(v.template!==BIRTHDAY_TEMPLATE&&v.facts.length<1)||v.facts.length>3)return null;
   const items:SpacePassportVisual['items']=[];
   const validText=(value:unknown,max:number):value is string=>typeof value==='string'&&value.length<=max&&!!value.trim()&&!/[\r\n\t]/.test(value);
   for(const item of v.items){
