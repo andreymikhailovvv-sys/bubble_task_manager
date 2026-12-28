@@ -14,7 +14,9 @@ export function publishWorkspaceChange(id: string): void {
   revisions.delete(id);
   revisions.set(id, epoch + ':' + (++sequence));
   if (revisions.size > MAX_REVISIONS) revisions.delete(revisions.keys().next().value!);
-  for (const listener of [...(listeners.get(id) ?? [])]) listener();
+  for (const listener of [...(listeners.get(id) ?? [])]) {
+    try { listener(); } catch { /* a disconnected client must not fail a committed mutation */ }
+  }
 }
 function subscribe(id: string, listener: () => void): (() => void) | null {
   const set = listeners.get(id) ?? new Set<() => void>();

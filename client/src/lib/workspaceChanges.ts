@@ -2,6 +2,9 @@
 // after an invalidation, existing authenticated API reads remain authoritative.
 const EVENT='btm:workspace-data-changed';
 let source:EventSource|null=null, owner:string|undefined, users=0;
+let fallbackTimer:number|undefined;
+function stopFallback(){if(fallbackTimer!==undefined){window.clearInterval(fallbackTimer);fallbackTimer=undefined;}}
+function startFallback(){if(fallbackTimer===undefined)fallbackTimer=window.setInterval(signalWorkspaceChange,300_000);}
 let changeTimer:number|undefined, closeTimer:number|undefined, boundaryTimer:number|undefined;
 export function signalWorkspaceChange(){
   if(changeTimer!==undefined)window.clearTimeout(changeTimer);
@@ -9,16 +12,18 @@ export function signalWorkspaceChange(){
 }
 export function connectWorkspaceChanges(userId:string){
   if(closeTimer!==undefined){window.clearTimeout(closeTimer);closeTimer=undefined;}
-  if(owner!==userId){source?.close();source=null;owner=userId;users=0;}
+  if(owner!==userId){source?.close();stopFallback();source=null;owner=userId;users=0;}
   users++;
   if(!source&&typeof EventSource!=='undefined'){
     source=new EventSource('/api/workspace/events',{withCredentials:true});
     source.addEventListener('change',signalWorkspaceChange);
+    source.addEventListener('open',stopFallback);
+    source.addEventListener('error',startFallback);
   }
   return ()=>{
     if(owner!==userId)return;
     users=Math.max(0,users-1);
-    if(!users)closeTimer=window.setTimeout(()=>{if(!users&&owner===userId){source?.close();source=null;owner=undefined;if(boundaryTimer!==undefined)window.clearTimeout(boundaryTimer);}},0);
+    if(!users)closeTimer=window.setTimeout(()=>{if(!users&&owner===userId){source?.close();stopFallback();source=null;owner=undefined;if(boundaryTimer!==undefined)window.clearTimeout(boundaryTimer);}},0);
   };
 }
 export function listenWorkspaceChanges(refresh:()=>void){

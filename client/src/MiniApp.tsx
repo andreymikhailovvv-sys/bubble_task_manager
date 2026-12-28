@@ -1441,7 +1441,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
           const stored = oldProject?.chats.find(c => c.id === chat.id)?.messages ?? [];
           const incoming = telegramInbox.messages.filter(m => m.chatId === chat.id).map(m => ({
             id: m.id, role: 'assistant' as const, content: m.content,
-            taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: 'telegramSuggestedReply' in m ? m.telegramSuggestedReply ?? undefined : undefined, mailSuggestedReply: 'mailSuggestedReply' in m ? m.mailSuggestedReply ?? undefined : undefined
+            taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: m.telegramSuggestedReply ?? undefined
           }));
           return { id: chat.id, title: chat.title,
             messages: mergeTelegramManagedMessages(stored, incoming) };
@@ -3507,7 +3507,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
             if (!thread) return previous;
             const remote = feed.messages.filter(m => m.chatId === chatId)
               .map(m => ({ id: m.id, role: 'assistant' as const, content: m.content,
-                taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: m.telegramSuggestedReply ?? undefined }));
+                taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: 'telegramSuggestedReply' in m ? m.telegramSuggestedReply ?? undefined : undefined, mailSuggestedReply: 'mailSuggestedReply' in m ? m.mailSuggestedReply ?? undefined : undefined }));
             // Inbox contains summaries only. Never erase pending Telegram
             // read-consent chips or conversation replies on a 2.5s refresh.
             const merged = mergeTelegramManagedMessages(thread.messages, remote);

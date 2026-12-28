@@ -35,6 +35,7 @@ test('global kill switch and per-user permission are both required', () => {
   assert.equal(isTelegramUserClientGloballyEnabled(undefined), false);
   assert.equal(isTelegramUserClientGloballyEnabled('TRUE'), false);
   assert.equal(canUseTelegramUserClient(true, undefined), false);
-  assert.equal(canUseTelegramUserClient(false, 'true'), false);
-  assert.equal(canUseTelegramUserClient(true, 'true'), true);
+  assert.equal(canUseTelegramUserClient(false, 'true', true), false);
+  assert.equal(canUseTelegramUserClient(true, 'true', true), true);
+  assert.equal(canUseTelegramUserClient(true, 'true', false), false);
 });

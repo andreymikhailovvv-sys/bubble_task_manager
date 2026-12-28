@@ -12,7 +12,7 @@ test('outbound Telegram send is independently disabled by default', () => {
   assert.equal(isManualTelegramSendingEnabled({ TELEGRAM_USER_CLIENT_ENABLED: 'true' }), false);
   assert.equal(isManualTelegramSendingEnabled({ TELEGRAM_USER_SEND_ENABLED: 'true' }), false);
   assert.equal(isManualTelegramSendingEnabled({ TELEGRAM_USER_CLIENT_ENABLED: 'true', TELEGRAM_USER_SEND_ENABLED: 'TRUE' }), false);
-  assert.equal(isManualTelegramSendingEnabled({ TELEGRAM_USER_CLIENT_ENABLED: 'true', TELEGRAM_USER_SEND_ENABLED: 'true' }), true);
+  assert.equal(isManualTelegramSendingEnabled({ TELEGRAM_INTEGRATIONS_ENABLED: 'true', TELEGRAM_USER_CLIENT_ENABLED: 'true', TELEGRAM_USER_SEND_ENABLED: 'true' }), true);
 });
 
 test('manual sender accepts saved messages or one strict username, never arbitrary entities', () => {
