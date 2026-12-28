@@ -1,4 +1,4 @@
-import { grantCompletedStageGoalRating, grantTaskCompletionRewards } from './ai-request-rating.service.js';
+import { applyTaskTransitionRating, grantCompletedStageGoalRating, grantTaskCompletionRewards } from './ai-request-rating.service.js';
 import { requireSubscriptionFeature } from './subscription-access.service.js';
 import { Prisma, type Prisma as PrismaTypes } from '@prisma/client';
 import { createCollaborationInviteToken } from '../lib/collaboration-security.js';
@@ -495,12 +495,9 @@ export const taskService = {
         personalSettingsPatch.telegramNotifiedAt = null;
       }
     }
-    if (currentTask.collaborationId && !currentTask.parentTaskId && input.status !== undefined && input.collaborationScope !== 'all') {
-      await prisma.collaborativeTaskMember.update({ where: { collaborationId_userId: { collaborationId: currentTask.collaborationId, userId } }, data: { statusOverride: input.status } });
+    const requestedStatus = input.status;
+    if (isCollaborativeRoot && requestedStatus !== undefined && input.collaborationScope !== 'all') {
       input = { ...input, status: undefined };
-    }
-    if (currentTask.collaborationId && !currentTask.parentTaskId && input.status !== undefined && input.collaborationScope === 'all') {
-      await prisma.collaborativeTaskMember.updateMany({ where: { collaborationId: currentTask.collaborationId }, data: { statusOverride: input.status } });
     }
 
     if (input.title !== undefined) {
@@ -605,7 +602,14 @@ export const taskService = {
     const finalTask = await prisma.$transaction(async (tx) => {
       // A shared goal lock serializes simultaneous completion of different stages.
       if(currentTask.goalId&&input.status!==undefined)await tx.$queryRaw`SELECT "id" FROM "PlannerGoal" WHERE "id" = ${currentTask.goalId} AND "userId" = ${currentTask.userId} FOR UPDATE`;
+      if(requestedStatus!==undefined)await tx.$queryRaw`SELECT "id" FROM "Task" WHERE "id" = ${id} FOR UPDATE`;
+      const previousTask = requestedStatus!==undefined ? await tx.task.findUniqueOrThrow({where:{id},select:{status:true}}) : currentTask;
+      const previousMember = isCollaborativeRoot && currentTask.collaborationId && requestedStatus!==undefined ? await tx.collaborativeTaskMember.findUniqueOrThrow({where:{collaborationId_userId:{collaborationId:currentTask.collaborationId,userId}}}) : ownMember;
       if (isCollaborativeRoot && currentTask.collaborationId) {
+        if(requestedStatus!==undefined){
+          if(input.collaborationScope==='all')await tx.collaborativeTaskMember.updateMany({where:{collaborationId:currentTask.collaborationId},data:{statusOverride:requestedStatus}});
+          else await tx.collaborativeTaskMember.update({where:{collaborationId_userId:{collaborationId:currentTask.collaborationId,userId}},data:{statusOverride:requestedStatus}});
+        }
         await tx.collaborativeTaskMember.update({
           where: { collaborationId_userId: { collaborationId: currentTask.collaborationId, userId } },
           data: {
@@ -684,11 +688,14 @@ export const taskService = {
         });
       }
       let finalTask = updatedTask;
-      const statusBefore = ownMember?.statusOverride ?? currentTask.status;
-      const statusAfter = input.status ?? statusBefore;
+      const statusBefore = previousMember?.statusOverride ?? previousTask.status;
+      const statusAfter = requestedStatus ?? statusBefore;
+      const ratingDelta = currentTask.taskType==='TASK' && (statusBefore==='DONE') !== (statusAfter==='DONE')
+        ? await applyTaskTransitionRating(tx,userId,id,Boolean(currentTask.parentTaskId),statusAfter==='DONE') : null;
       const completedDueDates:(Date|null)[]=[currentTask.dueDate];
       const details = {
         beforeStatus: statusBefore, afterStatus: statusAfter,
+        ...(ratingDelta!==null ? {ratingDelta} : {}),
         ...(statusBefore !== statusAfter ? { source: context.source ?? 'internal' } : {}),
         ...(input.title !== undefined && input.title !== currentTask.title ? { beforeTitle: currentTask.title, afterTitle: updatedTask.title } : {}),
         ...(sharedDueDateChanged ? { beforeDueDate: currentTask.dueDate?.toISOString() ?? null, afterDueDate: updatedTask.dueDate?.toISOString() ?? null } : {}),

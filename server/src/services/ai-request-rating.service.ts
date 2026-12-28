@@ -1,7 +1,7 @@
 import { taskAccessWhere } from '../lib/task-access.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { projectEfficiencyScores, EFFICIENCY_DIRECT_GAIN_MULTIPLIER, type EfficiencyBucketKey } from './efficiency-rating.service.js';
+import { projectEfficiencyScores, EFFICIENCY_GAIN_MULTIPLIER, EFFICIENCY_DIRECT_GAIN_MULTIPLIER, type EfficiencyBucketKey } from './efficiency-rating.service.js';
 
 export const AI_CHAT_RATING_BONUS = 0.1;
 const rounded = (value: number) => Number(Math.max(0, value).toFixed(6));
@@ -110,4 +110,25 @@ export async function grantTaskCompletionRewards(tx:Prisma.TransactionClient,use
   const total=scores.task+scores.habit+scores.ai+scores.focus;
   const applied=rounded(Math.min(bonus,Math.max(0,100-total)));
   await tx.user.update({where:{id:userId},data:{efficiencyTaskScore:rounded(scores.task+applied),efficiencyHabitScore:scores.habit,efficiencyAiScore:scores.ai,efficiencyFocusScore:scores.focus,efficiencyScore:rounded(Math.min(100,total+applied)),efficiencyLastActivityAt:now}});
+}
+
+/** Apply the ordinary task reward/reversal in the same transaction as the status change. */
+export async function applyTaskTransitionRating(tx:Prisma.TransactionClient,userId:string,taskId:string,isSubtask:boolean,done:boolean){
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  const user=await tx.user.findUnique({where:{id:userId},select:{efficiencyTaskScore:true,efficiencyHabitScore:true,efficiencyAiScore:true,efficiencyFocusScore:true,efficiencyLastActivityAt:true,timeZone:true}});
+  if(!user)return 0;
+  const now=new Date();
+  const scores=projectEfficiencyScores({task:rounded(user.efficiencyTaskScore),habit:rounded(user.efficiencyHabitScore),ai:rounded(user.efficiencyAiScore),focus:rounded(user.efficiencyFocusScore)},user.efficiencyLastActivityAt,now,user.timeZone||'Europe/Moscow');
+  const total=scores.task+scores.habit+scores.ai+scores.focus;
+  const nominal=rounded((isSubtask?1.2:4)*EFFICIENCY_GAIN_MULTIPLIER);
+  let applied=rounded(Math.min(nominal,Math.max(0,100-total)));
+  if(!done){
+    const previous=await tx.taskActivityEvent.findFirst({where:{taskId,actorId:userId,type:'status_changed',details:{path:['afterStatus'],equals:'DONE'}},orderBy:{createdAt:'desc'},select:{details:true}});
+    const details=previous?.details;
+    const prior=details&&typeof details==='object'&&!Array.isArray(details)?details:null;
+    const earned=prior?.automaticallyCompletedWithParent===true?0:typeof prior?.ratingDelta==='number'?Math.max(0,prior.ratingDelta):nominal;
+    applied=-rounded(Math.min(scores.task,earned));
+  }
+  await tx.user.update({where:{id:userId},data:{efficiencyTaskScore:rounded(scores.task+applied),efficiencyHabitScore:scores.habit,efficiencyAiScore:scores.ai,efficiencyFocusScore:scores.focus,efficiencyScore:rounded(Math.min(100,total+applied)),efficiencyLastActivityAt:now}});
+  return applied;
 }
