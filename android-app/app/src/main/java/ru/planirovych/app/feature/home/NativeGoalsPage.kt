@@ -64,17 +64,14 @@ internal fun NativeGoalsPage(state:HomeState,vm:HomeViewModel,dark:Boolean,activ
     var editorOpen by remember(owner){mutableStateOf(false)}
     var editing by remember(owner){mutableStateOf<GoalSnapshot?>(null)}
     var deleteConfirm by remember(owner){mutableStateOf(false)}
-    LaunchedEffect(active,owner,state.tasks,revision,busy){
+    LaunchedEffect(active,owner,state.tasks,revision,busy,state.workspaceRevision){
         if(!active || owner==null || busy)return@LaunchedEffect
-        while(true){
             try{
                 goals=api.plannerGoals()
                 error=""
             }catch(cancel:CancellationException){throw cancel}
             catch(cause:Exception){error=cause.userMessage()}
             finally{loading=false}
-            delay(20_000)
-        }
     }
     fun replace(goal:GoalSnapshot){
         goals=if(goals.any{it.id==goal.id})goals.map{if(it.id==goal.id)goal else it} else listOf(goal)+goals

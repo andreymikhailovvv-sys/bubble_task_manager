@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -143,9 +144,43 @@ fun ModernWorkspace(
     notificationLoanId:String?=null,notificationRequestId:Int=0,
     workspaceSearchRequest:Int=0,
 ) {
-    LaunchedEffect(state.user?.id) {
-        if(state.user?.id==null)return@LaunchedEffect
-        while(true){delay(60_000);vm.refreshCreditsBalanceNow()}
+    val metricsLifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state.user?.id,metricsLifecycle) {
+        val owner=state.user?.id?:return@LaunchedEffect
+        metricsLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            var cursor=""
+            while(true){
+                try{
+                    val next=vm.awaitWorkspaceChange(cursor)
+                    if(next!=cursor){
+                        cursor=next
+                        vm.refreshWorkspaceMetrics(owner)
+                        delay(500)
+                    }
+                }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
+                catch(_:Exception){delay(10_000);vm.refreshWorkspaceMetrics(owner);delay(50_000)}
+            }
+        }
+    }
+    LaunchedEffect(state.user?.id,state.user?.efficiencyLastActivityAt,state.user?.efficiencyScore,state.user?.subscriptionLimit,state.user?.subscriptionExpiresAt,state.workspaceRevision,metricsLifecycle){
+        val user=state.user?:return@LaunchedEffect
+        metricsLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            val now=Instant.now()
+            val zone=runCatching{ZoneId.of(user.timeZone?:ZoneId.systemDefault().id)}.getOrDefault(ZoneId.systemDefault())
+            val dates=mutableListOf(now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant(),
+                now.atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1).plusMonths(1).atStartOfDay(ZoneOffset.UTC).toInstant())
+            listOf(user.subscriptionExpiresAt,user.subscriptionLimit?.daily?.resetsAt,user.subscriptionLimit?.weekly?.resetsAt)
+                .forEach{raw->raw?.let{runCatching{Instant.parse(it)}.getOrNull()}?.let{dates.add(it)}}
+            if(user.efficiencyScore>0){
+                user.efficiencyLastActivityAt?.let{runCatching{Instant.parse(it)}.getOrNull()}?.let{last->
+                    dates.add(last.plusSeconds(maxOf(4L,Duration.between(last,now).toHours()+1)*3600))
+                }
+            }
+            dates.filter{it.isAfter(now)}.minOrNull()?.let{next->
+                delay((next.toEpochMilli()-System.currentTimeMillis()+1000).coerceAtLeast(1000))
+                vm.refreshWorkspaceMetrics(user.id)
+            }
+        }
     }
     val colors = remember(dark) { workspaceColors(dark) }
     val milestones=rememberPlannerMilestones(state,dark)

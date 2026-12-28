@@ -85,7 +85,7 @@ data class HomeState(val loading: Boolean = true, val user: CurrentUser? = null,
     val taskAttachmentsBusy: Boolean = false, val taskAttachmentsError: String? = null,
     val sectorBusy:Boolean=false,val sectorError:String?=null,
     val profileBusy:Boolean=false,val profileError:String?=null,
-    val offline:Boolean=false, val pendingSync:Int=0, val syncIssue:String?=null)
+    val offline:Boolean=false, val pendingSync:Int=0, val syncIssue:String?=null, val workspaceRevision:Long=0)
 class HomeViewModel(private val repository: WorkspaceRepository, private val themes: ThemePreferences) : ViewModel() {
     private val mutable = MutableStateFlow(HomeState())
     private val wardrobeMutable=MutableStateFlow<MascotWardrobeState?>(null)
@@ -781,6 +781,13 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
         }
     }
     private val creditRefreshMutex=Mutex()
+    suspend fun awaitWorkspaceChange(cursor:String)=repository.awaitWorkspaceChange(cursor)
+    suspend fun refreshWorkspaceMetrics(owner:String){
+        if(state.value.user?.id!=owner)return
+        refreshCreditsBalanceNow()
+        mutable.update { if(it.user?.id==owner)it.copy(workspaceRevision=it.workspaceRevision+1) else it }
+    }
+
     suspend fun refreshCreditsBalanceNow(){
         val owner=mutable.value.user?.id?:return
         creditRefreshMutex.withLock {

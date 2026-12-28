@@ -234,12 +234,11 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
         }
     }
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(model,state.tasks,state.habits,model.retry,lifecycle){
+    LaunchedEffect(model,state.tasks,state.habits,model.retry,state.workspaceRevision,lifecycle){
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
         suspend fun refresh(action:suspend ()->Unit){
-            try{action()}catch(e:CancellationException){throw e}catch(_:Exception){ /* retry on next poll */ }
+            try{action()}catch(e:CancellationException){throw e}catch(_:Exception){ /* retry on next change or resume */ }
         }
-        while(true){
             refresh{
                 val previous=model.progress
                 val next=try{api.plannerAchievements()}catch(e:Exception){model.failed=true;throw e}
@@ -286,8 +285,6 @@ internal fun rememberPlannerMilestones(state:HomeState,dark:Boolean):PlannerMile
                 if(previous!=null)goals.filter{it.id in previous}.forEach{enqueue("goal-"+it.id,PlannerNotice("Цель достигнута!",it.title,"🎯"))}
                 model.unfinishedGoals=allGoals.filterNot{it.finished()}.map{it.id}.toSet()
             }
-            delay(30000)
-        }
         }
     }
     val notice=model.queue.firstOrNull()
