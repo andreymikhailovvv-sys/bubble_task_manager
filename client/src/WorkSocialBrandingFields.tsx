@@ -53,7 +53,7 @@ export default function WorkSocialBrandingFields({organizationId,value,onChange,
  }
  return <section className="work-social-branding-fields">
   <strong>Оформление площадки</strong>
-  <label data-region="brand">Название площадки<input disabled={unavailable} maxLength={60} value={value.brand} onChange={e=>patch({brand:e.target.value})}/></label>
+  <label data-region="brand">Название площадки<input disabled={unavailable} maxLength={60} value={value.brand} onChange={e=>patch({brand:e.target.value})}/><small>{(value.brand).length}/60</small></label>
   <small>Подсказка сервиса</small><button type="button" disabled={unavailable} onClick={()=>patch({brand:suggestion})}>{suggestion}</button>
   {saved?.brand&&saved.brand!==suggestion&&<button type="button" disabled={unavailable} onClick={()=>patch({brand:saved.brand})}>Применить сохранённую подпись: {saved.brand}</button>}
   <button type="button" disabled={unavailable||!value.brand.trim()||saved?.brand===value.brand.trim()} onClick={()=>void remember({brand:value.brand.trim()})}><Save size={15}/> Запомнить подпись</button>
@@ -62,7 +62,7 @@ export default function WorkSocialBrandingFields({organizationId,value,onChange,
   {value.logo&&<>
    <label data-region="logo">Размер логотипа · {logoScale}%<input type="range" min={MIN_VISUAL_LOGO_SCALE} max={MAX_VISUAL_LOGO_SCALE} step={1} value={logoScale} disabled={unavailable} onChange={e=>patch({logoScale:Number(e.target.value),logoMode:'custom'})}/></label>
    <button type="button" disabled={unavailable||(currentLogo?currentLogo.scale===logoScale:saved?.logoScale===logoScale)} onClick={rememberSize}><Save size={15}/> Запомнить размер</button>
-   <label>Название в библиотеке<input disabled={unavailable} value={logoName} placeholder={currentLogo?.name||'Логотип '+(logos.length+1)} maxLength={80} onChange={e=>setLogoName(e.target.value)}/></label>
+   <label>Название в библиотеке<input disabled={unavailable} value={logoName} placeholder={currentLogo?.name||'Логотип '+(logos.length+1)} maxLength={80} onChange={e=>setLogoName(e.target.value)}/><small>{(logoName).length}/80</small></label>
    <button type="button" disabled={unavailable||(!currentLogo&&logos.length>=MAX_VISUAL_SAVED_LOGOS)||!!currentLogo&&currentLogo.name===name&&currentLogo.scale===logoScale} onClick={rememberLogo}><Save size={15}/> Запомнить логотип</button>
   </>}
   <div className="work-social-logo-library">

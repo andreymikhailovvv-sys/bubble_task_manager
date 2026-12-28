@@ -391,7 +391,7 @@ test('universal cover uses a large title and continuation captions share a small
  const images={photo,logo,card0:photo,card1:photo};
  renderSpaceVisual(canvas,universal,images,0);
  const header=labels.find(l=>l.text==='Тема')!,logoDraw=photos.find(p=>p.image===logo)!;
- assert.ok(header.y>logoDraw.y+logoDraw.h);assert.ok(labels.some(l=>l.text==='Кратко'&&l.y>header.y));
+ assert.equal(header.y,logoDraw.y+logoDraw.h/2);assert.ok(labels.some(l=>l.text==='Кратко'&&l.y>header.y));
  const coverFont=header.font;
  const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя',photo:jpeg,items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт'],cards};
  for(const current of [universal,birthday]){
@@ -519,25 +519,27 @@ test('a selected or removed logo is a per-layout snapshot and survives organizat
 test('visitor answer cards use the universal translucent gradient, white text and four-sided padding',()=>{
  const {canvas}=recordingCanvas(),ctx=canvas.getContext('2d')!,colors:string[]=[],rows:{y:number;width:number;color:unknown;font:string}[]=[];
  ctx.createLinearGradient=()=>({addColorStop:(_offset:number,color:string)=>colors.push(color)}) as CanvasGradient;
- ctx.fillText=(text,x,y,width)=>{if(y>=224&&y<=856&&text!=='Вопрос')rows.push({y,width:width??0,color:ctx.fillStyle,font:ctx.font});};
+ ctx.fillText=(text,x,y,width)=>{if(y>=224&&y<=940&&text!=='Вопрос')rows.push({y,width:width??0,color:ctx.fillStyle,font:ctx.font});};
  const v={template:'space-question-v1' as const,brand:'',question:'Вопрос',slides:[{icon:'none' as const,text:'Краткий ответ'},{icon:'moon' as const,text:('Длинный ответ посетителю о космической станции и её работе. ').repeat(4)}]};
  renderSpaceVisual(canvas,v,{},1);
  assert.ok(colors.includes('rgba(148,200,234,.18)')&&colors.includes('rgba(112,155,205,.07)'));
- assert.ok(rows.length&&rows.every(row=>row.width===792&&row.color==='#FFFFFF'&&row.y>=224+64&&row.y<=856-64));
+ assert.ok(rows.length&&rows.every(row=>row.width===792&&row.color==='#FFFFFF'&&row.y>=224+64&&row.y<=940-64));
  const first=rows[0].font;rows.length=0;
  renderSpaceVisual(canvas,v,{},2);
- assert.ok(rows.length&&rows.every(row=>row.font===first&&row.width===792&&row.y>=224+64&&row.y<=856-64));
+ assert.ok(rows.length&&rows.every(row=>row.font===first&&row.width===792&&row.y>=224+64&&row.y<=940-64));
 });
 
-test('number continuations round trip, universal accepts 120 characters, birthday needs no facts',()=>{
+test('number continuations round trip, universal accepts 65 and 120 characters, birthday needs no facts',()=>{
  const number={...visual,template:'space-number-v1' as const,season:'normal' as const,cards:[{caption:'Продолжение',photo:jpeg}]};
  assert.ok(validSpaceVisual(number));assert.equal(visualPageCount(number),2);assert.deepEqual(parseSocialVisual(number,'space-v1'),number);
  const packed=splitSocialVisual(number);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),number);
- const universal={template:'space-universal-v1' as const,brand:'',season:'normal' as const,title:'А'.repeat(120),caption:'',photo:jpeg};
+ const universal={template:'space-universal-v1' as const,brand:'',season:'normal' as const,title:'А'.repeat(65),caption:'Б'.repeat(120),photo:jpeg};
  assert.ok(validSpaceVisual(universal));assert.deepEqual(parseSocialVisual(universal,'space-v1'),universal);
- assert.equal(validSpaceVisual({...universal,title:'А'.repeat(121)}),false);assert.equal(parseSocialVisual({...universal,title:'А'.repeat(121)},'space-v1'),null);
- const birthday={template:'space-birthday-v1' as const,brand:'',season:'normal' as const,title:'Имя',photo:jpeg,items:[],facts:[]};
+ assert.equal(validSpaceVisual({...universal,title:'А'.repeat(66)}),false);assert.equal(parseSocialVisual({...universal,title:'А'.repeat(66)},'space-v1'),null);
+ assert.equal(validSpaceVisual({...universal,caption:'Б'.repeat(121)}),false);assert.equal(parseSocialVisual({...universal,caption:'Б'.repeat(121)},'space-v1'),null);
+ const birthday={template:'space-birthday-v1' as const,brand:'',season:'normal' as const,title:'А'.repeat(120),photo:jpeg,items:[],facts:[]};
  assert.ok(validSpaceVisual(birthday));assert.deepEqual(parseSocialVisual(birthday,'space-v1'),birthday);
+ assert.equal(validSpaceVisual({...birthday,title:'А'.repeat(121)}),false);assert.equal(parseSocialVisual({...birthday,title:'А'.repeat(121)},'space-v1'),null);
  const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
  renderSpaceVisual(canvas,number,{},1,{regions});assert.ok(labels.some(l=>l.text==='Продолжение'));
  renderSpaceVisual(canvas,{...birthday,items:[{icon:'info',label:'Старое поле',value:'Старое значение'}],facts:['Старый факт']},{},0,{regions});
@@ -547,7 +549,7 @@ test('number continuations round trip, universal accepts 120 characters, birthda
 test('universal and birthday covers keep the entire editable text areas outside the photo',()=>{
  const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
  const photo={naturalWidth:1080,naturalHeight:800} as HTMLImageElement;
- const title=('Космическая станция и её история. '.repeat(5)).slice(0,120);
+ const title=('Космическая станция и её история. '.repeat(5)).slice(0,65);
  const v={template:'space-universal-v1' as const,brand:'',title,caption:'Подзаголовок',photo:jpeg};
  renderSpaceVisual(canvas,v,{photo},0,{regions});
  const field=(key:string)=>regions.find(r=>r.field===key)!;
@@ -557,7 +559,7 @@ test('universal and birthday covers keep the entire editable text areas outside 
  assert.ok(labels.some(l=>l.text==='Подзаголовок'&&l.x===80));
  const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя именинника',photo:jpeg,items:[],facts:[]};
  renderSpaceVisual(canvas,birthday,{photo},0,{regions});
- assert.ok(field('title').y+field('title').height<field('photo').y);
+ assert.ok(field('photo').y+field('photo').height<field('title').y);
  assert.ok(!regions.some(r=>r.field==='caption'));
 });
 test('editing number continuation text and photos preserves the cover and other cards',()=>{
@@ -573,4 +575,14 @@ test('editing number continuation text and photos preserves the cover and other 
  const packed=splitSocialVisual(updated);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),updated);
  assert.equal(patchVisualCard(updated,0,{caption:'Не обложка'}),updated);
  assert.equal(patchVisualCard(updated,3,{caption:'Нет карточки'}),updated);
+});
+
+test('question pagination shares the universal footer and the answer panel extends to 940',()=>{
+ const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
+ const question={template:'space-question-v1' as const,brand:'',question:'Вопрос',slides:[{icon:'none' as const,text:'Ответ'}]};
+ renderSpaceVisual(canvas,question,{},1,{regions});
+ const counter=labels.find(l=>l.text==='2/2')!;
+ assert.equal(counter.x,1000);assert.equal(counter.y,1010);
+ const panel=regions.find(r=>r.field==='caption')!;
+ assert.equal(panel.y+panel.height,940);
 });
