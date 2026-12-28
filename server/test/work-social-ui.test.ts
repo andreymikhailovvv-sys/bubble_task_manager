@@ -185,8 +185,8 @@ test('continuation editor uses the shared card patcher and universal exposes bot
  const editor=await readFile(new URL('../../client/src/WorkSocialVisualEditor.tsx',import.meta.url),'utf8');
  assert.match(editor,/patchVisualCard\(value,page,change\)/);
  assert.match(editor,/patchCard\(\{caption:e\.target\.value/);
- assert.match(editor,/Заголовок над фото/);
- assert.match(editor,/Подзаголовок под фото/);
+ assert.match(editor,/Название рубрики/);
+ assert.match(editor,/Заголовок под фото/);
 });
 
 test('all bounded visual text controls display their character count',async()=>{

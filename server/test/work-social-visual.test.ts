@@ -324,7 +324,7 @@ test('comparison generates four pages with independent captions and conclusions'
  }
 });
 
-test('universal headings bracket the photo while question overlays it and continuation omits the title',()=>{
+test('universal rubric and main title bracket the photo while question overlays it and continuation omits the title',()=>{
  const events:string[]=[],positions=new Map<string,number>();
  const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:(s:string)=>({width:s.length*10}),
   fillText:(s:string,_x:number,y:number)=>{events.push(s);positions.set(s,y);},
@@ -391,8 +391,9 @@ test('universal cover uses a large title and continuation captions share a small
  const images={photo,logo,card0:photo,card1:photo};
  renderSpaceVisual(canvas,universal,images,0);
  const header=labels.find(l=>l.text==='Тема')!,logoDraw=photos.find(p=>p.image===logo)!;
- assert.equal(header.y,logoDraw.y+logoDraw.h/2);assert.ok(labels.some(l=>l.text==='Кратко'&&l.y>header.y));
- const coverFont=header.font;
+ assert.equal(header.y,84);assert.equal(header.x,80);assert.ok(logoDraw.x>header.x);
+ const mainTitle=labels.find(l=>l.text==='Кратко')!;assert.ok(mainTitle.y>header.y);assert.equal(mainTitle.x,540);
+ const coverFont=mainTitle.font;
  const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя',photo:jpeg,items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт'],cards};
  for(const current of [universal,birthday]){
   const fonts=cards.map((c,i)=>{labels.length=0;renderSpaceVisual(canvas,current,images,i+1);return labels.find(l=>l.text.startsWith(c.caption.split(' ')[0]))!.font;});
@@ -423,7 +424,7 @@ test('winter alone renders wavy snow in both corners, a capped snowman and edge-
   if(winter){
    assert.ok(cable&&cable[1]<0&&cable[6]>1080&&cable[7]>0&&cable[7]<1080);
    assert.equal(colors.filter(c=>c==='#FBFEFF').length,2);
-   for(const length of [page===0?60:265,225]){
+   for(const length of [265,225]){
     const first=curves.find(c=>c[0]===length&&c[1]===0);
     assert.ok(first&&first[5]>first[7]); // first snow mound
     const second=curves.find(c=>c[0]===first[6]&&c[1]===first[7]);
@@ -555,8 +556,8 @@ test('universal and birthday covers keep the entire editable text areas outside 
  const field=(key:string)=>regions.find(r=>r.field===key)!;
  assert.ok(field('title').y+field('title').height<field('photo').y);
  assert.ok(field('photo').y+field('photo').height<field('caption').y);
- assert.ok(labels.some(l=>l.text.startsWith('Космическая')&&l.x===80));
- assert.ok(labels.some(l=>l.text==='Подзаголовок'&&l.x===80));
+ assert.ok(labels.some(l=>l.text===title.trim()&&l.x===80));
+ assert.ok(labels.some(l=>l.text==='Подзаголовок'&&l.x===540));
  const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя именинника',photo:jpeg,items:[],facts:[]};
  renderSpaceVisual(canvas,birthday,{photo},0,{regions});
  assert.ok(field('photo').y+field('photo').height<field('title').y);
@@ -587,24 +588,25 @@ test('question pagination shares the universal footer and the answer panel exten
  assert.equal(panel.y+panel.height,940);
 });
 
-test('universal cover uses the visible logo boundary and keeps the top font larger for maximum-length titles',()=>{
+test('universal cover has an editable standard rubric heading and one large centered title under the photo',()=>{
  const photo={naturalWidth:1080,naturalHeight:800} as HTMLImageElement;
- const titles=['Ошибка нейросети','Ш'.repeat(65),('Исследование космического пространства и истории полётов. '.repeat(2)).slice(0,65)];
- for(const dimensions of [[50,90],[240,103],[512,512]])for(const logoScale of [50,120,155])for(const title of titles){
-  const logo={naturalWidth:dimensions[0],naturalHeight:dimensions[1]} as HTMLImageElement;
+ for(const title of ['', 'Ошибка нейросети','Ш'.repeat(65)]){
   const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
-  const v={template:'space-universal-v1' as const,brand:'',title,caption:'Нижний заголовок',photo:jpeg,logoScale};
+  const logo={naturalWidth:240,naturalHeight:103} as HTMLImageElement;
+  const lines:{x:number;y:number;w:number;h:number}[]=[];
+  canvas.getContext('2d')!.fillRect=(x,y,w,h)=>{lines.push({x,y,w,h});};
+  const v={template:'space-universal-v1' as const,brand:'',title,caption:'Основной заголовок',photo:jpeg};
   renderSpaceVisual(canvas,v,{photo,logo},0,{regions});
-  const header=regions.find(r=>r.field==='title')!,logoRegion=regions.find(r=>r.field==='logo')!,caption=regions.find(r=>r.field==='caption')!;
-  assert.equal(header.x+header.width,logoRegion.x-16);
-  assert.equal(header.y+header.height/2,logoRegion.y+logoRegion.height/2);
-  if(dimensions[0]<dimensions[1])assert.ok(header.width>visualLogoSlot(logoScale,1012).x-104);
-  const titleRows=labels.filter(l=>l.y>=header.y&&l.y<=header.y+header.height&&l.text.trim());
-  const subtitleRows=labels.filter(l=>l.y>=caption.y&&l.y<=caption.y+caption.height&&l.text.trim());
-  assert.ok(titleRows.length&&subtitleRows.length);
+  const header=regions.find(r=>r.field==='title')!,logoRegion=regions.find(r=>r.field==='logo')!,caption=regions.find(r=>r.field==='caption')!,image=regions.find(r=>r.field==='photo')!;
+  assert.ok(header.x+header.width<logoRegion.x);
+  assert.ok(header.y+header.height<145);
+  assert.ok(lines.some(l=>l.x===80&&l.y===145&&l.w===80&&l.h===5));
+  assert.ok(image.y+image.height<caption.y);
+  const rubric=labels.find(l=>l.text===(title||'УНИВЕРСАЛЬНАЯ'))!;
+  const main=labels.find(l=>l.text==='Основной заголовок')!;
+  assert.equal(rubric.x,80);assert.equal(rubric.y,84);
+  assert.equal(main.x,540);
   const size=(font:string)=>Number(font.match(/([\d.]+)px/)?.[1]);
-  assert.ok(size(titleRows[0].font)>size(subtitleRows[0].font));
-  assert.equal(titleRows.map(l=>l.text).join('').replace(/\s/g,''),title.replace(/\s/g,''));
-  assert.ok(titleRows.every(l=>l.x===80));
+  assert.ok(size(main.font)>size(rubric.font));
  }
 });
