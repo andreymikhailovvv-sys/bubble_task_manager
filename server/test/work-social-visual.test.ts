@@ -423,7 +423,7 @@ test('winter alone renders wavy snow in both corners, a capped snowman and edge-
   if(winter){
    assert.ok(cable&&cable[1]<0&&cable[6]>1080&&cable[7]>0&&cable[7]<1080);
    assert.equal(colors.filter(c=>c==='#FBFEFF').length,2);
-   for(const length of [265,225]){
+   for(const length of [page===0?60:265,225]){
     const first=curves.find(c=>c[0]===length&&c[1]===0);
     assert.ok(first&&first[5]>first[7]); // first snow mound
     const second=curves.find(c=>c[0]===first[6]&&c[1]===first[7]);
@@ -585,4 +585,26 @@ test('question pagination shares the universal footer and the answer panel exten
  assert.equal(counter.x,1000);assert.equal(counter.y,1010);
  const panel=regions.find(r=>r.field==='caption')!;
  assert.equal(panel.y+panel.height,940);
+});
+
+test('universal cover uses the visible logo boundary and keeps the top font larger for maximum-length titles',()=>{
+ const photo={naturalWidth:1080,naturalHeight:800} as HTMLImageElement;
+ const titles=['Ошибка нейросети','Ш'.repeat(65),('Исследование космического пространства и истории полётов. '.repeat(2)).slice(0,65)];
+ for(const dimensions of [[50,90],[240,103],[512,512]])for(const logoScale of [50,120,155])for(const title of titles){
+  const logo={naturalWidth:dimensions[0],naturalHeight:dimensions[1]} as HTMLImageElement;
+  const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
+  const v={template:'space-universal-v1' as const,brand:'',title,caption:'Нижний заголовок',photo:jpeg,logoScale};
+  renderSpaceVisual(canvas,v,{photo,logo},0,{regions});
+  const header=regions.find(r=>r.field==='title')!,logoRegion=regions.find(r=>r.field==='logo')!,caption=regions.find(r=>r.field==='caption')!;
+  assert.equal(header.x+header.width,logoRegion.x-16);
+  assert.equal(header.y+header.height/2,logoRegion.y+logoRegion.height/2);
+  if(dimensions[0]<dimensions[1])assert.ok(header.width>visualLogoSlot(logoScale,1012).x-104);
+  const titleRows=labels.filter(l=>l.y>=header.y&&l.y<=header.y+header.height&&l.text.trim());
+  const subtitleRows=labels.filter(l=>l.y>=caption.y&&l.y<=caption.y+caption.height&&l.text.trim());
+  assert.ok(titleRows.length&&subtitleRows.length);
+  const size=(font:string)=>Number(font.match(/([\d.]+)px/)?.[1]);
+  assert.ok(size(titleRows[0].font)>size(subtitleRows[0].font));
+  assert.equal(titleRows.map(l=>l.text).join('').replace(/\s/g,''),title.replace(/\s/g,''));
+  assert.ok(titleRows.every(l=>l.x===80));
+ }
 });

@@ -318,7 +318,7 @@ function renderCornerSnowman(ctx:CanvasRenderingContext2D){
 }
 
 // Softly sculpted corner snow, sparse edge flakes and a single fine, flowing light cable.
-export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
+export function renderWinterOverlay(ctx:CanvasRenderingContext2D,compactTopLeft=false){
  ctx.save();
  const snow=(length:number,depth:number,reverse=false)=>{
   ctx.save();if(reverse){ctx.translate(1080,1080);ctx.rotate(Math.PI);}
@@ -327,7 +327,8 @@ export function renderWinterOverlay(ctx:CanvasRenderingContext2D){
   ctx.shadowColor='rgba(4,17,34,.28)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;ctx.fillStyle=g;ctx.fill();ctx.restore();
  };
  // The upper shelf follows the same gently undulating silhouette as the lower snowbank.
- snow(265,64);
+ // The universal cover starts its headline at x=80. Keep the snow and its shadow outside that text area.
+ if(compactTopLeft)snow(60,44);else snow(265,64);
  snow(225,62,true);
  renderCornerGarland(ctx);
  for(let i=0;i<34;i++){const edge=i%4,x=edge===0?10+(i*17)%47:edge===1?1024+(i*19)%45:65+(i*97)%950,y=edge<2?90+(i*113)%900:edge===2?8+(i*13)%47:1030+(i*11)%40;ctx.fillStyle='rgba(230,246,255,'+(.22+(i%4)*.13)+')';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.7,0,Math.PI*2);ctx.fill();}
@@ -643,24 +644,47 @@ function renderSeriesStory(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{
   centeredText(ctx,caption||'Текст публикации',540,frame.y+padY,920-2*padX,frame.height-2*padY,hasPhoto?38:56,500,commonSize);
  }
 }
+// Fit and paint with the same measured font. Long unbroken strings can wrap,
+ // rather than forcing the whole headline down to a tiny single line.
+function coverHeadline(ctx:CanvasRenderingContext2D,value:string,frame:PhotoRect,maxSize:number,weight:number){
+ let size=Math.max(1,Math.floor(maxSize)),rows:string[]=[];
+ for(;size>1;size--){
+  ctx.font=weight+' '+size+'px '+visualFontFamily(ctx);
+  rows=wrap(ctx,value,frame.width);
+  if(rows.length*size*1.22<=frame.height&&rows.every(row=>ctx.measureText(row).width<=frame.width))break;
+ }
+ ctx.font=weight+' '+size+'px '+visualFontFamily(ctx);
+ rows=wrap(ctx,value,frame.width);
+ ctx.textAlign='left';ctx.textBaseline='middle';
+ const top=frame.y+(frame.height-rows.length*size*1.22)/2;
+ rows.forEach((row,i)=>ctx.fillText(row,frame.x,top+(i+.5)*size*1.22,frame.width));
+ ctx.textBaseline='top';
+ return size;
+}
 function renderHeadlineCover(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-universal-v1'|'space-birthday-v1'}>,images:VisualImages){
  const universal=v.template==='space-universal-v1';
  const ctx=photoBase(canvas,universal?'':'ДЕНЬ РОЖДЕНИЯ',v.brand);
  if(universal){ctx.fillStyle='#162638';ctx.fillRect(0,0,1080,1080);ctx.fillStyle='#A8BDCF';ctx.fillRect(68,965,944,1);ctx.textAlign='left';ctx.textBaseline='alphabetic';fit(ctx,v.brand.trim(),804,28,500);ctx.fillText(v.brand.trim(),68,1010,804);}
  const subtitle=universal?v.caption.trim():'';
  const heading=v.title.trim()||(universal?'':'Имя именинника');
- const titleFrame=universal?{x:80,y:8,width:renderOptions.get(ctx)?.headerWidth??920,height:164}:{x:80,y:758,width:920,height:182};
+ // Reserve the visible right-aligned logo, not the entire maximum-width slot.
+ const logo=images.logo,source=logo?logoContentRect(logo):undefined;
+ const logoLeft=source?alignedLogoRect(source.width,source.height,v.logoScale,1012).x:v.logo?visualLogoSlot(v.logoScale,1012).x:1016;
+ const titleFrame=universal?{x:80,y:8,width:Math.min(920,logoLeft-80-16),height:164}:{x:80,y:758,width:920,height:182};
  const frame={x:80,y:174,width:920,height:universal&&!subtitle?766:566};
- const titleSize=heading?sharedText(ctx,[heading],titleFrame.width,titleFrame.height,universal?96:88,700):96;
  region(ctx,'title',titleFrame.x,titleFrame.y,titleFrame.width,titleFrame.height);
  ctx.fillStyle='#FFFFFF';ctx.textAlign=universal?'left':'center';
- if(heading)centeredText(ctx,heading,universal?titleFrame.x:540,titleFrame.y,titleFrame.width,titleFrame.height,titleSize,700);
+ let titleSize=96;
+ if(heading){
+  if(universal)titleSize=coverHeadline(ctx,heading,titleFrame,96,700);
+  else centeredText(ctx,heading,540,titleFrame.y,titleFrame.width,titleFrame.height,88,700);
+ }
  region(ctx,'photo',frame.x,frame.y,frame.width,frame.height,!!images.photo);
  if(images.photo)drawPhoto(ctx,images.photo,frame,v.crop);
  if(universal){
   const captionFrame={x:80,y:758,width:920,height:182};
   region(ctx,'caption',captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,!!subtitle);
-  if(subtitle){ctx.fillStyle='#FFFFFF';ctx.textAlign='left';centeredText(ctx,subtitle,captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,Math.min(64,Math.max(8,titleSize-4)),600);}
+  if(subtitle){ctx.fillStyle='#FFFFFF';coverHeadline(ctx,subtitle,captionFrame,Math.min(64,Math.floor(titleSize*.82)),600);}
  }
 }
 function comparisonPage(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages,page:number){
@@ -725,7 +749,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
   const ctx=canvas.getContext('2d');
   if(ctx){ctx.save();ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.font='700 28px '+visualFontFamily(ctx);ctx.fillStyle='#D3E5F5';ctx.fillText((page+1)+'/'+count,1000,1010);ctx.restore();}
  }
- if(v.season==='winter')renderWinterOverlay(renderCtx);
+ if(v.season==='winter')renderWinterOverlay(renderCtx,v.template==='space-universal-v1'&&page===0);
  const right=v.template==='space-universal-v1'?1012:1000;
  region(renderCtx,'brand',v.template==='space-universal-v1'?68:80,977,810,50);
  if(images.logo){
