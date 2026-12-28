@@ -1,3 +1,5 @@
+import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
+import { loadTelegramFeature } from './lib/telegramFeature';
 import { timeZoneLabel } from './lib/timeZoneLabel';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { useRatingCelebration } from './hooks/useRatingCelebration';
@@ -966,10 +968,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       } catch { /* Reconnect on the next focus or scheduled refresh. */ }
       finally { inFlight = false; }
     };
-    const timer = window.setInterval(() => void refresh(), 60_000);
-    const onFocus = () => void refresh();
-    window.addEventListener('focus', onFocus);
-    return () => { stopped = true; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+    const disconnect=connectWorkspaceChanges(subscriptionUserId);
+    const unsubscribe=listenWorkspaceChanges(()=>void refresh());
+    return () => { stopped = true; unsubscribe();disconnect(); };
   }, [activeSubscription, subscriptionUserId]);
   const subscriptionPurchase = useSubscriptionPurchase({
     needsAccount: !currentUser || Boolean(currentUser.isGuest),
@@ -3705,6 +3706,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       aiChatProjectsPollingRef.current = true;
       try {
         if (chatId.startsWith(TELEGRAM_AI_MANAGED_CHAT_PREFIX)) {
+          if(!await loadTelegramFeature())return;
           const inbox = await api.telegramAssistantInbox();
           if (!alive) return;
           setAiChatProjects(previous => {
