@@ -1,3 +1,4 @@
+import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import EmailVerificationDialog from './components/EmailVerificationDialog';
 import { TestPageGoals } from './TestPageGoals';
@@ -118,7 +119,7 @@ export default function TestPage() {
   // Observe goal transitions across all tabs, not just while the goals page is mounted.
   useEffect(()=>{if(!user?.id||user.isGuest)return;const userId=user.id;let alive=true,running=false,again=false;let previous:Map<string,boolean>|null=null;
     const poll=async()=>{if(running){again=true;return;}running=true;try{const goals=await api.getGoals();if(!alive)return;const {next,completed}=completedGoalTransitions(previous,goals);previous=next;for(const goal of completed)window.dispatchEvent(new CustomEvent('btm:central-goal',{detail:{userId,id:goal.id,title:goal.title}}));}catch{/* Retry on next refresh. */}finally{running=false;if(again&&alive){again=false;void poll();}}};
-    const refreshGoals=()=>void poll();window.addEventListener('btm:goals-changed',refreshGoals);window.addEventListener('focus',refreshGoals);void poll();const timer=window.setInterval(refreshGoals,20000);return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('btm:goals-changed',refreshGoals);window.removeEventListener('focus',refreshGoals);};
+    const refreshGoals=()=>void poll();window.addEventListener('btm:goals-changed',refreshGoals);void poll();const unsubscribe=listenWorkspaceChanges(refreshGoals);return()=>{alive=false;unsubscribe();window.removeEventListener('btm:goals-changed',refreshGoals);};
   },[user?.id,user?.isGuest]);
   const goalTaskSignature=useMemo(()=>tasks.filter(task=>task.goalId).map(task=>task.id+':'+task.goalId+':'+task.status).sort().join('|'),[tasks]);
   useEffect(()=>{window.dispatchEvent(new Event('btm:goals-changed'));},[goalTaskSignature]);
@@ -556,10 +557,10 @@ export default function TestPage() {
     if(!user?.id)return;
     const id=user.id;let active=true,pending=false;
     const pull=async()=>{if(pending||document.visibilityState!=='visible')return;pending=true;
-      try{const {user:next}=await api.getMe();if(active)setUser(current=>{if(current?.id!==id||next.id!==id)return current;const fields=['efficiencyScore','efficiencyTaskScore','efficiencyHabitScore','efficiencyAiScore','efficiencyFocusScore','efficiencyLastActivityAt'] as const;if(fields.every(field=>current[field]===next[field]))return current;return {...current,efficiencyScore:next.efficiencyScore,efficiencyTaskScore:next.efficiencyTaskScore,efficiencyHabitScore:next.efficiencyHabitScore,efficiencyAiScore:next.efficiencyAiScore,efficiencyFocusScore:next.efficiencyFocusScore,efficiencyLastActivityAt:next.efficiencyLastActivityAt};});}catch{/* retry on next refresh */}finally{pending=false;}
+      try{const {user:next}=await api.getMe();if(active)setUser(current=>{if(current?.id!==id||next.id!==id)return current;return {...current,subscriptionLimit:next.subscriptionLimit,subscriptionPlan:next.subscriptionPlan,subscriptionExpiresAt:next.subscriptionExpiresAt,aiCredits:next.aiCredits,aiCreditsMilli:next.aiCreditsMilli,efficiencyScore:next.efficiencyScore,efficiencyTaskScore:next.efficiencyTaskScore,efficiencyHabitScore:next.efficiencyHabitScore,efficiencyAiScore:next.efficiencyAiScore,efficiencyFocusScore:next.efficiencyFocusScore,efficiencyLastActivityAt:next.efficiencyLastActivityAt};});}catch{/* retry on next refresh */}finally{pending=false;}
     };
-    const timer=window.setInterval(pull,60000);window.addEventListener('focus',pull);
-    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
+    const disconnect=connectWorkspaceChanges(id),unsubscribe=listenWorkspaceChanges(()=>void pull());
+    return()=>{active=false;unsubscribe();disconnect();};
   },[user?.id]);
   useEffect(()=>{
     const onCount=(event:Event)=>{

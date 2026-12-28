@@ -1,3 +1,4 @@
+import { listenWorkspaceChanges } from './lib/workspaceChanges';
 import {TestPageWindowPresence} from './TestPageWindowPresence';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
@@ -15,8 +16,8 @@ export function usePlannerAchievementProgress(userId:string|undefined,revision:n
  useEffect(()=>{previous.current=null;setProgress(null);setError(false);},[userId]);
  useEffect(()=>{
    if(!userId)return;
-   let alive=true,pending=false;
-   const load=async()=>{if(pending)return;pending=true;
+   let alive=true,pending=false,again=false;
+   const load=async()=>{if(pending){again=true;return;}pending=true;
      try{const value=await api.getPlannerAchievements();if(!alive)return;
        const old=previous.current?.userId===userId?previous.current.progress:null;
        let changes=achievementChanges(old,value);
@@ -38,11 +39,11 @@ export function usePlannerAchievementProgress(userId:string|undefined,revision:n
          for(const change of changes.filter(c=>c.after===c.total))window.dispatchEvent(new CustomEvent('btm:central-achievement',{detail:{userId,...change}}));
          const partial=changes.filter(c=>c.after<c.total);if(partial.length)handler.current(partial);
        }
-     }catch{if(alive)setError(true);}finally{pending=false;}
+     }catch{if(alive)setError(true);}finally{pending=false;if(again&&alive){again=false;void load();}}
    };
-   void load();const timer=window.setInterval(load,30000);window.addEventListener('focus',load);
-   return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('focus',load);};
- },[userId,revision,tasks]);
+   void load();const unsubscribe=listenWorkspaceChanges(()=>void load());
+   return()=>{alive=false;unsubscribe();};
+ },[userId,revision,JSON.stringify(tasks.map(task=>[task.id,task.status]))]);
  return {progress,error};
 }
 export function AchievementCelebration({progress,theme,onClose}:{progress:CompletionProgress;theme:'light'|'dark';onClose:()=>void}){

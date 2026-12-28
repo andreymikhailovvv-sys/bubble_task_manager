@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { percentileUpperBoundMs, recordMeasurement, safePerformanceRoute } from '../src/lib/performance-diagnostics.js';
+import { percentileUpperBoundMs, recordMeasurement, safePerformanceRoute, classifyDatabaseQuery } from '../src/lib/performance-diagnostics.js';
 
 test('performance histograms count slow and failed calls and estimate bounded p95', () => {
   const stats = {
@@ -36,4 +36,15 @@ test('a large number of samples stays in constant-size histogram storage', () =>
   assert.equal(stats.count, 10_000);
   assert.equal(stats.buckets.length, 13);
   assert.equal(stats.buckets.reduce((a, b) => a + b, 0), stats.count);
+});
+
+test('SQL telemetry separates transaction control, probes and locks', () => {
+  assert.deepEqual(classifyDatabaseQuery('BEGIN'), {name:'BEGIN:control',detail:'BEGIN:transaction_control'});
+  assert.equal(classifyDatabaseQuery('COMMIT').detail,'COMMIT:transaction_control');
+  assert.equal(classifyDatabaseQuery('ROLLBACK').detail,'ROLLBACK:transaction_control');
+  assert.equal(classifyDatabaseQuery('SELECT 1').detail,'SELECT:connection_probe');
+  assert.equal(classifyDatabaseQuery('SELECT * FROM "public"."User" WHERE id=$1 FOR UPDATE').detail,'SELECT:row_lock');
+  assert.equal(classifyDatabaseQuery('SELECT pg_advisory_xact_lock($1)').detail,'SELECT:advisory_lock');
+  assert.equal(classifyDatabaseQuery('WITH x AS (SELECT 1) SELECT * FROM x').detail,'WITH:cte');
+  assert.equal(classifyDatabaseQuery('DO $$ BEGIN END $$').detail,'OTHER:unrecognized_verb');
 });

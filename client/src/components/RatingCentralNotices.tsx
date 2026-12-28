@@ -1,3 +1,4 @@
+import { listenWorkspaceChanges } from '../lib/workspaceChanges';
 import {useEffect,useId,useRef,useState,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Check,CheckCircle2,Flame,Gift,Sparkles,X} from 'lucide-react';
@@ -104,9 +105,9 @@ export function RatingCentralNotices(){
   window.addEventListener('btm:habit-completion-changed',habitChanged);
   const ratingChanged=()=>{const snapshot=getRatingNoticeSnapshot();if(snapshot.id){account(snapshot.id);void pollStrike();void pollCompletion();}};
   const unsubscribe=subscribeRatingNotices(ratingChanged);
-  window.addEventListener('btm:central-goal',goal);window.addEventListener('btm:central-level',level);window.addEventListener('btm:central-achievement',achievement);window.addEventListener('focus',poll);
-  ratingChanged();void poll();const interval=window.setInterval(poll,15000);const strikeInterval=window.setInterval(pollStrike,30000);const completionInterval=window.setInterval(pollCompletion,15000);window.addEventListener('focus',pollStrike);
-  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:habit-completion-changed',habitChanged);window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);window.removeEventListener('focus',poll);window.clearInterval(interval);window.clearInterval(strikeInterval);window.clearInterval(completionInterval);window.removeEventListener('focus',pollStrike);setCentralNoticeBusy(false);};
+  window.addEventListener('btm:central-goal',goal);window.addEventListener('btm:central-level',level);window.addEventListener('btm:central-achievement',achievement);const refresh=()=>{void poll();void pollStrike();void pollCompletion();};
+  ratingChanged();void poll();const unsubscribeChanges=listenWorkspaceChanges(refresh);
+  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:habit-completion-changed',habitChanged);window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);unsubscribeChanges();setCentralNoticeBusy(false);};
  },[]);
  useEffect(()=>{
   if(active)return;

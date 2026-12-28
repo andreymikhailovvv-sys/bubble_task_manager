@@ -1,3 +1,5 @@
+import { workspaceEvents, workspaceChanges, workspaceMutationMiddleware } from './lib/workspace-changes.js';
+import { telegramIntegrationsEnabled } from './lib/telegram-integrations-enabled.js';
 import { marketingRedirect } from './services/marketing-links.service.js';
 import { plannerDataLimitError } from './lib/planner-data-limits.js';
 import { startPersonalCleanupWorker } from './services/personal-storage-cleanup.service.js';
@@ -105,8 +107,23 @@ if (authMailIssues.length) {
 }
 // Dedicated public navigation route, independent of auth and SPA routing.
 app.get('/r/:slug', marketingRedirect);
+app.get('/api/features', (_req, res) => res.json({ telegramIntegrations: telegramIntegrationsEnabled() }));
 app.use(authSession);
+app.get('/api/workspace/events', requireAuth, workspaceEvents);
+app.get('/api/workspace/changes', requireAuth, workspaceChanges);
+app.use(workspaceMutationMiddleware);
 app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(req,res,next)):next());
+app.use('/api', (req, res, next) => {
+  if (telegramIntegrationsEnabled()) { next(); return; }
+  if (req.path === '/telegram/webhook' || req.path === '/telegram-relay') {
+    // Acknowledge paused webhook traffic without enqueueing it or triggering retries.
+    res.status(200).json({ ok: true }); return;
+  }
+  if (/^\/(?:telegram-user-client(?:\/|$)|telegram\/link-token(?:\/|$)|telegram-bot-api-relay(?:\/|$))/.test(req.path)) {
+    res.status(503).json({ code: 'TELEGRAM_PAUSED', error: 'Интеграции Telegram временно отключены.' }); return;
+  }
+  next();
+});
 app.use('/api', apiRouter);
 
 app.use('/api', (error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -217,7 +234,7 @@ setInterval(runOperationRepeats, 60_000).unref();
 
 const telegramPollIntervalMs = Number(process.env.TELEGRAM_POLL_INTERVAL_MS ?? 60_000);
 setInterval(() => {
-  measureBackground('telegram.shining_tasks', () => telegramService.notifyShiningTasks()).catch((error) => {
+  measureBackground('planner.scheduled_notifications', () => telegramService.notifyShiningTasks()).catch((error) => {
     console.error('[Notifications] notifyShiningTasks failed', error);
   });
 }, telegramPollIntervalMs).unref();
@@ -321,6 +338,7 @@ httpServer.on('upgrade', (request, socket, head) => {
   if (!handleLiveVoiceUpgrade(request, socket, head)) socket.destroy();
 });
 
+if (telegramIntegrationsEnabled()) {
 const telegramUpdateWorker = new TelegramUpdateWorker(
   telegramUpdateQueue,
   (payload) => telegramService.processWebhookUpdate(payload as Parameters<typeof telegramService.processWebhookUpdate>[0])
@@ -336,6 +354,8 @@ telegramUpdateQueue.recoverStaleJobs()
   .catch((error) => console.error('[TelegramWorker] recovery failed', error));
 setInterval(runTelegramWorker, Number(process.env.TELEGRAM_WORKER_POLL_INTERVAL_MS ?? 1_000)).unref();
 
+}
+
 // One-time legacy account email reminder, snapshotted by the additive
 // migration. One attempt every 15s, idempotently claimed in PostgreSQL.
 // No re-send after an uncertain SMTP result, even across server replicas.
@@ -349,6 +369,7 @@ setInterval(runLegacyEmailReminder, 15_000).unref();
 // snapshots recipients once. PostgreSQL atomically claims each recipient;
 // even multiple replicas/restarts cannot send a duplicate.
 // One user is processed per tick, without any recurring re-enrolment.
+if (telegramIntegrationsEnabled()) {
 const runTelegramEmailOutreach = () =>
   measureBackground('telegram.email_verification_outreach',
     () => dispatchOneTelegramEmailVerificationOutreach())
@@ -381,13 +402,17 @@ const sendTelegramAssistantInbox = () => measureBackground('telegram.ai_inbox_de
 setTimeout(sendTelegramAssistantInbox, 10_000).unref();
 setInterval(sendTelegramAssistantInbox, 20_000).unref();
 
+}
+
 // Database-leased, consent-only email monitoring. No separate process required.
 const runEmailMonitor = () => measureBackground('mail.monitor', () => mailAssistantWorker.drain()).catch(() => console.warn('[MailAssistant] monitoring failed'));
 setTimeout(runEmailMonitor, 12_000).unref();
 setInterval(runEmailMonitor, 15_000).unref();
 const runMailBot = () => measureBackground('mail.bot_delivery', () => deliverMailAiBotNotifications()).catch(() => console.warn('[MailAssistant] notification delivery failed'));
-setTimeout(runMailBot, 18_000).unref();
-setInterval(runMailBot, 20_000).unref();
+if (telegramIntegrationsEnabled()) {
+  setTimeout(runMailBot, 18_000).unref();
+  setInterval(runMailBot, 20_000).unref();
+}
 
 const runGoogleSchedule=()=>{void runWorkGoogleScheduleSync().catch(()=>console.warn('[Work] Google schedule sync failed'));};
 setTimeout(runGoogleSchedule,15000).unref();

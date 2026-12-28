@@ -7,7 +7,7 @@ export const LOCAL_LESSONS: { id: LocalLesson; title: string; description: strin
   { id: 'window-ai', title: 'Общий чат с ИИ', description: 'Быстрые запросы, модели, проекты и чаты.' },
   { id: 'window-task', title: 'Фокус задачи', description: 'Настройки, календарь, совместная работа и ИИ.' },
   { id: 'window-focus', title: 'Режим фокуса', description: 'Выбор задач, таймер и концентрация.' },
-  { id: 'window-integrations', title: 'Интеграции', description: 'Telegram, отправка сообщений и почтовый ассистент.' }
+  { id: 'window-integrations', title: 'Интеграции', description: 'Подключение доступных сервисов и почтовый ассистент.' }
 ];
 export const isLocalLesson = (lesson: AdvancedLesson): lesson is LocalLesson => LOCAL_LESSONS.some(item => item.id === lesson);
 export const shouldOfferLocalTraining = (lesson: LocalLesson, ids: readonly string[]) =>
@@ -91,10 +91,16 @@ const LOCAL_GUIDED_STEPS: Record<LocalLesson, AdvancedTrainingConfig[]> = {
     lastStep(FEATURE_GUIDED_STEPS[21])
   ]
 };
-export const guidedSteps = (lesson: AdvancedLesson): AdvancedTrainingConfig[] =>
-  isLocalLesson(lesson) ? LOCAL_GUIDED_STEPS[lesson] : lesson === 'ai' ? AI_GUIDED_STEPS : FEATURE_GUIDED_STEPS;
-export const nextGuidedStep = (lesson: AdvancedLesson, id: string) => {
-  const steps = guidedSteps(lesson);
+const TELEGRAM_GUIDED_IDS = new Set(FEATURE_GUIDED_STEPS.slice(7, 16).map(step=>step.id));
+export const guidedSteps = (lesson: AdvancedLesson, telegramEnabled = true): AdvancedTrainingConfig[] => {
+  const steps = isLocalLesson(lesson) ? LOCAL_GUIDED_STEPS[lesson] : lesson === 'ai' ? AI_GUIDED_STEPS : FEATURE_GUIDED_STEPS;
+  if (telegramEnabled) return steps;
+  return steps.filter(step=>!TELEGRAM_GUIDED_IDS.has(step.id)).map(step=>step.id==='window-integrations-intro'
+    ? {...step,text:'В этом окне можно подключить доступные сервисы, в том числе почтового ИИ-ассистента. Покажу его возможности без подключения настоящего аккаунта.'}
+    : step);
+};
+export const nextGuidedStep = (lesson: AdvancedLesson, id: string, telegramEnabled = true) => {
+  const steps = guidedSteps(lesson,telegramEnabled);
   const index = steps.findIndex(step => step.id === id);
   return index < 0 ? undefined : steps[index + 1];
 };

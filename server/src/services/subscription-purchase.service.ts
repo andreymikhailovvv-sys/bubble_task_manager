@@ -1,3 +1,4 @@
+import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 import { enqueueSubscriptionWelcome } from './subscription-welcome.service.js';
 import { Prisma, type SubscriptionPurchase } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
@@ -89,5 +90,6 @@ export async function reconcileSubscriptionPurchaseFromYooKassa(
       providerCheckedAt: now, activatedAt: now
     } });
   });
+  if (updated?.activatedAt && !purchase.activatedAt) publishWorkspaceChange(updated.userId);
   return { outcome: 'succeeded', purchase: updated };
 }

@@ -100,7 +100,8 @@ test('browser performance telemetry is coarse, bounded and avoids user content',
 
 test('Telegram reminder scan only loads task details for a deliverable message',()=>{
   const telegram=read('../src/services/telegram.service.ts');
-  assert.match(telegram,/if \(isShining && !recipient\.telegramNotifiedAt && BOT_TOKEN && recipient\.telegramChatId\) \{\s*const text = await getTaskNotificationText/);
+  assert.match(telegram,/if \(isShining && !recipient\.telegramNotifiedAt && isEnabled\(\) && recipient\.telegramChatId\) \{\s*const text = await getTaskNotificationText/);
+  assert.match(telegram,/const isEnabled = \(\) => telegramIntegrationsEnabled\(\) && Boolean\(BOT_TOKEN\)/);
   assert.doesNotMatch(telegram,/const text = await getTaskNotificationText\(task\.id, recipient\.userId\);\s*if \(BOT_TOKEN/);
   // Local and Android feed notifications remain independent from Telegram.
   assert.match(telegram,/createSystemNotificationUnlessExists\(prisma, existingTaskNotifications/);

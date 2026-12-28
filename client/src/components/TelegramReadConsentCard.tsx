@@ -1,3 +1,4 @@
+import { useTelegramIntegrationsEnabled } from '../lib/telegramFeature';
 import { useEffect, useState } from 'react';
 import { BookOpen, ChevronDown, CheckCircle2, Loader2, Search } from 'lucide-react';
 import { api, type TelegramSendTarget } from '../lib/api';
@@ -13,7 +14,7 @@ type Props = {
   onContinue: (permission: TelegramReadApproval) => Promise<void>;
 };
 
-export function TelegramReadConsentCard({ draft, onContinue }: Props) {
+function EnabledTelegramReadConsentCard({ draft, onContinue }: Props) {
   const [chatId, setChatId] = useState(draft.chatId);
   const [chatName, setChatName] = useState(draft.chatName);
   const [count, setCount] = useState<10 | 20 | 30 | 50 | 100>(20);
@@ -118,4 +119,9 @@ export function TelegramReadConsentCard({ draft, onContinue }: Props) {
         </button>}
     </div>
   );
+}
+
+export function TelegramReadConsentCard(props:Props) {
+  const enabled=useTelegramIntegrationsEnabled();
+  return enabled?<EnabledTelegramReadConsentCard {...props}/>:null;
 }

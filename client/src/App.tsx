@@ -1,3 +1,5 @@
+import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
+import { loadTelegramFeature, useTelegramIntegrationsEnabled } from './lib/telegramFeature';
 import { timeZoneLabel } from './lib/timeZoneLabel';
 import { RussianIdButtons } from './components/RussianIdButtons';
 import { useRatingCelebration } from './hooks/useRatingCelebration';
@@ -816,6 +818,7 @@ function buildTimelineViewData(
 }
 
 export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
+  const telegramEnabled=useTelegramIntegrationsEnabled();
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   useEffect(()=>{if(!timelineOnly&&currentUser?.id)return registerVisiblePlannerWorkspace(currentUser.id);},[timelineOnly,currentUser?.id]);
   const wardrobe = useMascotWardrobe(currentUser?.id,currentUser?.subscriptionPlan,currentUser?.subscriptionExpiresAt);
@@ -966,10 +969,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       } catch { /* Reconnect on the next focus or scheduled refresh. */ }
       finally { inFlight = false; }
     };
-    const timer = window.setInterval(() => void refresh(), 60_000);
-    const onFocus = () => void refresh();
-    window.addEventListener('focus', onFocus);
-    return () => { stopped = true; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+    const disconnect=connectWorkspaceChanges(subscriptionUserId);
+    const unsubscribe=listenWorkspaceChanges(()=>void refresh());
+    return () => { stopped = true; unsubscribe();disconnect(); };
   }, [activeSubscription, subscriptionUserId]);
   const subscriptionPurchase = useSubscriptionPurchase({
     needsAccount: !currentUser || Boolean(currentUser.isGuest),
@@ -3705,6 +3707,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       aiChatProjectsPollingRef.current = true;
       try {
         if (chatId.startsWith(TELEGRAM_AI_MANAGED_CHAT_PREFIX)) {
+          if(!await loadTelegramFeature())return;
           const inbox = await api.telegramAssistantInbox();
           if (!alive) return;
           setAiChatProjects(previous => {
@@ -6015,7 +6018,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       setFocusedTaskId(task.id);
     }
     if (lesson === 'window-focus' && !isFocusModeOpen) setIsFocusSetupOpen(true);
-    setAdvancedTrainingStep(lesson, guidedSteps(lesson)[0]);
+    setAdvancedTrainingStep(lesson, guidedSteps(lesson,telegramEnabled)[0]);
   };
   const startLocalTraining = (lesson: LocalLesson, manual = false) => {
     if(!manual||basicStep||advancedTraining||activeTourStep)return;
@@ -6055,7 +6058,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
     const transitionKey = advancedTraining.lesson + ':' + advancedTraining.step;
     if (advancedTransitionRef.current === transitionKey) return;
     advancedTransitionRef.current = transitionKey;
-    let next = nextGuidedStep(advancedTraining.lesson, advancedTraining.step);
+    let next = nextGuidedStep(advancedTraining.lesson, advancedTraining.step,telegramEnabled);
     if (advancedTraining.lesson === 'window-ai' && advancedTraining.step === 'ai-intro' && localAiWasOpen.current) {
       next = guidedSteps('window-ai').find(step => step.id === 'ai-full-chat');
     }
@@ -7153,9 +7156,9 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
       {basicStep === 'sector-editor' && <SectorEditor sphere={TRAINING_SPHERES[0]} onCancel={advanceBasicTraining} onSave={async () => {}} />}
       {basicStep && <BasicPlanikTraining step={basicStep} theme={effectiveThemeMode} notice={basicNotice}
         onNext={advanceBasicTraining} onFinish={finishBasicTraining} onGrab={() => { if (basicStep === 'grab') setBasicStep('move'); }} />}
-      {guidedAssistant === 'telegram' && <TelegramAiAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
+      {telegramEnabled && guidedAssistant === 'telegram' && <TelegramAiAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
       {guidedAssistant === 'mail' && <MailAssistantSettings onClose={finishAdvancedTraining} trainingSection={guidedAssistantSection} />}
-      {advancedTraining && <BasicPlanikTraining lesson={advancedTraining.lesson} step={advancedTraining.step} targetOverride={advancedTraining.lesson === 'window-ai' && guidedStep === 'ai-intro' && localAiWasOpen.current ? '[data-tour="ai-full-chat"]' : undefined} theme={effectiveThemeMode} notice={null} actionReady={guidedStep === 'feature-skins-practice' && guidedAnimationPlayed || guidedStep === 'feature-focus-timer' && guidedFocusDeadline !== null && guidedFocusRemaining < guidedFocusMinutes * 60}
+      {advancedTraining && <BasicPlanikTraining lesson={advancedTraining.lesson} telegramEnabled={telegramEnabled} step={advancedTraining.step} targetOverride={advancedTraining.lesson === 'window-ai' && guidedStep === 'ai-intro' && localAiWasOpen.current ? '[data-tour="ai-full-chat"]' : undefined} theme={effectiveThemeMode} notice={null} actionReady={guidedStep === 'feature-skins-practice' && guidedAnimationPlayed || guidedStep === 'feature-focus-timer' && guidedFocusDeadline !== null && guidedFocusRemaining < guidedFocusMinutes * 60}
         onNext={advanceAdvancedTraining} onFinish={finishAdvancedTraining} onDisableAll={isLocalLesson(advancedTraining.lesson) ? disableLocalTraining : undefined} onGrab={() => {}} />}
       {activeTourStep && !advancedTraining ? <TourOverlay activeStep={activeTourStep} steps={typeof activeTourStep === 'string' && activeTourStep.startsWith('workspace-') ? (tourWorkspaceUsesPrimary ? PRIMARY_WORKSPACE_TOUR_STEPS : WORKSPACE_TOUR_STEPS) : typeof activeTourStep === 'string' && activeTourStep.startsWith('ai-') ? AI_TOUR_STEPS : typeof activeTourStep === 'string' && activeTourStep.startsWith('feature-') ? FEATURE_TOUR_STEPS : TASK_TOUR_STEPS} onNext={advanceTaskTour} onFinish={finishTaskTour} onComplete={completeTaskTour} /> : null}
       {isBubbleFullscreen ? (

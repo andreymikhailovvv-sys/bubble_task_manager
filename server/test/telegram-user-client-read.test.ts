@@ -11,7 +11,7 @@ import {
   withTelegramReadSlot
 } from '../src/services/telegram-user-client-read.service.js';
 
-const current = { TELEGRAM_USER_CLIENT_ENABLED: 'true', TELEGRAM_USER_READ_ENABLED: 'true' };
+const current = { TELEGRAM_INTEGRATIONS_ENABLED: 'true', TELEGRAM_USER_CLIENT_ENABLED: 'true', TELEGRAM_USER_READ_ENABLED: 'true' };
 
 test('private chat read is separately off by default and respects the main MTProto kill switch', () => {
   assert.equal(isTelegramUserReadEnabled({}), false);

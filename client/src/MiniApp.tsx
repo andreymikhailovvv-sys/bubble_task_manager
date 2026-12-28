@@ -1,3 +1,5 @@
+import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
+import { loadTelegramFeature } from './lib/telegramFeature';
 import {useCompletedTaskControls} from './hooks/useCompletedTaskControls';
 import { completionItems } from './lib/completionStatistics';
 import { RussianIdButtons } from './components/RussianIdButtons';
@@ -1060,7 +1062,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
   const activeSubscription = Boolean(currentUser?.subscriptionExpiresAt &&
     new Date(currentUser.subscriptionExpiresAt).getTime() > Date.now());
   const balanceOwner = currentUser?.id;
-  useEffect(() => { if (!balanceOwner) return; let stopped = false, running = false; const refresh = async () => { if (running || document.visibilityState !== 'visible') return; running = true; try { const {user} = await api.getMe(); if (!stopped && user.id === balanceOwner) { setCurrentUser(prev => prev?.id === balanceOwner ? {...prev, subscriptionLimit:user.subscriptionLimit, subscriptionPlan:user.subscriptionPlan, subscriptionExpiresAt:user.subscriptionExpiresAt, aiCredits:user.aiCredits, aiCreditsMilli:user.aiCreditsMilli} : prev); setAiCredits(user.aiCredits ?? 0); } } catch { /* retry next minute */ } finally { running=false; } }; const timer=window.setInterval(refresh,60_000); window.addEventListener('focus',refresh); return () => { stopped=true;window.clearInterval(timer);window.removeEventListener('focus',refresh); }; }, [balanceOwner]);
+  useEffect(() => { if (!balanceOwner) return; let stopped = false, running = false; const refresh = async () => { if (running || document.visibilityState !== 'visible') return; running = true; try { const {user} = await api.getMe(); if (!stopped && user.id === balanceOwner) { setCurrentUser(prev => prev?.id === balanceOwner ? {...prev, subscriptionLimit:user.subscriptionLimit, subscriptionPlan:user.subscriptionPlan, subscriptionExpiresAt:user.subscriptionExpiresAt, aiCredits:user.aiCredits, aiCreditsMilli:user.aiCreditsMilli,efficiencyScore:user.efficiencyScore,efficiencyTaskScore:user.efficiencyTaskScore,efficiencyHabitScore:user.efficiencyHabitScore,efficiencyAiScore:user.efficiencyAiScore,efficiencyFocusScore:user.efficiencyFocusScore,efficiencyLastActivityAt:user.efficiencyLastActivityAt} : prev); setAiCredits(user.aiCredits ?? 0); } } catch { /* retry next minute */ } finally { running=false; } }; const disconnect=connectWorkspaceChanges(balanceOwner),unsubscribe=listenWorkspaceChanges(()=>void refresh()); return () => { stopped=true;unsubscribe();disconnect(); }; }, [balanceOwner]);
   const subscriptionPurchase = useSubscriptionPurchase({
     needsAccount: isWebRuntime && (!currentUser || Boolean(currentUser.isGuest)),
     surface: 'miniapp',
@@ -3495,7 +3497,9 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
       aiChatProjectsPollingRef.current = true;
       try {
         if ((chatId.startsWith('telegram-ai-assistant:') || chatId.startsWith('mail-ai-assistant:'))) {
-          const feed = await api.telegramAssistantInbox();
+          const isMail=chatId.startsWith('mail-ai-assistant:');
+          if(!isMail && !await loadTelegramFeature())return;
+          const feed = isMail ? await api.mailAssistantInbox() : await api.telegramAssistantInbox();
           if (!alive) return;
           setAiChatProjects(previous => {
             const project = previous.find(p => p.id === feed.projectId);
@@ -3503,7 +3507,7 @@ export default function MiniApp({ runtime = 'telegram' }: MiniAppProps) {
             if (!thread) return previous;
             const remote = feed.messages.filter(m => m.chatId === chatId)
               .map(m => ({ id: m.id, role: 'assistant' as const, content: m.content,
-                taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: m.telegramSuggestedReply ?? undefined }));
+                taskProposal: m.taskProposal ?? undefined, telegramSuggestedReply: 'telegramSuggestedReply' in m ? m.telegramSuggestedReply ?? undefined : undefined, mailSuggestedReply: 'mailSuggestedReply' in m ? m.mailSuggestedReply ?? undefined : undefined }));
             // Inbox contains summaries only. Never erase pending Telegram
             // read-consent chips or conversation replies on a 2.5s refresh.
             const merged = mergeTelegramManagedMessages(thread.messages, remote);

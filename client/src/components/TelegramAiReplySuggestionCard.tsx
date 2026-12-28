@@ -1,3 +1,4 @@
+import { useTelegramIntegrationsEnabled } from '../lib/telegramFeature';
 import { announcePlanikSend } from './PlanikSendGesture';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Send } from 'lucide-react';
@@ -5,7 +6,7 @@ import { api, type TelegramAiSuggestedReply } from '../lib/api';
 import './TelegramInlineSendCard.css';
 
 /** A durable proposal, never an autonomous send. The target is server-bound. */
-export function TelegramAiReplySuggestionCard({ reply }: { reply: TelegramAiSuggestedReply }) {
+function EnabledTelegramAiReplySuggestionCard({ reply }: { reply: TelegramAiSuggestedReply }) {
   const [text, setText] = useState(reply.text);
   const [sending, setSending] = useState(false);
   const [localStatus, setLocalStatus] = useState<TelegramAiSuggestedReply['status'] | null>(null);
@@ -75,4 +76,9 @@ export function TelegramAiReplySuggestionCard({ reply }: { reply: TelegramAiSugg
       </button>
     </div>
   );
+}
+
+export function TelegramAiReplySuggestionCard(props:{ reply: TelegramAiSuggestedReply }) {
+  const enabled=useTelegramIntegrationsEnabled();
+  return enabled?<EnabledTelegramAiReplySuggestionCard {...props}/>:null;
 }

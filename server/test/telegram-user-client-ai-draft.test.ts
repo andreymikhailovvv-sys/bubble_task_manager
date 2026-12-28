@@ -8,6 +8,7 @@ import {
 } from '../src/services/telegram-user-client-draft.service.js';
 
 const active = {
+  TELEGRAM_INTEGRATIONS_ENABLED: 'true',
   TELEGRAM_USER_CLIENT_ENABLED: 'true',
   TELEGRAM_USER_SEND_ENABLED: 'true',
   TELEGRAM_USER_AI_DRAFT_ENABLED: 'true'
@@ -19,6 +20,7 @@ test('AI draft is off unless explicitly enabled alongside all MTProto send gates
   assert.equal(isTelegramAiDraftEnabled({ ...active, TELEGRAM_USER_SEND_ENABLED: 'false' }), false);
   assert.equal(isTelegramAiDraftEnabled({ ...active, TELEGRAM_USER_CLIENT_ENABLED: 'false' }), false);
   assert.equal(isTelegramAiDraftEnabled({ ...active, TELEGRAM_USER_AI_DRAFT_ENABLED: 'TRUE' }), false);
+  assert.equal(isTelegramAiDraftEnabled({ ...active, TELEGRAM_INTEGRATIONS_ENABLED: 'false' }), false);
   assert.equal(isTelegramAiDraftEnabled(active), true);
 });
 

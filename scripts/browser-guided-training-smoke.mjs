@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 
 const port = Number(process.env.PLANNER_BROWSER_SMOKE_PORT ?? '4188');
 const baseUrl = 'http://127.0.0.1:' + port;
+const telegramEnabled = process.env.PLANNER_SMOKE_TELEGRAM_ENABLED === 'true';
 const startedAt = '2026-11-19T08:00:00.000Z';
 const user = {
   id:'browser-smoke-user',email:'smoke@example.invalid',name:'Проверка интерфейса',
@@ -86,7 +87,9 @@ try {
     const path=new URL(request.url()).pathname;
     const method=request.method();
     let payload={};
-    if(path==='/api/auth/me'||path==='/api/economic/session')payload={user};
+    if(path==='/api/features')payload={telegramIntegrations:telegramEnabled};
+    else if(path==='/api/workspace/events'){await route.fulfill({status:204});return;}
+    else if(path==='/api/auth/me'||path==='/api/economic/session')payload={user};
     else if(path==='/api/economic/snapshot')payload={accounts:[],recent:[],debts:[],loans:[],categories:[],assistantMessages:[],totals:{balanceMinor:'0',monthIncomeMinor:'0',monthExpenseMinor:'0',operationCount:0,topExpenseCategory:null,topExpenseCategoryMinor:'0'}};
     // The overview fetches its own paginated operations after the snapshot.
     // Return the same empty-account contract as the real Economic API.
@@ -283,30 +286,35 @@ try {
   await start('Интеграции');
   await waitStep('window-integrations-intro');
   await assertContext('.integration-menu__popup');
-  await next('feature-telegram-button');
-  await next('feature-telegram-qr');
-  await next('feature-integration-send');
-  await next('feature-open-telegram-assistant');
   const openAssistant = async (kind,id) => {
     const target=page.locator('[data-tour="integration-'+kind+'"]:visible').first();
     await target.locator(':scope > button').click();
     await target.getByRole('button',{name:'Настроить ассистента'}).click();
     await waitStep(id);
   };
-  await openAssistant('assistant','feature-integration-telegram-ai');
-  await page.locator('[data-guided-assistant="telegram"]').waitFor({state:'visible'});
-  await next('feature-telegram-conversation');
-  await next('feature-telegram-tasks');
-  await page.waitForFunction(()=>{
-    const section=document.querySelector('[data-guided-assistant="telegram"] .telegram-ai-settings-section--tasks');
-    const scroll=section?.closest('.telegram-ai-settings-scroll');
-    const spot=document.querySelector('.basic-planik-spotlight');
-    if(!section?.open||!scroll||!spot)return false;
-    const a=scroll.getBoundingClientRect(),b=spot.getBoundingClientRect();
-    return scroll.scrollTop>0 && b.top>=a.top-2 && b.bottom<=a.bottom+2;
-  });
-  await next('feature-telegram-summaries');
-  await next('feature-telegram-general');
+  if(telegramEnabled){
+    await next('feature-telegram-button');
+    await next('feature-telegram-qr');
+    await next('feature-integration-send');
+    await next('feature-open-telegram-assistant');
+    await openAssistant('assistant','feature-integration-telegram-ai');
+    await page.locator('[data-guided-assistant="telegram"]').waitFor({state:'visible'});
+    await next('feature-telegram-conversation');
+    await next('feature-telegram-tasks');
+    await page.waitForFunction(()=>{
+      const section=document.querySelector('[data-guided-assistant="telegram"] .telegram-ai-settings-section--tasks');
+      const scroll=section?.closest('.telegram-ai-settings-scroll');
+      const spot=document.querySelector('.basic-planik-spotlight');
+      if(!section?.open||!scroll||!spot)return false;
+      const a=scroll.getBoundingClientRect(),b=spot.getBoundingClientRect();
+      return scroll.scrollTop>0 && b.top>=a.top-2 && b.bottom<=a.bottom+2;
+    });
+    await next('feature-telegram-summaries');
+    await next('feature-telegram-general');
+  }else{
+    assert.equal(await page.locator('[data-tour="integration-bot"], [data-tour="integration-messages"], [data-tour="integration-assistant"]').count(),0);
+    assert.equal(await page.locator('[data-tour="integration-email"]:visible').count(),1);
+  }
   await next('feature-open-mail-assistant');
   await openAssistant('email','feature-integration-mail');
   await page.locator('[data-guided-assistant="mail"]').waitFor({state:'visible'});
