@@ -17,5 +17,5 @@ export function subscriptionEndDate(start: Date): Date {
 }
 
 export const subscriptionRank = (key: string) => SUBSCRIPTION_PLANS.findIndex(plan => plan.key === key) + 1;
-const PLAN_FEATURES = {"start":["Запросы и управление задачами","Создание Word и Excel","Поиск в интернете"],"pro":["Все функции Старта","Почтовый ИИ-ассистент","Живое общение с ИИ","Набор образов для ИИ-ассистента"],"max":["Все функции Про","Создание и редактирование изображений","Telegram ИИ-ассистент","Автомониторинг задач","Расширенный набор образов для ИИ-ассистента"]} as const;
+const PLAN_FEATURES = {"start":["Запросы и управление задачами","Создание Word и Excel","Поиск в интернете"],"pro":["Все функции Старта","Почтовый ИИ-ассистент","Автозапись финансов и задач (Android)","Живое общение с ИИ","Набор образов для ИИ-ассистента"],"max":["Все функции Про","Создание и редактирование изображений","Telegram ИИ-ассистент","Автомониторинг задач","Расширенный набор образов для ИИ-ассистента"]} as const;
 export const SUBSCRIPTION_FEATURES = Object.fromEntries(SUBSCRIPTION_PLANS.map(plan => [plan.key, [`${plan.creditsAmount.toLocaleString('ru-RU')} кредитов в месяц`, ...PLAN_FEATURES[plan.key]]])) as Record<SubscriptionPlanKey, string[]>;
