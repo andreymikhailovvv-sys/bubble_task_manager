@@ -109,3 +109,14 @@ test('local lessons finish on real controls, with no separate end screen', () =>
   assert.equal(guidedSteps('window-focus').at(-1)?.id, 'feature-focus-task');
   assert.equal(guidedSteps('window-integrations').at(-1)?.id, 'feature-mail-general');
 });
+
+test('paused Telegram is skipped in integration lessons without losing mail or the final step',()=>{
+  const steps=guidedSteps('window-integrations',false);
+  assert.equal(steps[0].id,'window-integrations-intro');
+  assert.doesNotMatch(steps[0].text,/Telegram/);
+  assert.equal(nextGuidedStep('window-integrations',steps[0].id,false)?.id,'feature-open-mail-assistant');
+  assert.equal(steps.at(-1)?.id,'feature-mail-general');
+  assert.equal(steps.at(-1)?.done,true);
+  assert.equal(nextGuidedStep('window-integrations',steps[0].id,true)?.id,'feature-telegram-button');
+  assert.equal(nextGuidedStep('features','feature-focus-task',false)?.id,'feature-open-mail-assistant');
+});

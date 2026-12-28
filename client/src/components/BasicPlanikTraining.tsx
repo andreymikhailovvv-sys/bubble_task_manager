@@ -52,10 +52,10 @@ const readTarget = (selector?: string): Rect | null => {
     bottom: Math.min(innerHeight, Math.floor(clip?.bottom ?? innerHeight), Math.ceil(Math.max(...rects.map(r => r.bottom)) + 5)) };
 };
 
-export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, onNext, onFinish, onGrab, onDisableAll, targetOverride }: {
-  step: BasicTrainingStep | string; lesson?: AdvancedLesson; actionReady?: boolean; theme: 'light' | 'dark'; notice: string | null; onNext: () => void; onFinish: () => void; onGrab: () => void; onDisableAll?: () => void; targetOverride?: string;
+export function BasicPlanikTraining({ step, lesson, theme, notice, actionReady, onNext, onFinish, onGrab, onDisableAll, targetOverride, telegramEnabled = true }: {
+  step: BasicTrainingStep | string; lesson?: AdvancedLesson; telegramEnabled?: boolean; actionReady?: boolean; theme: 'light' | 'dark'; notice: string | null; onNext: () => void; onFinish: () => void; onGrab: () => void; onDisableAll?: () => void; targetOverride?: string;
 }) {
-  const steps = lesson ? guidedSteps(lesson) : BASIC_TRAINING_STEPS;
+  const steps = lesson ? guidedSteps(lesson,telegramEnabled) : BASIC_TRAINING_STEPS;
   const config = steps.find(item => item.id === step)!;
   const local = Boolean(lesson && isLocalLesson(lesson));
   const localIntro = local && steps[0]?.id === step;
