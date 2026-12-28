@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type CSSProperties } from 'react';
+import { Utensils, LayoutDashboard, BookOpen, Settings2, Menu, X, Plus, ChevronLeft, ChevronRight, Flame, Droplets, Beef, Nut, Wheat, Coffee, Sun, Moon, Apple, Pencil, Trash2 } from 'lucide-react';
+import ModuleRail from './components/ModuleRail';
+import { ModuleSwitcher } from './components/PlannerNavigation';
+import { PlanikMascot } from './components/PlanikMascot';
+import { api, type CurrentUser } from './lib/api';
+import { loadThemePreference, resolveThemeMode, type EffectiveTheme } from './lib/autoTheme';
+import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
+import { plannerModuleHref } from './lib/plannerWorkspaceMode';
+import './NutritionApp.css';
+
+const measures = ['calories','protein','fat','carbs','waterMl'] as const;
+type Measure = typeof measures[number];
+type Values = Record<Measure,number>;
+type Goals = Record<Measure,number|null>;
+type Meal = 'breakfast'|'lunch'|'dinner'|'snack';
+type Entry = {id:string;day:string;kind:'food'|'water';meal:Meal|null;name:string|null;grams:number|null} & Goals;
+type Snapshot = {goals:Goals;entries:Entry[];total:Values;missing:Record<Exclude<Measure,'waterMl'>,number>};
+type Section = 'overview'|'diary';
+type Editor = {kind:'food'|'water'|'goals';entry?:Entry;meal?:Meal};
+const mealGroups = [{key:'breakfast',name:'Завтрак',Icon:Coffee},{key:'lunch',name:'Обед',Icon:Sun},{key:'snack',name:'Перекус',Icon:Apple},{key:'dinner',name:'Ужин',Icon:Moon}] as const;
+const metrics = [{key:'protein',name:'Белки',Icon:Beef},{key:'fat',name:'Жиры',Icon:Nut},{key:'carbs',name:'Углеводы',Icon:Wheat}] as const;
+const goalLabels:Record<Measure,string>={calories:'Калории, ккал',protein:'Белки, г',fat:'Жиры, г',carbs:'Углеводы, г',waterMl:'Вода, мл'};
+const fmt=(n:number)=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
+function today(timeZone?:string|null){
+  try{
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const part=(type:string)=>parts.find(p=>p.type===type)?.value;
+    return part('year')+'-'+part('month')+'-'+part('day');
+  }catch{return today(null);}
+}
+function shift(day:string,delta:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10);}
+function prettyDay(day:string){return new Date(day+'T12:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});}
+async function request<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
+  const response=await fetch('/api/nutrition'+path,{method,credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(data?.error||'Не удалось выполнить запрос');
+  return data as T;
+}
+function Progress({value,goal}:{value:number;goal:number|null}){
+  const percent=goal?Math.min(100,Math.max(0,value/goal*100)):0;
+  return <div className="nu-progress" role="progressbar" aria-label="Прогресс к цели" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}><span style={{width:percent+'%'}}/></div>;
+}
+function Dialog({title,close,children,busy=false}:{title:string;close:()=>void;children:ReactNode;busy?:boolean}){
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal();return()=>{if(dialog?.open)dialog.close();};},[]);
+  return <dialog ref={ref} className="nu-dialog" aria-labelledby="nu-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)close();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)close();}}>
+    <div className="nu-dialog-inner"><header><h2 id="nu-dialog-title">{title}</h2><button type="button" className="nu-icon nu-close" aria-label="Закрыть" onClick={close} disabled={busy}><X size={19}/></button></header>{children}</div>
+  </dialog>;
+}
+function EntryEditor({editor,day,goals,close,saved}:{editor:Editor;day:string;goals:Goals;close:()=>void;saved:()=>void}){
+  const entry=editor.entry;
+  const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(['name','meal','grams',...measures].map(key=>{
+    const value=editor.kind==='goals'?goals[key as Measure]:entry?.[key as keyof Entry];
+    return [key,value==null?(key==='meal'?editor.meal||'breakfast':key==='waterMl'&&editor.kind==='water'?'250':''):String(value)];
+  })));
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmDelete,setConfirmDelete]=useState(false);
+  const update=(key:string,value:string)=>setValues(old=>({...old,[key]:value}));
+  const number=(key:string)=>values[key]?.trim()===''?null:Number(values[key]);
+  async function submit(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');
+    try{
+      if(editor.kind==='goals')await request('/goals','PUT',Object.fromEntries(measures.map(key=>[key,number(key)])));
+      else{
+        const body=editor.kind==='water'?{day,kind:'water',waterMl:number('waterMl')}:{day,kind:'food',name:values.name,meal:values.meal,grams:number('grams'),...Object.fromEntries(measures.slice(0,4).map(key=>[key,number(key)]))};
+        await request(entry?'/entries/'+entry.id:'/entries',entry?'PUT':'POST',body);
+      }
+      saved();
+    }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сохранить');}finally{setBusy(false);}
+  }
+  async function remove(){if(!entry||busy)return;setBusy(true);setError('');try{await request('/entries/'+entry.id,'DELETE');saved();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось удалить');}finally{setBusy(false);}}
+  const field=(key:string,label:string,max:number,step='1',min='0',required=false)=><label key={key}>{label}<input type="number" inputMode="decimal" min={min} max={max} step={step} required={required} value={values[key]||''} onChange={e=>update(key,e.target.value)} placeholder="Не указано"/></label>;
+  return <Dialog title={editor.kind==='goals'?'Дневные цели':editor.kind==='water'?(entry?'Изменить запись воды':'Добавить воду'):(entry?'Изменить запись':'Добавить еду')} close={close} busy={busy}>
+    <form onSubmit={submit}>
+      {editor.kind==='food'&&<><label>Название блюда или продукта<input autoFocus required maxLength={150} value={values.name||''} onChange={e=>update('name',e.target.value)} placeholder="Например, омлет"/></label><label>Приём пищи<select value={values.meal} onChange={e=>update('meal',e.target.value)}>{mealGroups.map(m=><option key={m.key} value={m.key}>{m.name}</option>)}</select></label>{field('grams','Вес порции, г',20000,'0.1','0.1')}<p className="nu-note">Пищевая ценность всей съеденной порции, не на 100 г. Неизвестные значения можно оставить пустыми.</p><div className="nu-fields">{field('calories',goalLabels.calories,20000,'0.1')}{field('protein',goalLabels.protein,2000,'0.1')}{field('fat',goalLabels.fat,2000,'0.1')}{field('carbs',goalLabels.carbs,3000,'0.1')}</div></>}
+      {editor.kind==='water'&&<>{field('waterMl','Объём, мл',10000,'1','1',true)}<div className="nu-water-presets">{[150,250,500].map(v=><button className="nu-secondary" type="button" key={v} onClick={()=>update('waterMl',String(v))}>{v} мл</button>)}</div></>}
+      {editor.kind==='goals'&&<><p className="nu-note">Задайте собственные дневные ориентиры. Пустое поле означает, что цель не установлена.</p><div className="nu-fields">{field('calories',goalLabels.calories,20000,'1','1')}{field('protein',goalLabels.protein,2000,'1','1')}{field('fat',goalLabels.fat,2000,'1','1')}{field('carbs',goalLabels.carbs,3000,'1','1')}{field('waterMl',goalLabels.waterMl,30000,'1','1')}</div></>}
+      {error&&<p role="alert" className="nu-error">{error}</p>}
+      {confirmDelete&&<p className="nu-note" role="status">Удалить эту запись из дневника?</p>}
+      <footer>{entry&&<button type="button" disabled={busy} className="nu-delete" onClick={()=>confirmDelete?void remove():setConfirmDelete(true)}><Trash2 size={15}/>{confirmDelete?'Подтвердить':'Удалить'}</button>}<span/><button type="button" disabled={busy} className="nu-secondary" onClick={close}>Отмена</button><button type="submit" className="nu-primary" disabled={busy||confirmDelete}>{busy?'Сохраняем…':'Сохранить'}</button></footer>
+    </form>
+  </Dialog>;
+}
+export default function NutritionApp(){
+  const [user,setUser]=useState<CurrentUser|null>(null),[authState,setAuthState]=useState<'loading'|'ready'|'error'>('loading');
+  const [theme,setTheme]=useState<EffectiveTheme>(()=>window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
+  const [day,setDay]=useState(()=>today()),[section,setSection]=useState<Section>('overview'),[menu,setMenu]=useState(false);
+  const [snapshot,setSnapshot]=useState<{day:string;data:Snapshot}|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+  const [editor,setEditor]=useState<Editor|null>(null),[assistant,setAssistant]=useState(false);
+  useEffect(()=>{let alive=true;void api.getMe().then(({user})=>{if(!alive)return;setUser(user);setDay(today(user.timeZone));setAuthState('ready');}).catch(()=>{if(alive)setAuthState('error');});return()=>{alive=false;};},[]);
+  useEffect(()=>{if(!user)return;const refreshTheme=()=>{let preference:'auto'|'light'|'dark'='auto';try{preference=loadThemePreference(localStorage,'btm:'+user.id+':theme-mode');}catch{}setTheme(resolveThemeMode(preference,user.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone,new Date()));};refreshTheme();window.addEventListener('focus',refreshTheme);window.addEventListener('storage',refreshTheme);return()=>{window.removeEventListener('focus',refreshTheme);window.removeEventListener('storage',refreshTheme);};},[user]);
+  useEffect(()=>{document.body.dataset.theme=theme;document.documentElement.style.colorScheme=theme;document.documentElement.style.background=theme==='light'?'#fff':'#0b0c0e';},[theme]);
+  const reload=useCallback(()=>setRevision(v=>v+1),[]);
+  useEffect(()=>{if(!user)return;const disconnect=connectWorkspaceChanges(user.id);const unlisten=listenWorkspaceChanges(reload);return()=>{disconnect();unlisten();};},[user,reload]);
+  useEffect(()=>{if(!user)return;const controller=new AbortController();setError('');void request<Snapshot>('/day?day='+encodeURIComponent(day),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setSnapshot({day,data});}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'Не удалось загрузить дневник');});return()=>controller.abort();},[user,day,revision]);
+  const data=snapshot?.day===day?snapshot.data:null;
+  const saved=()=>{setEditor(null);reload();};
+  const open=(kind:Editor['kind'],entry?:Entry,meal?:Meal)=>setEditor({kind,entry,meal});
+  const select=(next:Section)=>{setSection(next);setMenu(false);};
+  if(authState!=='ready'||!user)return <div className="nutrition-root" data-theme={theme}><main className="nu-auth"><Utensils size={38}/><h1>Рационыч AI</h1>{authState==='loading'?<p role="status">Загружаем…</p>:<><p>Войдите в Планировыч, чтобы открыть дневник питания.</p><a className="nu-primary" href={plannerModuleHref}>Войти в Планировыч</a></>}</main></div>;
+  const currentDay=today(user.timeZone);
+  const percent=data?.goals.calories?Math.round(data.total.calories/data.goals.calories*100):null;
+  const renderEntry=(item:Entry)=><button type="button" className="nu-entry" key={item.id} onClick={()=>open(item.kind,item)}>
+    <span className="nu-entry-name"><strong>{item.kind==='water'?'Вода':item.name}</strong><small>{item.kind==='water'?'Запись воды':[(item.grams==null?null:fmt(item.grams)+' г'),(item.protein==null?null:'Б '+fmt(item.protein)),(item.fat==null?null:'Ж '+fmt(item.fat)),(item.carbs==null?null:'У '+fmt(item.carbs))].filter(Boolean).join(' · ')||'Без дополнительных данных'}</small></span><b>{item.kind==='water'?fmt(item.waterMl??0)+' мл':item.calories==null?'— ккал':fmt(item.calories)+' ккал'}</b><Pencil size={15}/></button>;
+  return <div className="nutrition-root" data-theme={theme}>
+    <div className="nu-desktop-rail"><ModuleRail active="nutrition"/></div>
+    <div className="nu-shell">
+      {menu&&<button type="button" className="nu-menu-backdrop" aria-label="Закрыть меню" onClick={()=>setMenu(false)}/>}
+      <aside className={'nu-sidebar'+(menu?' is-open':'')} aria-label="Навигация Рационыча">
+        <div className="nu-brand"><span className="nu-brand-icon"><Utensils size={24}/></span><strong>Рационыч AI</strong><button type="button" className="nu-icon nu-mobile-close" aria-label="Закрыть меню" onClick={()=>setMenu(false)}><X size={20}/></button></div>
+        <nav className="nu-nav"><button type="button" aria-current={section==='overview'?'page':undefined} onClick={()=>select('overview')}><LayoutDashboard size={19}/>Обзор</button><button type="button" aria-current={section==='diary'?'page':undefined} onClick={()=>select('diary')}><BookOpen size={19}/>Дневник питания</button><button type="button" disabled={!data} onClick={()=>{setMenu(false);open('goals');}}><Settings2 size={19}/>Дневные цели</button></nav>
+        <div className="nu-user"><span>{(user.name||user.username||'П').slice(0,1).toUpperCase()}</span><strong>{user.name||user.username||'Пользователь'}</strong></div>
+      </aside>
+      <main className="nu-main">
+        <header className="nu-top"><div className="nu-heading"><button className="nu-icon nu-menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={23}/></button><div><div className="nu-module-switch"><ModuleSwitcher active="nutrition"/></div><h1>{section==='overview'?'Обзор питания':'Дневник питания'}</h1></div></div><button className="nu-primary nu-add" type="button" disabled={!data} onClick={()=>open('food')}><Plus size={19}/>Добавить еду</button></header>
+        <div className="nu-date"><button className="nu-icon" type="button" aria-label="Предыдущий день" onClick={()=>setDay(shift(day,-1))}><ChevronLeft size={20}/></button><label className="nu-date-label"><span>{day===currentDay?'Сегодня, ':''}{prettyDay(day)}</span><input type="date" aria-label="Выбрать дату" min="2000-01-01" max="2099-12-31" value={day} onChange={e=>{if(e.target.value)setDay(e.target.value);}}/></label><button className="nu-icon" type="button" aria-label="Следующий день" onClick={()=>setDay(shift(day,1))}><ChevronRight size={20}/></button>{day!==currentDay&&<button type="button" className="nu-secondary" onClick={()=>setDay(currentDay)}>Сегодня</button>}</div>
+        {error&&<div className="nu-error nu-card" role="alert">{error} <button type="button" className="nu-secondary" onClick={reload}>Повторить</button></div>}
+        {!data&&!error&&<p className="nu-loading" role="status">Загружаем дневник…</p>}
+        {data&&<>
+          {section==='overview'&&<div className="nu-overview">
+            <section className="nu-card nu-energy"><div><div className="nu-metric-title"><Flame size={22}/>Калории за день</div><div className="nu-big">{fmt(data.total.calories)} <small>ккал{data.goals.calories?' / '+fmt(data.goals.calories):''}</small></div><p>{data.missing.calories>0?'Не все калории указаны':data.goals.calories?data.total.calories>data.goals.calories?'Выше ориентира на '+fmt(data.total.calories-data.goals.calories)+' ккал':'До ориентира '+fmt(data.goals.calories-data.total.calories)+' ккал':'Цель не установлена'}</p><button className="nu-goal-link" type="button" onClick={()=>open('goals')}><Settings2 size={15}/>{data.goals.calories?'Изменить цель':'Указать цель'}</button></div><div className="nu-ring" style={{'--progress':Math.min(100,percent??0)+'%'} as CSSProperties}><div><strong>{percent==null?'—':percent+'%'}</strong><small>от цели</small></div></div></section>
+            <div className="nu-macros">{metrics.map(({key,name,Icon})=><section className={'nu-card nu-macro nu-'+key} key={key}><div className="nu-metric-title"><Icon size={20}/>{name}</div><div className="nu-big">{fmt(data.total[key])} <small>г</small></div><Progress value={data.total[key]} goal={data.goals[key]}/><p>{data.goals[key]?'Цель: '+fmt(data.goals[key]!)+' г':'Цель не установлена'}{data.missing[key]>0?' · неполные данные':''}</p></section>)}</div>
+            <section className="nu-card nu-water"><div><div className="nu-metric-title"><Droplets size={22}/>Вода за день</div><div className="nu-big">{fmt(data.total.waterMl/1000)} <small>л{data.goals.waterMl?' / '+fmt(data.goals.waterMl/1000)+' л':''}</small></div><Progress value={data.total.waterMl} goal={data.goals.waterMl}/></div><button className="nu-secondary nu-water-add" type="button" onClick={()=>open('water')}><Plus size={18}/>Добавить воду</button></section>
+          </div>}
+          <section className="nu-card nu-diary"><header><h2>Дневник питания</h2>{section==='overview'&&<button type="button" className="nu-text-button" onClick={()=>select('diary')}>Все записи <ChevronRight size={16}/></button>}</header>
+            {mealGroups.map(({key,name,Icon})=>{const items=data.entries.filter(e=>e.kind==='food'&&e.meal===key);const known=items.filter(e=>e.calories!==null);return <div className="nu-meal" key={key}><div className="nu-meal-header"><span className="nu-meal-icon"><Icon size={21}/></span><div><strong>{name}</strong><small>{items.length?known.length?fmt(known.reduce((sum,e)=>sum+(e.calories??0),0))+' ккал'+(known.length<items.length?' · частично':''):'Калории не указаны':'Нет записей'}</small></div><button className="nu-icon" type="button" aria-label={'Добавить: '+name} onClick={()=>open('food',undefined,key)}><Plus size={21}/></button></div>{items.map(renderEntry)}</div>;})}
+          </section>
+          {section==='diary'&&<section className="nu-card nu-diary"><header><h2>Вода</h2><button type="button" className="nu-secondary" onClick={()=>open('water')}><Plus size={17}/>Добавить</button></header>{data.entries.filter(e=>e.kind==='water').map(renderEntry)}{!data.entries.some(e=>e.kind==='water')&&<p className="nu-note">Нет записей воды</p>}</section>}
+        </>}
+      </main>
+    </div>
+    <div className="nu-assistant">{assistant&&<div className="nu-assistant-note" role="status">AI-помощник пока недоступен.</div>}<button type="button" className="nu-mascot" aria-label="Планик" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId="classic"/></button></div>
+    {editor&&data&&<EntryEditor editor={editor} day={day} goals={data.goals} close={()=>setEditor(null)} saved={saved}/>}
+  </div>;
+}

@@ -52,6 +52,9 @@ jobs:
       - name: Verify modular Test Main Page and responsive grid geometry
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test client/test/test-main-page-ui.test.ts client/src/lib/testMainGrid.test.ts
+      - name: Verify manual nutrition beta validation and navigation
+        if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
+        run: node --import tsx --test server/test/nutrition.test.ts client/test/nutrition-web-beta.test.ts
       - name: Verify Economic money precision and loan amortization
         if: ${{ !cancelled() && steps.compile.conclusion == 'success' }}
         run: node --import tsx --test client/src/lib/economicMoney.test.ts
