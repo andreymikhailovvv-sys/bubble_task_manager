@@ -1131,7 +1131,10 @@ private fun SettingsSheet(
 ) {
     val owner=user?.takeUnless{it.isGuest}?.id
     var noticeSection by remember(owner){mutableStateOf<Boolean?>(null)}
-    if(owner!=null && noticeSection!=null){
+    val canAutoRecord=user?.canAutoRecord==true
+    var noticePlanRequired by remember(owner){mutableStateOf(false)}
+    if(noticePlanRequired) AlertDialog(onDismissRequest={noticePlanRequired=false},title={Text("Нужна подписка Про")},text={Text("Автозапись финансов и задач доступна на тарифах Про и Максимум.")},confirmButton={TextButton(onClick={noticePlanRequired=false}){Text("Понятно")}})
+    if(owner!=null && canAutoRecord && noticeSection!=null){
         ru.planirovych.app.planik.NoticeSettings(owner,noticeSection==true){noticeSection=null}
         return
     }
@@ -1186,15 +1189,16 @@ private fun SettingsSheet(
             val options=remember(owner){ru.planirovych.app.planik.NoticeArchive.options(context).takeIf{it.owner==owner}}
             fun state(active:Boolean,count:Int)=when{
                 owner==null->"Войдите в аккаунт"
+                !canAutoRecord->"Доступно с подписки Про"
                 !active->"Выключено"
                 !ru.planirovych.app.planik.NoticeArchive.granted(context)->"Нужен доступ Android"
                 count==0->"Выберите приложения"
                 else->"Включено · приложений $count"
             }
             SettingsLink(Icons.Default.Notifications,"Автозапись задач",
-                state(options?.tasks==true,options?.taskApps?.size?:0),owner!=null){noticeSection=false}
+                state(options?.tasks==true,options?.taskApps?.size?:0),owner!=null){if(canAutoRecord)noticeSection=false else noticePlanRequired=true}
             SettingsLink(Icons.Default.AccountBalanceWallet,"Автозапись финансов",
-                state(options?.finance==true,options?.financeApps?.size?:0),owner!=null){noticeSection=true}
+                state(options?.finance==true,options?.financeApps?.size?:0),owner!=null){if(canAutoRecord)noticeSection=true else noticePlanRequired=true}
 
             Text("Оформление",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
             SettingsLink(Icons.Default.SettingsBrightness,"Тема приложения",
