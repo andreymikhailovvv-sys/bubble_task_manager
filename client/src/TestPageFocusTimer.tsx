@@ -46,7 +46,7 @@ export function useSimpleFocusSession(taskId:string|null,userId:string|undefined
    if(owner.current!==account)return;
    const after=result.efficiencyFocusScore??before;
    scoreRef.current=after;handler.current(result);
-   const credited=Math.min(delta*.7,after-before);
+   const credited=Math.min(delta*.847,after-before);
    if(openRef.current&&session===generation.current&&credited>0.00001){
     const notice={id:++sequence.current,kind,text:bonusMessage(kind,credited)};
     setMessages(old=>[...old,notice].slice(-3));
@@ -54,7 +54,7 @@ export function useSimpleFocusSession(taskId:string|null,userId:string|undefined
   }).catch(()=>{if(owner.current===account&&session===generation.current&&openRef.current)warn('Не удалось начислить рейтинг за фокус.',document.querySelector<HTMLElement>('.tp-simple-focus-controls'));});
  };
  const awardAction=(delta:number,kind:Exclude<BonusKind,'time'>)=>{if(phaseRef.current==='running'&&locked.current)award(delta,kind);};
- const settleElapsed=()=>{const next=Math.max(0,Math.ceil((deadline.current-Date.now())/1000));remainingRef.current=next;setRemaining(next);const completed=Math.floor((minutes*60-next)/INTERVAL),count=completed-awarded.current;if(count>0){awarded.current=completed;award(BONUS*count,'time');}return next;};
+ const settleElapsed=()=>{const next=Math.max(0,Math.ceil((deadline.current-Date.now())/1000));remainingRef.current=next;setRemaining(next);const completed=Math.floor((minutes*60-next)/INTERVAL),count=completed-awarded.current;if(count>0){awarded.current=completed;award(BONUS*count,'time');}if(next===0&&phaseRef.current==='running')award(BONUS*1.5,'time');return next;};
  const stop=()=>{if(phaseRef.current==='running')settleElapsed();locked.current=false;phaseRef.current='idle';deadline.current=0;remainingRef.current=minutes*60;setRemaining(remainingRef.current);setPhase('idle');setWarning(null);awarded.current=0;};
  const close=()=>{stop();openRef.current=false;generation.current++;setOpen(false);setMessages([]);};
  const toggle=(anchor?:HTMLElement)=>{if(openRef.current){if(canExit(anchor))close();return;}openRef.current=true;setOpen(true);};

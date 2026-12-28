@@ -222,10 +222,12 @@ export default function TestPage() {
   const [subscriptionPlansError,setSubscriptionPlansError]=useState('');
   const activeSubscription=Boolean(user?.subscriptionExpiresAt&&new Date(user.subscriptionExpiresAt).getTime()>Date.now());
   const subscriptionPurchase=useSubscriptionPurchase({
+    needsAccount:!user||Boolean(user.isGuest),
     surface:'web', openConfirmation:url=>window.location.assign(url),
     onSucceeded:async()=>{const me=await api.getMe();setUser(me.user);}
   });
   const creditPurchase=useCreditPurchase({
+    needsAccount:!user||Boolean(user.isGuest),
     surface:'web',
     openConfirmation:url=>window.location.assign(url),
     onSucceeded:async()=>{const me=await api.getMe();setUser(me.user);}
@@ -661,9 +663,7 @@ export default function TestPage() {
         const progress=completionProgress(tasks,task,timeZone,new Date(),++completionSequence.current);
         if(progress)setCompletionQueue(queue=>[...queue,progress]);
         const eligibleFocusBonus=!!focusId&&task.parentTaskId===focusId&&focusSession.phase==='running';
-        void api.recordEfficiencyEvent({ delta: task.parentTaskId ? 1.2 : 4, bucket: 'task' })
-          .then(score=>{setUser(current=>current?{...current,...score}:current);if(eligibleFocusBonus)focusSession.awardAction(1.2,'subtask');})
-          .catch(()=>undefined);
+        if(eligibleFocusBonus)focusSession.awardAction(1.2,'subtask');
         await new Promise<void>(resolve=>window.setTimeout(resolve,360));
         if (focusId===task.id) setFocusId(null);
         if (subtaskFocusId===task.id) setSubtaskFocusId(null);
@@ -1203,7 +1203,7 @@ export default function TestPage() {
                 <span className="tp-credit-pack-label">{pack.name}</span>
                 <strong>{pack.creditsAmount.toLocaleString('ru-RU')}<small> ИИ-кредитов</small></strong>
                 <div className="tp-credit-pack-price">{pack.price.toLocaleString('ru-RU')} ₽</div>
-                <button type="button" disabled={!creditPurchaseAvailable||creditPurchase.creatingPackKey!==null}
+                <button type="button" disabled={(!!user&&!user.isGuest&&!creditPurchaseAvailable)||creditPurchase.creatingPackKey!==null}
                   onClick={()=>void creditPurchase.start(pack.key)}>
                   {creditPurchase.creatingPackKey===pack.key?'Создаём платёж…':creditPurchaseAvailable?'Купить':'Оплата недоступна'}
                 </button>
@@ -1225,7 +1225,7 @@ export default function TestPage() {
           subscriptionPlansError?<p className="tp-alert" role="alert">{subscriptionPlansError}</p>:
           <div className="tp-plans">{subscriptionPlans.map(plan=><div key={plan.key} className="tp-plan">
             <div className="tp-limit-plan-head"><div><small>{PLAN_BADGES[plan.key]}</small><strong>{plan.name}</strong></div><b>{plan.price.toLocaleString('ru-RU')} ₽/мес</b></div>
-            <ul className="tp-limit-features">{subscriptionPlanFeatures(plan).map(feature => <li key={feature} className={isWardrobeFeature(feature)?'tp-plan-wardrobe':undefined}><span><Check size={15} aria-hidden="true"/>{feature}</span>{isWardrobeFeature(feature)&&<button type="button" className="tp-plan-wardrobe-button" onClick={()=>{setCreditsOpen(false);wardrobe.show();}}>Показать образы</button>}</li>)}</ul><button className="tp-plan-buy" type="button" disabled={!subscriptionPurchaseAvailable||(activeSubscription&&user?.subscriptionPlan===plan.key)||subscriptionPurchase.creatingPlanKey!==null}
+            <ul className="tp-limit-features">{subscriptionPlanFeatures(plan).map(feature => <li key={feature} className={isWardrobeFeature(feature)?'tp-plan-wardrobe':undefined}><span><Check size={15} aria-hidden="true"/>{feature}</span>{isWardrobeFeature(feature)&&<button type="button" className="tp-plan-wardrobe-button" onClick={()=>{setCreditsOpen(false);wardrobe.show();}}>Показать образы</button>}</li>)}</ul><button className="tp-plan-buy" type="button" disabled={(!!user&&!user.isGuest&&!subscriptionPurchaseAvailable)||(activeSubscription&&user?.subscriptionPlan===plan.key)||subscriptionPurchase.creatingPlanKey!==null}
               onClick={()=>void subscriptionPurchase.start(plan.key)}>
               {subscriptionPurchase.creatingPlanKey===plan.key?'Создаём платёж…':activeSubscription?(user?.subscriptionPlan===plan.key?'Подписка активна':'Сменить тариф'):subscriptionPurchaseAvailable?'Купить':'Оплата недоступна'}
             </button>
