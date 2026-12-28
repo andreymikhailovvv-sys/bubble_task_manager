@@ -1,3 +1,4 @@
+import { telegramIntegrationsEnabled } from '../lib/telegram-integrations-enabled.js';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { Api, TelegramClient } from 'teleproto';
@@ -54,7 +55,7 @@ export function normalizeManualTelegramRequest(kind: unknown, username: unknown,
 }
 
 export function isManualTelegramSendingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.TELEGRAM_USER_CLIENT_ENABLED === 'true' && env.TELEGRAM_USER_SEND_ENABLED === 'true';
+  return telegramIntegrationsEnabled(env) && env.TELEGRAM_USER_CLIENT_ENABLED === 'true' && env.TELEGRAM_USER_SEND_ENABLED === 'true';
 }
 
 function assertSendEnabled() {

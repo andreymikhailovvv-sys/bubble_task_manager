@@ -1,3 +1,4 @@
+import { telegramIntegrationsEnabled } from '../lib/telegram-integrations-enabled.js';
 import { computeNextRecurringDueDate } from './task.service.js';
 import { grantTaskCompletionRewards } from './ai-request-rating.service.js';
 import { taskAttachmentService } from './task-attachment.service.js';
@@ -113,7 +114,7 @@ const listTaskIdsByChatId = new Map<string, string[]>();
 const pendingAiAttachmentByChatId = new Map<string, ChatAttachment>();
 const quickAiHistoryByChatId = new Map<string, ChatMessage[]>();
 
-const isEnabled = () => Boolean(BOT_TOKEN);
+const isEnabled = () => telegramIntegrationsEnabled() && Boolean(BOT_TOKEN);
 
 const escapeHtml = (value: string) => value
   .replace(/&/g, '&amp;')
@@ -435,7 +436,7 @@ const keyboardReplyMain = {
 };
 
 const telegramRequest = async <T>(method: string, payload: Record<string, unknown>): Promise<T | null> => {
-  if (!BOT_TOKEN) return null;
+  if (!isEnabled()) return null;
   const response = await telegramFetch(`${TELEGRAM_API}/bot${BOT_TOKEN}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1063,7 +1064,7 @@ const createTaskFromPromptAndNotify = async (
 };
 
 const loadTelegramAttachment = async (message: TelegramUpdate['message']): Promise<ChatAttachment | null> => {
-  if (!BOT_TOKEN || !message) return null;
+  if (!isEnabled() || !message) return null;
 
   const document = message.document;
   const voice = message.voice;
@@ -2011,7 +2012,7 @@ type AdminBroadcastImage = {
 };
 
 const sendAdminBroadcastPhoto = async (chatId: string, image: AdminBroadcastImage, caption?: string) => {
-  if (!BOT_TOKEN) return false;
+  if (!isEnabled()) return false;
   const bytes = Buffer.from(image.contentBase64, 'base64');
   const form = new FormData();
   form.append('chat_id', chatId);
@@ -2127,6 +2128,7 @@ export const telegramService = {
     return isTelegramWebhookSecretValid(WEBHOOK_SECRET, headers['x-telegram-bot-api-secret-token']);
   },
   async processWebhookUpdate(update: TelegramUpdate) {
+    if (!isEnabled()) return;
     try {
       console.info(`[Telegram] processing update hasMessage=${Boolean(update.message)} hasCallback=${Boolean(update.callback_query)}`);
       if (update.callback_query) {
@@ -2177,7 +2179,7 @@ export const telegramService = {
           await prisma.task.updateMany({where:{id:reminder.id,dueDate:reminder.dueDate,isRecurring:true,status:{not:'DONE'}},data:next?{dueDate:next,telegramNotifiedAt:null}:{status:'DONE',telegramNotifiedAt:null}});
         }catch(error){console.warn('[Reminder] invalid recurrence',reminder.id,error);}
       };
-      if (!BOT_TOKEN || !reminder.user.telegramChatId) {await advance();continue;}
+      if (!isEnabled() || !reminder.user.telegramChatId) {await advance();continue;}
       if(reminder.telegramNotifiedAt){if(now.getTime()-reminder.telegramNotifiedAt.getTime()>120000)await advance();continue;}
       // Atomic claim prevents two active scheduler replicas from sending twice.
       const claimed = await prisma.task.updateMany({
@@ -2318,7 +2320,7 @@ export const telegramService = {
         // Only hydrate task/subtask details when a Telegram message can actually
         // be sent. The old path queried Task once for every eligible overdue
         // recipient, even without a bot, recipient chat or pending delivery.
-        if (isShining && !recipient.telegramNotifiedAt && BOT_TOKEN && recipient.telegramChatId) {
+        if (isShining && !recipient.telegramNotifiedAt && isEnabled() && recipient.telegramChatId) {
           const text = await getTaskNotificationText(task.id, recipient.userId);
           if (text) {
             const keyboard = sharedRoot && recipient.userId !== task.userId
@@ -2416,7 +2418,7 @@ export const telegramService = {
         if (!(typeof error === 'object' && error !== null &&
           'code' in error && error.code === 'P2002')) throw error;
       });
-      if (BOT_TOKEN && chatId) {
+      if (isEnabled() && chatId) {
         await sendMessage(chatId, reminderText, keyboardHabitReminder(habit.id));
       }
       await prisma.habit.update({
@@ -2429,7 +2431,7 @@ export const telegramService = {
     }
   },
   async notifyMonitoringTaskReply(input: { taskId: string; userId: string; taskTitle: string; answer: string; kind: 'overdue' | 'trigger' | 'subtask_completed' | 'monitoring_intro'; monitoringEnabled?: boolean }): Promise<boolean> {
-    if (!BOT_TOKEN) return false;
+    if (!isEnabled()) return false;
     const owner = await prisma.user.findUnique({
       where: { id: input.userId }, select: { telegramChatId: true }
     });
@@ -2446,14 +2448,14 @@ export const telegramService = {
     );
   },
   async notifyOverdueTaskAiMessage(input: { taskId: string; userId: string; aiMessage: string; creditsSpentMilli?: number }) {
-    if (!BOT_TOKEN) return;
+    if (!isEnabled()) return;
     if (!input.aiMessage.trim()) return;
     await sendOverdueTaskNotification(input.taskId, input.userId, input.aiMessage, input.creditsSpentMilli);
   },
   async notifyTelegramAiTaskProposal(input: {
     userId: string; proposalId: string; policyId: string; pending: boolean; text: string
   }): Promise<boolean> {
-    if (!BOT_TOKEN || !input.text.trim()) return false;
+    if (!isEnabled() || !input.text.trim()) return false;
     const owner = await prisma.user.findUnique({
       where: { id: input.userId }, select: { telegramChatId: true }
     });
@@ -2463,7 +2465,7 @@ export const telegramService = {
       telegramAssistantProposalKeyboard(input.proposalId, input.policyId, input.pending));
   },
   async notifyDailyAiCheckup(input: { userId: string; text: string; proposalId?: string | null }) {
-    if (!BOT_TOKEN || !input.text.trim()) return;
+    if (!isEnabled() || !input.text.trim()) return;
     const user = await prisma.user.findUnique({
       where: { id: input.userId }, select: { telegramChatId: true }
     });

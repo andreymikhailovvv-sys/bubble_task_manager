@@ -1,3 +1,4 @@
+import { telegramIntegrationsEnabled } from '../lib/telegram-integrations-enabled.js';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { Api, TelegramClient } from 'teleproto';
@@ -132,7 +133,7 @@ async function withDistributedTelegramRead<T>(userId: string, kind: 'list' | 'hi
 export type TelegramPrivateDialog = { id: string; name: string; username: string | null };
 
 export function isTelegramUserReadEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.TELEGRAM_USER_CLIENT_ENABLED === 'true' && env.TELEGRAM_USER_READ_ENABLED === 'true';
+  return telegramIntegrationsEnabled(env) && env.TELEGRAM_USER_CLIENT_ENABLED === 'true' && env.TELEGRAM_USER_READ_ENABLED === 'true';
 }
 
 /** Prevent admin-password-only access to another user's personal Telegram history. */
