@@ -1,3 +1,5 @@
+import { scheduleWorkspaceBoundary } from './workspaceChanges';
+import { loadTelegramFeature } from './telegramFeature';
 import type {PlannerGoal,PlannerGoalInput} from './types';
 export type SubscriptionWindow = { capMilli: number; remainingMilli: number; remainingPercent: number; resetsAt: string; usedMilli?: number; reservedMilli?: number; ownRemainingMilli?: number; settledRemainingPercent?: number };
 import type { AiChatModel, ChatAttachmentPayload, ChatMessage, ChatMode, GeneratedDocument, Habit, Sphere, Task, TaskAttachment, TaskComment, WebCitation, WebSource, TelegramInlineSendDraft, TelegramReadDraft, TelegramReadApproval } from './types';
@@ -90,7 +92,14 @@ function resolveUserTimeZone(): string {
   return DEFAULT_TIMEZONE;
 }
 
+const sharedReads=new Map<string,Promise<unknown>>();
+function sharedRead<T>(url:string,options?:RequestInit):Promise<T>{
+  const previous=sharedReads.get(url);if(previous)return previous as Promise<T>;
+  const next=request<T>(url,options).finally(()=>{if(sharedReads.get(url)===next)sharedReads.delete(url);});
+  sharedReads.set(url,next);return next;
+}
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  if(options?.method&&options.method!=='GET'&&url.startsWith('/api/auth/'))sharedReads.clear();
   const response = await fetch(url, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -674,9 +683,9 @@ export type MascotWardrobeState = { userId:string; rank:number; expiresAt:string
 export const api = {
   getAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)),
   applyAssistantSettingsProposal: (id:string) => request<AssistantSettingsProposal>('/api/assistant-settings-proposals/'+encodeURIComponent(id)+'/apply',{method:'POST'}),
-  getTaskCompletionRewards:()=>request<{userId:string;rewards:{id:string;scope:'daily'|'all';bonus:number}[];habitCompletions?:{id:string;habitId:string;title:string;completedAt:string;automatic:boolean}[]}>('/api/planner/task-completion-rewards'),
-  getPlannerStrike: () => request<import('./strikeMode').StrikeStatus>('/api/planner/strike'),
-  getPlannerAchievements: () => request<import('./achievementChanges').AchievementProgress>('/api/planner/achievements'),
+  getTaskCompletionRewards:()=>sharedRead<{userId:string;rewards:{id:string;scope:'daily'|'all';bonus:number}[];habitCompletions?:{id:string;habitId:string;title:string;completedAt:string;automatic:boolean}[]}>('/api/planner/task-completion-rewards'),
+  getPlannerStrike: () => sharedRead<import('./strikeMode').StrikeStatus>('/api/planner/strike'),
+  getPlannerAchievements: () => sharedRead<import('./achievementChanges').AchievementProgress>('/api/planner/achievements'),
   recordAchievementFocus: (sessionId:string,action:'start'|'tick'|'stop') => request<{accepted:boolean}>('/api/planner/achievements/focus',{method:'POST',body:JSON.stringify({sessionId,action})}),
   getMascotWardrobe: () => request<MascotWardrobeState>('/api/mascot-wardrobe'),
   equipMascotSkin: (variant:MascotVariant,skinId:string,accessories?:string[]) => request<MascotWardrobeState>('/api/mascot-wardrobe',{method:'PUT',body:JSON.stringify({variant,skinId,accessories})}),
@@ -851,7 +860,7 @@ export const api = {
   acceptWorkInvitation: (token: string) => request<{ organizationId: string }>(`/api/business/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body: JSON.stringify({}) }),
   getAuthProviders: () => request<{yandex:boolean;vk:boolean}>('/api/auth/providers'),
   startExternalAuth: (provider:'yandex'|'vk',link:boolean) => request<{url:string}>('/api/auth/'+provider+'/start',{method:'POST',body:JSON.stringify({link,consentAccepted:true})}),
-  getMe: () => request<{ user: CurrentUser }>('/api/auth/me', { cache: 'no-store' }),
+  getMe: () => sharedRead<{ user: CurrentUser }>('/api/auth/me', { cache: 'no-store' }).then(result=>{scheduleWorkspaceBoundary(result.user);return result;}),
   getAiChatProjects: <T>() => request<{ projects: T[] | null }>('/api/ai-chat/projects'),
   getAiChatThreadMessages: (projectId: string, chatId: string) => request<{ messages: ChatMessage[]; projectsOutline: import('./ai-chat-reconciliation').AiChatProjectOutline[] }>(`/api/ai-chat/projects/${encodeURIComponent(projectId)}/chats/${encodeURIComponent(chatId)}/messages`),
   getAiGeneratedDocumentDownloadUrl: (id: string) => `/api/ai-documents/${encodeURIComponent(id)}/download`,
@@ -923,7 +932,7 @@ export const api = {
   createSphere: (payload: Partial<Sphere>) => request<Sphere>('/api/spheres', { method: 'POST', body: JSON.stringify(payload) }),
   updateSphere: (id: string, payload: Partial<Sphere>) => request<Sphere>(`/api/spheres/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteSphere: (id: string) => request<{ ok: true }>(`/api/spheres/${id}`, { method: 'DELETE' }),
-  getGoals:()=>request<PlannerGoal[]>('/api/goals'),
+  getGoals:()=>sharedRead<PlannerGoal[]>('/api/goals'),
   createGoal:(payload:PlannerGoalInput)=>request<PlannerGoal>('/api/goals',{method:'POST',body:JSON.stringify(payload)}),
   updateGoal:(id:string,payload:PlannerGoalInput)=>request<PlannerGoal>('/api/goals/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)}),
   deleteGoal:(id:string)=>request<{ok:boolean}>('/api/goals/'+encodeURIComponent(id),{method:'DELETE'}),
@@ -1163,7 +1172,7 @@ export const api = {
   rejectAiTaskProposal: (id: string) => request<import('./types').AiTaskProposal>(`/api/ai/task-proposals/${encodeURIComponent(id)}/reject`, { method: 'POST', body: '{}' }),
   aiTaskProposalPreference: () => request<{ autoApply: boolean }>('/api/ai/task-proposals/preferences'),
   setAiTaskProposalPreference: (autoApply: boolean) => request<{ autoApply: boolean }>('/api/ai/task-proposals/preferences', { method: 'PATCH', body: JSON.stringify({ autoApply }) }),
-  telegramAssistantInbox: () => request<TelegramAiAssistantInbox>('/api/telegram-user-client/assistant/inbox'),
+  telegramAssistantInbox: async () => { if(!await loadTelegramFeature())throw new Error('Интеграции Telegram временно отключены.');return request<TelegramAiAssistantInbox>('/api/telegram-user-client/assistant/inbox'); },
   telegramAssistantSendSuggestedReply: (eventId: string, text: string) =>
     request<{ status: 'SENT' | 'FAILED' | 'UNKNOWN'; ok: boolean }>(`/api/telegram-user-client/assistant/inbox/${encodeURIComponent(eventId)}/send-reply`, {
       method: 'POST', body: JSON.stringify({ text })
