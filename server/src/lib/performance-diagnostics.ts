@@ -56,6 +56,7 @@ export function percentileUpperBoundMs(stats: Measurements, percentile: number):
 const http = new Map<string, Measurements>();
 const jobs = new Map<string, Measurements>();
 const database = new Map<string, Measurements>();
+const unclassifiedDatabase = new Map<string, Measurements>();
 let httpTotal = 0;
 let dbTotal = 0;
 
@@ -83,7 +84,7 @@ export function safePerformanceRoute(req: Pick<Request, 'originalUrl' | 'route'>
 }
 
 export const performanceHttpMiddleware: RequestHandler = (req, res, next) => {
-  if (!performanceDiagnosticsEnabled) { next(); return; }
+  if (!performanceDiagnosticsEnabled || req.path === '/api/workspace/events' || req.path === '/api/workspace/changes') { next(); return; }
   const started = performance.now();
   let recorded = false;
   const finish = () => {
@@ -121,12 +122,21 @@ export async function measureBackground<T>(name: string, work: () => Promise<T>)
  * logs. Keep only the SQL verb + schema table identifier + numeric duration.
  * Query event duration excludes application-side waiting and client rendering.
  */
+// Identify fixed SQL shapes without logging SQL literals, arguments, or full identifiers.
+export function classifyDatabaseQuery(query:string): {name:string;detail:string|null} {
+  const sql=query.trimStart();
+  const verb=/^(SELECT|INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|SET|SHOW|WITH|EXPLAIN|VALUES|TRUNCATE|CREATE|ALTER|DROP)\b/i.exec(sql)?.[1]?.toUpperCase() ?? 'OTHER';
+  const table=/\b(?:FROM|INTO|UPDATE|JOIN)\s+(?:"[A-Za-z_][\w]*"\.)?"?([A-Za-z_][\w]*)"?/i.exec(sql)?.[1] ?? 'unknown';
+  const control=['BEGIN','COMMIT','ROLLBACK','SAVEPOINT','RELEASE','SET','SHOW'].includes(verb);
+  const shape=control?'transaction_control':/\bpg_(?:try_)?advisory_(?:xact_)?lock\b/i.test(sql)?'advisory_lock':/\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b/i.test(sql)?'row_lock':verb==='WITH'?'cte':/^SELECT\s+1\b/i.test(sql)?'connection_probe':verb==='OTHER'?'unrecognized_verb':table==='unknown'?'no_table':'table_query';
+  return {name:verb+':'+(control?'control':table.slice(0,48)),detail:control||shape!=='table_query'?verb+':'+shape:null};
+}
 export function recordDatabaseQuery(query: string, durationMs: number): void {
   if (!performanceDiagnosticsEnabled) return;
   dbTotal += 1;
-  const verb = /^(SELECT|INSERT|UPDATE|DELETE)\b/i.exec(query.trimStart())?.[1]?.toUpperCase() ?? 'OTHER';
-  const table = /\b(?:FROM|INTO|UPDATE|JOIN)\s+(?:"[A-Za-z_][\w]*"\.)?"?([A-Za-z_][\w]*)"?/i.exec(query)?.[1] ?? 'unknown';
-  measure(database, verb + ':' + table.slice(0, 48), durationMs, SLOW_DB_MS, false);
+  const {name,detail}=classifyDatabaseQuery(query);
+  measure(database,name,durationMs,SLOW_DB_MS,false);
+  if(detail) measure(unclassifiedDatabase,detail,durationMs,SLOW_DB_MS,false);
 }
 
 function snapshot(map: Map<string, Measurements>, limit: number): Array<Record<string, unknown>> {
@@ -187,7 +197,8 @@ export function startPerformanceDiagnostics(): void {
       httpCount: httpTotal, dbQueryCount: dbTotal,
       httpTop: snapshot(http, 12),
       workerTop: snapshot(jobs, 20),
-      databaseTop: snapshot(database, 12)
+      databaseTop: snapshot(database, 12),
+      databaseUnclassified: snapshot(unclassifiedDatabase, 20)
     };
     if (cpuOneCorePct >= 75 || delayMaxMs >= 200) console.warn('[PerfDiag] snapshot', JSON.stringify(report));
     else console.info('[PerfDiag] snapshot', JSON.stringify(report));
@@ -197,6 +208,7 @@ export function startPerformanceDiagnostics(): void {
     http.clear();
     jobs.clear();
     database.clear();
+    unclassifiedDatabase.clear();
   }, WINDOW_MS);
   interval.unref();
 }

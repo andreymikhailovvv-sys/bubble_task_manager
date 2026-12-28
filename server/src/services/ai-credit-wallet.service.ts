@@ -1,3 +1,4 @@
+import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 import crypto from 'node:crypto';
 import { getSubscriptionWindowLimits } from './subscription-window-limits.service.js';
 import { recordAiCreditCharge } from './ai-usage-metering.service.js';
@@ -322,7 +323,7 @@ async function finalizeAiCreditReservation(
   if (!Number.isSafeInteger(requestedChargeMilli) || requestedChargeMilli < 0) {
     throw new TypeError('requestedChargeMilli must be a non-negative safe integer');
   }
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const row = await selectWalletForUpdate(tx, reservation.userId);
     if (!row) throw new Error('User not found');
     const wallet = await refreshLockedWallet(tx, row, currentAiCreditsPeriod());
@@ -401,6 +402,8 @@ async function finalizeAiCreditReservation(
     });
     return { applied: true, chargedMilli, refundedMilli, expiredIncludedMilli, totalAfterMilli: getTotalAiCreditsMilli(next) };
   });
+  if (result.applied) publishWorkspaceChange(reservation.userId);
+  return result;
 }
 
 export async function refundAiCreditReservation(reservation: AiCreditReservation, db: WalletDatabase = prisma) {

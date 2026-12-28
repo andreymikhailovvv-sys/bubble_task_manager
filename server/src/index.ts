@@ -1,3 +1,4 @@
+import { workspaceEvents, workspaceChanges, workspaceMutationMiddleware } from './lib/workspace-changes.js';
 import { telegramIntegrationsEnabled } from './lib/telegram-integrations-enabled.js';
 import { marketingRedirect } from './services/marketing-links.service.js';
 import { plannerDataLimitError } from './lib/planner-data-limits.js';
@@ -106,10 +107,12 @@ if (authMailIssues.length) {
 }
 // Dedicated public navigation route, independent of auth and SPA routing.
 app.get('/r/:slug', marketingRedirect);
-app.use(authSession);
-app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(req,res,next)):next());
-// Public feature capability, no credentials or user information.
 app.get('/api/features', (_req, res) => res.json({ telegramIntegrations: telegramIntegrationsEnabled() }));
+app.use(authSession);
+app.get('/api/workspace/events', requireAuth, workspaceEvents);
+app.get('/api/workspace/changes', requireAuth, workspaceChanges);
+app.use(workspaceMutationMiddleware);
+app.use((req,res,next)=>isUploadRequest(req)?requireAuth(req,res,()=>uploadJson(req,res,next)):next());
 app.use('/api', (req, res, next) => {
   if (telegramIntegrationsEnabled()) { next(); return; }
   if (req.path === '/telegram/webhook' || req.path === '/telegram-relay') {

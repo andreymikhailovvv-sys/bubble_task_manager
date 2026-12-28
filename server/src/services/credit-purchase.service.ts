@@ -1,3 +1,4 @@
+import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 import { Prisma, type CreditPurchase } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { grantPurchasedCreditsMilliInTransaction } from './ai-credit-wallet.service.js';
@@ -59,5 +60,6 @@ export async function reconcileCreditPurchaseFromYooKassa(payment: YooKassaPayme
     return tx.creditPurchase.update({ where: { id: current.id }, data: { yookassaPaymentId: payment.id, status: 'succeeded', providerStatus: 'succeeded', providerCheckedAt: new Date(), creditedAt: new Date() } });
   });
   if (updated?.creditedAt && !purchase.creditedAt) console.info('[Payments] AI credits purchased', { purchaseId: updated.id, userId: updated.userId, packKey: updated.creditPackKey, creditsMilli: updated.creditsMilli });
+  if (updated?.creditedAt && !purchase.creditedAt) publishWorkspaceChange(updated.userId);
   return { outcome: 'succeeded', purchase: updated };
 }

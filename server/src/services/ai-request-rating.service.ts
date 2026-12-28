@@ -1,3 +1,4 @@
+import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 import { taskAccessWhere } from '../lib/task-access.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
@@ -16,7 +17,7 @@ export async function grantRatingOnce(userId:string,requestKey:string,bonus:numb
   if (!requestKey || requestKey.length > 190) throw new TypeError('Invalid AI rating request key');
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      return await prisma.$transaction(async tx => {
+      const granted = await prisma.$transaction(async tx => {
         const existing = await tx.aiRequestRatingGrant.findUnique({
           where: { userId_requestKey: { userId, requestKey } }, select: { id: true }
         });
@@ -44,6 +45,8 @@ export async function grantRatingOnce(userId:string,requestKey:string,bonus:numb
         } });
         return true;
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      if (granted) publishWorkspaceChange(userId);
+      return granted;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002') return false;
