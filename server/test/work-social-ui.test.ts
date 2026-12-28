@@ -137,7 +137,7 @@ test('birthday image upload, white guess cards and social folder nesting remain 
  const [renderer,fields,editor,storage]=await Promise.all([read('lib/workSocialVisual.ts'),read('WorkSocialPhotoFields.tsx'),read('WorkSocialVisualEditor.tsx'),readFile(new URL('../src/lib/work-social-s3.ts',import.meta.url),'utf8')]);
  assert.match(renderer,/ctx\.fillStyle='#FFFFFF';ctx\.fill\(\);ctx\.strokeStyle='rgba\(224,239,250/);
  assert.match(renderer,/layout\.lines\.forEach\(\(line,lineIndex\)=>ctx\.fillText/);
- assert.match(fields,/space-birthday-v1'\?'ФИО'/);
+ assert.doesNotMatch(fields,/'ФИО'/);assert.match(fields,/aria-label="Заголовок под фото"[^>]*maxLength=\{120\}/);
  assert.match(editor,/if\(!dirty&&\(!open\|\|post\.visual\)\)/);
  assert.match(storage,/parentId:socialRootFolderId|parentId,name:socialFolderName/);
  assert.match(storage,/create:\{id:parentId,organizationId,name:'Социальные сети'\}/);
@@ -187,4 +187,15 @@ test('continuation editor uses the shared card patcher and universal exposes bot
  assert.match(editor,/patchCard\(\{caption:e\.target\.value/);
  assert.match(editor,/Заголовок над фото/);
  assert.match(editor,/Подзаголовок под фото/);
+});
+
+test('all bounded visual text controls display their character count',async()=>{
+ for(const file of ['WorkSocialVisualEditor.tsx','WorkSocialPhotoFields.tsx','WorkSocialBrandingFields.tsx']){
+  const source=await readFile(new URL('../../client/src/'+file,import.meta.url),'utf8');
+  for(const match of source.matchAll(/<(?:input|textarea)\b[^\n]*?\/>/g)){
+   const control=match[0];if(!/maxLength=\{\d+\}/.test(control))continue;
+   const after=source.slice(match.index!+control.length);
+   assert.match(after,/^<small>/,file+': '+control);
+  }
+ }
 });

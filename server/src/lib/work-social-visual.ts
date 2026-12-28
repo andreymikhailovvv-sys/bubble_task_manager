@@ -149,7 +149,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:QUESTION_TEMPLATE,question,slides,...common,...(v.photo?{photo:v.photo,...(crop?{crop}:{})}:{})};
  }
  if(v.template===UNIVERSAL_TEMPLATE){
-  const title=field('title',120),caption=field('caption',300);
+  const title=field('title',65),caption=field('caption',120);
   const crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
   if((v.photo!==undefined&&!isSocialPhoto(v.photo))||title===null||caption===null||(!caption&&!v.photo&&!title)||crop===null)return null;
   return {template:UNIVERSAL_TEMPLATE,...extra,...(v.photo?{photo:v.photo}:{}),title,caption,...common,...(crop?{crop}:{})};
@@ -213,7 +213,7 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:GUESS_TEMPLATE,photo:v.photo,question,options,...common,...(typeof v.ripple==='boolean'?{ripple}:{}),...(crop?{crop}:{})};
  }
  if(v.template===PASSPORT_TEMPLATE||v.template===BIRTHDAY_TEMPLATE){
-  const title=field('title',90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
+  const title=field('title',v.template===BIRTHDAY_TEMPLATE?120:90,true),crop=v.crop===undefined?undefined:parseSocialPhotoCrop(v.crop);
   if(title===null||crop===null||!isSocialPhoto(v.photo)||!Array.isArray(v.items)||(v.template!==BIRTHDAY_TEMPLATE&&v.items.length<3)||v.items.length>6||!Array.isArray(v.facts)||(v.template!==BIRTHDAY_TEMPLATE&&v.facts.length<1)||v.facts.length>3)return null;
   const items:SpacePassportVisual['items']=[];
   const validText=(value:unknown,max:number):value is string=>typeof value==='string'&&value.length<=max&&!!value.trim()&&!/[\r\n\t]/.test(value);

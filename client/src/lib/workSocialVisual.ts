@@ -82,11 +82,11 @@ export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  if(v.logoMode!==undefined&&v.logoMode!=='custom'&&v.logoMode!=='none'||v.logoMode==='custom'&&(!v.logo||!isVisualLogo(v.logo))||v.logoMode==='none'&&!!v.logo||v.logoScale!==undefined&&!isVisualLogoScale(v.logoScale)||v.logo!==undefined&&!isVisualLogo(v.logo)||!field(v.brand,60)||(v.season!==undefined&&v.season!=='normal'&&v.season!=='winter'))return false;
  if('cards' in v&&v.cards&&(v.cards.length>19||!v.cards.every(c=>field(c.caption,300,!c.photo)&&validPhotoCrop(c.crop)&&(c.photo===undefined||isVisualPhoto(c.photo)))))return false;
  if(v.template==='space-question-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.question,180,true)&&v.slides.length>=1&&v.slides.length<=19&&v.slides.every(s=>guessIcons.some(k=>k.id===s.icon)&&field(s.text,300,true));
- if(v.template==='space-universal-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.title,120)&&field(v.caption,300,!v.photo&&!v.title.trim());
+ if(v.template==='space-universal-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.title,65)&&field(v.caption,120,!v.photo&&!v.title.trim());
  if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
  if(v.template==='space-guess-v1')return (v.ripple===undefined||typeof v.ripple==='boolean')&&validPhotoCrop(v.crop,7)&&isVisualPhoto(v.photo)&&field(v.question,90,true)&&v.options.length===3&&v.options.every(o=>guessIcons.some(k=>k.id===o.icon)&&field(o.label,48,true));
- if(v.template==='space-birthday-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
+ if(v.template==='space-birthday-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,120,true)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
  if(v.template==='space-passport-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&(allowLegacyPassport||v.items.length>=3)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length>=1&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
  if(v.template==='space-archive-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,90,true)&&field(v.year,16,true)&&field(v.description,300,true)&&v.callouts.length<=3&&v.callouts.every(c=>field(c.text,90,true)&&[c.x,c.y,c.targetX,c.targetY].every(n=>Number.isFinite(n)&&n>=0&&n<=1));
  if(v.template==='space-details-v1')return field(v.title??'',90)&&validPhotoCrop(v.crop)&&(v.markerStyle===undefined||v.markerStyle==='dark'||v.markerStyle==='light')&&isVisualPhoto(v.photo)&&v.details.length>=1&&v.details.length<=5&&v.details.every(d=>Number.isFinite(d.x)&&Number.isFinite(d.y)&&d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&((d.markerX===undefined&&d.markerY===undefined)||[d.markerX,d.markerY].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1))&&field(d.name,60,true)&&field(d.caption,90));
@@ -649,19 +649,18 @@ function renderHeadlineCover(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual
  if(universal){ctx.fillStyle='#162638';ctx.fillRect(0,0,1080,1080);ctx.fillStyle='#A8BDCF';ctx.fillRect(68,965,944,1);ctx.textAlign='left';ctx.textBaseline='alphabetic';fit(ctx,v.brand.trim(),804,28,500);ctx.fillText(v.brand.trim(),68,1010,804);}
  const subtitle=universal?v.caption.trim():'';
  const heading=v.title.trim()||(universal?'':'Имя именинника');
- const titleFrame={x:80,y:170,width:920,height:universal?170:150};
- const photoTop=titleFrame.y+titleFrame.height+16;
- const photoBottom=subtitle?730:940;
- const frame={x:80,y:photoTop,width:920,height:photoBottom-photoTop};
+ const titleFrame=universal?{x:80,y:8,width:renderOptions.get(ctx)?.headerWidth??920,height:164}:{x:80,y:758,width:920,height:182};
+ const frame={x:80,y:174,width:920,height:universal&&!subtitle?766:566};
+ const titleSize=heading?sharedText(ctx,[heading],titleFrame.width,titleFrame.height,universal?96:88,700):96;
  region(ctx,'title',titleFrame.x,titleFrame.y,titleFrame.width,titleFrame.height);
  ctx.fillStyle='#FFFFFF';ctx.textAlign=universal?'left':'center';
- if(heading)centeredText(ctx,heading,universal?titleFrame.x:540,titleFrame.y,titleFrame.width,titleFrame.height,universal?72:80,700);
+ if(heading)centeredText(ctx,heading,universal?titleFrame.x:540,titleFrame.y,titleFrame.width,titleFrame.height,titleSize,700);
  region(ctx,'photo',frame.x,frame.y,frame.width,frame.height,!!images.photo);
  if(images.photo)drawPhoto(ctx,images.photo,frame,v.crop);
  if(universal){
-  const captionFrame={x:80,y:750,width:920,height:190};
+  const captionFrame={x:80,y:758,width:920,height:182};
   region(ctx,'caption',captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,!!subtitle);
-  if(subtitle){ctx.fillStyle='#FFFFFF';ctx.textAlign='left';centeredText(ctx,subtitle,captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,48,600);}
+  if(subtitle){ctx.fillStyle='#FFFFFF';ctx.textAlign='left';centeredText(ctx,subtitle,captionFrame.x,captionFrame.y,captionFrame.width,captionFrame.height,Math.min(64,Math.max(8,titleSize-4)),600);}
  }
 }
 function comparisonPage(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{template:'space-then-now-v1'}>,images:VisualImages,page:number){
@@ -696,20 +695,19 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  else if(v.template==='space-question-v1'){
   const ctx=photoBase(canvas,questionTemplate.rubric,v.brand);
   const total=v.slides.length+1,index=Math.max(0,Math.min(page,total-1));
-  ctx.textAlign='center';ctx.fillStyle='#A8D9EE';ctx.font='700 30px '+visualFontFamily(ctx);
-  ctx.fillText((index+1)+'/'+total,540,893);
+  ctx.textAlign='center';
   const slide=v.slides[index-1];
-  const answerFrame={x:80,y:224,width:920,height:632},paddingY=seriesTextPaddingY(false);
+  const answerFrame={x:80,y:224,width:920,height:716},paddingY=seriesTextPaddingY(false);
   const answerTextFrame={y:answerFrame.y+paddingY,height:answerFrame.height-2*paddingY};
   const commonAnswerSize=v.slides.reduce((size,s)=>Math.min(size,sharedText(ctx,[s.text||'Текст ответа'],seriesTextWidth,answerTextFrame.height,56,600)),56);
   if(!slide){
-   if(!images.photo)region(ctx,'photo',80,174,920,690,false);
+   if(!images.photo)region(ctx,'photo',80,174,920,766,false);
    if(images.photo){
-    region(ctx,'photo',80,174,920,690);drawPhoto(ctx,images.photo,{x:80,y:174,width:920,height:690},v.crop);
-    rounded(ctx,80,174,920,690);ctx.fillStyle='rgba(5,15,34,.65)';ctx.fill();
+    region(ctx,'photo',80,174,920,766);drawPhoto(ctx,images.photo,{x:80,y:174,width:920,height:766},v.crop);
+    rounded(ctx,80,174,920,766);ctx.fillStyle='rgba(5,15,34,.65)';ctx.fill();
    }
-   region(ctx,'question',120,180,840,660);ctx.fillStyle='#FFFFFF';
-   centeredText(ctx,v.question||'Ваш вопрос?',540,180,840,660,88,700);
+   region(ctx,'question',120,180,840,740);ctx.fillStyle='#FFFFFF';
+   centeredText(ctx,v.question||'Ваш вопрос?',540,180,840,740,88,700);
   }else{
    card(ctx,answerFrame.x,answerFrame.y,answerFrame.width,answerFrame.height);
    const textFrame=answerTextFrame;region(ctx,'caption',answerFrame.x,answerFrame.y,answerFrame.width,answerFrame.height);
@@ -723,7 +721,7 @@ export function renderSpaceVisual(canvas:HTMLCanvasElement,v:WorkSocialVisual,im
  else if(v.template==='space-archive-v1')renderArchive(canvas,v,images);
  else if(v.template==='space-guess-v1')renderGuess(canvas,v,images);
  else if(v.template==='space-passport-v1'||v.template==='space-birthday-v1')renderPassport(canvas,v,images);
- if(count>1&&v.template!=='space-question-v1'){
+ if(count>1){
   const ctx=canvas.getContext('2d');
   if(ctx){ctx.save();ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.font='700 28px '+visualFontFamily(ctx);ctx.fillStyle='#D3E5F5';ctx.fillText((page+1)+'/'+count,1000,1010);ctx.restore();}
  }
