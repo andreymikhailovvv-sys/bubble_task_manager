@@ -1,3 +1,4 @@
+import { listenWorkspaceChanges } from '../lib/workspaceChanges';
 import { useEffect,useState } from 'react';
 import { Check,Flame,Gift } from 'lucide-react';
 import { api } from '../lib/api';
@@ -10,8 +11,8 @@ export function RatingStrikeSummary({userId,score}:{userId:string;score:number})
  useEffect(()=>{
   let alive=true,busy=false;
   const refresh=async()=>{if(busy)return;busy=true;try{const next=await api.getPlannerStrike();if(alive&&next.userId===userId){setStatus(next);setFailed(false);}}catch{if(alive)setFailed(true);}finally{busy=false;}};
-  void refresh();const timer=window.setInterval(refresh,15000);window.addEventListener('focus',refresh);
-  return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);};
+  void refresh();const unsubscribe=listenWorkspaceChanges(()=>void refresh());
+  return()=>{alive=false;unsubscribe();};
  },[userId,score]);
  const current=status?.userId===userId?status:null;
  return <section className="rating-strike-summary" aria-label="Ударный режим">

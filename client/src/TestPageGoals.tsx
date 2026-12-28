@@ -1,3 +1,4 @@
+import { listenWorkspaceChanges } from './lib/workspaceChanges';
 import {useEffect,useRef,useState,type ReactNode,type FormEvent} from 'react';
 import {CalendarDays,Check,ChevronRight,CircleHelp,FileText,FolderKanban,ListChecks,Minus,Pencil,Plus,Settings2,Target,Trash2,X} from 'lucide-react';
 import {api} from './lib/api';
@@ -43,7 +44,7 @@ function GoalDialog({goal,tasks,spheres,timeZone,onClose,onSaved}:{goal?:Planner
 export function TestPageGoals({tasks,spheres,timeZone,clock,onChanged,renderTask,onNewTask}:Props){
  const [goals,setGoals]=useState<PlannerGoal[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null),[editor,setEditor]=useState<PlannerGoal|'new'|null>(null),[selected,setSelected]=useState<string|null>(null),[attachId,setAttachId]=useState(''),[amount,setAmount]=useState('1');
  const requestSeq=useRef(0);
- useEffect(()=>{let active=true;const load=async()=>{const seq=++requestSeq.current;try{const result=await api.getGoals();if(active&&seq===requestSeq.current){setGoals(result);setError('');}}catch(e){if(active&&seq===requestSeq.current)setError(errorText(e));}finally{if(active)setLoading(false);}};void load();const tick=window.setInterval(load,20000);return()=>{active=false;window.clearInterval(tick);};},[tasks]);
+ useEffect(()=>{let active=true;const load=async()=>{const seq=++requestSeq.current;try{const result=await api.getGoals();if(active&&seq===requestSeq.current){setGoals(result);setError('');}}catch(e){if(active&&seq===requestSeq.current)setError(errorText(e));}finally{if(active)setLoading(false);}};void load();const unsubscribe=listenWorkspaceChanges(()=>void load());return()=>{active=false;unsubscribe();};},[tasks]);
  const current=goals.find(g=>g.id===selected);
  const replace=(goal:PlannerGoal)=>{window.dispatchEvent(new Event('btm:goals-changed'));requestSeq.current++;setGoals(old=>old.some(g=>g.id===goal.id)?old.map(g=>g.id===goal.id?goal:g):[goal,...old]);};
  const run=async(id:string,fn:()=>Promise<unknown>)=>{if(busy)return;setBusy(id);setError('');try{await fn();}catch(e){setError(errorText(e));}finally{setBusy(null);}};
