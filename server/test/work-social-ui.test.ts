@@ -180,3 +180,11 @@ test('series navigation has a fixed pagination row independent of card actions',
  assert.match(branding,/Библиотека логотипов/);assert.match(branding,/logoMode:'custom'/);
  assert.match(branding,/Сделать основным/);assert.match(route,/logosFileId/);
 });
+
+test('continuation editor uses the shared card patcher and universal exposes both text fields',async()=>{
+ const editor=await readFile(new URL('../../client/src/WorkSocialVisualEditor.tsx',import.meta.url),'utf8');
+ assert.match(editor,/patchVisualCard\(value,page,change\)/);
+ assert.match(editor,/patchCard\(\{caption:e\.target\.value/);
+ assert.match(editor,/Заголовок над фото/);
+ assert.match(editor,/Подзаголовок под фото/);
+});

@@ -2,7 +2,7 @@ import {socialPngZip} from './lib/socialPngZip';
 import {useEffect,useRef,useState,type PointerEvent,type SyntheticEvent} from 'react';
 import {Image as ImageIcon,Download,Save,ExternalLink,Sun,Snowflake,Trash2,Settings2,Plus} from 'lucide-react';
 import {workSocialApi,type WorkSocialCard,type WorkSocialPost,type WorkSocialVisual,type WorkSocialFonts,type WorkSocialBranding} from './lib/api';
-import {visualSources,visualImagesReady,visualPageCount,emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensurePassportRows,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates,visualRegionAt,applyVisualBranding,type VisualRegion} from './lib/workSocialVisual';
+import {visualSources,visualImagesReady,visualPageCount,patchVisualCard,emptyVisual,renderSpaceVisual,validSpaceVisual,allVisualTemplates,ensurePassportRows,hasPhotoPayload,loadTemplateImages,detailsPhotoFrame,coveredPhotoRect,photoCoordinates,pointInPhotoFrame,detailMarkerPositions,addVisualDetail,archiveCalloutGeometry,archiveDragCoordinates,visualRegionAt,applyVisualBranding,type VisualRegion} from './lib/workSocialVisual';
 
 import {installVisualFonts,sameVisualFonts} from './lib/workSocialFonts';
 import WorkSocialBrandingFields from './WorkSocialBrandingFields';
@@ -120,7 +120,7 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
   changePage(Math.min(page,pages-2));
  };
  const currentCard=page>0&&(value.template==='space-universal-v1'||value.template==='space-birthday-v1'||value.template==='space-number-v1')?cards[page-1]:undefined;
- const patchCard=(change:Partial<WorkSocialCard>)=>{if(value.template==='space-universal-v1'||value.template==='space-birthday-v1')onChange({...value,cards:cards.map((c,i)=>i===page-1?{...c,...change}:c)});};
+ const patchCard=(change:Partial<WorkSocialCard>)=>{const next=patchVisualCard(value,page,change);if(next!==value)onChange(next);};
  const highlight=regions.find(r=>r.field===activeRegion);
 
  return <div className="work-social-visual-fields">
@@ -147,8 +147,9 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
    </>:<>{(()=>{const slide=value.slides[page-1];const update=(patch:Partial<typeof slide>)=>onChange({...value,slides:value.slides.map((s,i)=>i===page-1?{...s,...patch}:s)});return <>
     <label data-region="caption">Подпись<textarea rows={4} disabled={disabled} maxLength={300} value={slide.text} onChange={e=>update({text:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{slide.text.length}/300</small></label>
    </>;})()}</>:value.template==='space-universal-v1'?<>
-    <label data-region="title">Заголовок<input disabled={disabled} maxLength={120} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/><small>{value.title.length}/120</small></label>
+    <label data-region="title">Заголовок над фото<textarea disabled={disabled} rows={2} maxLength={120} value={value.title} onChange={e=>onChange({...value,title:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.title.length}/120</small></label>
     {optionalPhoto(value,0,patch=>onChange({...value,...patch}))}
+    <label data-region="caption">Подзаголовок под фото<textarea disabled={disabled} rows={3} maxLength={300} value={value.caption} onChange={e=>onChange({...value,caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.caption.length}/300</small></label>
    </>:value.template==='space-number-v1'?<>
     <label data-region="value">Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label data-region="unit">Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
