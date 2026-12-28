@@ -1,3 +1,4 @@
+import { useTelegramIntegrationsEnabled } from '../lib/telegramFeature';
 import { announcePlanikSend } from './PlanikSendGesture';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Loader2, Search, Send, X } from 'lucide-react';
@@ -9,7 +10,7 @@ import './TelegramInlineSendCard.css';
 type Props = { draft: TelegramInlineSendDraft };
 
 /** Always a client-side *proposal*. No message is sent without pressing Send. */
-export function TelegramInlineSendCard({ draft }: Props) {
+function EnabledTelegramInlineSendCard({ draft }: Props) {
   const [recipientId, setRecipientId] = useState<string | null>(draft.recipientId);
   const [recipientName, setRecipientName] = useState(draft.recipientName);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -170,4 +171,9 @@ export function TelegramInlineSendCard({ draft }: Props) {
       </button>
     </div>
   );
+}
+
+export function TelegramInlineSendCard(props:Props) {
+  const enabled=useTelegramIntegrationsEnabled();
+  return enabled?<EnabledTelegramInlineSendCard {...props}/>:null;
 }

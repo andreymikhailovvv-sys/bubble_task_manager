@@ -1,3 +1,4 @@
+import { useTelegramIntegrationsEnabled } from '../lib/telegramFeature';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot, CheckCircle2, ChevronDown, ChevronRight, KeyRound, Link2, Loader2, Mail, Send, Smartphone, X } from 'lucide-react';
@@ -12,6 +13,7 @@ const RUNNING = ['starting', 'qr', 'password_required', 'verifying_password'];
 type MenuPlacement = { left: number; top?: number; bottom?: number; width: number; maxHeight: number };
 
 export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null, onTourOpenAssistant, onFirstOpen, embedded = false }: Props) {
+  const telegramEnabled=useTelegramIntegrationsEnabled();
   const [open, setOpen] = useState(embedded);
   const [embeddedTarget,setEmbeddedTarget]=useState<HTMLDivElement|null>(null);
   const [expanded, setExpanded] = useState<Integration | null>(null);
@@ -108,13 +110,13 @@ export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null,
     if (open) void api.mailAccounts().then(data => setMailConnected(data.accounts.length > 0)).catch(() => {});
   }, [open, mailDialogOpen]);
   useEffect(() => {
-    if (open || dialogOpen) void refresh();
-  }, [open, dialogOpen, refresh]);
+    if (telegramEnabled && (open || dialogOpen)) void refresh();
+  }, [telegramEnabled, open, dialogOpen, refresh]);
   useEffect(() => {
-    if (!dialogOpen || !status || !RUNNING.includes(status.status)) return;
+    if (!telegramEnabled || !dialogOpen || !status || !RUNNING.includes(status.status)) return;
     const timer = window.setInterval(() => { void refresh(); }, 2200);
     return () => window.clearInterval(timer);
-  }, [dialogOpen, refresh, status?.status, status?.attemptId]);
+  }, [telegramEnabled, dialogOpen, refresh, status?.status, status?.attemptId]);
   useEffect(() => {
     if (!open && !dialogOpen) return;
     const onEscape = (e: KeyboardEvent) => {
@@ -182,7 +184,7 @@ export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null,
             onFocus={cancelClose}>
             <h3 className="mb-2 px-1 text-sm font-bold">Интеграции</h3>
             <p className="integration-menu__muted mb-3 px-1 text-xs">Подключайте сервисы к своему аккаунту Планировыча.</p>
-            {(['bot', 'android', 'messages', 'assistant', 'email'] as const).map(kind => {
+            {(['bot', 'android', 'messages', 'assistant', 'email'] as const).filter(kind=>telegramEnabled||kind==='android'||kind==='email').map(kind => {
               const isBot = kind === 'bot';
               const isAndroid = kind === 'android';
               const isAssistant = kind === 'assistant';
@@ -227,9 +229,9 @@ export function TelegramIntegrationsMenu({ onConnectBot, tourIntegration = null,
           </div>, embedded ? embeddedTarget! : document.body
         )}
       </div>
-      {assistantDialogOpen && <TelegramAiAssistantSettings onClose={() => setAssistantDialogOpen(false)}/>}
+      {telegramEnabled && assistantDialogOpen && <TelegramAiAssistantSettings onClose={() => setAssistantDialogOpen(false)}/>}
       {mailDialogOpen && <MailAssistantSettings onClose={() => setMailDialogOpen(false)}/>}
-      {dialogOpen && createPortal(
+      {telegramEnabled && dialogOpen && createPortal(
         <div className="telegram-integrations-modal fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm" onClick={closeModal}>
           <section role="dialog" aria-modal="true" aria-label="Подключить отправку в Telegram"
             className="telegram-integrations-modal__panel max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border p-5 shadow-2xl"

@@ -1,3 +1,4 @@
+import { useTelegramIntegrationsEnabled } from '../lib/telegramFeature';
 import { cloneElement, type ReactElement } from 'react';
 import { TestPageWindowPresence, useTestPageWindowExiting } from '../TestPageWindowPresence';
 import { announcePlanikSend } from './PlanikSendGesture';
@@ -21,6 +22,7 @@ const defaultNoteTitle = (text: string) => {
 type Props = { testPageMotion?:boolean; hideCreditCost?: boolean; text: string; compact?: boolean; initialNoteSphereId?: string | null };
 
 export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hideCreditCost = false, testPageMotion=false }: Props) {
+  const telegramEnabled=useTelegramIntegrationsEnabled();
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -101,7 +103,7 @@ export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hi
     return () => { cancelled = true; };
   }, [open, destination, initialNoteSphereId, groupsLoadAttempt]);
   useEffect(() => {
-    if (!job || (job.state !== 'QUEUED' && job.state !== 'PROCESSING')) return;
+    if (!telegramEnabled || !job || (job.state !== 'QUEUED' && job.state !== 'PROCESSING')) return;
     let active = true;
     let running = false;
     const check = async () => {
@@ -135,10 +137,10 @@ export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hi
     };
     const interval = window.setInterval(() => { void check(); }, 2500);
     return () => { active = false; window.clearInterval(interval); };
-  }, [job?.id, job?.state]);
+  }, [telegramEnabled,job?.id, job?.state]);
 
   const show = async () => {
-    if (busy || open) return;
+    if (!telegramEnabled || busy || open) return;
     setOpen(true);
     setDestination('telegram');
     setMode('recipients');
@@ -532,12 +534,12 @@ export function TelegramMessageQuickShare({ text, initialNoteSphereId = null, hi
         </button>
         {menuOpen ? <div role="menu" className="telegram-quick-share__platform-menu">
           <div className="telegram-quick-share__menu-caption">Переслать в</div>
-          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void show(); }}
+          {telegramEnabled && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void show(); }}
             className="telegram-quick-share__platform-item">
             <TelegramPlaneIcon size={17} />
             <span>Telegram</span>
             <ChevronRight size={15} className="opacity-55" />
-          </button>
+          </button>}
           <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); showNotes(); }}
             className="telegram-quick-share__platform-item">
             <StickyNote size={17} className="text-violet-400" />
