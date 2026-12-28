@@ -233,10 +233,10 @@ test('PNG logo is a bounded snapshot and kept out of weekly metadata',()=>{
   assert.deepEqual(parseSocialPhotoCrop({zoom:7,x:.5,y:.5},7),v.crop);
  });
 
-test('birthday rubric mirrors the passport schema and keeps three characteristics',()=>{
+test('birthday supports a simple cover and preserves legacy characteristics',()=>{
  const draft=emptyVisual('space-birthday-v1','Космос');
  if(draft.template!=='space-birthday-v1')throw Error('wrong template');
- assert.equal(draft.items.length,3);
+ assert.equal(draft.items.length,0);assert.equal(draft.facts.length,0);
  assert.equal(templateForRubric('День рождения')?.id,'space-birthday-v1');
  assert.equal(socialTemplateFor('День рождения'),'space-birthday-v1');
  const visual={...draft,photo:jpeg,title:'Юбиляр',items:[{icon:'calendar' as const,label:'Дата',value:'1961'},{icon:'star' as const,label:'Возраст',value:'65 лет'},{icon:'info' as const,label:'Факт',value:'Годовщина'}],facts:['Историческая дата']};
@@ -324,7 +324,7 @@ test('comparison generates four pages with independent captions and conclusions'
  }
 });
 
-test('universal heading is above the image, text-only pages omit it, question overlays the photo',()=>{
+test('universal and question headings overlay the photo, continuation omits the heading',()=>{
  const events:string[]=[],positions=new Map<string,number>();
  const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:(s:string)=>({width:s.length*10}),
   fillText:(s:string,_x:number,y:number)=>{events.push(s);positions.set(s,y);},
@@ -334,7 +334,7 @@ test('universal heading is above the image, text-only pages omit it, question ov
  const photo={naturalWidth:900,naturalHeight:400} as HTMLImageElement;
  const v={template:'space-universal-v1' as const,brand:'',photo:jpeg,title:'Тема',caption:'Подпись',cards:[{caption:'Продолжение'}]};
  renderSpaceVisual(canvas,v,{photo});
- assert.ok(positions.get('Тема')!<positions.get('photo')!&&positions.get('photo')!<positions.get('Подпись')!);
+ assert.ok(events.indexOf('Тема')>events.indexOf('photo')&&!events.includes('Подпись'));
  events.length=0;
  renderSpaceVisual(canvas,v,{photo},1);
  assert.ok(events.includes('Продолжение')&&!events.includes('photo'));
@@ -371,9 +371,9 @@ function recordingCanvas(){
  },{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
  return {canvas:{getContext:()=>ctx} as unknown as HTMLCanvasElement,labels,photos};
 }
-test('passport and birthday characteristic values use one size and facts start directly below their numbers',()=>{
+test('passport characteristic values use one size and facts start directly below their numbers',()=>{
  const items=[{icon:'info' as const,label:'Первый',value:'Кратко'},{icon:'info' as const,label:'Очень длинное название характеристики',value:'Объёмное описание содержит значительно больше слов и должно задавать размер шрифта'},{icon:'info' as const,label:'Третий',value:'Мало'}];
- for(const template of ['space-passport-v1','space-birthday-v1'] as const){
+ for(const template of ['space-passport-v1'] as const){
   const {canvas,labels}=recordingCanvas();
   renderSpaceVisual(canvas,{template,brand:'',title:'Экспонат',photo:jpeg,items,facts:['Короткий факт','Обширный факт включает много слов, и потому занимает несколько строк на своей плашке','Третий факт']});
   const first=(prefix:string)=>labels.find(l=>l.text.startsWith(prefix))!;
@@ -383,7 +383,7 @@ test('passport and birthday characteristic values use one size and facts start d
   assert.ok(facts.every(f=>f.y===794&&f.baseline==='top'&&f.font===facts[0].font));
  }
 });
-test('universal cover header aligns with the logo and continuation captions share a smaller padded layout in both series',()=>{
+test('universal cover uses a large title and continuation captions share a smaller padded layout',()=>{
  const photo={naturalWidth:900,naturalHeight:400} as HTMLImageElement,logo={naturalWidth:240,naturalHeight:103} as HTMLImageElement;
  const cards=[{caption:'Начало',photo:jpeg},{caption:'Продолжение '+('объёмный текст '.repeat(16)).trim(),photo:jpeg},{caption:'Конец'}];
  const {canvas,labels,photos}=recordingCanvas();
@@ -391,8 +391,8 @@ test('universal cover header aligns with the logo and continuation captions shar
  const images={photo,logo,card0:photo,card1:photo};
  renderSpaceVisual(canvas,universal,images,0);
  const header=labels.find(l=>l.text==='Тема')!,logoDraw=photos.find(p=>p.image===logo)!;
- assert.equal(header.y,logoDraw.y+logoDraw.h/2);assert.ok(header.x<logoDraw.x);
- const coverFont=labels.find(l=>l.text==='Кратко')!.font;
+ assert.ok(header.y>logoDraw.y+logoDraw.h);assert.ok(!labels.some(l=>l.text==='Кратко'));
+ const coverFont=header.font;
  const birthday={template:'space-birthday-v1' as const,brand:'',title:'Имя',photo:jpeg,items:Array(3).fill({label:'Дата',value:'1961',icon:'calendar'}),facts:['Факт'],cards};
  for(const current of [universal,birthday]){
   const fonts=cards.map((c,i)=>{labels.length=0;renderSpaceVisual(canvas,current,images,i+1);return labels.find(l=>l.text.startsWith(c.caption.split(' ')[0]))!.font;});
@@ -526,5 +526,20 @@ test('visitor answer cards use the universal translucent gradient, white text an
  assert.ok(rows.length&&rows.every(row=>row.width===792&&row.color==='#FFFFFF'&&row.y>=224+64&&row.y<=856-64));
  const first=rows[0].font;rows.length=0;
  renderSpaceVisual(canvas,v,{},2);
- assert.ok(rows.length&&rows.every(row=>row.font===first&&row.width===792&&row.y>=224+64+120&&row.y<=856-64));
+ assert.ok(rows.length&&rows.every(row=>row.font===first&&row.width===792&&row.y>=224+64&&row.y<=856-64));
+});
+
+test('number continuations round trip, universal accepts 120 characters, birthday needs no facts',()=>{
+ const number={...visual,template:'space-number-v1' as const,season:'normal' as const,cards:[{caption:'Продолжение',photo:jpeg}]};
+ assert.ok(validSpaceVisual(number));assert.equal(visualPageCount(number),2);assert.deepEqual(parseSocialVisual(number,'space-v1'),number);
+ const packed=splitSocialVisual(number);assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),number);
+ const universal={template:'space-universal-v1' as const,brand:'',season:'normal' as const,title:'А'.repeat(120),caption:'',photo:jpeg};
+ assert.ok(validSpaceVisual(universal));assert.deepEqual(parseSocialVisual(universal,'space-v1'),universal);
+ assert.equal(validSpaceVisual({...universal,title:'А'.repeat(121)}),false);assert.equal(parseSocialVisual({...universal,title:'А'.repeat(121)},'space-v1'),null);
+ const birthday={template:'space-birthday-v1' as const,brand:'',season:'normal' as const,title:'Имя',photo:jpeg,items:[],facts:[]};
+ assert.ok(validSpaceVisual(birthday));assert.deepEqual(parseSocialVisual(birthday,'space-v1'),birthday);
+ const {canvas,labels}=recordingCanvas(),regions:VisualRegion[]=[];
+ renderSpaceVisual(canvas,number,{},1,{regions});assert.ok(labels.some(l=>l.text==='Продолжение'));
+ renderSpaceVisual(canvas,{...birthday,items:[{icon:'info',label:'Старое поле',value:'Старое значение'}],facts:['Старый факт']},{},0,{regions});
+ assert.ok(!regions.some(r=>r.field.startsWith('item.')||r.field.startsWith('fact.')));
 });

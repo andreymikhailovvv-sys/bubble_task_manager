@@ -1,4 +1,3 @@
-import WorkSocialIconPicker from './WorkSocialIconPicker';
 import {socialPngZip} from './lib/socialPngZip';
 import {useEffect,useRef,useState,type PointerEvent,type SyntheticEvent} from 'react';
 import {Image as ImageIcon,Download,Save,ExternalLink,Sun,Snowflake,Trash2,Settings2,Plus} from 'lucide-react';
@@ -105,22 +104,22 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
    </>}
   </div>;
  }
- const series=value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-question-v1';
+ const series=value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-number-v1'||value.template==='space-question-v1';
  const addCard=()=>{
   if(disabled||pending||pages>=20)return;
   if(value.template==='space-question-v1')onChange({...value,slides:[...value.slides,{icon:'none',text:''}]});
-  else if(value.template==='space-birthday-v1'||value.template==='space-universal-v1')onChange({...value,cards:[...cards,{caption:''}]});
+  else if(value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-number-v1')onChange({...value,cards:[...cards,{caption:''}]});
   else return;
   changePage(pages);
  };
  const removeCard=()=>{
   if(disabled||pending||page===0)return;
   if(value.template==='space-question-v1'&&value.slides.length>1)onChange({...value,slides:value.slides.filter((_,i)=>i!==page-1)});
-  else if(value.template==='space-birthday-v1'||value.template==='space-universal-v1')onChange({...value,cards:cards.filter((_,i)=>i!==page-1)});
+  else if(value.template==='space-birthday-v1'||value.template==='space-universal-v1'||value.template==='space-number-v1')onChange({...value,cards:cards.filter((_,i)=>i!==page-1)});
   else return;
   changePage(Math.min(page,pages-2));
  };
- const currentCard=page>0&&(value.template==='space-universal-v1'||value.template==='space-birthday-v1')?cards[page-1]:undefined;
+ const currentCard=page>0&&(value.template==='space-universal-v1'||value.template==='space-birthday-v1'||value.template==='space-number-v1')?cards[page-1]:undefined;
  const patchCard=(change:Partial<WorkSocialCard>)=>{if(value.template==='space-universal-v1'||value.template==='space-birthday-v1')onChange({...value,cards:cards.map((c,i)=>i===page-1?{...c,...change}:c)});};
  const highlight=regions.find(r=>r.field===activeRegion);
 
@@ -146,12 +145,10 @@ export function SocialVisualFields({organizationId,value,onChange,disabled=false
     <label data-region="question">Вопрос на обложке<input disabled={disabled} maxLength={180} value={value.question} onChange={e=>onChange({...value,question:e.target.value})}/></label>
     {optionalPhoto(value,0,patch=>onChange({...value,...patch}))}
    </>:<>{(()=>{const slide=value.slides[page-1];const update=(patch:Partial<typeof slide>)=>onChange({...value,slides:value.slides.map((s,i)=>i===page-1?{...s,...patch}:s)});return <>
-    <div data-region="icon"><WorkSocialIconPicker kind="guess" disabled={disabled} value={slide.icon} onChange={icon=>update({icon:icon as typeof slide.icon})}/></div>
     <label data-region="caption">Подпись<textarea rows={4} disabled={disabled} maxLength={300} value={slide.text} onChange={e=>update({text:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{slide.text.length}/300</small></label>
    </>;})()}</>:value.template==='space-universal-v1'?<>
-    <label data-region="title">Заголовок (необязательно)<input disabled={disabled} maxLength={90} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/></label>
+    <label data-region="title">Заголовок<input disabled={disabled} maxLength={120} value={value.title} onChange={e=>onChange({...value,title:e.target.value})}/><small>{value.title.length}/120</small></label>
     {optionalPhoto(value,0,patch=>onChange({...value,...patch}))}
-    <label data-region="caption">Текст<textarea disabled={disabled} rows={4} maxLength={300} value={value.caption} onChange={e=>onChange({...value,caption:e.target.value.replace(/[\r\n\t]/g,' ')})}/><small>{value.caption.length}/300</small></label>
    </>:value.template==='space-number-v1'?<>
     <label data-region="value">Цифра<input disabled={disabled} maxLength={14} placeholder="7,9" value={value.value} onChange={e=>onChange({...value,value:e.target.value})}/></label>
     <label data-region="unit">Подпись<input disabled={disabled} maxLength={48} placeholder="км/с" value={value.unit} onChange={e=>onChange({...value,unit:e.target.value})}/></label>
