@@ -96,7 +96,7 @@ export async function nutritionProposalsById(userId:string,ids:string[]){
   return new Map(rows.map(row=>[row.id,nutritionProposalView(row)]));
 }
 export async function nutritionHistory(userId:string){
-  const messages=(await prisma.nutritionChatMessage.findMany({where:{userId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:50})).reverse();
+  const messages=(await prisma.nutritionChatMessage.findMany({where:{userId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:54})).reverse();
   const byId=await nutritionProposalsById(userId,messages.flatMap(m=>nutritionIds(m.proposalIds)));
   return messages.map(m=>({id:m.id,role:m.role as 'user'|'assistant',content:m.content,createdAt:m.createdAt.toISOString(),creditsSpentMilli:m.creditsSpentMilli??undefined,
     webSearchUsed:m.webSearchUsed,webSources:Array.isArray(m.webSources)?m.webSources as unknown as {title:string;url:string}[]:undefined,

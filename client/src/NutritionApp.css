@@ -265,3 +265,5 @@ body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root m
 .nu-catalog-result:focus-visible{outline:2px solid var(--nu-pink);outline-offset:1px}
 
 .nu-catalog-more{width:100%;justify-content:center;min-height:37px}
+
+.nu-saved-dish-name{display:flex;align-items:center;gap:7px}.nu-saved-dish-name svg{color:#d39a28;flex:none}.nu-search-heading{font-weight:650;padding:3px 4px}
