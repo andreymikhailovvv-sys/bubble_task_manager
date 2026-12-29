@@ -13,13 +13,41 @@ export function parseNutritionGoals(body: Record<string,unknown>) {
   const read=(key:keyof typeof goalLimits)=>body[key]===null ? null : numeric(body[key],goalLimits[key],1,true);
   return {calories:read('calories'),protein:read('protein'),fat:read('fat'),carbs:read('carbs'),waterMl:read('waterMl')};
 }
+export const nutrientKeys=['calories','protein','fat','carbs'] as const;
+export type NutritionPosition={name:string;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
+export const roundNutrition=(n:number)=>Math.round(n*1000)/1000;
+export const nutritionNameKey=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+export function parseNutritionPositions(value:unknown):NutritionPosition[]{
+  if(value===undefined||value===null)return [];
+  if(!Array.isArray(value)||value.length>30)throw new Error('Не более 30 позиций в блюде');
+  return value.map(raw=>{
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.name!=='string'||!raw.name.trim()||raw.name.trim().length>150)throw new Error('Укажите название каждой позиции');
+    const read=(key:string,max:number)=>raw[key]==null?null:numeric(raw[key],max);
+    return {name:raw.name.trim(),grams:numeric(raw.grams,20000,.1),calories:read('calories',20000),protein:read('protein',2000),fat:read('fat',2000),carbs:read('carbs',3000)};
+  });
+}
+export function sumNutritionPositions(positions:NutritionPosition[]){
+  const sum=(key:typeof nutrientKeys[number])=>positions.some(p=>p[key]===null)?null:roundNutrition(positions.reduce((a,p)=>a+(p[key]??0),0));
+  return {grams:roundNutrition(positions.reduce((a,p)=>a+p.grams,0)),calories:sum('calories'),protein:sum('protein'),fat:sum('fat'),carbs:sum('carbs')};
+}
+export function scaleNutritionPortion(reference: Omit<NutritionPosition,'name'>&{positions:unknown},grams:number){
+  numeric(grams,20000,.1);
+  if(!Number.isFinite(reference.grams)||reference.grams<=0)throw new Error('Вес эталонной порции не указан');
+  const ratio=grams/reference.grams;
+  const scale=(value:number|null)=>value===null?null:roundNutrition(value*ratio);
+  const positions=parseNutritionPositions(reference.positions).map(p=>({...p,grams:scale(p.grams)!,calories:scale(p.calories),protein:scale(p.protein),fat:scale(p.fat),carbs:scale(p.carbs)}));
+  return {grams,calories:scale(reference.calories),protein:scale(reference.protein),fat:scale(reference.fat),carbs:scale(reference.carbs),positions};
+}
 export function parseNutritionEntry(body:Record<string,unknown>) {
   if(!isNutritionDay(body.day)) throw new Error('Некорректная дата');
   const day=body.day;
-  if(body.kind==='water') return {day,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
+  if(body.kind==='water') return {day,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
   if(body.kind!=='food'||!meals.some(m=>m===body.meal)||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>150) throw new Error('Укажите название и приём пищи');
   const optional=(key:string,max:number,min=0)=>body[key]===null||body[key]===undefined ? null : numeric(body[key],max,min);
-  return {day,kind:'food',meal:body.meal as string,name:body.name.trim(),grams:optional('grams',20000,0.1),calories:optional('calories',20000),protein:optional('protein',2000),fat:optional('fat',2000),carbs:optional('carbs',3000),waterMl:null};
+  const positions=parseNutritionPositions(body.positions);
+  const values=positions.length?sumNutritionPositions(positions):{grams:optional('grams',20000,0.1),calories:optional('calories',20000),protein:optional('protein',2000),fat:optional('fat',2000),carbs:optional('carbs',3000)};
+  for(const [key,max] of Object.entries({grams:20000,calories:20000,protein:2000,fat:2000,carbs:3000}))if(values[key as keyof typeof values]!==null)numeric(values[key as keyof typeof values],max);
+  return {day,kind:'food',meal:body.meal as string,name:body.name.trim(),...values,positions,waterMl:null};
 }
 export function summarizeNutrition(entries: Array<{calories:number|null;protein:number|null;fat:number|null;carbs:number|null;waterMl:number|null;kind:string}>) {
   const total={calories:0,protein:0,fat:0,carbs:0,waterMl:0};

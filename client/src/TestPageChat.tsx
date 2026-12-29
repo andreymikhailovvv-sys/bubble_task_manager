@@ -16,6 +16,7 @@ import type { AiTaskReference } from './lib/aiTaskReferences';
 import { CollapsibleUserMessage } from './components/CollapsibleUserMessage';
 import { WorkAiMessageBody } from './components/WorkAiMessageBody';
 import { BulkEconomicCategoryProposals,isBulkEconomicCategoryBatch } from './components/BulkEconomicCategoryProposals';
+import { NutritionProposalCard } from './components/NutritionProposalCard';
 import { TestPageTaskProposal, TestPageFinanceProposal } from './TestPageProposalCards';
 import { TestPageCapabilities } from './TestPageCapabilities';
 import { AiGeneratedDocumentButton } from './components/AiGeneratedDocumentButton';
@@ -27,6 +28,7 @@ import { serializeAiReply, AiReplyPreview, AiReplyAction, type AiReplyTarget } f
 type SystemNotice={id:string;eventKey?:string;taskId?:string|null;content:string;readAt?:string|null;createdAt:string};
 type Props = {
   guest?: boolean;
+  nutritionDay?: string;
   historyOwnerId?: string;
   onRegister?: () => void;
   notifications?: SystemNotice[];
@@ -53,7 +55,8 @@ type Props = {
 const model: AiChatModel = 'gpt-6-luna';
 const messageError=(error:unknown)=>error instanceof Error?error.message:'Не удалось отправить сообщение.';
 
-export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,onSuccessfulReply,contextTask,onSelectContext}:Props) {
+export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,onOpenTask,onDataChanged,incomingMessage,incomingFiles,notifications=[],onOpenNotification,onActivityChange,visible=true,activeSubscription=false,floatingTask=false,guest=false,onRegister,onSuccessfulReply,contextTask,onSelectContext,nutritionDay}:Props) {
+  const nutritionMode=nutritionDay!==undefined;
   const [draft,setDraft]=useState('');
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const node=composerRef.current;if(!node)return;node.style.height='auto';node.style.height=Math.min(130,Math.max(40,node.scrollHeight+2))+'px';},[draft,visible]);
@@ -172,17 +175,18 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       pending=true;const version=historyVersion.current;
       if(!historyReady.current)setLoading(true);
       try{
-        const {messages:remote}=await api.getGeneralAssistantHistory({});
+        const {messages:remote}=await (nutritionMode?api.getNutritionChatHistory():api.getGeneralAssistantHistory({}));
         if(!active||inFlight.current||version!==historyVersion.current)return;
         setMessages(current=>reconcileSimpleQuickHistory(current,remote,optimisticIds.current));
         historyReady.current=true;
       }catch(cause){if(active&&!historyReady.current)setError(messageError(cause));}
       finally{pending=false;if(active)setLoading(false);}
     };
-    void pull();const timer=window.setInterval(pull,10000);
+    void pull();const timer=nutritionMode?undefined:window.setInterval(pull,10000);
     window.addEventListener('focus',pull);
-    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',pull);};
-  },[task?.id,visible,guest]);
+    if(nutritionMode)window.addEventListener('btm:workspace-data-changed',pull);
+    return()=>{active=false;if(timer!==undefined)window.clearInterval(timer);window.removeEventListener('focus',pull);window.removeEventListener('btm:workspace-data-changed',pull);};
+  },[task?.id,visible,guest,nutritionMode]);
 
   // Scroll once on opening or submitting a new question. Stream updates,
   // history reconciliation and completion must not follow the bottom or
@@ -279,13 +283,14 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
         onSuccessfulReply?.(task.id);
         onDataChanged();
       }else{
-        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',simpleWorkspace:true,attachments},
+        const answer=await api.askAiChatStreaming({clientRequestId:requestId,question:forAi,history:previous,model,chatId:QUICK_CHAT_ID,projectTitle:'Личный проект',chatTitle:'Быстрые запросы',clientSurface:'web',simpleWorkspace:true,attachments,...(nutritionMode?{projectId:'nutrition-web-project',chatId:'nutrition-web-chat',projectTitle:'Рационыч AI',chatTitle:'Питание',nutritionDay}: {})},
           {onStatus:setProgress,onUploadProgress:setUploadProgress,
             ...textStream});
         const responseMessage:ChatMessage={
           id:crypto.randomUUID(),createdAt:new Date().toISOString(),role:'assistant',content:answer.answer,creditsSpentMilli:answer.billing?.creditsSpentMilli,
           taskProposal:answer.taskProposal||null,
           economicProposals:answer.economicProposals,
+          nutritionProposals:answer.nutritionProposals,
           generatedDocument:answer.generatedDocument||undefined,
           webSearchUsed:answer.webSearchUsed,
           webSources:answer.webSources,webCitations:answer.webCitations,
@@ -293,7 +298,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           mailSendDraft:answer.mailSendDraft||undefined
         };
         if(responseMessage.id)optimisticIds.current.add(responseMessage.id);
-        const latest=await api.getGeneralAssistantHistory({}).catch(()=>null);
+        const latest=await (nutritionMode?api.getNutritionChatHistory():api.getGeneralAssistantHistory({})).catch(()=>null);
         preserveScrollTop.current=listRef.current?.scrollTop??null;
         setStreamTurn(current=>current?.key===streamKey?{...current,answer:answer.answer}:current);
         setStreamText('');
@@ -346,6 +351,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           <TestPageTaskProposal key={message.taskProposal.id} initial={message.taskProposal} spheres={spheres} onApplied={onDataChanged}/>}
         {message.role==='assistant'&&message.economicProposals&&(isBulkEconomicCategoryBatch(message.economicProposals)?<BulkEconomicCategoryProposals proposals={message.economicProposals} onApplied={onDataChanged}/>:message.economicProposals.map(proposal=>
           <TestPageFinanceProposal key={proposal.id} initial={proposal} onApplied={onDataChanged}/>))}
+        {message.role==='assistant'&&message.nutritionProposals?.map(proposal=><NutritionProposalCard key={proposal.id} initial={proposal} onApplied={onDataChanged}/>)}
         {message.role==='assistant'&&message.generatedDocument&&<AiGeneratedDocumentButton document={message.generatedDocument}/>}
         {message.role==='assistant'&&message.webSearchUsed&&<WebCitations sources={message.webSources} searched={message.webSearchUsed}/>}
         {message.role==='assistant'&&message.telegramSendDraft&&<TelegramInlineSendCard draft={message.telegramSendDraft}/>}
@@ -354,8 +360,8 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           <div className="tp-message-credit-cost">{formatCreditsSpent(message.creditsSpentMilli)}</div>}
         {guest&&message.id?.startsWith('guest-registration:')?<button type="button" className="tp-primary" onClick={onRegister}>Зарегистрироваться</button>:null}
       </article>{!guest&&<div className="ai-message-forward-actions tp-message-actions"><AiReplyAction message={message} onReply={setReplyTo}/>
-          <TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/></div>}
-      </div></Fragment>),[messages,noticeTimeline,anchorIndex,finalStreamIndex,streamTurn?.key,guest,task,tasks,spheres,taskRefs,copied,activeSubscription,onRegister,onOpenTask,onDataChanged,onOpenNotification,copy]);
+          {!nutritionMode&&<TelegramMessageQuickShare text={message.content} compact testPageMotion initialNoteSphereId={task?.sphereId??null} hideCreditCost={activeSubscription}/>}</div>}
+      </div></Fragment>),[messages,noticeTimeline,anchorIndex,finalStreamIndex,streamTurn?.key,guest,task,tasks,spheres,taskRefs,copied,activeSubscription,onRegister,onOpenTask,onDataChanged,onOpenNotification,copy,nutritionMode]);
   const modalTask=!!task&&!floatingTask;
   const title=modalTask?'ИИ по задаче':'Планик AI';
   const visibility=useTestPageVisibility(visible);
@@ -370,7 +376,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       <header><div className="tp-chat-avatar"><MessageCircle size={20}/></div><div className="tp-chat-heading"><strong>{title}</strong>{contextTask&&onSelectContext?<div ref={contextMenuRef} className="tp-chat-context-picker" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setContextOpen(false);}}}>
           <button type="button" className="tp-chat-context-trigger" aria-expanded={contextOpen} aria-haspopup="true" title={task?contextTask.title:'Общий чат'} onClick={()=>setContextOpen(open=>!open)}><span>{task?contextTask.title:'Общий чат'}</span><ChevronDown size={14}/></button>
           {contextOpen&&<div className="tp-chat-context-menu" aria-label="Контекст чата"><button type="button" aria-pressed={!!task} title={contextTask.title} onClick={()=>{setContextOpen(false);onSelectContext('task');}}><span>{contextTask.title}</span>{task&&<Check size={15}/>}</button><button type="button" aria-pressed={!task} onClick={()=>{setContextOpen(false);onSelectContext('general');}}><span>Общий чат</span>{!task&&<Check size={15}/>}</button></div>}
-        </div>:<small title={task?.title}>{task?task.title:'Помощник по задачам'}</small>}</div>
+        </div>:<small title={task?.title}>{task?task.title:nutritionMode?'Помощник по питанию':'Помощник по задачам'}</small>}</div>
         <button type="button" className="tp-chat-capabilities-button" onClick={()=>setCapabilitiesOpen(true)}
           aria-label="Возможности чата" title="Возможности чата"><CircleHelp size={19}/><span>Возможности чата</span></button>
         <button type="button" className="tp-chat-close" onClick={onClose} aria-label="Закрыть чат"><X size={19}/></button>
@@ -378,7 +384,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     <div className="tp-chat-list" ref={listRef} onWheel={cancelOpenScroll} onTouchStart={cancelOpenScroll} onPointerDown={cancelOpenScroll} onKeyDown={cancelOpenScroll}>
       {loading&&<div className="tp-loading"><Loader2 className="tp-spin" size={19}/>Загрузка переписки…</div>}
       {!loading&&!messages.length&&!noticeTimeline.buckets[0].length&&<div className="tp-chat-welcome"><Sparkles size={24}/><strong>{modalTask?'Спросите ИИ об этой задаче':'Чем помочь сегодня?'}</strong>
-        <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
+        <p>{modalTask?'Обсудите выполнение, подзадачи и сроки. Предложения можно проверить перед применением.':nutritionMode?'Расскажите, что вы съели и сколько. Проверьте карточку перед внесением в дневник.':'Обсудите свои задачи, план на день или следующий шаг.'}</p></div>}
       {transcript}
       {noticeTimeline.buckets[messages.length].map(renderNotice)}
       {showStream&&<Fragment key={streamTurn!.key}><div key="reply" className="tp-chat-turn"><article className="tp-chat-message is-streaming" aria-live="off">
@@ -410,7 +416,9 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       <button type="submit" disabled={busy||loading||(!draft.trim()&&!pendingFiles.length)} aria-label="Отправить"><Send size={18}/></button>
     </form>
     </aside>
-    <TestPageWindowPresence>{visible&&capabilitiesOpen&&<TestPageCapabilities kind={task?'task':'general'} theme={theme}
-      onOpenCheckups={onOpenCheckups} onClose={()=>setCapabilitiesOpen(false)}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{visible&&capabilitiesOpen&&(nutritionMode
+      ?<TestPageCapabilities kind="nutrition" theme={theme} onClose={()=>setCapabilitiesOpen(false)}/>
+      :<TestPageCapabilities kind={task?'task':'general'} theme={theme}
+        onOpenCheckups={onOpenCheckups} onClose={()=>setCapabilitiesOpen(false)}/>)}</TestPageWindowPresence>
   </>;
 }

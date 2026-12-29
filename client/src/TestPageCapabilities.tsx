@@ -16,7 +16,7 @@ const MailSettings=lazy(()=>import('./components/MailAssistantSettings')
   .then(module=>({default:module.MailAssistantSettings})));
 
 type Props = {
-  kind:'task'|'general';
+  kind:'task'|'general'|'nutrition';
   theme:'light'|'dark';
   onClose:()=>void;
   onOpenCheckups?:()=>void;
@@ -42,12 +42,12 @@ export function TestPageCapabilities({kind,theme,onClose,onOpenCheckups}:Props) 
       data-theme={theme} data-tp-exiting={exiting?'true':undefined} ref={element=>{if(element)element.toggleAttribute('inert',exiting);}} onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
       <section className="tp-capabilities-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header><span className="tp-capabilities-header-icon"><Sparkles size={24}/></span>
-          <div><span className="tp-eyebrow">ВОЗМОЖНОСТИ ПЛАНИРОВЫЧА</span>
-            <h2 id={titleId}>{kind==='task'?'Что умеет ИИ в чате задачи':'Что умеет ИИ в общем чате'}</h2>
+          <div><span className="tp-eyebrow">{kind==='nutrition'?'ВОЗМОЖНОСТИ РАЦИОНЫЧА':'ВОЗМОЖНОСТИ ПЛАНИРОВЫЧА'}</span>
+            <h2 id={titleId}>{kind==='nutrition'?'Что умеет ИИ в Рационыче':kind==='task'?'Что умеет ИИ в чате задачи':'Что умеет ИИ в общем чате'}</h2>
             <p>Выберите направление или просто опишите свой запрос в чате.</p></div>
           <button type="button" aria-label="Закрыть" onClick={onClose}><X size={20}/></button></header>
         <div className="tp-capabilities-content">
-          {groups.map(group=><section className="tp-capabilities-group" key={group.label}>
+          {kind==='nutrition'?<section className="tp-capabilities-group"><h3>Дневник питания</h3><div className="tp-capabilities-grid"><article className="tp-capability"><span className="tp-capability-icon"><Sparkles size={20}/></span><div><strong>Добавление еды</strong><p>Назовите блюдо и вес. ИИ подберёт КБЖУ, проверит сохранённые блюда и предложит запись. Оценочные значения можно уточнить.</p></div></article><article className="tp-capability"><span className="tp-capability-icon"><ShieldCheck size={20}/></span><div><strong>Подтверждение изменений</strong><p>Проверьте розовый чип. Принятие создаёт запись, отмена удаляет только неизменённую запись. Задачи и финансы недоступны в этом чате.</p></div></article></div></section>:groups.map(group=><section className="tp-capabilities-group" key={group.label}>
             <h3>{group.label}</h3>
             <div className="tp-capabilities-grid">{group.items.map(item=>{
               const Icon=item.icon;

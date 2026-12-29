@@ -9,6 +9,8 @@ import { grantAiChatRequestRating } from '../services/ai-request-rating.service.
 import { cancelPendingMonitoringTriggers } from '../services/task-monitoring.service.js';
 import { telegramService } from '../services/telegram.service.js';
 import { prisma } from '../db/prisma.js';
+import { NUTRITION_CHAT_ID,NUTRITION_PROJECT_ID,nutritionHistory,appendNutritionHistory } from '../services/nutrition-ai.service.js';
+import { isNutritionDay } from '../lib/nutrition.js';
 
 // Model selection is server-owned for all client surfaces, including older clients.
 async function permittedChatModel(_req: Request) { return 'gpt-6-luna' as const; }
@@ -90,6 +92,11 @@ export const aiController = {
     try {
       const question = typeof req.body?.question === 'string' ? req.body.question : '';
       const telegramContinuation = req.body?.telegramRead != null;
+      const nutritionRequested=req.body?.chatId===NUTRITION_CHAT_ID||req.body?.projectId===NUTRITION_PROJECT_ID;
+      if(nutritionRequested&&(req.body?.chatId!==NUTRITION_CHAT_ID||req.body?.projectId!==NUTRITION_PROJECT_ID||req.body?.clientSurface!=='web'||telegramContinuation||req.body?.androidDevice!=null||!isNutritionDay(req.body?.nutritionDay)||!telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site')))){
+        const message='Некорректный контекст чата Рационыча';
+        if(streaming){res.status(400).set({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});writeStreamEvent({type:'error',message});res.end();}else res.status(400).json({error:message});return;
+      }
       if (telegramContinuation && !telegramChatRequestIsSameOrigin(req.get('origin') || undefined, req.get('host') || undefined, req.get('sec-fetch-site') || undefined)) {
         res.status(403).json({ error: 'Подтверждение чтения Telegram доступно только на сайте Планировыча' });
         return;
@@ -147,6 +154,9 @@ export const aiController = {
       const chatTitle = typeof req.body?.chatTitle === 'string' ? req.body.chatTitle : undefined;
       const projectId = typeof req.body?.projectId === 'string' ? req.body.projectId : undefined;
       const requestedChatId = typeof req.body?.chatId === 'string' ? req.body.chatId : undefined;
+      const nutritionOnly=requestedChatId===NUTRITION_CHAT_ID&&projectId===NUTRITION_PROJECT_ID&&req.body?.clientSurface==='web'&&!telegramContinuation;
+      const nutritionDay=nutritionOnly&&isNutritionDay(req.body?.nutritionDay)?req.body.nutritionDay:undefined;
+      const nutritionMessages=nutritionOnly?await nutritionHistory(req.user!.id):[];
       const isQuickChat = requestedChatId === QUICK_AI_CHAT_ID ||
         (!requestedChatId && projectTitle === 'Личный проект' && chatTitle === 'Быстрые запросы');
       const chatId = isQuickChat ? QUICK_AI_CHAT_ID : requestedChatId;
@@ -159,7 +169,7 @@ export const aiController = {
       const simpleWorkspace = isQuickChat && req.body?.clientSurface === 'web' && req.body?.simpleWorkspace === true;
       const promptHistory = isQuickChat && serverQuickHistory.length > 0
         ? (simpleWorkspace ? serverQuickHistory : serverQuickHistory.slice(-20))
-        : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : history);
+        : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : nutritionOnly ? nutritionMessages : history);
       const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : undefined;
       // Persist uploads under the authenticated user and this message ID.
       // Model tools, not pre-model regex routes, decide read versus edit.
@@ -174,10 +184,10 @@ export const aiController = {
       });
       const telegramContext = telegramContinuation
         ? await consumeTelegramAiReadRequest(req.user!.id, null, req.body.telegramRead) : null;
-      const device = streaming && !telegramContinuation
+      const device = streaming && !telegramContinuation&&!nutritionOnly
         ? createDeviceTools(req.user!.id, req.body?.androidDevice, writeStreamEvent) : undefined;
       const result = await aiAssistantService.askAiChat({ userId: req.user!.id, device, question: telegramContext ?? question, history: promptHistory,
-        model: requestedModel, userTimeZone, projectTitle, chatTitle, projectId, chatId, clientSurface, simpleWorkspace,
+        model: requestedModel, userTimeZone, projectTitle, chatTitle, projectId, chatId, clientSurface, simpleWorkspace,nutritionDay,
         requestId, attachments: Array.isArray(req.body?.attachments) ? req.body.attachments : [],
         fileReferences: isQuickChat ? [...fileReferences, ...serverQuickHistory].slice(-50) : fileReferences, currentMessageId: messageId,
         onDiagnosticsPrepared: (diagnostics) => { traceDiagnostics = diagnostics; },
@@ -185,6 +195,7 @@ export const aiController = {
           onTextDelta: (text: string) => introOverlay ? introOverlay.onMainDelta(text) : writeStreamEvent({ type: 'delta', text }),
           onTextReset: () => introOverlay ? introOverlay.onMainReset() : writeStreamEvent({ type: 'reset' }) } : {}) });
       traceResult = result;
+      if(nutritionOnly)await appendNutritionHistory(req.user!.id,question,result,messageId);
       if (isQuickChat) {
         if (!telegramContinuation) {
           // The persisted user turn must retain the very same ID used by download URLs.
@@ -193,7 +204,7 @@ export const aiController = {
           const content = names.length ? question.replace(/(?:^|\n\n)📎 Файлы: [^\n]+\s*$/u, '').trimEnd() + '\n\n📎 Файлы: ' + names.join(', ') : question;
           await aiAssistantService.appendGeneralDialogMessages({ userId: req.user!.id, messages: [{ role: 'user', content }], ...(uploadsSaved ? { messageId } : {}) });
         }
-        await aiAssistantService.appendGeneralDialogAssistantMessage({ userId: req.user!.id, content: result.answer, creditsSpentMilli: result.billing.creditsSpentMilli, taskProposalId: result.taskProposal?.id, economicProposals: result.economicProposals, generatedDocument: result.generatedDocument ?? null, webSearchUsed: result.webSearchUsed, webSources: result.webSources, webCitations: result.webCitations, telegramSendDraft: result.telegramSendDraft, telegramReadDraft: result.telegramReadDraft, mailSendDraft: result.mailSendDraft });
+        await aiAssistantService.appendGeneralDialogAssistantMessage({ userId: req.user!.id, content: result.answer, creditsSpentMilli: result.billing.creditsSpentMilli, taskProposalId: result.taskProposal?.id, economicProposals: result.economicProposals,nutritionProposals:result.nutritionProposals, generatedDocument: result.generatedDocument ?? null, webSearchUsed: result.webSearchUsed, webSources: result.webSources, webCitations: result.webCitations, telegramSendDraft: result.telegramSendDraft, telegramReadDraft: result.telegramReadDraft, mailSendDraft: result.mailSendDraft });
       }
       const { diagnostics: _diagnostics, workflowDiagnostics: _workflowDiagnostics, ...publicResult } = result;
       await completeAiChatRequest(requestClaim ?? { kind: 'untracked' }, publicResult);

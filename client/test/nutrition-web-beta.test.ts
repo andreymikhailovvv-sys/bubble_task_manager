@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {scaledDish} from '../src/lib/nutritionPortions';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 test('isolated nutrition entry and beta-only module label',()=>{
   assert.match(read('../nutrition.html'),/src="\/src\/nutrition-main.tsx"/);
@@ -13,4 +14,24 @@ test('manual diary has neutral base, sidebar, missing nutrient state and real AP
   const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
   assert.match(app,/fetch\('\/api\/nutrition'/);assert.match(app,/nu-sidebar/);assert.match(app,/data\.missing\.calories/);
   assert.match(app,/connectWorkspaceChanges/);assert.match(css,/--nu-bg:#0b0c0e/);assert.match(css,/--nu-bg:#fff/);
+});
+
+test('shared Planner chat, proposal chip and neutral expanded layout',()=>{
+  const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css'),chat=read('../src/TestPageChat.tsx');
+  assert.match(app,/<TestPageChat[\s\S]*nutritionDay=\{day\}/);
+  assert.match(app,/nu-primary nu-water-add/);
+  assert.match(app,/scaledDish/);
+  assert.match(app,/Добавить позицию/);
+  assert.match(css,/\.nutrition-root \.nu-card\{background:var\(--nu-panel\)/);
+  assert.match(chat,/nutrition-web-chat/);
+  assert.match(chat,/NutritionProposalCard/);
+  assert.match(read('../src/App.tsx'),/NutritionProposalCard/);
+});
+
+test('manual portion changes preserve the original dish and scale each component',()=>{
+ const d={id:'dish',name:'Овсяная каша с молоком',grams:300,calories:null,protein:6,fat:4,carbs:16,positions:[]};
+ assert.deepEqual(scaledDish(d,450),{...d,grams:450,protein:9,fat:6,carbs:24});
+ assert.equal(d.grams,300);assert.equal(scaledDish(d,150).protein,3);
+ const multi={...d,positions:[{name:'Овсянка',grams:100,calories:100,protein:6,fat:2,carbs:16},{name:'Молоко',grams:200,calories:80,protein:null,fat:2,carbs:8}]};
+ const scaled=scaledDish(multi,450);assert.equal(scaled.positions[0].grams,150);assert.equal(scaled.positions[1].grams,300);assert.equal(scaled.positions[1].protein,null);
 });

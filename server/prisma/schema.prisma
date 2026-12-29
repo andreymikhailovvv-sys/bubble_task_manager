@@ -399,6 +399,9 @@ enum HabitCompletionSource {
 model User {
   nutritionProfile NutritionProfile?
   nutritionEntries NutritionEntry[]
+  nutritionDishes NutritionDish[]
+  nutritionAiProposals NutritionAiProposal[]
+  nutritionChatMessages NutritionChatMessage[]
   notificationAnalyses NotificationAnalysis[]
   notificationTransfers NotificationTransfer[]
   plannerGoals PlannerGoal[]
@@ -975,6 +978,7 @@ model TaskAiConversationMemory {
 model GeneralAiMessage {
   // IDs of owner-scoped financial proposals attached to this Quick AI reply.
   economicProposalIds Json?
+  nutritionProposalIds Json?
   // Verified AI-created file metadata for durable Quick AI history on all clients.
   // Private file bytes are NEVER stored in chat messages.
   generatedDocument Json?
@@ -2503,7 +2507,53 @@ model NutritionEntry {
   fat Float?
   carbs Float?
   waterMl Int?
+  positions Json?
+  source String @default("manual")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([userId, day, createdAt])
+}
+
+model NutritionDish {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  nameKey String
+  grams Float
+  calories Float?
+  protein Float?
+  fat Float?
+  carbs Float?
+  positions Json?
+  updatedAt DateTime @updatedAt
+  @@unique([userId, nameKey])
+  @@index([userId, updatedAt])
+}
+
+model NutritionAiProposal {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payload Json
+  status String @default("PENDING")
+  entryId String?
+  entryUpdatedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, createdAt])
+}
+model NutritionChatMessage {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role String
+  content String
+  creditsSpentMilli Int?
+  webSearchUsed Boolean @default(false)
+  webSources Json?
+  webCitations Json?
+  proposalIds Json?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
 }
