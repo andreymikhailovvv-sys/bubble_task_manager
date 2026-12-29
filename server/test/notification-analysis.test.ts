@@ -453,7 +453,7 @@ test('independent notice opt-ins apply only their selected domain and keep chips
 
 test('bank fallback recognizes a creative payment title and not the account balance',()=>{
   const accounts=[{id:'bank_12345',name:'Сбербанк',currency:'RUB'}];
-  const example={app:'СберБанк',text:'Стремительная оплата t2 770 ₽ — У вас ещё: 8 742,69 ₽ Счёт карты МИР •• 0000',accountId:accounts[0].id};
+  const example={app:'СберБанк',text:'Стремительная оплата t2 770 ₽ — У вас ещё: 9 876,54 ₽ Счёт карты МИР •• 0000',accountId:accounts[0].id};
   const fallback=bankNoticeFallback(example,accounts,'');
   assert.equal(fallback?.action.amountMinor,'77000');
   assert.equal(fallback?.action.kind,'EXPENSE');
@@ -475,7 +475,11 @@ test('bank fallback recognizes a creative payment title and not the account bala
     'Оплата — баланс 770 ₽ Карта •• 0000',
     'Оплата 770 ₽ и 50 ₽ — Баланс 900 ₽ Карта •• 0000',
     'Оплата 770 ₽ — Баланс 900 ₽ Код подтверждения 123456 Карта •• 0000',
-    'Оплата 770 ₽ — Баланс 900 ₽'
+    'Оплата 770 ₽ — Баланс 900 ₽',
+    'Оплата 12 34 ₽ — Баланс 900 ₽ Карта •• 0000',
+    'Оплата 770 ₽ — Баланс неизвестен Карта •• 0000',
+    'Оплата 770 ₽ в месяц — Баланс 900 ₽ Карта •• 0000',
+    'Оплата 770 ₽ будет выполнена — Баланс 900 ₽ Карта •• 0000'
   ])assert.equal(bankNoticeFallback({...example,text},accounts,''),null,text);
 });
 
@@ -494,7 +498,7 @@ test('empty financial model output uses the usual proposal path, explicit auto-a
         return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:10,output_tokens:10,total_tokens:20},
           output:[{content:[{text:JSON.stringify({actions:[]})}]}]});
       };
-      const item={...notice,app:'СберБанк',text:'Стремительная оплата t2 770 ₽ — У вас ещё: 8 742,69 ₽ Счёт карты МИР •• 0000',accountId:account.id};
+      const item={...notice,app:'СберБанк',text:'Стремительная оплата t2 770 ₽ — У вас ещё: 9 876,54 ₽ Счёт карты МИР •• 0000',accountId:account.id};
       const body={owner:userId,finance:true,tasks:false,autoApplyFinance:true,items:[item]};
       assert.equal((await analyzeNotifications(userId,body,mock)).proposals,1);
       assert.equal((await analyzeNotifications(userId,body,mock)).status,200);
