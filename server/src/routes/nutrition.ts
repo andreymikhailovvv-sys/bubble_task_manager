@@ -61,7 +61,7 @@ nutritionRouter.put('/entries/:id',asyncHandler(async(req,res)=>{
   try{data=parseNutritionEntry(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
   const userId=req.user!.id;
   const result=await prisma.$transaction(async tx=>{
-    const changed=await tx.nutritionEntry.updateMany({where:{id:req.params.id,userId},data});
+    const changed=await tx.nutritionEntry.updateMany({where:{id:req.params.id,userId},data:{...data,source:'manual'}});
     if(changed.count)await rememberDish(tx,userId,data,req.body?.remember===true);
     return changed;
   });

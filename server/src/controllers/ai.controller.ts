@@ -92,6 +92,11 @@ export const aiController = {
     try {
       const question = typeof req.body?.question === 'string' ? req.body.question : '';
       const telegramContinuation = req.body?.telegramRead != null;
+      const nutritionRequested=req.body?.chatId===NUTRITION_CHAT_ID||req.body?.projectId===NUTRITION_PROJECT_ID;
+      if(nutritionRequested&&(req.body?.chatId!==NUTRITION_CHAT_ID||req.body?.projectId!==NUTRITION_PROJECT_ID||req.body?.clientSurface!=='web'||telegramContinuation||req.body?.androidDevice!=null||!isNutritionDay(req.body?.nutritionDay)||!telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site')))){
+        const message='Некорректный контекст чата Рационыча';
+        if(streaming){res.status(400).set({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});writeStreamEvent({type:'error',message});res.end();}else res.status(400).json({error:message});return;
+      }
       if (telegramContinuation && !telegramChatRequestIsSameOrigin(req.get('origin') || undefined, req.get('host') || undefined, req.get('sec-fetch-site') || undefined)) {
         res.status(403).json({ error: 'Подтверждение чтения Telegram доступно только на сайте Планировыча' });
         return;

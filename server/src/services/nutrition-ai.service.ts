@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { parseNutritionEntry, parseNutritionPositions, roundNutrition, nutritionNameKey, isNutritionDay } from '../lib/nutrition.js';
+import { parseNutritionEntry, scaleNutritionPortion, nutritionNameKey } from '../lib/nutrition.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 export const NUTRITION_CHAT_ID='nutrition-web-chat';
@@ -19,7 +19,8 @@ export async function searchNutritionDishes(userId:string,query:unknown){
   if(typeof query!=='string'||query.trim().length>150)throw new Error('Некорректный поиск блюда');
   const key=nutritionNameKey(query);
   if(!key)return [];
-  return prisma.nutritionDish.findMany({where:{userId,OR:[{nameKey:{contains:key}},{name:{contains:query.trim(),mode:'insensitive'}}]},orderBy:{updatedAt:'desc'},take:12,select:{id:true,name:true,grams:true,calories:true,protein:true,fat:true,carbs:true,positions:true}});
+  const words=key.split(/\s+/).filter(w=>w.length>=4).slice(0,5);
+  return prisma.nutritionDish.findMany({where:{userId,OR:[{nameKey:{contains:key}},{name:{contains:query.trim(),mode:'insensitive'}},...words.map(word=>({nameKey:{contains:word}}))]},orderBy:{updatedAt:'desc'},take:12,select:{id:true,name:true,grams:true,calories:true,protein:true,fat:true,carbs:true,positions:true}});
 }
 export async function prepareNutritionFood(userId:string,raw:unknown):Promise<NutritionPayload[]>{
   if(typeof raw!=='string'||raw.length>45000)throw new Error('Некорректные данные питания');
@@ -31,10 +32,7 @@ export async function prepareNutritionFood(userId:string,raw:unknown):Promise<Nu
       if(typeof row.savedDishId!=='string'||typeof row.grams!=='number'||!Number.isFinite(row.grams)||row.grams<.1||row.grams>20000)throw new Error('Укажите вес сохранённого блюда');
       const dish=await prisma.nutritionDish.findFirst({where:{id:row.savedDishId,userId}});
       if(!dish)throw new Error('Сохранённое блюдо не найдено');
-      const ratio=row.grams/dish.grams;
-      const scale=(value:number|null)=>value===null?null:roundNutrition(value*ratio);
-      const positions=parseNutritionPositions(dish.positions).map(p=>({...p,grams:scale(p.grams),calories:scale(p.calories),protein:scale(p.protein),fat:scale(p.fat),carbs:scale(p.carbs)}));
-      return {...parseNutritionEntry({day:row.day,meal:row.meal,kind:'food',name:dish.name,grams:row.grams,calories:scale(dish.calories),protein:scale(dish.protein),fat:scale(dish.fat),carbs:scale(dish.carbs),positions}),source:'saved' as const};
+      return {...parseNutritionEntry({day:row.day,meal:row.meal,kind:'food',name:dish.name,...scaleNutritionPortion(dish,row.grams)}),source:'saved' as const};
     }
     const data=parseNutritionEntry({...row,kind:'food'});
     return {...data,source:'estimate' as const};

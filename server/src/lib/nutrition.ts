@@ -30,6 +30,14 @@ export function sumNutritionPositions(positions:NutritionPosition[]){
   const sum=(key:typeof nutrientKeys[number])=>positions.some(p=>p[key]===null)?null:roundNutrition(positions.reduce((a,p)=>a+(p[key]??0),0));
   return {grams:roundNutrition(positions.reduce((a,p)=>a+p.grams,0)),calories:sum('calories'),protein:sum('protein'),fat:sum('fat'),carbs:sum('carbs')};
 }
+export function scaleNutritionPortion(reference: Omit<NutritionPosition,'name'>&{positions:unknown},grams:number){
+  numeric(grams,20000,.1);
+  if(!Number.isFinite(reference.grams)||reference.grams<=0)throw new Error('Вес эталонной порции не указан');
+  const ratio=grams/reference.grams;
+  const scale=(value:number|null)=>value===null?null:roundNutrition(value*ratio);
+  const positions=parseNutritionPositions(reference.positions).map(p=>({...p,grams:scale(p.grams)!,calories:scale(p.calories),protein:scale(p.protein),fat:scale(p.fat),carbs:scale(p.carbs)}));
+  return {grams,calories:scale(reference.calories),protein:scale(reference.protein),fat:scale(reference.fat),carbs:scale(reference.carbs),positions};
+}
 export function parseNutritionEntry(body:Record<string,unknown>) {
   if(!isNutritionDay(body.day)) throw new Error('Некорректная дата');
   const day=body.day;

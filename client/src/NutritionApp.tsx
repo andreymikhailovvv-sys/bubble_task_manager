@@ -11,6 +11,7 @@ import { api, type CurrentUser } from './lib/api';
 import { loadThemePreference, resolveThemeMode, type EffectiveTheme } from './lib/autoTheme';
 import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
 import { plannerModuleHref } from './lib/plannerWorkspaceMode';
+import { scaledDish } from './lib/nutritionPortions';
 import './NutritionApp.css';
 
 const measures = ['calories','protein','fat','carbs','waterMl'] as const;
@@ -20,7 +21,7 @@ type Goals = Record<Measure,number|null>;
 type Meal = 'breakfast'|'lunch'|'dinner'|'snack';
 type Position={name:string;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
 type Dish=Position & {id:string;positions:Position[]|null};
-type Entry = {id:string;day:string;kind:'food'|'water';meal:Meal|null;name:string|null;grams:number|null;positions?:Position[]|null} & Goals;
+type Entry = {id:string;day:string;kind:'food'|'water';meal:Meal|null;name:string|null;grams:number|null;positions?:Position[]|null;source?:string} & Goals;
 type Snapshot = {goals:Goals;entries:Entry[];dishes:Dish[];total:Values;missing:Record<Exclude<Measure,'waterMl'>,number>};
 type Section = 'overview'|'diary'|'dishes';
 type Editor = {kind:'food'|'water'|'goals';entry?:Entry;meal?:Meal;dish?:Dish};
@@ -59,8 +60,7 @@ const positionFields=['name','grams',...foodKeys] as const;
 type PositionDraft=Record<typeof positionFields[number],string>;
 const toDraft=(p?:Position):PositionDraft=>Object.fromEntries(positionFields.map(k=>[k,p?.[k]==null?'':String(p[k])])) as PositionDraft;
 const fromDraft=(p:PositionDraft):Position=>({name:p.name,grams:Number(p.grams),calories:p.calories.trim()?Number(p.calories):null,protein:p.protein.trim()?Number(p.protein):null,fat:p.fat.trim()?Number(p.fat):null,carbs:p.carbs.trim()?Number(p.carbs):null});
-const scale=(n:number|null,ratio:number)=>n===null?null:Math.round(n*ratio*1000)/1000;
-const scaledDish=(d:Dish,grams:number)=>{const ratio=grams/d.grams;return {...d,grams,...Object.fromEntries(foodKeys.map(k=>[k,scale(d[k],ratio)])),positions:(d.positions||[]).map(p=>({...p,grams:scale(p.grams,ratio)!,calories:scale(p.calories,ratio),protein:scale(p.protein,ratio),fat:scale(p.fat,ratio),carbs:scale(p.carbs,ratio)}))} as Dish;};
+
 function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:string;goals:Goals;dishes:Dish[];close:()=>void;saved:()=>void}){
   const entry=editor.entry;
   const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(['name','meal','grams',...measures].map(key=>{
@@ -132,7 +132,7 @@ export default function NutritionApp(){
   const currentDay=today(user.timeZone);
   const percent=data?.goals.calories?Math.round(data.total.calories/data.goals.calories*100):null;
   const renderEntry=(item:Entry)=><button type="button" className="nu-entry" key={item.id} onClick={()=>open(item.kind,item)}>
-    <span className="nu-entry-name"><strong>{item.kind==='water'?'Вода':item.name}</strong><small>{item.kind==='water'?'Запись воды':[(item.grams==null?null:fmt(item.grams)+' г'),(item.protein==null?null:'Б '+fmt(item.protein)),(item.fat==null?null:'Ж '+fmt(item.fat)),(item.carbs==null?null:'У '+fmt(item.carbs))].filter(Boolean).join(' · ')||'Без дополнительных данных'}</small></span><b>{item.kind==='water'?fmt(item.waterMl??0)+' мл':item.calories==null?'— ккал':fmt(item.calories)+' ккал'}</b><Pencil size={15}/></button>;
+    <span className="nu-entry-name"><strong>{item.kind==='water'?'Вода':item.name}</strong><small>{item.kind==='water'?'Запись воды':[(item.grams==null?null:fmt(item.grams)+' г'),(item.protein==null?null:'Б '+fmt(item.protein)),(item.fat==null?null:'Ж '+fmt(item.fat)),(item.carbs==null?null:'У '+fmt(item.carbs)),(item.source==='estimate'?'Оценка AI':null),(item.positions?.length?item.positions.length+' поз.':null)].filter(Boolean).join(' · ')||'Без дополнительных данных'}</small></span><b>{item.kind==='water'?fmt(item.waterMl??0)+' мл':item.calories==null?'— ккал':(item.source==='estimate'?'≈ ':'')+fmt(item.calories)+' ккал'}</b><Pencil size={15}/></button>;
   return <div className="nutrition-root" data-theme={theme}>
     <div className="nu-desktop-rail"><ModuleRail active="nutrition"/></div>
     <div className="nu-shell">
@@ -157,7 +157,7 @@ export default function NutritionApp(){
           {section!=='dishes'&&<section className="nu-card nu-diary"><header><h2>Дневник питания</h2>{section==='overview'&&<button type="button" className="nu-text-button" onClick={()=>select('diary')}>Все записи <ChevronRight size={16}/></button>}</header>
             {mealGroups.map(({key,name,Icon})=>{const items=data.entries.filter(e=>e.kind==='food'&&e.meal===key);const known=items.filter(e=>e.calories!==null);return <div className="nu-meal" key={key}><div className="nu-meal-header"><span className="nu-meal-icon"><Icon size={21}/></span><div><strong>{name}</strong><small>{items.length?known.length?fmt(known.reduce((sum,e)=>sum+(e.calories??0),0))+' ккал'+(known.length<items.length?' · частично':''):'Калории не указаны':'Нет записей'}</small></div><button className="nu-icon" type="button" aria-label={'Добавить: '+name} onClick={()=>open('food',undefined,key)}><Plus size={21}/></button></div>{items.map(renderEntry)}</div>;})}
           </section>}
-          {section==='diary'&&<section className="nu-card nu-diary"><header><h2>Вода</h2><button type="button" className="nu-secondary" onClick={()=>open('water')}><Plus size={17}/>Добавить</button></header>{data.entries.filter(e=>e.kind==='water').map(renderEntry)}{!data.entries.some(e=>e.kind==='water')&&<p className="nu-note">Нет записей воды</p>}</section>}
+          {section==='diary'&&<section className="nu-card nu-diary"><header><h2>Вода</h2><button type="button" className="nu-primary" onClick={()=>open('water')}><Plus size={17}/>Добавить воду</button></header>{data.entries.filter(e=>e.kind==='water').map(renderEntry)}{!data.entries.some(e=>e.kind==='water')&&<p className="nu-note">Нет записей воды</p>}</section>}
         </>}
       </main>
     </div>
