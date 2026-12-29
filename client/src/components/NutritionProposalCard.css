@@ -20,3 +20,21 @@
 .nutrition-proposal-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .nutrition-proposal-error{display:block;color:var(--np-text);margin-top:6px;font-weight:650}
 @media(prefers-reduced-motion:reduce){.nutrition-proposal-head>svg{transition:none}}
+
+/* Planner proposal hierarchy: neutral surface, tinted operation, semantic actions. */
+.nutrition-proposal{--np-bg:#fff;--np-border:#e1c2d0;--np-button:#f9edf3;--np-text:#27232a;--np-muted:#655660;box-shadow:0 4px 12px #0000000d}
+:is(body[data-theme="dark"],.tp-dark,.app-shell[data-theme="dark"]) .nutrition-proposal{--np-bg:#262529;--np-border:#58404d;--np-button:#392b34;--np-text:#f2eff3;--np-muted:#c9b9c3}
+.nutrition-proposal[data-status="APPLIED"]{border-color:var(--np-border)}
+.nutrition-proposal .nutrition-proposal-head .nutrition-applied-check{color:#16805b}
+body[data-theme="dark"] .nutrition-proposal .nutrition-proposal-head .nutrition-applied-check{color:#7bd5ae}
+.nutrition-proposal-items{margin-top:8px}
+.nutrition-proposal .nutrition-proposal-entry{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:var(--np-button);border:1px solid var(--np-border);border-radius:10px;padding:9px;color:var(--np-text);box-shadow:0 2px 5px #0001}
+.nutrition-proposal-entry>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.nutrition-proposal-entry small{font-size:11px;color:var(--np-muted)}.nutrition-proposal-entry strong{font-size:13px}.nutrition-proposal-entry>svg{flex:none}.nutrition-proposal-entry:hover{border-color:var(--np-accent)}
+.nutrition-proposal .nutrition-proposal-actions>button{flex:1 1 76px;justify-content:center;min-height:34px}
+.nutrition-proposal .nutrition-proposal-actions .tp-action-edit{background:#e5effb;color:#24548b;border-color:#bdd0e7}
+.nutrition-proposal .nutrition-proposal-actions .tp-action-complete{background:#13795b;color:#fff;border-color:#13795b}
+.nutrition-proposal .nutrition-proposal-actions .tp-action-delete{background:transparent;color:#ae394b;border-color:#d6a1a9}
+body[data-theme="dark"] .nutrition-proposal .nutrition-proposal-actions .tp-action-edit{background:#263c52;color:#bbd9fb;border-color:#466481}
+body[data-theme="dark"] .nutrition-proposal .nutrition-proposal-actions .tp-action-delete{color:#ff9eae;border-color:#8f515e}
+.nutrition-proposal .nutrition-autoapply{display:flex;align-items:flex-start;gap:7px;margin-top:10px;color:var(--np-muted);font-size:11px;cursor:pointer}
+.nutrition-autoapply input{margin:1px 0 0;width:14px;height:14px;flex:none;accent-color:var(--np-accept)}

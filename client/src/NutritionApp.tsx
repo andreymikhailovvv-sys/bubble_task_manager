@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Utensils, LayoutDashboard, BookOpen, Settings2, Menu, X, Plus, ChevronLeft, ChevronRight, Flame, Droplets, Beef, Nut, Wheat, Coffee, Sun, Moon, Apple, Pencil, Trash2, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
+import { Utensils, LayoutDashboard, BookOpen, Settings2, Menu, X, Plus, ChevronLeft, ChevronRight, Flame, Droplets, Beef, Nut, Wheat, Coffee, Sun, Moon, Apple, Pencil, Trash2, Sparkles, Coins } from 'lucide-react';
 import ModuleRail from './components/ModuleRail';
 import { ModuleSwitcher } from './components/PlannerNavigation';
+import { SubscriptionWeeklyRing } from './components/SubscriptionLimitPanel';
 import { PlanikMascot } from './components/PlanikMascot';
 import { PlanikReplySpeech } from './components/PlanikReplySpeech';
 import { TestPageChat } from './TestPageChat';
@@ -61,6 +62,31 @@ type PositionDraft=Record<typeof positionFields[number],string>;
 const toDraft=(p?:Position):PositionDraft=>Object.fromEntries(positionFields.map(k=>[k,p?.[k]==null?'':String(p[k])])) as PositionDraft;
 const fromDraft=(p:PositionDraft):Position=>({name:p.name,grams:Number(p.grams),calories:p.calories.trim()?Number(p.calories):null,protein:p.protein.trim()?Number(p.protein):null,fat:p.fat.trim()?Number(p.fat):null,carbs:p.carbs.trim()?Number(p.carbs):null});
 
+const metricNames:Record<Measure,string>={calories:'Калории за день',protein:'Белки за день',fat:'Жиры за день',carbs:'Углеводы за день',waterMl:'Вода за день'};
+function MetricDetail({metric,data,day,close,onEntry}:{metric:Measure;data:Snapshot;day:string;close:()=>void;onEntry:(entry:Entry)=>void}){
+  const goal=data.goals[metric], total=data.total[metric], unit=metric==='waterMl'?'мл':metric==='calories'?'ккал':'г';
+  const missing=metric==='waterMl'?0:data.missing[metric];
+  const rows=data.entries.filter(entry=>metric==='waterMl'?entry.kind==='water':entry.kind==='food');
+  const percent=goal===null?null:Math.round(total/goal*100);
+  const css=metric==='waterMl'?'nu-water-detail':metric==='calories'?'nu-calorie-detail':'nu-'+metric;
+  const amount=(value:number|null)=>value===null?'Не указано':fmt(value)+' '+unit;
+  return <Dialog title={metricNames[metric]} close={close}><div className={'nu-metric-detail '+css}>
+    <p className="nu-note">{prettyDay(day)}</p>
+    <div className="nu-detail-total"><div><strong>{amount(total)}</strong><small>{goal===null?'Цель не установлена':'Цель: '+amount(goal)}</small></div>{percent!==null&&<b>{percent}%</b>}</div>
+    {goal!==null&&<Progress value={total} goal={goal}/>}
+    {missing>0&&<p className="nu-note">Неполные данные: {missing} записей без значения. Итог учитывает только известные значения.</p>}
+    <h3>{metric==='waterMl'?'Записи воды':'Источники за день'}</h3>
+    {!rows.length?<p className="nu-note">За этот день записей пока нет.</p>:<div className="nu-detail-list">{rows.map((entry,index)=>{
+      const value=entry[metric],meal=mealGroups.find(group=>group.key===entry.meal)?.name;
+      return <button type="button" className="nu-detail-row" key={entry.id} onClick={()=>onEntry(entry)}>
+        <span className="nu-detail-row-head"><strong>{entry.kind==='water'?'Вода '+(index+1):entry.name}</strong><b>{amount(value)}</b></span>
+        {entry.kind==='food'&&<small>{[meal,entry.grams!==null?fmt(entry.grams)+' г':null,entry.source==='estimate'?'Оценка AI':null].filter(Boolean).join(' · ')}</small>}
+        {value!==null&&total>0&&<div className="nu-progress" role="progressbar" aria-label="Доля в известном дневном итоге" aria-valuenow={Math.round(value/total*100)} aria-valuemin={0} aria-valuemax={100}><span style={{width:Math.min(100,value/total*100)+'%'}}/></div>}
+        {value!==null&&total>0&&<small>{Math.round(value/total*100)}% от известного итога</small>}
+      </button>;
+    })}</div>}
+    </div></Dialog>;
+}
 function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:string;goals:Goals;dishes:Dish[];close:()=>void;saved:()=>void}){
   const entry=editor.entry;
   const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(['name','meal','grams',...measures].map(key=>{
@@ -114,17 +140,28 @@ export default function NutritionApp(){
   const [theme,setTheme]=useState<EffectiveTheme>(()=>window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
   const [day,setDay]=useState(()=>today()),[section,setSection]=useState<Section>('overview'),[menu,setMenu]=useState(false);
   const [snapshot,setSnapshot]=useState<{day:string;data:Snapshot}|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
-  const [editor,setEditor]=useState<Editor|null>(null),[assistant,setAssistant]=useState(false);
+  const [editor,setEditor]=useState<Editor|null>(null),[assistant,setAssistant]=useState(false),[metricDetail,setMetricDetail]=useState<Measure|null>(null);
+  const userId=user?.id;
+  const switchTheme=()=>{const next=theme==='light'?'dark':'light';setTheme(next);try{if(userId)localStorage.setItem('btm:'+userId+':theme-mode',next);}catch{}};
   const [activity,setActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
   useEffect(()=>{let alive=true;void api.getMe().then(({user})=>{if(!alive)return;setUser(user);setDay(today(user.timeZone));setAuthState('ready');}).catch(()=>{if(alive)setAuthState('error');});return()=>{alive=false;};},[]);
-  useEffect(()=>{if(!user)return;const refreshTheme=()=>{let preference:'auto'|'light'|'dark'='auto';try{preference=loadThemePreference(localStorage,'btm:'+user.id+':theme-mode');}catch{}setTheme(resolveThemeMode(preference,user.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone,new Date()));};refreshTheme();window.addEventListener('focus',refreshTheme);window.addEventListener('storage',refreshTheme);return()=>{window.removeEventListener('focus',refreshTheme);window.removeEventListener('storage',refreshTheme);};},[user]);
-  useEffect(()=>{document.body.dataset.theme=theme;document.documentElement.style.colorScheme=theme;document.documentElement.style.background=theme==='light'?'#f2f1f3':'#171719';},[theme]);
+  useEffect(()=>{if(!user)return;const refreshTheme=()=>{let preference:'auto'|'light'|'dark'='auto';try{preference=loadThemePreference(localStorage,'btm:'+user.id+':theme-mode');}catch{}setTheme(resolveThemeMode(preference,user.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone,new Date()));};refreshTheme();window.addEventListener('focus',refreshTheme);window.addEventListener('storage',refreshTheme);return()=>{window.removeEventListener('focus',refreshTheme);window.removeEventListener('storage',refreshTheme);};},[userId,user?.timeZone]);
+  useEffect(()=>{document.body.dataset.theme=theme;document.documentElement.style.colorScheme=theme;document.documentElement.style.background=theme==='light'?'#eef2f7':'#171719';},[theme]);
   const reload=useCallback(()=>setRevision(v=>v+1),[]);
-  useEffect(()=>{if(!user)return;const disconnect=connectWorkspaceChanges(user.id);const unlisten=listenWorkspaceChanges(reload);return()=>{disconnect();unlisten();};},[user,reload]);
-  useEffect(()=>{if(!user)return;const controller=new AbortController();setError('');void request<Snapshot>('/day?day='+encodeURIComponent(day),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setSnapshot({day,data});}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'Не удалось загрузить дневник');});return()=>controller.abort();},[user,day,revision]);
+  const refreshLimit=useCallback(()=>{if(!userId)return;void api.getMe().then(({user:next})=>setUser(old=>old?.id===userId&&next.id===userId?{...old,subscriptionLimit:next.subscriptionLimit,aiCredits:next.aiCredits,aiCreditsMilli:next.aiCreditsMilli}:old)).catch(()=>undefined);},[userId]);
+  useEffect(()=>{window.addEventListener('focus',refreshLimit);return()=>window.removeEventListener('focus',refreshLimit);},[refreshLimit]);
+  useEffect(()=>{if(!user)return;const disconnect=connectWorkspaceChanges(user.id);const unlisten=listenWorkspaceChanges(()=>{reload();refreshLimit();});return()=>{disconnect();unlisten();};},[userId,reload,refreshLimit]);
+  useEffect(()=>{if(!user)return;const controller=new AbortController();setError('');void request<Snapshot>('/day?day='+encodeURIComponent(day),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setSnapshot({day,data});}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'Не удалось загрузить дневник');});return()=>controller.abort();},[userId,day,revision]);
+  useEffect(()=>{if(!userId)return;let active=true;let serial=0;const openEntry=(id:string)=>{if(!id)return;const requestId=++serial;void request<Entry>('/entries/'+encodeURIComponent(id)).then(entry=>{if(!active||requestId!==serial)return;setDay(entry.day);setSection('diary');setEditor({kind:entry.kind,entry});}).catch(cause=>{if(active&&requestId===serial)setError(cause instanceof Error?cause.message:'Запись не найдена');});};const listener=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openEntry(id);};window.addEventListener('btm:nutrition-open-entry',listener);const url=new URL(window.location.href);const initial=url.searchParams.get('entry');if(initial){openEntry(initial);}return()=>{active=false;window.removeEventListener('btm:nutrition-open-entry',listener);};},[userId]);
   const data=snapshot?.day===day?snapshot.data:null;
-  const saved=()=>{setEditor(null);reload();};
-  const open=(kind:Editor['kind'],entry?:Entry,meal?:Meal)=>setEditor({kind,entry,meal});
+  const closeEditor=()=>{setEditor(null);const url=new URL(window.location.href);if(url.searchParams.has('entry')){url.searchParams.delete('entry');window.history.replaceState(null,'',url.pathname+url.search+url.hash);}};
+  const saved=()=>{closeEditor();reload();};
+  const open=(kind:Editor['kind'],entry?:Entry,meal?:Meal)=>{setMetricDetail(null);setEditor({kind,entry,meal});};
+  const metricCard=(metric:Measure)=>({
+    onClick:(event:MouseEvent<HTMLElement>)=>{if(!(event.target as HTMLElement).closest('button,a,input'))setMetricDetail(metric);},
+    onKeyDown:(event:KeyboardEvent<HTMLElement>)=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setMetricDetail(metric);}},
+    tabIndex:0,role:'group' as const,'aria-label':metricNames[metric]+', открыть подробности'
+  });
   const select=(next:Section)=>{if(next==='overview')setDay(today(user?.timeZone));setSection(next);setMenu(false);};
   const removeDish=async(id:string)=>{if(!window.confirm('Удалить сохранённое блюдо? Записи в дневнике останутся.'))return;try{await request('/dishes/'+id,'DELETE');reload();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось удалить блюдо');}};
   if(authState!=='ready'||!user)return <div className="nutrition-root" data-theme={theme}><main className="nu-auth"><Utensils size={38}/><h1>Рационыч AI</h1>{authState==='loading'?<p role="status">Загружаем…</p>:<><p>Войдите в Планировыч, чтобы открыть дневник питания.</p><a className="nu-primary" href={plannerModuleHref}>Войти в Планировыч</a></>}</main></div>;
@@ -142,17 +179,17 @@ export default function NutritionApp(){
         <div className="nu-user"><span>{(user.name||user.username||'П').slice(0,1).toUpperCase()}</span><strong>{user.name||user.username||'Пользователь'}</strong></div>
       </aside>
       <main className="nu-main">
-        <header className="nu-top"><div className="nu-heading"><button className="nu-icon nu-menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={23}/></button><div><div className="nu-module-switch"><ModuleSwitcher active="nutrition"/></div><div className="nu-eyebrow">РАЦИОНЫЧ AI</div><h1>{section==='overview'?'Обзор питания':section==='dishes'?'Мои блюда':'Дневник питания'}</h1></div></div><button className="nu-primary nu-add" type="button" disabled={!data} onClick={()=>open('food')}><Plus size={19}/>Добавить еду</button></header>
+        <header className="nu-top"><div className="nu-heading"><button className="nu-icon nu-menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={23}/></button><div><div className="nu-module-switch"><ModuleSwitcher active="nutrition"/></div><div className="nu-eyebrow">РАЦИОНЫЧ AI</div><h1>{section==='overview'?'Обзор питания':section==='dishes'?'Мои блюда':'Дневник питания'}</h1></div></div><div className="nu-top-actions"><a className="nu-secondary nu-limit" href="/test-page" aria-label="Лимит ИИ, открыть Планировыч">{user.subscriptionLimit?<SubscriptionWeeklyRing limit={user.subscriptionLimit}/>:<><Coins size={16}/>Кредиты: {fmt((user.aiCreditsMilli??(user.aiCredits??0)*1000)/1000)}</>}</a><button type="button" className="nu-icon nu-theme-toggle" aria-label={theme==='light'?'Включить тёмную тему':'Включить светлую тему'} title={theme==='light'?'Тёмная тема':'Светлая тема'} onClick={switchTheme}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button></div></header>
         {section==='overview'&&<section className="nu-hero"><div className="nu-hero-copy"><div className="nu-hero-kicker"><Sparkles size={16}/> Ваш день в балансе</div><h2>Питание<br/><span>под контролем.</span></h2><p>Дневник питания, вода и дневные цели в одном пространстве.</p><button className="nu-primary" type="button" disabled={!data} onClick={()=>open('food')}><Plus size={18}/>Добавить еду</button></div><div className="nu-hero-art" aria-hidden="true"><i/><i/><div className="nu-hero-symbol"><Utensils strokeWidth={2.2}/></div></div></section>}
         {section==='diary'&&<div className="nu-date"><button className="nu-icon" type="button" aria-label="Предыдущий день" onClick={()=>setDay(shift(day,-1))}><ChevronLeft size={20}/></button><label className="nu-date-label"><span>{day===currentDay?'Сегодня, ':''}{prettyDay(day)}</span><input type="date" aria-label="Выбрать дату" min="2000-01-01" max="2099-12-31" value={day} onChange={e=>{if(e.target.value)setDay(e.target.value);}}/></label><button className="nu-icon" type="button" aria-label="Следующий день" onClick={()=>setDay(shift(day,1))}><ChevronRight size={20}/></button>{day!==currentDay&&<button type="button" className="nu-secondary" onClick={()=>setDay(currentDay)}>Сегодня</button>}</div>}
         {error&&<div className="nu-error nu-card" role="alert">{error} <button type="button" className="nu-secondary" onClick={reload}>Повторить</button></div>}
         {!data&&!error&&<p className="nu-loading" role="status">Загружаем дневник…</p>}
         {data&&<>
           {section==='overview'&&<div className="nu-overview">
-            <div className="nu-daily-grid"><section className="nu-card nu-energy"><div><div className="nu-metric-title"><Flame size={22}/>Калории за день</div><div className="nu-big">{fmt(data.total.calories)} <small>ккал{data.goals.calories?' / '+fmt(data.goals.calories):''}</small></div><p>{data.missing.calories>0?'Не все калории указаны':data.goals.calories?data.total.calories>data.goals.calories?'Выше ориентира на '+fmt(data.total.calories-data.goals.calories)+' ккал':'До ориентира '+fmt(data.goals.calories-data.total.calories)+' ккал':'Цель не установлена'}</p><button className="nu-goal-link" type="button" onClick={()=>open('goals')}><Settings2 size={15}/>{data.goals.calories?'Изменить цель':'Указать цель'}</button></div><div className="nu-ring" role="img" aria-label={percent===null?'Цель не установлена':percent+'% от цели'}><svg viewBox="0 0 120 120" aria-hidden="true"><circle className="nu-ring-track" cx="60" cy="60" r="51"/>{percent!==null&&percent>0&&<circle className="nu-ring-value" cx="60" cy="60" r="51" pathLength="100" strokeDasharray={Math.min(100,percent)+' 100'} strokeLinecap="round" transform="rotate(-90 60 60)"/>}</svg><div><strong>{percent==null?'—':percent+'%'}</strong><small>от цели</small></div></div></section>
-            <section className="nu-card nu-water"><div><div className="nu-metric-title"><Droplets size={22}/>Вода за день</div><div className="nu-big">{(data.total.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})} <small>л{data.goals.waterMl?' / '+fmt(data.goals.waterMl/1000)+' л':''}</small></div><Progress value={data.total.waterMl} goal={data.goals.waterMl}/></div><button className="nu-primary nu-water-add" type="button" onClick={()=>open('water')}><Plus size={18}/>Добавить воду</button></section>
+            <div className="nu-daily-grid"><section className="nu-card nu-energy nu-metric-interactive" {...metricCard('calories')}><div className="nu-daily-copy"><div className="nu-metric-title"><Flame size={22}/>Калории за день</div><div className="nu-big">{fmt(data.total.calories)} <small>ккал{data.goals.calories?' / '+fmt(data.goals.calories):''}</small></div><p>{data.missing.calories>0?'Не все калории указаны':data.goals.calories?data.total.calories>data.goals.calories?'Выше ориентира на '+fmt(data.total.calories-data.goals.calories)+' ккал':'До ориентира '+fmt(data.goals.calories-data.total.calories)+' ккал':'Цель не установлена'}</p></div><button className="nu-goal-link" type="button" onClick={()=>open('goals')}><Settings2 size={15}/>{data.goals.calories?'Изменить цель':'Указать цель'}</button><div className="nu-ring" role="img" aria-label={percent===null?'Цель не установлена':percent+'% от цели'}><svg viewBox="0 0 120 120" aria-hidden="true"><circle className="nu-ring-track" cx="60" cy="60" r="51"/>{percent!==null&&percent>0&&<circle className="nu-ring-value" cx="60" cy="60" r="51" pathLength="100" strokeDasharray={Math.min(100,percent)+' 100'} strokeLinecap="round" transform="rotate(-90 60 60)"/>}</svg><div><strong>{percent==null?'—':percent+'%'}</strong><small>от цели</small></div></div></section>
+            <section className="nu-card nu-water nu-metric-interactive" {...metricCard('waterMl')}><div className="nu-water-head"><div className="nu-metric-title"><Droplets size={22}/>Вода за день</div><button className="nu-primary nu-water-add" type="button" onClick={()=>open('water')}><Plus size={17}/>Добавить воду</button></div><div className="nu-big">{(data.total.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})} <small>л{data.goals.waterMl?' / '+(data.goals.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})+' л':''}</small></div><Progress value={data.total.waterMl} goal={data.goals.waterMl}/></section>
             </div>
-            <div className="nu-macros">{metrics.map(({key,name,Icon})=><section className={'nu-card nu-macro nu-'+key} key={key}><div className="nu-metric-title"><Icon size={20}/>{name}</div><div className="nu-big">{fmt(data.total[key])} <small>г</small></div><Progress value={data.total[key]} goal={data.goals[key]}/><p>{data.goals[key]?'Цель: '+fmt(data.goals[key]!)+' г':'Цель не установлена'}{data.missing[key]>0?' · неполные данные':''}</p></section>)}</div>
+            <div className="nu-macros">{metrics.map(({key,name,Icon})=><section className={'nu-card nu-macro nu-metric-interactive nu-'+key} key={key} {...metricCard(key)}><div className="nu-metric-title"><Icon size={20}/>{name}</div><div className="nu-big">{fmt(data.total[key])} <small>г</small></div><Progress value={data.total[key]} goal={data.goals[key]}/><p>{data.goals[key]?'Цель: '+fmt(data.goals[key]!)+' г':'Цель не установлена'}{data.missing[key]>0?' · неполные данные':''}</p></section>)}</div>
           </div>}
           {section==='dishes'&&<section className="nu-card nu-diary"><header><h2>Сохранённые блюда</h2></header>{!data.dishes.length&&<p className="nu-note">Добавьте еду с весом порции и отметьте «Запомнить блюдо».</p>}{data.dishes.map(d=><div key={d.id} className="nu-saved-row"><button type="button" className="nu-entry" onClick={()=>setEditor({kind:'food',dish:d})}><span className="nu-entry-name"><strong>{d.name}</strong><small>{fmt(d.grams)} г · {d.calories===null?'Калории не указаны':fmt(d.calories)+' ккал'}{d.positions?.length?' · '+d.positions.length+' поз.':''}</small></span><Plus size={18}/></button><button className="nu-icon" type="button" aria-label={'Удалить '+d.name} onClick={()=>void removeDish(d.id)}><Trash2 size={16}/></button></div>)}</section>}
           {section!=='dishes'&&<section className="nu-card nu-diary"><header><h2>Дневник питания</h2>{section==='overview'&&<button type="button" className="nu-text-button" onClick={()=>select('diary')}>Все записи <ChevronRight size={16}/></button>}</header>
@@ -163,9 +200,10 @@ export default function NutritionApp(){
       </main>
     </div>
     {createPortal(<div data-theme={theme} className={'tp-root tp-workspace tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
-      <TestPageChat key={user.id+':nutrition'} nutritionDay={day} historyOwnerId={user.id} visible={assistant} theme={theme} guest={Boolean(user.isGuest)} onRegister={()=>{window.location.assign(plannerModuleHref);}} activeSubscription={!!user.subscriptionLimit} tasks={[]} spheres={[]} onOpenTask={()=>{}} onActivityChange={setActivity} onClose={()=>setAssistant(false)} onDataChanged={reload}/>
+      <TestPageChat key={user.id+':nutrition'} nutritionDay={day} historyOwnerId={user.id} visible={assistant} theme={theme} guest={Boolean(user.isGuest)} onRegister={()=>{window.location.assign(plannerModuleHref);}} activeSubscription={!!user.subscriptionLimit} tasks={[]} spheres={[]} onOpenTask={()=>{}} onActivityChange={setActivity} onClose={()=>setAssistant(false)} onDataChanged={()=>{reload();refreshLimit();}}/>
       <div className="mascot-wardrobe-anchor tp-mascot-dressing"><PlanikReplySpeech simple active={activity.busy} text={activity.reply??''} chatVisible={assistant}/><button type="button" className="tp-mascot" aria-label="Открыть чат с Плаником" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId="classic" busy={activity.busy} progress={activity.progress}/></button></div>
     </div>,document.body)}
-    {editor&&data&&<EntryEditor editor={editor} day={day} goals={data.goals} dishes={data.dishes} close={()=>setEditor(null)} saved={saved}/>}
+    {metricDetail&&data&&!editor&&<MetricDetail metric={metricDetail} data={data} day={day} close={()=>setMetricDetail(null)} onEntry={entry=>open(entry.kind,entry)}/>}
+    {editor&&data&&<EntryEditor editor={editor} day={day} goals={data.goals} dishes={data.dishes} close={closeEditor} saved={saved}/>}
   </div>;
 }

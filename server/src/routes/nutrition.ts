@@ -26,6 +26,11 @@ nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
   ]);
   res.json({goals:profile??{calories:null,protein:null,fat:null,carbs:null,waterMl:null},entries,dishes,...summarizeNutrition(entries)});
 }));
+nutritionRouter.get('/entries/:id',asyncHandler(async(req,res)=>{
+  const entry=await prisma.nutritionEntry.findFirst({where:{id:req.params.id,userId:req.user!.id}});
+  if(!entry){res.status(404).json({error:'Запись не найдена'});return;}
+  res.json(entry);
+}));
 nutritionRouter.put('/goals',asyncHandler(async(req,res)=>{
   let data;
   try{data=parseNutritionGoals(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
@@ -77,6 +82,15 @@ nutritionRouter.delete('/entries/:id',asyncHandler(async(req,res)=>{
 
 nutritionRouter.get('/chat/history',asyncHandler(async(req,res)=>{
   res.json({messages:await nutritionHistory(req.user!.id)});
+}));
+nutritionRouter.get('/preferences',asyncHandler(async(req,res)=>{
+  const user=await prisma.user.findUniqueOrThrow({where:{id:req.user!.id},select:{nutritionAiAutoApply:true}});
+  res.json({autoApply:user.nutritionAiAutoApply});
+}));
+nutritionRouter.put('/preferences',asyncHandler(async(req,res)=>{
+  if(typeof req.body?.autoApply!=='boolean'){res.status(400).json({error:'Некорректная настройка'});return;}
+  const user=await prisma.user.update({where:{id:req.user!.id},data:{nutritionAiAutoApply:req.body.autoApply},select:{nutritionAiAutoApply:true}});
+  res.json({autoApply:user.nutritionAiAutoApply});
 }));
 nutritionRouter.get('/proposals/:id',asyncHandler(async(req,res)=>{
   const item=(await nutritionProposalsById(req.user!.id,[req.params.id])).get(req.params.id);

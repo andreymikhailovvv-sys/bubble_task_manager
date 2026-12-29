@@ -59,3 +59,18 @@ test('goal proposals retain unspecified values, require approval and can be reve
   assert.equal(await prisma.nutritionEntry.count({where:{userId:a.id}}),0);
  }finally{await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
 });
+
+test('explicit nutrition autoapply persists a normal reversible proposal',async()=>{
+ const suffix=randomUUID();const a=await prisma.user.create({data:{email:'nutrition-auto-'+suffix+'@example.test'}});
+ try{
+  assert.equal(a.nutritionAiAutoApply,false);
+  const prepared=await prepareNutritionFood(a.id,JSON.stringify([{day:'2026-12-29',meal:'breakfast',name:'Каша',grams:100,calories:120,protein:4,fat:2,carbs:20}]));
+  const [pending]=await saveNutritionProposals(a.id,prepared);assert.equal(pending.status,'PENDING');
+  await prisma.user.update({where:{id:a.id},data:{nutritionAiAutoApply:true}});
+  const [applied]=await saveNutritionProposals(a.id,prepared,true);
+  assert.equal(applied.status,'APPLIED');assert.ok(applied.entryId);
+  assert.equal(await prisma.nutritionEntry.count({where:{userId:a.id}}),1);
+  await mutateNutritionProposal(a.id,applied.id,'undo');
+  assert.equal(await prisma.nutritionEntry.count({where:{userId:a.id}}),0);
+ }finally{await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
+});

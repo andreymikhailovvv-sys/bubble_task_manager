@@ -64,10 +64,16 @@ export async function prepareNutritionFood(userId:string,raw:unknown):Promise<Nu
     return {...data,source:'estimate' as const};
   }));
 }
-export async function saveNutritionProposals(userId:string,items:NutritionChangePayload[]){
+export async function saveNutritionProposals(userId:string,items:NutritionChangePayload[],autoApply=false){
   if(!items.length)return [];
   const rows=await prisma.$transaction(items.map(payload=>prisma.nutritionAiProposal.create({data:{userId,payload}})));
-  return rows.map(nutritionProposalView);
+  if(!autoApply)return rows.map(nutritionProposalView);
+  const result:NutritionProposalView[]=[];
+  for(const row of rows){
+    try{result.push(await mutateNutritionProposal(userId,row.id,'apply'));}
+    catch{result.push(nutritionProposalView(row));}
+  }
+  return result;
 }
 export function nutritionIds(value:unknown):string[]{return Array.isArray(value)?value.filter((v):v is string=>typeof v==='string').slice(0,500):[];}
 export async function nutritionProposalsById(userId:string,ids:string[]){

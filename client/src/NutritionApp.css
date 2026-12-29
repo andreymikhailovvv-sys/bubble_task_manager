@@ -1,5 +1,5 @@
 .nutrition-root{--nu-bg:#171719;--nu-panel:#242427;--nu-panel2:#2e2e32;--nu-input:#202023;--nu-text:#f2f2f4;--nu-muted:#bdbdc4;--nu-border:#39393e;--nu-pink:#f3a5c4;--nu-pink-bg:#472537;--nu-pink-line:#b85b87;--nu-primary:#bda4f5;--nu-primary-ink:#251a3d;--nu-blue:#a6cafa;--nu-danger:#ff9bad;--tp-panel:var(--nu-panel);--tp-text:var(--nu-text);--tp-border:var(--nu-border);min-height:100dvh;background:var(--nu-bg);color:var(--nu-text);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
-.nutrition-root[data-theme="light"]{--nu-bg:#f2f1f3;--nu-panel:#fbfafc;--nu-panel2:#eeedf0;--nu-input:#f5f4f6;--nu-text:#232229;--nu-muted:#605d66;--nu-border:#e1dfe4;--nu-pink:#a52d60;--nu-pink-bg:#f9d7e5;--nu-pink-line:#d77da4;--nu-primary:#7551c6;--nu-primary-ink:#fff;--nu-blue:#3667ad;--nu-danger:#a4384b;color-scheme:light}
+.nutrition-root[data-theme="light"]{--nu-bg:#eef2f7;--nu-panel:#fbfafc;--nu-panel2:#eeedf0;--nu-input:#f5f4f6;--nu-text:#232229;--nu-muted:#605d66;--nu-border:#e1dfe4;--nu-pink:#a52d60;--nu-pink-bg:#f9d7e5;--nu-pink-line:#d77da4;--nu-primary:#7551c6;--nu-primary-ink:#fff;--nu-blue:#3667ad;--nu-danger:#a4384b;color-scheme:light}
 .nutrition-root *{box-sizing:border-box}
 .nutrition-root button,.nutrition-root input,.nutrition-root select{font:inherit}
 .nutrition-root button{cursor:pointer;color:inherit}
@@ -125,9 +125,9 @@
 
 /* Scoped canvas: the shared chat imports Planner/global backgrounds, which must not bleed into this module. */
 html:has(.nutrition-root[data-theme="dark"]){background:#171719!important}
-html:has(.nutrition-root[data-theme="light"]){background:#f2f1f3!important}
+html:has(.nutrition-root[data-theme="light"]){background:#eef2f7!important}
 body:has(.nutrition-root[data-theme="dark"]){background:#171719!important;background-image:none!important}
-body:has(.nutrition-root[data-theme="light"]){background:#f2f1f3!important;background-image:none!important}
+body:has(.nutrition-root[data-theme="light"]){background:#eef2f7!important;background-image:none!important}
 body:has(.nutrition-root) #root{background:transparent!important;min-height:100dvh}
 .nutrition-root{position:relative;isolation:isolate;background:var(--nu-bg)!important}
 .nutrition-root .nu-sidebar{background:color-mix(in srgb,var(--nu-panel) 27%,var(--nu-bg));border-right:0}
@@ -173,3 +173,52 @@ body:has(.nutrition-root) #root{background:transparent!important;min-height:100d
 .nutrition-root .nu-ring-value{stroke:var(--nu-pink);transition:stroke-dasharray .22s}
 .nutrition-root .nu-ring>div{background:transparent;z-index:1}
 body:has(.nutrition-root) .tp-root.tp-floating-layer{background:transparent!important;min-height:0!important}
+
+/* One continuous canvas. Global styles.css targets body[data-theme] main,
+   so the workspace itself must explicitly opt out, not just its parent. */
+html:has(.nutrition-root),body:has(.nutrition-root){--app-bg:none;--app-bg-size:auto;--tp-workspace-background:none}
+body:has(.nutrition-root[data-theme="light"]){background:#eef2f7!important}
+body:has(.nutrition-root[data-theme="dark"]){background:#171719!important}
+body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root main.nu-auth{background:transparent!important;background-image:none!important;background-size:auto!important;color:var(--nu-text)}
+.nutrition-root .nu-shell{background:transparent!important}
+.nutrition-root[data-theme="light"]{--nu-panel:#fff;--nu-panel2:#f0f3f7;--nu-border:#dfe3e9;--nu-primary:#ac3267;--nu-primary-ink:#fff}
+.nutrition-root[data-theme="dark"]{--nu-panel:#252528;--nu-panel2:#2e2e32;--nu-border:#3b3b40;--nu-primary:#ed9dc0;--nu-primary-ink:#39182a}
+.nutrition-root .nu-sidebar{background:color-mix(in srgb,var(--nu-panel) 18%,var(--nu-bg))}
+.nutrition-root .nu-card{box-shadow:0 8px 22px #303e5917,0 2px 5px #303e590d,inset 0 1px 0 #fff;border-color:var(--nu-border)}
+.nutrition-root[data-theme="dark"] .nu-card{box-shadow:0 9px 22px #0005,0 2px 4px #0003,inset 0 1px 0 #ffffff08}
+.nutrition-root .nu-primary{box-shadow:0 3px 7px #97295535,inset 0 1px 0 #ffffff30}
+.nutrition-root[data-theme="dark"] .nu-primary{box-shadow:0 3px 8px #0005,inset 0 1px 0 #ffffff30}
+.nu-top-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.nutrition-root .nu-limit,.nutrition-root .nu-theme-toggle{background:var(--nu-panel);box-shadow:0 2px 5px #0001;color:var(--nu-text);white-space:nowrap}
+.nu-daily-grid .nu-energy,.nu-daily-grid .nu-water{min-height:132px;padding:16px 19px}
+.nu-daily-grid .nu-energy{display:grid;grid-template-columns:minmax(0,1fr) auto 92px;align-items:center;column-gap:12px}
+.nu-daily-copy{min-width:0}
+.nu-daily-grid .nu-big{font-size:clamp(26px,3vw,36px);margin:10px 0 4px}
+.nu-daily-grid .nu-goal-link{margin:0;align-self:center;white-space:nowrap;color:var(--nu-pink)}
+.nu-daily-grid .nu-ring{width:92px;height:92px}
+.nu-daily-grid .nu-ring>div{width:75px;height:75px}
+.nu-daily-grid .nu-ring strong{font-size:23px}
+.nu-daily-grid .nu-water{display:grid;grid-template-rows:auto 1fr auto;align-items:stretch;gap:0}
+.nu-daily-grid .nu-water>div{width:auto;min-width:0}
+.nu-water-head{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:24px}
+.nu-daily-grid .nu-water-add{align-self:center;min-height:32px;padding:6px 9px}
+.nu-daily-grid .nu-water .nu-big{align-self:center}
+.nu-daily-grid .nu-water .nu-progress{margin:7px 0 0;width:100%;max-width:none;align-self:end}
+@media(min-width:1025px){.nu-shell{max-width:1800px;padding-left:clamp(56px,6.2vw,118px)}.nu-sidebar{width:218px}.nu-main{padding:24px clamp(78px,6.7vw,125px) 140px clamp(18px,2vw,36px)}}
+@media(min-width:701px) and (max-width:1350px){.nu-daily-grid .nu-energy{grid-template-columns:minmax(0,1fr) 80px;gap:4px 8px}.nu-daily-grid .nu-goal-link{grid-column:1;grid-row:2;justify-self:start;min-height:23px}.nu-daily-grid .nu-ring{grid-column:2;grid-row:1/3;width:80px;height:80px}.nu-daily-grid .nu-ring>div{width:65px;height:65px}}
+@media(max-width:700px){.nu-daily-grid .nu-energy,.nu-daily-grid .nu-water{min-height:130px;padding:14px}.nu-daily-grid .nu-water{display:grid}.nu-daily-grid .nu-energy{grid-template-columns:minmax(0,1fr) auto 80px;gap:7px}.nu-daily-grid .nu-ring{width:80px;height:80px}.nu-daily-grid .nu-ring>div{width:66px;height:66px}.nu-limit{font-size:11px!important;padding:7px}.nu-top-actions{gap:4px}}
+@media(max-width:420px){.nu-daily-grid .nu-energy{grid-template-columns:minmax(0,1fr) 80px;gap:2px 8px}.nu-daily-grid .nu-goal-link{grid-column:1;grid-row:2;justify-self:start}.nu-daily-grid .nu-ring{grid-column:2;grid-row:1/3}.nu-top h1{font-size:18px}}
+
+.nu-metric-interactive{cursor:pointer;transition:box-shadow .16s,border-color .16s,background .16s}
+.nutrition-root .nu-metric-interactive:hover{border-color:color-mix(in srgb,var(--nu-pink) 28%,var(--nu-border));box-shadow:0 10px 24px #303e5925,0 2px 6px #303e5915}
+.nutrition-root[data-theme="dark"] .nu-metric-interactive:hover{box-shadow:0 10px 25px #0007,0 2px 5px #0004}
+.nu-metric-interactive:focus-visible{outline:2px solid var(--nu-pink);outline-offset:3px}
+.nu-metric-detail{display:grid;gap:12px}
+.nu-metric-detail.nu-protein{--nu-card-accent:#9b7ad1}.nu-metric-detail.nu-fat{--nu-card-accent:#d49b48}.nu-metric-detail.nu-carbs{--nu-card-accent:#6fa66a}.nu-water-detail{--nu-card-accent:var(--nu-blue)}
+.nu-detail-total{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nu-detail-total strong{display:block;font-size:28px;line-height:1.2;letter-spacing:-.7px}.nu-detail-total small{color:var(--nu-muted);font-size:12px}
+.nu-detail-total>b{color:var(--nu-card-accent,var(--nu-pink));font-size:20px}
+.nu-metric-detail h3{margin:4px 0 0;font-size:14px}
+.nu-detail-list{display:grid;gap:8px;max-height:46vh;overflow:auto;padding:2px}
+.nu-detail-row{width:100%;display:grid;gap:4px;text-align:left;border:1px solid var(--nu-border);border-radius:11px;background:var(--nu-panel2);box-shadow:0 2px 5px #0001;padding:10px}
+.nu-detail-row:hover{border-color:var(--nu-pink)}.nu-detail-row-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px}.nu-detail-row-head strong{min-width:0;overflow-wrap:anywhere}.nu-detail-row-head b{white-space:nowrap}.nu-detail-row small{color:var(--nu-muted);font-size:11px}.nu-detail-row .nu-progress{margin:5px 0 0}
