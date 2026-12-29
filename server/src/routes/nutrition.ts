@@ -90,6 +90,6 @@ nutritionRouter.put('/proposals/:id',asyncHandler(async(req,res)=>{
 nutritionRouter.post('/proposals/:id/:action',asyncHandler(async(req,res)=>{
   const action=req.params.action;
   if(action!=='apply'&&action!=='reject'&&action!=='undo'){res.status(400).json({error:'Неизвестное действие'});return;}
-  try{res.json(await mutateNutritionProposal(req.user!.id,req.params.id,action));}
+  try{res.json(await mutateNutritionProposal(req.user!.id,req.params.id,action,req.body));}
   catch(e){if(e instanceof NutritionProposalError){res.status(e.status).json({error:e.message});return;}throw e;}
 }));

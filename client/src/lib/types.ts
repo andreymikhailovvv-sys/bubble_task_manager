@@ -144,6 +144,7 @@ export type ChatMessage = {
   generatedDocument?: GeneratedDocument;
   taskProposal?: AiTaskProposal | null;
   economicProposals?: import('../components/EconomicAiProposalCard').EconomicAiProposal[];
+  nutritionProposals?: import('../components/NutritionProposalCard').NutritionProposal[];
   telegramSendDraft?: TelegramInlineSendDraft;
   assistantSettingsProposalId?: string;
   mailSendDraft?: import('./api').MailSendDraft;

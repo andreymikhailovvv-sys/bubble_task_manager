@@ -70,6 +70,8 @@ export async function mutateNutritionProposal(userId:string,id:string,action:'ed
     const row=await tx.nutritionAiProposal.findFirst({where:{id,userId}});
     if(!row)throw new NutritionProposalError('Предложение не найдено',404);
     const expected=action==='undo'?'APPLIED':'PENDING';
+    const version=body&&typeof body==='object'?(body as {expectedUpdatedAt?:unknown}).expectedUpdatedAt:undefined;
+    if(version!==undefined&&version!==row.updatedAt.toISOString())throw new NutritionProposalError('Предложение изменилось. Откройте карточку заново.');
     if(row.status!==expected){
       if((action==='apply'&&row.status==='APPLIED')||(action==='reject'&&row.status==='REJECTED')||(action==='undo'&&row.status==='UNDONE'))return row;
       throw new NutritionProposalError('Статус предложения изменился');
