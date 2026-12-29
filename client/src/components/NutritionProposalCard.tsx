@@ -1,5 +1,5 @@
 import { useEffect,useState,type FormEvent } from 'react';
-import { Utensils,Target,ChevronDown,ChevronRight,Check,CheckCircle2,X,Pencil,Undo2,Plus } from 'lucide-react';
+import { Utensils,Droplets,Target,ChevronDown,ChevronRight,Check,CheckCircle2,X,Pencil,Undo2,Plus } from 'lucide-react';
 import './NutritionProposalCard.css';
 
 type Meal='breakfast'|'lunch'|'dinner'|'snack';
@@ -13,8 +13,11 @@ type GoalPayload=GoalValues&{kind:'goals';before:GoalValues;beforeVersion:string
 type ProposalBase={id:string;status:string;entryId:string|null;updatedAt:string};
 type FoodProposal=ProposalBase&{payload:Payload};
 type GoalProposal=ProposalBase&{payload:GoalPayload};
-export type NutritionProposal=FoodProposal|GoalProposal;
+type WaterPayload={kind:'water';day:string;waterMl:number};
+type WaterProposal=ProposalBase&{payload:WaterPayload};
+export type NutritionProposal=FoodProposal|GoalProposal|WaterProposal;
 const isGoal=(proposal:NutritionProposal):proposal is GoalProposal=>'kind' in proposal.payload&&proposal.payload.kind==='goals';
+const isWater=(proposal:NutritionProposal):proposal is WaterProposal=>'kind' in proposal.payload&&proposal.payload.kind==='water';
 const meals:Record<Meal,string>={breakfast:'Завтрак',lunch:'Обед',dinner:'Ужин',snack:'Перекус'};
 const labels:Record<Nutrient,string>={calories:'Калории, ккал',protein:'Белки, г',fat:'Жиры, г',carbs:'Углеводы, г'};
 const fmt=(n:number|null)=>n===null?'—':n.toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -36,12 +39,12 @@ function NutritionAutoApply(){
 }
 function openNutritionEntry(id:string){if(window.location.pathname.replace(/\/$/,'')==='/nutrition'){window.dispatchEvent(new CustomEvent('btm:nutrition-open-entry',{detail:id}));}else{window.location.assign('/nutrition?entry='+encodeURIComponent(id));}}
 export function NutritionProposalCard({initial,onApplied}:{initial:NutritionProposal;onApplied?:()=>void}){
- return isGoal(initial)?<NutritionGoalCard initial={initial} onApplied={onApplied}/>:<NutritionFoodCard initial={initial} onApplied={onApplied}/>;
+ return isGoal(initial)?<NutritionGoalCard initial={initial} onApplied={onApplied}/>:isWater(initial)?<NutritionWaterCard initial={initial} onApplied={onApplied}/>:<NutritionFoodCard initial={initial} onApplied={onApplied}/>;
 }
 function NutritionFoodCard({initial,onApplied}:{initial:FoodProposal;onApplied?:()=>void}){
  const [item,setItem]=useState(initial),[expanded,setExpanded]=useState(false),[editing,setEditing]=useState(false),[draft,setDraft]=useState<Payload>(initial.payload),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{setItem(initial);},[initial]);
- useEffect(()=>{const abort=new AbortController();void proposalRequest(initial.id,'GET','',undefined,abort.signal).then(p=>{if(!abort.signal.aborted&&!isGoal(p))setItem(p);}).catch(()=>undefined);return()=>abort.abort();},[initial.id]);
+ useEffect(()=>{const abort=new AbortController();void proposalRequest(initial.id,'GET','',undefined,abort.signal).then(p=>{if(!abort.signal.aborted&&!isGoal(p)&&!isWater(p))setItem(p);}).catch(()=>undefined);return()=>abort.abort();},[initial.id]);
  const payload=item.payload;
  const update=(key:keyof Payload,value:unknown)=>setDraft(old=>({...old,[key]:value}));
  const number=(value:string)=>value.trim()===''?null:Number(value);
@@ -50,7 +53,7 @@ function NutritionFoodCard({initial,onApplied}:{initial:FoodProposal;onApplied?:
   e?.preventDefault();if(busy)return;setBusy(true);setError('');
   try{
    const next=await proposalRequest(item.id,action==='edit'?'PUT':'POST',action==='edit'?'':'/'+action,action==='edit'?{...draft,expectedUpdatedAt:item.updatedAt}:{expectedUpdatedAt:item.updatedAt});
-   if(isGoal(next))throw new Error('Некорректный тип предложения');setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
+   if(isGoal(next)||isWater(next))throw new Error('Некорректный тип предложения');setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
   }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось выполнить действие');}finally{setBusy(false);}
  }
  const field=(k:Nutrient,value:number|null,onChange:(n:number|null)=>void)=><label key={k}>{labels[k]}<input type="number" step="any" min="0" max={k==='calories'?20000:k==='carbs'?3000:2000} value={value??''} onChange={e=>onChange(number(e.target.value))}/></label>;
@@ -67,6 +70,31 @@ function NutritionFoodCard({initial,onApplied}:{initial:FoodProposal;onApplied?:
    <div className="nutrition-proposal-actions"><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Отмена</button><button type="submit" className="nutrition-proposal-accept" disabled={busy}>Сохранить</button></div>
   </form>}
   {!editing&&item.status==='PENDING'&&<div className="nutrition-proposal-actions tp-proposal-actions"><button type="button" className="tp-secondary tp-action-edit" disabled={busy} onClick={()=>{setDraft({...payload,positions:payload.positions||[]});setExpanded(true);setEditing(true);}}><Pencil size={14}/>Изменить</button><button type="button" className="tp-primary tp-action-complete nutrition-proposal-accept" disabled={busy} onClick={()=>void act('apply')}><Check size={15}/>Применить</button><button type="button" className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></div>}
+  {item.status==='APPLIED'&&<div className="nutrition-proposal-actions tp-proposal-actions">{item.entryId&&<button type="button" className="tp-secondary tp-action-edit" onClick={()=>openNutritionEntry(item.entryId!)}><Pencil size={14}/>Изменить</button>}<button type="button" className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><Undo2 size={15}/>Отменить</button></div>}
+  <NutritionAutoApply/>
+  {error&&<small role="alert" className="nutrition-proposal-error">{error}</small>}
+ </section>;
+}
+
+function NutritionWaterCard({initial,onApplied}:{initial:WaterProposal;onApplied?:()=>void}){
+ const [item,setItem]=useState(initial),[expanded,setExpanded]=useState(false),[editing,setEditing]=useState(false),[draft,setDraft]=useState<WaterPayload>(initial.payload),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{setItem(initial);},[initial]);
+ useEffect(()=>{const abort=new AbortController();void proposalRequest(initial.id,'GET','',undefined,abort.signal).then(p=>{if(!abort.signal.aborted&&isWater(p))setItem(p);}).catch(()=>undefined);return()=>abort.abort();},[initial.id]);
+ async function act(action:'apply'|'reject'|'undo'|'edit',e?:FormEvent){
+  e?.preventDefault();if(busy)return;setBusy(true);setError('');
+  try{
+   const next=await proposalRequest(item.id,action==='edit'?'PUT':'POST',action==='edit'?'':'/'+action,action==='edit'?{...draft,expectedUpdatedAt:item.updatedAt}:{expectedUpdatedAt:item.updatedAt});
+   if(!isWater(next))throw new Error('Некорректный тип предложения');
+   setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
+  }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось выполнить действие');}finally{setBusy(false);}
+ }
+ const p=item.payload;
+ return <section className="nutrition-proposal" data-status={item.status}>
+  <button type="button" className="nutrition-proposal-head" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded}><span className="nutrition-proposal-symbol"><Droplets size={17}/></span><span className="nutrition-proposal-heading"><strong>{item.status==='APPLIED'?'Вода записана':item.status==='REJECTED'?'Отклонено':item.status==='UNDONE'?'Запись отменена':'Записать воду'}</strong><small>{fmt(p.waterMl)} мл · {p.day}</small></span>{item.status==='APPLIED'?<CheckCircle2 size={18} className="nutrition-applied-check"/>:<ChevronDown size={16} className={expanded?'is-open':''}/>}</button>
+  {item.status==='APPLIED'&&item.entryId?<button type="button" className="nutrition-proposal-entry" onClick={()=>openNutritionEntry(item.entryId!)}><span><small>Запись воды</small><strong>{fmt(p.waterMl)} мл</strong><small>{p.day}</small></span><ChevronRight size={16}/></button>:<div className="nutrition-proposal-summary"><span>Вода {fmt(p.waterMl)} мл</span></div>}
+  {expanded&&<div className="nutrition-proposal-details"><small>Дата: {p.day}</small><small>Фактически выпитая вода, не изменение дневной цели.</small></div>}
+  {editing&&item.status==='PENDING'&&<form className="nutrition-proposal-editor" onSubmit={e=>void act('edit',e)}><div className="nutrition-proposal-fields"><label>Дата<input type="date" required min="2000-01-01" max="2099-12-31" value={draft.day} onChange={e=>setDraft(old=>({...old,day:e.target.value}))}/></label><label>Объём, мл<input type="number" required min="1" max="10000" step="1" value={draft.waterMl||''} onChange={e=>setDraft(old=>({...old,waterMl:Number(e.target.value)}))}/></label></div><div className="nutrition-proposal-actions"><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Отмена</button><button type="submit" className="nutrition-proposal-accept" disabled={busy}>Сохранить</button></div></form>}
+  {!editing&&item.status==='PENDING'&&<div className="nutrition-proposal-actions tp-proposal-actions"><button type="button" className="tp-secondary tp-action-edit" disabled={busy} onClick={()=>{setDraft(p);setExpanded(true);setEditing(true);}}><Pencil size={14}/>Изменить</button><button type="button" className="tp-primary tp-action-complete nutrition-proposal-accept" disabled={busy} onClick={()=>void act('apply')}><Check size={15}/>Применить</button><button type="button" className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('reject')}><X size={15}/>Отменить</button></div>}
   {item.status==='APPLIED'&&<div className="nutrition-proposal-actions tp-proposal-actions">{item.entryId&&<button type="button" className="tp-secondary tp-action-edit" onClick={()=>openNutritionEntry(item.entryId!)}><Pencil size={14}/>Изменить</button>}<button type="button" className="tp-secondary tp-action-delete tp-proposal-cancel" disabled={busy} onClick={()=>void act('undo')}><Undo2 size={15}/>Отменить</button></div>}
   <NutritionAutoApply/>
   {error&&<small role="alert" className="nutrition-proposal-error">{error}</small>}

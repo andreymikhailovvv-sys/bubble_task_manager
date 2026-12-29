@@ -38,7 +38,7 @@ import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type Telegram
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { SEARCH_MAIL_TOOL, PREPARE_MAIL_TOOL, searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
 import { searchNutritionCatalog } from './nutrition-catalog.service.js';
-import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, saveNutritionProposals, readNutritionGoals, prepareNutritionGoals, type NutritionChangePayload } from './nutrition-ai.service.js';
+import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, saveNutritionProposals, readNutritionGoals, prepareNutritionGoals, readNutritionProgress, prepareNutritionWater, type NutritionChangePayload } from './nutrition-ai.service.js';
 import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.js';
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
 import { findEconomicRecordsPage } from './economic-ai-record-search.service.js';
@@ -422,7 +422,7 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nutritionOnly?:boolean; device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; ecoMode?:boolean; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nutritionOnly?:boolean; nutritionDay?:string; device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; ecoMode?:boolean; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
@@ -439,7 +439,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
   const remembered:string[]=[];
   const memoryEnabled=!nutritionOnly&&!input.lab&&!!input.memoryContext&&explicitMemoryRequest(input.memoryContext.question);
   if(memoryEnabled)pilotSelected?.add('remember_chat_information');
-  const availableTools=nutritionOnly?[...NUTRITION_AI_TOOLS]:[...AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled),...(nutritionEnabled?NUTRITION_AI_TOOLS.filter(tool=>tool.name!=='read_nutrition_goals'&&tool.name!=='propose_nutrition_goals'):[])];
+  const availableTools=nutritionOnly?[...NUTRITION_AI_TOOLS]:[...AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled),...(nutritionEnabled?NUTRITION_AI_TOOLS.filter(tool=>tool.name!=='read_nutrition_goals'&&tool.name!=='propose_nutrition_goals'&&tool.name!=='read_nutrition_progress'):[])];
   if(nutritionEnabled&&pilotSelected)for(const tool of availableTools)if(isNutritionTool(tool.name))pilotSelected.add(tool.name);
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
@@ -655,12 +655,13 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
       executeTool: async function executeTool(name:string, value:unknown, round:number, nested=false):Promise<unknown> {
         if(nutritionOnly&&!isNutritionTool(name))return {ok:false,code:'NUTRITION_ONLY'};
         if(isNutritionTool(name)){
-          if(!nutritionEnabled||nested||(!nutritionOnly&&(name==='read_nutrition_goals'||name==='propose_nutrition_goals')))return {ok:false,code:'NUTRITION_TOOL_DISABLED'};
+          if(!nutritionEnabled||nested||(!nutritionOnly&&(name==='read_nutrition_goals'||name==='propose_nutrition_goals'||name==='read_nutrition_progress')))return {ok:false,code:'NUTRITION_TOOL_DISABLED'};
           if(!value||typeof value!=='object'||Array.isArray(value))return {ok:false,code:'INVALID_ARGUMENTS'};
           const args=value as Record<string,unknown>;
           try{
             if(name==='find_nutrition_catalog'){emitProgress('analyzing_retrieved_context');return {ok:true,products:await searchNutritionCatalog(args.query),basisGrams:100};}
             if(name==='find_nutrition_dishes'){emitProgress('analyzing_retrieved_context');return {ok:true,dishes:await searchNutritionDishes(input.userId,args.query)};}
+            if(name==='read_nutrition_progress'){emitProgress('analyzing_retrieved_context');return {ok:true,...await readNutritionProgress(input.userId,args.day??input.nutritionDay??aiHabitDateKey(dateResolutionNow,input.userTimeZone))};}
             emitProgress('applying_changes');
             if(name==='read_nutrition_goals'){emitProgress('analyzing_retrieved_context');return {ok:true,...await readNutritionGoals(input.userId)};}
             if(name==='propose_nutrition_goals'){
@@ -668,7 +669,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
               const goal=await prepareNutritionGoals(input.userId,args.goals_json);preparedNutrition.push(goal);
               return {ok:true,status:'prepared',goals:goal,message:'Цели подготовлены, требуется подтверждение.'};
             }
-            const batch=await prepareNutritionFood(input.userId,args.entries_json);
+            const batch=name==='propose_nutrition_water'?prepareNutritionWater(args.entries_json):await prepareNutritionFood(input.userId,args.entries_json);
             if(preparedNutrition.length+batch.length>10)return {ok:false,code:'TOO_MANY_ENTRIES'};
             preparedNutrition.push(...batch);
             return {ok:true,status:'prepared',count:batch.length,entries:batch,message:'Предложения подготовлены, требуется подтверждение.'};
