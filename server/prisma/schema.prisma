@@ -2558,3 +2558,18 @@ model NutritionChatMessage {
   createdAt DateTime @default(now())
   @@index([userId, createdAt])
 }
+
+model NutritionCatalogProduct {
+  fdcId Int @id
+  name String
+  originalName String
+  categoryId Int?
+  category String?
+  searchKey String
+  calories Float?
+  protein Float?
+  fat Float?
+  carbs Float?
+  source String @default("USDA SR Legacy")
+  @@index([name])
+}
