@@ -1,0 +1,61 @@
+name: Generate Russian USDA catalog names
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  translate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      ARGOS_MODEL_PROVIDER: OPENNMT
+      ARGOS_CHUNK_TYPE: NONE
+      ARGOS_DEVICE_TYPE: cpu
+      ARGOS_INTRA_THREADS: "4"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download the official SR Legacy CSV archive
+        run: |
+          python - <<'PY'
+          from urllib.request import urlretrieve
+          from zipfile import ZipFile
+          from pathlib import Path
+          url = "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip"
+          urlretrieve(url, "/tmp/usda.zip")
+          with ZipFile("/tmp/usda.zip") as archive:
+              names = [name for name in archive.namelist() if Path(name).name == "food.csv"]
+              if len(names) != 1:
+                  raise RuntimeError("Expected exactly one food.csv")
+              Path("/tmp/food.csv").write_bytes(archive.read(names[0]))
+          PY
+      - name: Install local translator and translate names
+        run: |
+          python -m pip install 'argostranslate>=1.11,<2'
+          python server/scripts/translate-usda.py /tmp/food.csv /tmp/usda-names-ru.csv --install-model --expected-count 7793
+      - name: Save complete translated CSV as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: usda-names-ru
+          path: /tmp/usda-names-ru.csv
+          if-no-files-found: error
+      - name: Publish translation branch for owner review (no merge)
+        run: |
+          git fetch origin main
+          branch="generated/usda-ru-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch" origin/main
+          cp /tmp/usda-names-ru.csv server/scripts/usda-names-ru.csv
+          git add server/scripts/usda-names-ru.csv
+          if git diff --cached --quiet; then
+            echo "Translation already matches main" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add generated Russian USDA SR Legacy names"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "[Open translation PR for review](https://github.com/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1)" >> "$GITHUB_STEP_SUMMARY"

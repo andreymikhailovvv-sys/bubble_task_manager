@@ -119,3 +119,11 @@ test('USDA catalog picker is available in manual editor and positions; reference
  assert.match(app,/catalogFdcId:positions.length\?undefined:reference\?\.catalogFdcId/);
  assert.match(app,/scaledDish\(p.catalog,grams\)/);
 });
+
+test('catalog displays total and loads remaining pages with the Russian name as primary',()=>{
+ const app=read('../src/NutritionApp.tsx');
+ assert.match(app,/matches\.total\.toLocaleString/);
+ assert.match(app,/matches\.nextOffset/);
+ assert.match(app,/Показать ещё/);
+ assert.match(app,/title=\{product.originalName\}/);
+});

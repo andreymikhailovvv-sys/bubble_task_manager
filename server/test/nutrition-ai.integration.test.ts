@@ -90,3 +90,19 @@ test('catalog search and AI use authoritative per-100g nutrients, keep missing v
   await assert.rejects(()=>prepareNutritionFood(a.id,JSON.stringify([{day:'2026-12-29',meal:'lunch',catalogFdcId:product.fdcId,grams:0}])),/вес/);
  }finally{await prisma.nutritionCatalogProduct.delete({where:{fdcId:product.fdcId}});await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
 });
+
+test('catalog pagination covers every matching row and Russian inflections without substring noise',async()=>{
+ const {searchNutritionCatalogPage}=await import('../src/services/nutrition-catalog.service.js');
+ const suffix='пагинация'+randomUUID().replace(/-/g,'');
+ const ids=Array.from({length:47},(_,i)=>2147483000+i);
+ try{
+  await prisma.nutritionCatalogProduct.createMany({data:ids.map((fdcId,i)=>({fdcId,name:'Макароны вареные '+i+' '+suffix,originalName:'Pasta cooked '+i,searchKey:'макароны вареные '+suffix,calories:158}))});
+  const page=await searchNutritionCatalogPage('макаронов '+suffix);
+  assert.equal(page.total,47);assert.equal(page.products.length,40);assert.equal(page.nextOffset,40);
+  const next=await searchNutritionCatalogPage('макаронов '+suffix,page.nextOffset!);
+  assert.equal(next.total,47);assert.equal(next.products.length,7);assert.equal(next.nextOffset,null);
+  assert.equal(new Set([...page.products,...next.products].map(p=>p.fdcId)).size,47);
+  assert.equal((await searchNutritionCatalogPage('кароны '+suffix)).total,0);
+  assert.equal((await searchNutritionCatalogPage('макароны '+suffix,100)).total,47);
+ }finally{await prisma.nutritionCatalogProduct.deleteMany({where:{fdcId:{in:ids}}});await prisma.$disconnect();}
+});
