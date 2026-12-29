@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
 import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey } from '../lib/nutrition.js';
+import { nutritionHistory, nutritionProposalsById, mutateNutritionProposal, NutritionProposalError } from '../services/nutrition-ai.service.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 export const nutritionRouter=Router();
@@ -72,4 +73,23 @@ nutritionRouter.delete('/entries/:id',asyncHandler(async(req,res)=>{
   const result=await prisma.nutritionEntry.deleteMany({where:{id:req.params.id,userId}});
   if(!result.count){res.status(404).json({error:'Запись не найдена'});return;}
   publishWorkspaceChange(userId);res.json({ok:true});
+}));
+
+nutritionRouter.get('/chat/history',asyncHandler(async(req,res)=>{
+  res.json({messages:await nutritionHistory(req.user!.id)});
+}));
+nutritionRouter.get('/proposals/:id',asyncHandler(async(req,res)=>{
+  const item=(await nutritionProposalsById(req.user!.id,[req.params.id])).get(req.params.id);
+  if(!item){res.status(404).json({error:'Предложение не найдено'});return;}
+  res.json(item);
+}));
+nutritionRouter.put('/proposals/:id',asyncHandler(async(req,res)=>{
+  try{res.json(await mutateNutritionProposal(req.user!.id,req.params.id,'edit',req.body));}
+  catch(e){if(e instanceof NutritionProposalError){res.status(e.status).json({error:e.message});return;}throw e;}
+}));
+nutritionRouter.post('/proposals/:id/:action',asyncHandler(async(req,res)=>{
+  const action=req.params.action;
+  if(action!=='apply'&&action!=='reject'&&action!=='undo'){res.status(400).json({error:'Неизвестное действие'});return;}
+  try{res.json(await mutateNutritionProposal(req.user!.id,req.params.id,action));}
+  catch(e){if(e instanceof NutritionProposalError){res.status(e.status).json({error:e.message});return;}throw e;}
 }));

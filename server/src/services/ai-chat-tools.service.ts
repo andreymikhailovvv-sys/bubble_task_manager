@@ -37,6 +37,7 @@ import { AI_READ_FILE_TOOL, AI_EDIT_FILE_TOOL, executeAiFileTool, resolveCatalog
 import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type TelegramReadDraft } from './telegram-ai-read-consent.service.js';
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { SEARCH_MAIL_TOOL, PREPARE_MAIL_TOOL, searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
+import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, saveNutritionProposals, type NutritionPayload } from './nutrition-ai.service.js';
 import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.js';
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
 import { findEconomicRecordsPage } from './economic-ai-record-search.service.js';
@@ -420,22 +421,25 @@ export type CodeModeLabHooks = {
   execute?: (name:string, value:unknown, executeExisting:(name:string,value:unknown)=>Promise<unknown>)=>Promise<unknown>;
 };
 
-export async function askAiChatWithTools(input: { device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; ecoMode?:boolean; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
+export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nutritionOnly?:boolean; device?:import('./android-device-tools.service.js').DeviceTools; memoryContext?:{scope:string;question:string}; ecoMode?:boolean; lab?: CodeModeLabHooks; numberedImageEdit?: NumberedImageEditRoute; pilotQuestion?:string; pilotRecentText?:string; userId: string; model: string; messages: unknown[]; userTimeZone: string; apiKey: string; actionRequestId: string; assistantReplyContext?: AssistantReplyToolContext; autoApplyTaskActions?: boolean; autoApplyEconomicActions?: boolean; dynamicBilling?: boolean; fileTools?: FileToolContext; requiredLookupTool?: 'search_workspace' | 'search_notes' | 'create_note'; onProgress?: (status: import('./ai-chat-progress.js').AiChatProgressStatus) => void; onTextDelta?: (delta: string) => void; onTextReset?: () => void }) {
   if (input.lab && (input.dynamicBilling || input.autoApplyTaskActions || input.autoApplyEconomicActions || input.fileTools || input.assistantReplyContext)) {
     throw new Error('CODE_MODE_LAB_UNSAFE_OPTIONS');
   }
   const rank = input.lab ? 0 : await getSubscriptionRank(input.userId);
   const planner = input.lab?.planner ?? plannerToolsService;
   const assistantReplyTools = input.assistantReplyContext ? [PREPARE_ASSISTANT_REPLY_TOOL, READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL] : [];
-  const pilotSelected=optimizedChatEnabled(input.userId,{lab:!!input.lab})?(selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
+  const nutritionEnabled=!!input.nutritionEnabled&&!input.lab&&!input.device;
+  const nutritionOnly=nutritionEnabled&&!!input.nutritionOnly;
+  const pilotSelected=!nutritionOnly&&optimizedChatEnabled(input.userId,{lab:!!input.lab})?(selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
     recentText:input.pilotRecentText,assistantKind:input.assistantReplyContext?.kind,hasUploads:!!input.fileTools?.uploads?.length,
     hasReferencedFiles:!!input.fileTools?.catalog.items.length&&/файл|вложени|документ|картин|изображени|скриншот|(?:этот|эту|его|её|ее)\s+(?:измени|исправь)|\[\[file/i.test(input.pilotQuestion??'')
   })??new Set<string>(input.requiredLookupTool?[input.requiredLookupTool]:[])):null;
   if (input.numberedImageEdit) pilotSelected?.add('generate_image');
   const remembered:string[]=[];
-  const memoryEnabled=!input.lab&&!!input.memoryContext&&explicitMemoryRequest(input.memoryContext.question);
+  const memoryEnabled=!nutritionOnly&&!input.lab&&!!input.memoryContext&&explicitMemoryRequest(input.memoryContext.question);
   if(memoryEnabled)pilotSelected?.add('remember_chat_information');
-  const availableTools=AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled);
+  const availableTools=nutritionOnly?[...NUTRITION_AI_TOOLS]:[...AI_CHAT_OPENAI_TOOLS.filter(tool=>tool.name!=='remember_chat_information'||memoryEnabled),...(nutritionEnabled?NUTRITION_AI_TOOLS:[])];
+  if(nutritionEnabled&&pilotSelected)for(const tool of NUTRITION_AI_TOOLS)pilotSelected.add(tool.name);
   const pilot=pilotSelected!==null;
   const pilotPlannerReads=pilot&&!input.assistantReplyContext&&!input.fileTools?.uploads?.length&&usePilotPlannerReads(input.pilotQuestion,input.requiredLookupTool);
   const afterDeviceRead = new Set(['search_workspace','search_tasks','list_tasks','get_task','search_notes','read_note','task_action','task_actions',
@@ -464,6 +468,7 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
   const observedFinancialVersions = new Map<string,string>();
   let readFinancialContext = false;
   let preparedFinancialActions: PreparedEconomicProposal[] = [];
+  const preparedNutrition: NutritionPayload[]=[];
   const readNoteIds = new Set<string>();
   const readNoteVersions = new Map<string, string>();
   const updatedNoteIds = new Set<string>();
@@ -647,6 +652,20 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
         return payload;
       },
       executeTool: async function executeTool(name:string, value:unknown, round:number, nested=false):Promise<unknown> {
+        if(nutritionOnly&&!isNutritionTool(name))return {ok:false,code:'NUTRITION_ONLY'};
+        if(isNutritionTool(name)){
+          if(!nutritionEnabled||nested)return {ok:false,code:'NUTRITION_TOOL_DISABLED'};
+          if(!value||typeof value!=='object'||Array.isArray(value))return {ok:false,code:'INVALID_ARGUMENTS'};
+          const args=value as Record<string,unknown>;
+          try{
+            if(name==='find_nutrition_dishes'){emitProgress('analyzing_retrieved_context');return {ok:true,dishes:await searchNutritionDishes(input.userId,args.query)};}
+            emitProgress('applying_changes');
+            const batch=await prepareNutritionFood(input.userId,args.entries_json);
+            if(preparedNutrition.length+batch.length>10)return {ok:false,code:'TOO_MANY_ENTRIES'};
+            preparedNutrition.push(...batch);
+            return {ok:true,status:'prepared',count:batch.length,entries:batch,message:'Предложения подготовлены, требуется подтверждение.'};
+          }catch(e){return {ok:false,code:'INVALID_NUTRITION_DATA',message:e instanceof Error?e.message:'Некорректные данные'};}
+        }
         if(name==='android_device' && input.device && !nested)return input.device.execute(value,summarizeArchive);
         if(input.device?.privateRead && !afterDeviceRead.has(name))
           return {ok:false,code:'PRIVATE_DEVICE_DATA'};
@@ -1348,13 +1367,14 @@ export async function askAiChatWithTools(input: { device?:import('./android-devi
           userTimeZone: input.userTimeZone
         })
       : null;
+    const nutritionProposals=await saveNutritionProposals(input.userId,preparedNutrition);
     return { answer: (taskProposal
       ? (taskProposal.status === 'APPLIED'
         ? 'Изменения применены автоматически. Подробности в карточке.'
         : taskProposal.status === 'PENDING'
           ? 'Подготовил изменения. Просмотрите карточку и нажмите «Принять».'
           : 'Изменения не применены: ' + (taskProposal.error || 'Не удалось выполнить операцию.') + ' Задача не создана, повторно подтверждать нечего.')
-      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), remembered, economicProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls,codeCalls,codeSucceeded,codeFailed,codeRpcCalls,codeDurationMs,codeFallback, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls+archiveCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
+      : loop.answer) + (financialResult ? '\n\n'+financialResult : ''), remembered, economicProposals, nutritionProposals, telegramSendDraft, telegramReadDraft, mailSendDraft, assistantSettingsProposalId, mailReadUsed, taskProposal, model: input.model, taskDataChanged: taskProposal?.status === 'APPLIED', actionReports, undoOperations, generatedDocument, imageCreditsSpentMilli: imageCreditsSpentMilli + fileEditCreditsSpentMilli, webSearchUsed, webSources, webCitations, billing: { mode: input.dynamicBilling ? 'dynamic' as const : 'legacy' as const, creditsSpentMilli }, workflowDiagnostics: { architecture:pilot?'optimized':'classic',pilotExpanded,pilotDiscoveryCalls,codeCalls,codeSucceeded,codeFailed,codeRpcCalls,codeDurationMs,codeFallback, providerStreaming: true, webSearchProgressObserved, providerCalls: loop.providerCalls+archiveCalls, toolCalls: loop.toolCalls, toolOperations, batchToolCalls, batchActionsRequested, batchActionsSucceeded, batchActionsFailed, inputTokensTotal, outputTokensTotal, webSearchUsed, webSearchCallsActual, webSearchCallsBilled, webSearchLimit: MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchLimitExceeded: webSearchCallsActual > MAX_WEB_SEARCH_CALLS_PER_USER_REQUEST, webSearchDuplicateItems, webSearchSearchItemsRaw, webSearchCreditsMilliBilled, providerWebSearchCostMilli, webSearchCalls: webSearchCallsActual, webSearchCreditsMilli: webSearchCreditsMilliBilled, webSourceCount: webSources.length } };
   } catch (error) {
     if(input.lab)input.lab.onPreview([...preparedTaskActions]);
     await Promise.all(dynamicCalls.map((call) => refundDynamicResponsesCall(call)));

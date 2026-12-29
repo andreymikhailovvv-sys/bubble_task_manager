@@ -43,6 +43,7 @@ import { makeManualRecurrenceSchedule, type RecurrenceSchedule as StoredRecurren
 import { taskAccessWhere } from '../lib/task-access.js';
 import { loadAiFileCatalog, formatAiFileCatalog, selectExplicitTaskReferenceFile, extractAiReplyFileReferences, type AiFileHistoryReference } from './ai-file-catalog.service.js';
 import { AI_READ_FILE_TOOL, AI_EDIT_FILE_TOOL, executeAiFileTool, resolveCatalogImageReferences } from './ai-file-operations.service.js';
+import { NUTRITION_INSTRUCTION, NUTRITION_CHAT_ID, NUTRITION_PROJECT_ID, nutritionProposalsById, nutritionIds, type NutritionProposalView } from './nutrition-ai.service.js';
 import { economicProposalView, economicAccountNames } from './economic-ai-proposals.service.js';
 import { wordDocumentService, type GeneratedDocumentMeta } from './word-document.service.js';
 import { excelWorkbookService } from './excel-workbook.service.js';
@@ -77,6 +78,7 @@ export type ChatMessage = {
   generatedDocument?: GeneratedDocumentMeta;
   taskProposal?: TaskProposalView | null;
   economicProposals?: ReturnType<typeof economicProposalView>[];
+  nutritionProposals?: NutritionProposalView[];
   telegramSendDraft?: TelegramInlineSendDraft | null;
   telegramReadDraft?: TelegramReadDraft | null;
   mailSendDraft?: MailSendDraft | null;
@@ -376,6 +378,7 @@ type AskAiChatInput = AskGeneralAssistantInput & { device?:import('./android-dev
   chatId?: string;
   clientSurface?: 'web' | 'miniapp';
   simpleWorkspace?: boolean;
+  nutritionDay?: string;
   requestId?: string;
   attachments?: ChatAttachment[];
   fileReferences?: AiFileHistoryReference[];
@@ -1414,6 +1417,8 @@ export const aiAssistantService = {
     if (!apiKey) throw new Error('OPENAI_API_KEY is not configured');
     const rank = await getSubscriptionRank(input.userId);
     const assistantFeature = input.projectId === 'telegram-ai-assistant-project' ? 'telegram' : input.projectId === 'mail-ai-assistant-project' ? 'mail' : null;
+    const nutritionOnly=input.chatId===NUTRITION_CHAT_ID&&input.projectId===NUTRITION_PROJECT_ID&&input.clientSurface==='web';
+    const nutritionEnabled=input.clientSurface==='web'&&!assistantFeature&&!input.device;
     const assistantError = assistantFeature ? featureAccessError(rank,assistantFeature) : null;
     if (assistantError) throw assistantError;
     const model = AI_CHAT_MODEL_NANO;
@@ -1454,7 +1459,7 @@ export const aiAssistantService = {
       }
       if (ecoMode) history = history.slice(-12);
       if (history.length) input.onProgress?.('using_chat_history');
-      const numberedImageEdit = !assistantFeature ? prepareNumberedImageEditRoute(question, input.attachments) : null;
+      const numberedImageEdit = !assistantFeature&&!nutritionOnly ? prepareNumberedImageEditRoute(question, input.attachments) : null;
       const attachmentsMessage: OpenAiTextMessage | OpenAiUserAttachmentMessage | null = numberedImageEdit
         ? { role: 'user', content: numberedImageEdit.routingText }
         : buildAttachmentsPromptMessage(input.attachments);
@@ -1495,7 +1500,7 @@ export const aiAssistantService = {
         mostRecentSummary: assistantThread.lastSummary,
         ownerPreferences: assistantThread.instructions
       }).slice(0, 4500) : '';
-      const shouldTitleChat = shouldSuggestAiChatTitle({ chatId: input.chatId, chatTitle: input.chatTitle,
+      const shouldTitleChat = !nutritionOnly&&shouldSuggestAiChatTitle({ chatId: input.chatId, chatTitle: input.chatTitle,
         historyLength: normalizedHistory.length, quick });
       const messages: Array<OpenAiTextMessage | OpenAiUserAttachmentMessage> = [
         {
@@ -1573,12 +1578,14 @@ export const aiAssistantService = {
         { role: 'user', content: question },
         ...(attachmentsMessage ? [attachmentsMessage] : [])
       ];
+      if(nutritionOnly)messages[0]={role:'system',content:[plannerRelativeDateRule(now,userTimeZone),'Ты Планик в Рационыче. Работаешь только с питанием и созданием предложений добавления еды. Не выполняй запросы по задачам, финансам, почте или другим модулям. Выбранный день дневника: '+(input.nutritionDay||'сегодня по локальному времени')+'. Если дата не уточнена, используй выбранный день.',NUTRITION_INSTRUCTION].join(' ')};
+      else if(nutritionEnabled)messages.splice(1,0,{role:'system',content:NUTRITION_INSTRUCTION});
       if (shouldTitleChat) messages.splice(1, 0, { role: 'system', content: CHAT_TITLE_INSTRUCTION });
       console.info('[AI file catalog] prepared', { requestId: actionRequestId, surface: 'general', count: fileCatalog.items.length, truncated: fileCatalog.truncated, sources: fileCatalog.items.reduce((acc, item) => ({ ...acc, [item.source]: (acc[item.source] ?? 0) + 1 }), {} as Record<string, number>) });
       console.info('[AI chat context] prepared', { requestId: actionRequestId, userId: input.userId, projectId: input.projectId, chatId: input.chatId, clientSurface: input.clientSurface, contextMode: context.contextMode, historyMessagesAvailable: normalizedHistory.length, historyMessagesUsed: history.length, historyEstimatedTokens: history.reduce((sum, item) => sum + estimateAiChatTokens(item.content), 0), unsummarizedMessages: context.unsummarizedMessages, unsummarizedEstimatedTokens: context.unsummarizedEstimatedTokens, memoryPresent: Boolean(memoryBlock), memoryRevision: context.memoryRevision, memoryEstimatedTokens: estimateAiChatTokens(memoryBlock), memoryCompactionTriggered: context.memoryCompactionTriggered, memoryCompactionBatches: context.memoryCompactionBatches, memoryCaughtUp: context.memoryCaughtUp, fallback: context.fallback, fallbackReason: context.fallbackReason });
       input.onDiagnosticsPrepared?.({ context });
       if(input.device) messages.splice(1,0,{role:'system',content:input.device.instructions});
-      const result = await askAiChatWithTools({ userId: input.userId, device:input.device, model, messages, ecoMode, memoryContext:{scope:memoryScope,question}, userTimeZone, apiKey, actionRequestId, numberedImageEdit: numberedImageEdit ?? undefined, pilotQuestion:question, pilotRecentText:history.slice(-4).map(item=>item.content.slice(-1000)).join('\n'), assistantReplyContext, autoApplyTaskActions: input.autoApplyTaskActions === true, autoApplyEconomicActions: input.autoApplyEconomicActions === true, requiredLookupTool: requiresNoteCreation(question) ? 'create_note' : selectRequiredPersonalLookup(question) ?? undefined, dynamicBilling: isDynamicTextBillingEnabled(input.userId), onProgress: input.onProgress, onTextDelta: input.onTextDelta, onTextReset: input.onTextReset,
+      const result = await askAiChatWithTools({ nutritionEnabled,nutritionOnly,userId: input.userId, device:input.device, model, messages, ecoMode, memoryContext:{scope:memoryScope,question}, userTimeZone, apiKey, actionRequestId, numberedImageEdit: numberedImageEdit ?? undefined, pilotQuestion:question, pilotRecentText:history.slice(-4).map(item=>item.content.slice(-1000)).join('\n'), assistantReplyContext, autoApplyTaskActions: input.autoApplyTaskActions === true, autoApplyEconomicActions: input.autoApplyEconomicActions === true, requiredLookupTool: nutritionOnly?undefined:requiresNoteCreation(question) ? 'create_note' : selectRequiredPersonalLookup(question) ?? undefined, dynamicBilling: isDynamicTextBillingEnabled(input.userId), onProgress: input.onProgress, onTextDelta: input.onTextDelta, onTextReset: input.onTextReset,
         fileTools: { userId: input.userId, projectId: input.projectId, chatId: input.chatId, catalog: fileCatalog,
           uploads: input.attachments, model, apiKey, actionId: actionRequestId, dynamicBilling: isDynamicTextBillingEnabled(input.userId) } });
       const titled = shouldTitleChat ? extractAiChatTitleFromAnswer(result.answer) : { answer: result.answer, title: null };
@@ -1962,7 +1969,7 @@ export const aiAssistantService = {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: Math.min(100,Math.max(1,input.limit??100)),
-      select: { id: true, createdAt: true, role: true, content: true, creditsSpentMilli: true, aiTaskProposalId: true, monitoringTaskId: true, webSearchUsed: true, webSources: true, webCitations: true, telegramSendDraft: true, telegramReadDraft: true, mailSendDraft: true, generatedDocument: true, economicProposalIds: true }
+      select: { id: true, createdAt: true, role: true, content: true, creditsSpentMilli: true, aiTaskProposalId: true, monitoringTaskId: true, webSearchUsed: true, webSources: true, webCitations: true, telegramSendDraft: true, telegramReadDraft: true, mailSendDraft: true, generatedDocument: true, economicProposalIds: true, nutritionProposalIds:true }
     });
     messages.reverse();
 
@@ -1980,6 +1987,7 @@ export const aiAssistantService = {
     }) : [];
     const economicNames = economicRows.length ? await economicAccountNames(input.userId) : new Map<string,string>();
     const economicById = new Map(economicRows.map(p=>[p.id,economicProposalView(p,economicNames)]));
+    const nutritionById=await nutritionProposalsById(input.userId,messages.flatMap(m=>nutritionIds(m.nutritionProposalIds)));
     return messages.map((message) => ({
       id: message.id,
       createdAt: message.createdAt.toISOString(),
@@ -1987,6 +1995,7 @@ export const aiAssistantService = {
       content: message.content,
       ...(message.monitoringTaskId ? { monitoringTaskId: message.monitoringTaskId } : {}),
       ...(message.role === 'assistant' && message.aiTaskProposalId ? { taskProposal: byId.get(message.aiTaskProposalId) } : {}),
+      ...(message.role==='assistant'&&Array.isArray(message.nutritionProposalIds)?{nutritionProposals:nutritionIds(message.nutritionProposalIds).flatMap(id=>nutritionById.get(id)??[])}:{}),
       ...(message.role === 'assistant' && Array.isArray(message.economicProposalIds) ? {
         economicProposals: message.economicProposalIds
           .filter((id): id is string => typeof id === 'string')
@@ -2028,10 +2037,11 @@ export const aiAssistantService = {
     });
   },
 
-  appendGeneralDialogAssistantMessage: async (input: { userId: string; content: string; creditsSpentMilli: number; taskProposalId?: string | null; economicProposals?: ReturnType<typeof economicProposalView>[]; generatedDocument?: GeneratedDocumentMeta | null; webSearchUsed?: boolean; webSources?: TaskWebSource[]; webCitations?: TaskWebCitation[]; telegramSendDraft?: TelegramInlineSendDraft | null; telegramReadDraft?: TelegramReadDraft | null; mailSendDraft?: MailSendDraft | null }) => {
+  appendGeneralDialogAssistantMessage: async (input: { userId: string; content: string; creditsSpentMilli: number; taskProposalId?: string | null; economicProposals?: ReturnType<typeof economicProposalView>[]; nutritionProposals?:NutritionProposalView[]; generatedDocument?: GeneratedDocumentMeta | null; webSearchUsed?: boolean; webSources?: TaskWebSource[]; webCitations?: TaskWebCitation[]; telegramSendDraft?: TelegramInlineSendDraft | null; telegramReadDraft?: TelegramReadDraft | null; mailSendDraft?: MailSendDraft | null }) => {
     const content = input.content.trim();
     if (!content) return;
     const stored = await prisma.generalAiMessage.create({ data: { userId: input.userId, role: 'assistant', content, creditsSpentMilli: input.creditsSpentMilli, aiTaskProposalId: input.taskProposalId ?? null,
+      ...(input.nutritionProposals?.length?{nutritionProposalIds:input.nutritionProposals.map(item=>item.id)}:{}),
       ...(input.economicProposals?.length ? {
         economicProposalIds: input.economicProposals.map(item=>item.id)
       } : {}),
