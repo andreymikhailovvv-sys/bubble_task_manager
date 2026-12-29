@@ -167,9 +167,9 @@ export const aiController = {
         ? await aiAssistantService.listGeneralDialog({ userId: req.user!.id, excludeMonitoringMessages: true })
         : [];
       const simpleWorkspace = isQuickChat && req.body?.clientSurface === 'web' && req.body?.simpleWorkspace === true;
-      const promptHistory = nutritionOnly?nutritionMessages:isQuickChat && serverQuickHistory.length > 0
+      const promptHistory = isQuickChat && serverQuickHistory.length > 0
         ? (simpleWorkspace ? serverQuickHistory : serverQuickHistory.slice(-20))
-        : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : history);
+        : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : nutritionOnly ? nutritionMessages : history);
       const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : undefined;
       // Persist uploads under the authenticated user and this message ID.
       // Model tools, not pre-model regex routes, decide read versus edit.

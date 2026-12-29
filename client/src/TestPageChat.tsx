@@ -416,7 +416,9 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
       <button type="submit" disabled={busy||loading||(!draft.trim()&&!pendingFiles.length)} aria-label="Отправить"><Send size={18}/></button>
     </form>
     </aside>
-    <TestPageWindowPresence>{visible&&capabilitiesOpen&&<TestPageCapabilities kind={nutritionMode?'nutrition':task?'task':'general'} theme={theme}
-      onOpenCheckups={onOpenCheckups} onClose={()=>setCapabilitiesOpen(false)}/>}</TestPageWindowPresence>
+    <TestPageWindowPresence>{visible&&capabilitiesOpen&&(nutritionMode
+      ?<TestPageCapabilities kind="nutrition" theme={theme} onClose={()=>setCapabilitiesOpen(false)}/>
+      :<TestPageCapabilities kind={task?'task':'general'} theme={theme}
+        onOpenCheckups={onOpenCheckups} onClose={()=>setCapabilitiesOpen(false)}/>)}</TestPageWindowPresence>
   </>;
 }
