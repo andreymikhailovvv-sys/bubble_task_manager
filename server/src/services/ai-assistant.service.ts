@@ -1434,10 +1434,12 @@ export const aiAssistantService = {
       let history = normalizedHistory.slice(quick ? -20 : -24);
       // The simplified quick chat uses the same active-history limits and
       // token estimator as task chats, including the attachment-specific cap.
-      if(nutritionOnly||(quick && input.simpleWorkspace && input.clientSurface==='web')){
+      if(nutritionOnly){
         const limits=resolveTaskChatActiveHistoryLimits(!!input.attachments?.length);
         const selected=selectRecentTaskChatHistory(normalizedHistory,limits);
-        history=nutritionOnly&&selected.historyBudgetExceededBySingleMessage?[]:selected.messages;
+        history=selected.historyBudgetExceededBySingleMessage?[]:selected.messages;
+      }else if(quick && input.simpleWorkspace && input.clientSurface==='web'){
+        history=selectRecentTaskChatHistory(normalizedHistory,resolveTaskChatActiveHistoryLimits(!!input.attachments?.length)).messages;
       }
       let memoryBlock = '';
       let context: AiChatContextDiagnostics = { contextMode: quick ? 'quick' : 'legacy', memoryRevision: null, memoryCompactionTriggered: false, memoryCompactionBatches: 0, memoryCaughtUp: true, fallback: false, fallbackReason: null, unsummarizedMessages: history.length, unsummarizedEstimatedTokens: history.reduce((sum, item) => sum + estimateAiChatTokens(item.content), 0) };

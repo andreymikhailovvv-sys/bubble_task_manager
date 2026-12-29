@@ -156,7 +156,7 @@ test('goal layout groups calories with water and the three macros; templates req
 });
 test('nutrition chat uses the Planner history selector without unbounded smart context',()=>{
  const service=read('../../server/src/services/ai-assistant.service.ts');
- assert.match(service,/if\(nutritionOnly\|\|\(quick && input.simpleWorkspace/);
- assert.match(service,/nutritionOnly&&selected.historyBudgetExceededBySingleMessage/);
+ assert.match(service,/if\(nutritionOnly\)\{[\s\S]*?resolveTaskChatActiveHistoryLimits/);
+ assert.match(service,/history=selected\.historyBudgetExceededBySingleMessage\?\[\]:selected\.messages/);
  assert.match(service,/if \(!quick && !nutritionOnly && process.env.AI_CHAT_SMART_CONTEXT_ENABLED/);
 });
