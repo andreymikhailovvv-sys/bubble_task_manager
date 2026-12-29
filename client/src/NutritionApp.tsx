@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
 import { Utensils, LayoutDashboard, BookOpen, Settings2, Menu, X, Plus, ChevronLeft, ChevronRight, Flame, Droplets, Beef, Nut, Wheat, Coffee, Sun, Moon, Apple, Pencil, Trash2, Sparkles, Coins } from 'lucide-react';
 import ModuleRail from './components/ModuleRail';
 import { ModuleSwitcher } from './components/PlannerNavigation';
@@ -62,6 +62,31 @@ type PositionDraft=Record<typeof positionFields[number],string>;
 const toDraft=(p?:Position):PositionDraft=>Object.fromEntries(positionFields.map(k=>[k,p?.[k]==null?'':String(p[k])])) as PositionDraft;
 const fromDraft=(p:PositionDraft):Position=>({name:p.name,grams:Number(p.grams),calories:p.calories.trim()?Number(p.calories):null,protein:p.protein.trim()?Number(p.protein):null,fat:p.fat.trim()?Number(p.fat):null,carbs:p.carbs.trim()?Number(p.carbs):null});
 
+const metricNames:Record<Measure,string>={calories:'Калории за день',protein:'Белки за день',fat:'Жиры за день',carbs:'Углеводы за день',waterMl:'Вода за день'};
+function MetricDetail({metric,data,day,close,onEntry}:{metric:Measure;data:Snapshot;day:string;close:()=>void;onEntry:(entry:Entry)=>void}){
+  const goal=data.goals[metric], total=data.total[metric], unit=metric==='waterMl'?'мл':metric==='calories'?'ккал':'г';
+  const missing=metric==='waterMl'?0:data.missing[metric];
+  const rows=data.entries.filter(entry=>metric==='waterMl'?entry.kind==='water':entry.kind==='food');
+  const percent=goal===null?null:Math.round(total/goal*100);
+  const css=metric==='waterMl'?'nu-water-detail':metric==='calories'?'nu-calorie-detail':'nu-'+metric;
+  const amount=(value:number|null)=>value===null?'Не указано':fmt(value)+' '+unit;
+  return <Dialog title={metricNames[metric]} close={close}><div className={'nu-metric-detail '+css}>
+    <p className="nu-note">{prettyDay(day)}</p>
+    <div className="nu-detail-total"><div><strong>{amount(total)}</strong><small>{goal===null?'Цель не установлена':'Цель: '+amount(goal)}</small></div>{percent!==null&&<b>{percent}%</b>}</div>
+    {goal!==null&&<Progress value={total} goal={goal}/>}
+    {missing>0&&<p className="nu-note">Неполные данные: {missing} записей без значения. Итог учитывает только известные значения.</p>}
+    <h3>{metric==='waterMl'?'Записи воды':'Источники за день'}</h3>
+    {!rows.length?<p className="nu-note">За этот день записей пока нет.</p>:<div className="nu-detail-list">{rows.map((entry,index)=>{
+      const value=entry[metric],meal=mealGroups.find(group=>group.key===entry.meal)?.name;
+      return <button type="button" className="nu-detail-row" key={entry.id} onClick={()=>onEntry(entry)}>
+        <span className="nu-detail-row-head"><strong>{entry.kind==='water'?'Вода '+(index+1):entry.name}</strong><b>{amount(value)}</b></span>
+        {entry.kind==='food'&&<small>{[meal,entry.grams!==null?fmt(entry.grams)+' г':null,entry.source==='estimate'?'Оценка AI':null].filter(Boolean).join(' · ')}</small>}
+        {value!==null&&total>0&&<div className="nu-progress" role="progressbar" aria-label="Доля в известном дневном итоге" aria-valuenow={Math.round(value/total*100)} aria-valuemin={0} aria-valuemax={100}><span style={{width:Math.min(100,value/total*100)+'%'}}/></div>}
+        {value!==null&&total>0&&<small>{Math.round(value/total*100)}% от известного итога</small>}
+      </button>;
+    })}</div>}
+    </div></Dialog>;
+}
 function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:string;goals:Goals;dishes:Dish[];close:()=>void;saved:()=>void}){
   const entry=editor.entry;
   const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(['name','meal','grams',...measures].map(key=>{
@@ -115,7 +140,7 @@ export default function NutritionApp(){
   const [theme,setTheme]=useState<EffectiveTheme>(()=>window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
   const [day,setDay]=useState(()=>today()),[section,setSection]=useState<Section>('overview'),[menu,setMenu]=useState(false);
   const [snapshot,setSnapshot]=useState<{day:string;data:Snapshot}|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
-  const [editor,setEditor]=useState<Editor|null>(null),[assistant,setAssistant]=useState(false);
+  const [editor,setEditor]=useState<Editor|null>(null),[assistant,setAssistant]=useState(false),[metricDetail,setMetricDetail]=useState<Measure|null>(null);
   const userId=user?.id;
   const switchTheme=()=>{const next=theme==='light'?'dark':'light';setTheme(next);try{if(userId)localStorage.setItem('btm:'+userId+':theme-mode',next);}catch{}};
   const [activity,setActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
@@ -131,7 +156,12 @@ export default function NutritionApp(){
   const data=snapshot?.day===day?snapshot.data:null;
   const closeEditor=()=>{setEditor(null);const url=new URL(window.location.href);if(url.searchParams.has('entry')){url.searchParams.delete('entry');window.history.replaceState(null,'',url.pathname+url.search+url.hash);}};
   const saved=()=>{closeEditor();reload();};
-  const open=(kind:Editor['kind'],entry?:Entry,meal?:Meal)=>setEditor({kind,entry,meal});
+  const open=(kind:Editor['kind'],entry?:Entry,meal?:Meal)=>{setMetricDetail(null);setEditor({kind,entry,meal});};
+  const metricCard=(metric:Measure)=>({
+    onClick:(event:MouseEvent<HTMLElement>)=>{if(!(event.target as HTMLElement).closest('button,a,input'))setMetricDetail(metric);},
+    onKeyDown:(event:KeyboardEvent<HTMLElement>)=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setMetricDetail(metric);}},
+    tabIndex:0,role:'group' as const,'aria-label':metricNames[metric]+', открыть подробности'
+  });
   const select=(next:Section)=>{if(next==='overview')setDay(today(user?.timeZone));setSection(next);setMenu(false);};
   const removeDish=async(id:string)=>{if(!window.confirm('Удалить сохранённое блюдо? Записи в дневнике останутся.'))return;try{await request('/dishes/'+id,'DELETE');reload();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось удалить блюдо');}};
   if(authState!=='ready'||!user)return <div className="nutrition-root" data-theme={theme}><main className="nu-auth"><Utensils size={38}/><h1>Рационыч AI</h1>{authState==='loading'?<p role="status">Загружаем…</p>:<><p>Войдите в Планировыч, чтобы открыть дневник питания.</p><a className="nu-primary" href={plannerModuleHref}>Войти в Планировыч</a></>}</main></div>;
@@ -156,10 +186,10 @@ export default function NutritionApp(){
         {!data&&!error&&<p className="nu-loading" role="status">Загружаем дневник…</p>}
         {data&&<>
           {section==='overview'&&<div className="nu-overview">
-            <div className="nu-daily-grid"><section className="nu-card nu-energy"><div className="nu-daily-copy"><div className="nu-metric-title"><Flame size={22}/>Калории за день</div><div className="nu-big">{fmt(data.total.calories)} <small>ккал{data.goals.calories?' / '+fmt(data.goals.calories):''}</small></div><p>{data.missing.calories>0?'Не все калории указаны':data.goals.calories?data.total.calories>data.goals.calories?'Выше ориентира на '+fmt(data.total.calories-data.goals.calories)+' ккал':'До ориентира '+fmt(data.goals.calories-data.total.calories)+' ккал':'Цель не установлена'}</p></div><button className="nu-goal-link" type="button" onClick={()=>open('goals')}><Settings2 size={15}/>{data.goals.calories?'Изменить цель':'Указать цель'}</button><div className="nu-ring" role="img" aria-label={percent===null?'Цель не установлена':percent+'% от цели'}><svg viewBox="0 0 120 120" aria-hidden="true"><circle className="nu-ring-track" cx="60" cy="60" r="51"/>{percent!==null&&percent>0&&<circle className="nu-ring-value" cx="60" cy="60" r="51" pathLength="100" strokeDasharray={Math.min(100,percent)+' 100'} strokeLinecap="round" transform="rotate(-90 60 60)"/>}</svg><div><strong>{percent==null?'—':percent+'%'}</strong><small>от цели</small></div></div></section>
-            <section className="nu-card nu-water"><div className="nu-water-head"><div className="nu-metric-title"><Droplets size={22}/>Вода за день</div><button className="nu-primary nu-water-add" type="button" onClick={()=>open('water')}><Plus size={17}/>Добавить воду</button></div><div className="nu-big">{(data.total.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})} <small>л{data.goals.waterMl?' / '+(data.goals.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})+' л':''}</small></div><Progress value={data.total.waterMl} goal={data.goals.waterMl}/></section>
+            <div className="nu-daily-grid"><section className="nu-card nu-energy nu-metric-interactive" {...metricCard('calories')}><div className="nu-daily-copy"><div className="nu-metric-title"><Flame size={22}/>Калории за день</div><div className="nu-big">{fmt(data.total.calories)} <small>ккал{data.goals.calories?' / '+fmt(data.goals.calories):''}</small></div><p>{data.missing.calories>0?'Не все калории указаны':data.goals.calories?data.total.calories>data.goals.calories?'Выше ориентира на '+fmt(data.total.calories-data.goals.calories)+' ккал':'До ориентира '+fmt(data.goals.calories-data.total.calories)+' ккал':'Цель не установлена'}</p></div><button className="nu-goal-link" type="button" onClick={()=>open('goals')}><Settings2 size={15}/>{data.goals.calories?'Изменить цель':'Указать цель'}</button><div className="nu-ring" role="img" aria-label={percent===null?'Цель не установлена':percent+'% от цели'}><svg viewBox="0 0 120 120" aria-hidden="true"><circle className="nu-ring-track" cx="60" cy="60" r="51"/>{percent!==null&&percent>0&&<circle className="nu-ring-value" cx="60" cy="60" r="51" pathLength="100" strokeDasharray={Math.min(100,percent)+' 100'} strokeLinecap="round" transform="rotate(-90 60 60)"/>}</svg><div><strong>{percent==null?'—':percent+'%'}</strong><small>от цели</small></div></div></section>
+            <section className="nu-card nu-water nu-metric-interactive" {...metricCard('waterMl')}><div className="nu-water-head"><div className="nu-metric-title"><Droplets size={22}/>Вода за день</div><button className="nu-primary nu-water-add" type="button" onClick={()=>open('water')}><Plus size={17}/>Добавить воду</button></div><div className="nu-big">{(data.total.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})} <small>л{data.goals.waterMl?' / '+(data.goals.waterMl/1000).toLocaleString("ru-RU",{maximumFractionDigits:3})+' л':''}</small></div><Progress value={data.total.waterMl} goal={data.goals.waterMl}/></section>
             </div>
-            <div className="nu-macros">{metrics.map(({key,name,Icon})=><section className={'nu-card nu-macro nu-'+key} key={key}><div className="nu-metric-title"><Icon size={20}/>{name}</div><div className="nu-big">{fmt(data.total[key])} <small>г</small></div><Progress value={data.total[key]} goal={data.goals[key]}/><p>{data.goals[key]?'Цель: '+fmt(data.goals[key]!)+' г':'Цель не установлена'}{data.missing[key]>0?' · неполные данные':''}</p></section>)}</div>
+            <div className="nu-macros">{metrics.map(({key,name,Icon})=><section className={'nu-card nu-macro nu-metric-interactive nu-'+key} key={key} {...metricCard(key)}><div className="nu-metric-title"><Icon size={20}/>{name}</div><div className="nu-big">{fmt(data.total[key])} <small>г</small></div><Progress value={data.total[key]} goal={data.goals[key]}/><p>{data.goals[key]?'Цель: '+fmt(data.goals[key]!)+' г':'Цель не установлена'}{data.missing[key]>0?' · неполные данные':''}</p></section>)}</div>
           </div>}
           {section==='dishes'&&<section className="nu-card nu-diary"><header><h2>Сохранённые блюда</h2></header>{!data.dishes.length&&<p className="nu-note">Добавьте еду с весом порции и отметьте «Запомнить блюдо».</p>}{data.dishes.map(d=><div key={d.id} className="nu-saved-row"><button type="button" className="nu-entry" onClick={()=>setEditor({kind:'food',dish:d})}><span className="nu-entry-name"><strong>{d.name}</strong><small>{fmt(d.grams)} г · {d.calories===null?'Калории не указаны':fmt(d.calories)+' ккал'}{d.positions?.length?' · '+d.positions.length+' поз.':''}</small></span><Plus size={18}/></button><button className="nu-icon" type="button" aria-label={'Удалить '+d.name} onClick={()=>void removeDish(d.id)}><Trash2 size={16}/></button></div>)}</section>}
           {section!=='dishes'&&<section className="nu-card nu-diary"><header><h2>Дневник питания</h2>{section==='overview'&&<button type="button" className="nu-text-button" onClick={()=>select('diary')}>Все записи <ChevronRight size={16}/></button>}</header>
@@ -173,6 +203,7 @@ export default function NutritionApp(){
       <TestPageChat key={user.id+':nutrition'} nutritionDay={day} historyOwnerId={user.id} visible={assistant} theme={theme} guest={Boolean(user.isGuest)} onRegister={()=>{window.location.assign(plannerModuleHref);}} activeSubscription={!!user.subscriptionLimit} tasks={[]} spheres={[]} onOpenTask={()=>{}} onActivityChange={setActivity} onClose={()=>setAssistant(false)} onDataChanged={()=>{reload();refreshLimit();}}/>
       <div className="mascot-wardrobe-anchor tp-mascot-dressing"><PlanikReplySpeech simple active={activity.busy} text={activity.reply??''} chatVisible={assistant}/><button type="button" className="tp-mascot" aria-label="Открыть чат с Плаником" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId="classic" busy={activity.busy} progress={activity.progress}/></button></div>
     </div>,document.body)}
+    {metricDetail&&data&&!editor&&<MetricDetail metric={metricDetail} data={data} day={day} close={()=>setMetricDetail(null)} onEntry={entry=>open(entry.kind,entry)}/>}
     {editor&&data&&<EntryEditor editor={editor} day={day} goals={data.goals} dishes={data.dishes} close={closeEditor} saved={saved}/>}
   </div>;
 }

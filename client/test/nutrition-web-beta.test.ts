@@ -63,3 +63,10 @@ test('nutrition canvas explicitly overrides global main background and header ha
  assert.match(app,/nu-water-head[\s\S]*?nu-water-add[\s\S]*?nu-big[\s\S]*?<Progress/);
  assert.match(read('../src/components/ModuleRail.tsx'),/module-beta">Бета/);
 });
+
+test('all five overview cards open details and applied chips open the saved entry',()=>{
+ const app=read('../src/NutritionApp.tsx'),card=read('../src/components/NutritionProposalCard.tsx');
+ assert.match(app,/metricCard\('calories'\)/);assert.match(app,/metricCard\('waterMl'\)/);assert.match(app,/metricCard\(key\)/);
+ assert.match(app,/function MetricDetail/);assert.match(app,/Доля в известном дневном итоге/);
+ assert.match(card,/function NutritionAutoApply/);assert.match(card,/openNutritionEntry\(item.entryId!/);
+});
