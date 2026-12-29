@@ -1,5 +1,5 @@
-.nutrition-root{--nu-bg:#0b0c0e;--nu-panel:#181a1d;--nu-panel2:#23262a;--nu-input:#141619;--nu-text:#f2f4f6;--nu-muted:#b9c0c9;--nu-border:#3a3f46;--nu-pink:#f3a5c4;--nu-pink-bg:#472537;--nu-pink-line:#b85b87;--nu-primary:#bda4f5;--nu-primary-ink:#251a3d;--nu-blue:#a6cafa;--nu-danger:#ff9bad;--tp-panel:var(--nu-panel);--tp-text:var(--nu-text);--tp-border:var(--nu-border);min-height:100dvh;background:var(--nu-bg);color:var(--nu-text);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
-.nutrition-root[data-theme="light"]{--nu-bg:#fff;--nu-panel:#fff;--nu-panel2:#f3f5f7;--nu-input:#f7f8fa;--nu-text:#20242a;--nu-muted:#515b67;--nu-border:#dce1e6;--nu-pink:#a52d60;--nu-pink-bg:#f9d7e5;--nu-pink-line:#d77da4;--nu-primary:#7551c6;--nu-primary-ink:#fff;--nu-blue:#3667ad;--nu-danger:#a4384b;color-scheme:light}
+.nutrition-root{--nu-bg:#171719;--nu-panel:#242427;--nu-panel2:#2e2e32;--nu-input:#202023;--nu-text:#f2f2f4;--nu-muted:#bdbdc4;--nu-border:#39393e;--nu-pink:#f3a5c4;--nu-pink-bg:#472537;--nu-pink-line:#b85b87;--nu-primary:#bda4f5;--nu-primary-ink:#251a3d;--nu-blue:#a6cafa;--nu-danger:#ff9bad;--tp-panel:var(--nu-panel);--tp-text:var(--nu-text);--tp-border:var(--nu-border);min-height:100dvh;background:var(--nu-bg);color:var(--nu-text);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+.nutrition-root[data-theme="light"]{--nu-bg:#f2f1f3;--nu-panel:#fbfafc;--nu-panel2:#eeedf0;--nu-input:#f5f4f6;--nu-text:#232229;--nu-muted:#605d66;--nu-border:#e1dfe4;--nu-pink:#a52d60;--nu-pink-bg:#f9d7e5;--nu-pink-line:#d77da4;--nu-primary:#7551c6;--nu-primary-ink:#fff;--nu-blue:#3667ad;--nu-danger:#a4384b;color-scheme:light}
 .nutrition-root *{box-sizing:border-box}
 .nutrition-root button,.nutrition-root input,.nutrition-root select{font:inherit}
 .nutrition-root button{cursor:pointer;color:inherit}
@@ -122,3 +122,45 @@
 .nu-position-total>strong{flex-basis:100%}
 .nu-dialog label.nu-remember{display:flex;align-items:center;gap:7px;font-size:12px}
 .nu-dialog label.nu-remember input{width:16px;height:16px;flex:none;accent-color:var(--nu-primary)}
+
+/* Scoped canvas: the shared chat imports Planner/global backgrounds, which must not bleed into this module. */
+html:has(.nutrition-root[data-theme="dark"]){background:#171719!important}
+html:has(.nutrition-root[data-theme="light"]){background:#f2f1f3!important}
+body:has(.nutrition-root[data-theme="dark"]){background:#171719!important;background-image:none!important}
+body:has(.nutrition-root[data-theme="light"]){background:#f2f1f3!important;background-image:none!important}
+body:has(.nutrition-root) #root{background:transparent!important;min-height:100dvh}
+.nutrition-root{position:relative;isolation:isolate;background:var(--nu-bg)!important}
+.nutrition-root .nu-sidebar{background:color-mix(in srgb,var(--nu-panel) 27%,var(--nu-bg));border-right:0}
+.nu-brand-copy{display:grid;gap:2px;line-height:1.15;min-width:0}
+.nu-brand-copy small{font-weight:500;letter-spacing:0;font-size:10px;color:var(--nu-muted)}
+.nu-brand{font-size:18px;margin-bottom:32px}
+.nu-nav-label{font-size:10px;font-weight:800;letter-spacing:.045em;color:var(--nu-muted);margin:0 12px 12px}
+.nu-eyebrow{font-size:10px;font-weight:850;letter-spacing:.14em;color:var(--nu-pink);margin-bottom:5px}
+.nu-top{margin-bottom:16px}
+.nutrition-root .nu-card{box-shadow:0 7px 21px #3028340b,0 1px 3px #30283409;border-radius:18px}
+.nutrition-root[data-theme="dark"] .nu-card{box-shadow:0 8px 22px #0003,0 1px 3px #0003}
+.nu-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;min-height:224px;margin-bottom:14px;padding:24px 28px;background:linear-gradient(112deg,#fdf5f9 12%,#f6d5e5 50%,#cc608f 100%);box-shadow:0 8px 25px #9b49701a}
+[data-theme="dark"] .nu-hero{background:linear-gradient(112deg,#30242d 8%,#553047 51%,#a74879 100%);box-shadow:0 8px 25px #0003}
+.nu-hero-copy{position:relative;z-index:1;max-width:65%}
+.nu-hero-kicker{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;margin-bottom:12px}
+.nu-hero h2{font-size:clamp(28px,3.7vw,46px);letter-spacing:-.045em;line-height:1.04;font-weight:850;margin:0 0 10px}
+.nu-hero h2 span{color:#942953}
+[data-theme="dark"] .nu-hero h2 span{color:#ffb6d2}
+.nu-hero p{font-size:12px;color:var(--nu-muted);margin-bottom:12px}
+.nu-hero-art{position:absolute;inset:0 0 0 60%;display:grid;place-items:center;pointer-events:none}
+.nu-hero-art i,.nu-hero-symbol{width:clamp(90px,11vw,154px);aspect-ratio:1;border-radius:30%;position:absolute}
+.nu-hero-art i{background:linear-gradient(145deg,#fff5,#f8bad456);border:1px solid #fff5;transform:translate(-28px,-13px) rotate(-13deg);box-shadow:0 12px 24px #6b244415}
+.nu-hero-art i:nth-child(2){transform:translate(27px,15px) rotate(12deg)}
+.nu-hero-symbol{display:grid;place-items:center;transform:rotate(-8deg);background:linear-gradient(145deg,#f3a5cc,#b8437c 70%,#902754);border:1px solid #fff9;box-shadow:inset 0 3px 12px #fff5,0 18px 30px #70284f55;color:white}
+.nu-hero-symbol svg{width:58%;height:58%;filter:drop-shadow(0 3px 4px #74234655)}
+.nu-daily-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.nu-daily-grid .nu-energy,.nu-daily-grid .nu-water{padding:20px;min-height:155px}
+.nu-daily-grid .nu-water{align-items:flex-start;flex-direction:column;gap:6px}
+.nu-daily-grid .nu-water>div{width:100%;flex:1}
+.nu-daily-grid .nu-water .nu-progress{max-width:none}
+.nu-daily-grid .nu-water-add{align-self:flex-end}
+.nu-daily-grid .nu-ring{width:104px;height:104px}
+.nu-daily-grid .nu-ring>div{width:87px;height:87px}
+@media(min-width:1025px){.nu-shell{max-width:1740px;padding-left:clamp(56px,8vw,156px)}.nu-main{padding:24px clamp(96px,8vw,148px) 140px clamp(22px,2.4vw,44px)}}
+@media(max-width:700px){.nu-hero{min-height:190px;padding:19px 16px}.nu-hero-copy{max-width:75%}.nu-hero-art{left:66%;opacity:.65}.nu-daily-grid{grid-template-columns:1fr}.nu-daily-grid .nu-water{flex-direction:row;align-items:center}.nu-daily-grid .nu-water-add{align-self:center}}
+@media(max-width:420px){.nu-hero-art{left:72%;opacity:.4}.nu-hero-copy{max-width:90%}.nu-hero h2{font-size:30px}.nu-eyebrow{display:none}}
