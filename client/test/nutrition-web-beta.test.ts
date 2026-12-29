@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {calculateNutritionTemplate} from '../src/lib/nutritionGoalTemplates';
 import {scaledDish} from '../src/lib/nutritionPortions';
 import {nutritionGoalTransitions,claimNutritionGoalNotice,type NutritionGoalObservation} from '../src/lib/nutritionGoalNotices';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
@@ -115,6 +116,7 @@ test('USDA catalog picker is available in manual editor and positions; reference
  assert.match(app,/function CatalogPicker/);
  assert.match(app,/\/catalog\?q=/);
  assert.match(app,/onChoose=\{chooseCatalog\}/);
+ assert.match(app,/Введите блюдо или продукт/);assert.match(app,/onChooseDish=/);assert.match(app,/Star size=\{15\}/);
  assert.match(app,/choosePositionCatalog\(i,product\)/);
  assert.match(app,/catalogFdcId:positions.length\?undefined:reference\?\.catalogFdcId/);
  assert.match(app,/scaledDish\(p.catalog,grams\)/);
@@ -126,4 +128,35 @@ test('catalog displays total and loads remaining pages with the Russian name as 
  assert.match(app,/matches\.nextOffset/);
  assert.match(app,/Показать ещё/);
  assert.match(app,/title=\{product.originalName\}/);
+});
+
+test('goal templates use a conservative estimated energy balance, macros and beverage targets',()=>{
+ const input={sex:'male' as const,age:35,height:180,weight:85,activity:1.6 as const,eligible:true,strengthTraining:true};
+ const maintain=calculateNutritionTemplate('maintain',input),loss=calculateNutritionTemplate('loss',input),gain=calculateNutritionTemplate('gain',input);
+ assert.equal(maintain.maintenance,2880);assert.equal(maintain.calories,2880);
+ assert.equal(loss.calories,2450);assert.equal(gain.calories,3020);
+ assert.equal(maintain.waterMl,3000);assert.equal(loss.waterMl,maintain.waterMl);assert.equal(gain.protein,136);
+ for(const result of [maintain,loss,gain]){
+  assert.ok(Math.abs(result.calories-(4*result.protein+9*result.fat+4*result.carbs))<=2);
+  assert.ok(result.ratios.protein>=9.5&&result.ratios.protein<=35.5);assert.ok(result.ratios.fat>=19.5&&result.ratios.fat<=35.5);assert.ok(result.ratios.carbs>=44.5&&result.ratios.carbs<=65.5);
+ }
+ assert.equal(calculateNutritionTemplate('maintain',{...input,sex:'female'}).waterMl,2200);
+ assert.throws(()=>calculateNutritionTemplate('loss',{...input,weight:65}),/ИМТ/);
+ assert.throws(()=>calculateNutritionTemplate('gain',{...input,strengthTraining:false}),/силовые/);
+ assert.throws(()=>calculateNutritionTemplate('maintain',{...input,eligible:false}),/Подтвердите/);
+ assert.throws(()=>calculateNutritionTemplate('maintain',{...input,age:17}),/19–78/);
+});
+test('goal layout groups calories with water and the three macros; templates require explicit apply then save',()=>{
+ const app=read('../src/NutritionApp.tsx');
+ assert.match(app,/nu-goal-energy-fields[\s\S]*?field\('calories'[\s\S]*?field\('waterMl'/);
+ assert.match(app,/nu-goal-macro-fields[\s\S]*?field\('protein'[\s\S]*?field\('fat'[\s\S]*?field\('carbs'/);
+ assert.match(app,/function GoalTemplateForm/);
+ assert.match(app,/Применить/);
+ assert.match(read('../src/NutritionApp.css'),/nu-goal-macro-fields\{display:grid;grid-template-columns:repeat\(3/);
+});
+test('nutrition chat uses the Planner history selector without unbounded smart context',()=>{
+ const service=read('../../server/src/services/ai-assistant.service.ts');
+ assert.match(service,/if\(nutritionOnly\|\|\(quick && input.simpleWorkspace/);
+ assert.match(service,/nutritionOnly&&selected.historyBudgetExceededBySingleMessage/);
+ assert.match(service,/if \(!quick && !nutritionOnly && process.env.AI_CHAT_SMART_CONTEXT_ENABLED/);
 });
