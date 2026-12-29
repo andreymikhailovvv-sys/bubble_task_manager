@@ -9,10 +9,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("food_csv", type=Path)
     parser.add_argument("output_csv", type=Path)
+    parser.add_argument("--install-model", action="store_true")
+    parser.add_argument("--expected-count", type=int)
     args = parser.parse_args()
     if args.food_csv.resolve() == args.output_csv.resolve():
         parser.error("output must be a separate file")
-    from argostranslate import translate
+    from argostranslate import package, translate
+    if args.install_model and not any(p.from_code == "en" and p.to_code == "ru" for p in package.get_installed_packages()):
+        package.update_package_index()
+        model = next((p for p in package.get_available_packages() if p.from_code == "en" and p.to_code == "ru"), None)
+        if model is None:
+            parser.error("English to Russian model unavailable")
+        package.install_from_path(model.download())
     languages = translate.get_installed_languages()
     source = next((lang for lang in languages if lang.code == "en"), None)
     target = next((lang for lang in languages if lang.code == "ru"), None)
@@ -35,6 +43,10 @@ def main():
                 writer.writerow({"fdc_id": row["fdc_id"], "name_ru": result})
                 dst.flush()
                 done.add(row["fdc_id"])
+                if len(done) % 500 == 0:
+                    print(f"Translated {len(done)} names", flush=True)
+    if args.expected_count is not None and len(done) != args.expected_count:
+        raise RuntimeError(f"Expected {args.expected_count} translations, got {len(done)}")
     print(f"Translated names: {len(done)}")
 
 if __name__ == "__main__":
