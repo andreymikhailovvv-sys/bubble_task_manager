@@ -397,6 +397,8 @@ enum HabitCompletionSource {
 }
 
 model User {
+  nutritionProfile NutritionProfile?
+  nutritionEntries NutritionEntry[]
   notificationAnalyses NotificationAnalysis[]
   notificationTransfers NotificationTransfer[]
   plannerGoals PlannerGoal[]
@@ -2473,4 +2475,35 @@ model NotificationTransfer {
   postedAt DateTime
   counterpart String? @unique
   @@index([userId, postedAt])
+}
+
+
+model NutritionProfile {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  calories Int?
+  protein Int?
+  fat Int?
+  carbs Int?
+  waterMl Int?
+  updatedAt DateTime @updatedAt
+}
+
+model NutritionEntry {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day String
+  kind String
+  meal String?
+  name String?
+  grams Float?
+  calories Float?
+  protein Float?
+  fat Float?
+  carbs Float?
+  waterMl Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, day, createdAt])
 }

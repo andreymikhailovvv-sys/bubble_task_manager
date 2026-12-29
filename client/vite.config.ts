@@ -16,6 +16,9 @@ export default defineConfig({
           if (pathname === '/economic' || pathname === '/economic/') {
             req.url = '/economic.html' + (query ? '?' + query : '');
           }
+          if (pathname === '/nutrition' || pathname === '/nutrition/') {
+            req.url = '/nutrition.html' + (query ? '?' + query : '');
+          }
           next();
         });
       }
@@ -27,6 +30,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         work: fileURLToPath(new URL('./work.html', import.meta.url)),
         authEmail: fileURLToPath(new URL('./auth-email.html', import.meta.url)),
+        nutrition: fileURLToPath(new URL('./nutrition.html', import.meta.url)),
         economic: fileURLToPath(new URL('./economic.html', import.meta.url)),
         androidMascot: fileURLToPath(new URL('./android-mascot.html', import.meta.url))
       }

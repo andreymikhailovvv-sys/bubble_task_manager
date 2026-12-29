@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, CircleDollarSign, LayoutDashboard, ListTodo, Check, CalendarDays, Layers, Sparkles } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CircleDollarSign, LayoutDashboard, ListTodo, Check, CalendarDays, Layers, Sparkles, Utensils } from 'lucide-react';
 import { api } from '../lib/api';
 import { plannerModuleHref, type PlannerWorkspaceMode } from '../lib/plannerWorkspaceMode';
 import './PlannerNavigation.css';
@@ -47,7 +47,7 @@ export function PlannerModeSwitch({mode,className=''}:{mode:PlannerWorkspaceMode
   </div>;
 }
 
-export function ModuleSwitcher({active}:{active:'planner'|'economic'}) {
+export function ModuleSwitcher({active}:{active:'planner'|'economic'|'nutrition'}) {
   const [open,setOpen]=useState(false);
   const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
@@ -59,11 +59,12 @@ export function ModuleSwitcher({active}:{active:'planner'|'economic'}) {
   },[open]);
   return <div className="planner-module-switcher" ref={root}>
     <button type="button" ref={trigger} aria-expanded={open} aria-label="Выбрать модуль" className="planner-module-trigger" onClick={()=>setOpen(value=>!value)}>
-      {active==='planner'?'ПЛАНИРОВЫЧ AI':'ЭКОНОМЫЧ AI'}<ChevronDown size={13} aria-hidden="true"/>
+      {active==='planner'?'ПЛАНИРОВЫЧ AI':active==='economic'?'ЭКОНОМЫЧ AI':'РАЦИОНЫЧ AI'}<ChevronDown size={13} aria-hidden="true"/>
     </button>
     {open&&<div className="planner-module-menu" aria-label="Модули">
       <a href={plannerModuleHref} onClick={()=>setOpen(false)} aria-current={active==='planner'?'page':undefined}><ListTodo size={16}/>Планировыч AI<ArrowUpRight size={13}/></a>
       <a href="/economic" onClick={()=>setOpen(false)} aria-current={active==='economic'?'page':undefined}><CircleDollarSign size={16}/>Экономыч AI<ArrowUpRight size={13}/></a>
+      <a href="/nutrition" onClick={()=>setOpen(false)} aria-current={active==='nutrition'?'page':undefined}><Utensils size={16}/>Рационыч AI<span className="module-beta" aria-label="Бета">β</span><ArrowUpRight size={13}/></a>
     </div>}
   </div>;
 }

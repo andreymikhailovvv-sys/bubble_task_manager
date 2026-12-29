@@ -85,6 +85,7 @@ import {parseWorkKeys,WORK_MODULES,WORK_OPTIONAL_TABS,workModuleEnabled,workPoli
 import { workProjectsRouter } from './business-projects.js';
 import { workAiRouter } from './business-ai.js';
 import { economicRouter } from './economic.js';
+import { nutritionRouter } from './nutrition.js';
 import { grantCompanyCredits, validateCompanyCreditAmount } from '../services/work-ai-wallet.service.js';
 import { workInvitationRouter } from './business-invitations.js';
 import { validateTelegramWebAppInitData } from '../lib/telegram-webapp-auth.js';
@@ -126,6 +127,7 @@ export const apiRouter = Router();
 apiRouter.use('/code-mode', codeModeLabRouter);
 // Personal finance workspace shares login but not planner or Work data.
 apiRouter.use('/economic', economicRouter);
+apiRouter.use('/nutrition', nutritionRouter);
 
 // Public, read-only catalog. Binaries are not stored on this server: Timeweb
 // deploys cannot remove a published APK. Never accept external URLs from users.

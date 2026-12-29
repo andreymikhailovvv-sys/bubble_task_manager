@@ -162,6 +162,12 @@ app.use(createPublicSeoPagesMiddleware(clientDist));
 // HTML must be revalidated after each Timeweb deployment. Bundled JS/CSS
 // filenames carry content hashes and may keep their ordinary static caching.
 // Route-specific HTML avoids loading main.tsx, workspace stores, animations or chat modules.
+app.get(['/nutrition', '/nutrition/'], (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.sendFile(path.join(clientDist, 'nutrition.html'));
+});
+
 app.get(['/economic', '/economic/'], (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(clientDist, 'economic.html'));

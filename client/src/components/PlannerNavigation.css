@@ -284,3 +284,5 @@
 .planner-mode-comparison .planner-mode-info[role=button]:focus-visible{outline:2px solid var(--tp-accent-strong,var(--accent,#8b5cf6));outline-offset:2px}
 .planner-mode-comparison .planner-mode-info[role=button]:focus:not(:focus-visible){outline:none}
 @media(prefers-reduced-motion:reduce){.planner-mode-comparison .planner-mode-info[role=button]{transition:none}}
+
+.planner-module-menu>a .module-beta{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border:1px solid currentColor;border-radius:5px;font-size:11px;line-height:1;color:inherit}
