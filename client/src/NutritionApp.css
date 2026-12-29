@@ -265,3 +265,14 @@ body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root m
 .nu-catalog-result:focus-visible{outline:2px solid var(--nu-pink);outline-offset:1px}
 
 .nu-catalog-more{width:100%;justify-content:center;min-height:37px}
+
+.nu-saved-dish-name{display:flex;align-items:center;gap:7px}.nu-saved-dish-name svg{color:#d39a28;flex:none}.nu-search-heading{font-weight:650;padding:3px 4px}
+
+.nu-goal-macro-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.nu-templates{display:grid;gap:8px;margin-top:3px}.nu-template-card{display:flex;align-items:center;text-align:left;width:100%;gap:11px;padding:10px;border:1px solid var(--nu-border);border-radius:12px;background:var(--nu-panel2);color:var(--nu-text);min-width:0}
+.nu-template-card>span:nth-child(2){min-width:0;flex:1;display:grid;gap:2px}.nu-template-card strong{font-size:13px}.nu-template-card small{font-size:11px;color:var(--nu-muted);line-height:1.4}.nu-template-card:hover{border-color:var(--nu-pink);background:var(--nu-panel)}.nu-template-card>svg{flex:none;color:var(--nu-muted)}
+.nu-template-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:var(--nu-pink-bg);color:var(--nu-pink)}
+.nu-template-preview{display:grid;gap:10px;padding:12px;border:1px solid var(--nu-border);border-radius:12px;background:var(--nu-panel2)}
+.nu-template-preview-energy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nu-template-preview-energy span{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px}.nu-template-preview-energy svg{color:var(--nu-pink)}
+.nu-template-preview-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.nu-template-preview-macros div{display:grid;gap:3px;min-width:0}.nu-template-preview-macros small{font-size:11px;color:var(--nu-muted)}
+.nu-template-sources{font-size:12px}.nu-template-sources summary{cursor:pointer;color:var(--nu-muted)}.nu-template-sources>div{display:flex;gap:8px;flex-wrap:wrap}.nu-template-sources a{color:var(--nu-blue);text-decoration:underline}

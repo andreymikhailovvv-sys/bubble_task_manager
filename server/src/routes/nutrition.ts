@@ -20,7 +20,13 @@ nutritionRouter.get('/catalog',asyncHandler(async(req,res)=>{
   if(typeof req.query.q!=='string'||req.query.q.length>150){res.status(400).json({error:'Некорректный запрос каталога'});return;}
   const offset=req.query.offset===undefined?0:typeof req.query.offset==='string'&&/^\d+$/.test(req.query.offset)?Number(req.query.offset):NaN;
   if(!Number.isSafeInteger(offset)||offset<0||offset>100000){res.status(400).json({error:'Некорректная страница каталога'});return;}
-  res.json(await searchNutritionCatalogPage(req.query.q,offset));
+  const page=await searchNutritionCatalogPage(req.query.q,offset);
+  if(offset===0&&req.query.saved==='1'){
+    const words=nutritionNameKey(req.query.q).split(' ').filter(Boolean);
+    const savedDishes=words.length?await prisma.nutritionDish.findMany({where:{userId:req.user!.id,AND:words.map(word=>({nameKey:{contains:word}}))},orderBy:[{updatedAt:'desc'},{id:'asc'}],select:{id:true,name:true,grams:true,calories:true,protein:true,fat:true,carbs:true,positions:true}}):[];
+    res.json({...page,savedDishes});return;
+  }
+  res.json(page);
 }));
 nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
   const day=req.query.day;
