@@ -60,7 +60,7 @@ test('nutrition canvas explicitly overrides global main background and header ha
  assert.match(app,/href="\/test-page"/);
  assert.match(app,/onClick=\{switchTheme\}/);
  assert.doesNotMatch(app,/nu-primary nu-add/);
- assert.match(app,/nu-water-head[\s\S]*?nu-water-add[\s\S]*?nu-big[\s\S]*?<Progress/);
+ assert.match(app,/nu-water nu-metric-interactive[\s\S]*?nu-big[\s\S]*?nu-water-footer[\s\S]*?<Progress[\s\S]*?nu-water-add/);
  assert.match(read('../src/components/ModuleRail.tsx'),/module-beta">Бета/);
 });
 
@@ -69,4 +69,13 @@ test('all five overview cards open details and applied chips open the saved entr
  assert.match(app,/metricCard\('calories'\)/);assert.match(app,/metricCard\('waterMl'\)/);assert.match(app,/metricCard\(key\)/);
  assert.match(app,/function MetricDetail/);assert.match(app,/Доля в известном дневном итоге/);
  assert.match(card,/function NutritionAutoApply/);assert.match(card,/openNutritionEntry\(item.entryId!/);
+});
+
+test('daily calorie and water cards share numeric row and water footer expands the track',()=>{
+ const css=read('../src/NutritionApp.css');
+ assert.match(css,/grid-template-rows:24px minmax\(43px,1fr\) minmax\(34px,auto\)/);
+ assert.match(css,/nu-energy>\.nu-big\{grid-column:1;grid-row:2\}/);
+ assert.match(css,/nu-water>\.nu-big\{grid-row:2\}/);
+ assert.match(css,/nu-water-footer>\.nu-progress\{flex:1 1 0;min-width:0;width:auto;max-width:none/);
+ assert.match(css,/nu-water-footer>\.nu-water-add\{flex:0 0 auto/);
 });
