@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { bankNoticeFallback } from '../src/lib/bank-notice-fallback.js';
 import { formatAndroidNoticeMessages } from '../src/lib/android-notice-chat-content.js';
 
 const notice = { app: 'Bank', text: 'Покупка 123 ₽', id: 'a'.repeat(64), time: Date.now() };
@@ -446,5 +447,65 @@ test('independent notice opt-ins apply only their selected domain and keep chips
       assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'APPLIED'}}),1);
       assert.equal(await prisma.aiTaskProposal.count({where:{userId,status:'PENDING'}}),1);
       assert.match((await prisma.systemNotification.findFirstOrThrow({where:{userId,eventKey:{startsWith:'notice:'}},orderBy:{createdAt:'desc'}})).content,/Часть изменений применена/);
+    }finally{await prisma.user.delete({where:{id:userId}});await prisma.$disconnect();}
+  });
+
+
+test('bank fallback recognizes a creative payment title and not the account balance',()=>{
+  const accounts=[{id:'bank_12345',name:'Сбербанк',currency:'RUB'}];
+  const example={app:'СберБанк',text:'Стремительная оплата t2 770 ₽ — У вас ещё: 8 742,69 ₽ Счёт карты МИР •• 0000',accountId:accounts[0].id};
+  const fallback=bankNoticeFallback(example,accounts,'');
+  assert.equal(fallback?.action.amountMinor,'77000');
+  assert.equal(fallback?.action.kind,'EXPENSE');
+  assert.equal(fallback?.action.title,'Оплата t2');
+  assert.equal(fallback?.allowAutoApply,true);
+  assert.equal(bankNoticeFallback({...example,accountId:undefined},accounts,'')?.allowAutoApply,false);
+  assert.equal(bankNoticeFallback(example,accounts,'Не учитывать оплату связи'),null);
+  assert.equal(bankNoticeFallback({...example,accountId:'foreign'},accounts,''),null);
+  assert.equal(bankNoticeFallback({...example,app:'Мессенджер'},accounts,''),null);
+  assert.equal(bankNoticeFallback({...example,accountId:undefined},[...accounts,{...accounts[0],id:'bank_67890'}],''),null);
+  assert.equal(bankNoticeFallback({...example,text:'Покупка 1 234,56 ₽ — Баланс 8 000 ₽ Карта •• 0000'},accounts,'')?.action.amountMinor,'123456');
+  for(const text of [
+    'Оплата 770 ₽ отклонена. Баланс 900 ₽ Карта •• 0000',
+    'Предстоящая оплата 770 ₽. Баланс 900 ₽ Карта •• 0000',
+    'Оплатите 770 ₽. Баланс 900 ₽ Карта •• 0000',
+    'Перевод себе 770 ₽. Баланс 900 ₽ Карта •• 0000',
+    'Оплата 770 ₽. Возврат 770 ₽. Баланс 900 ₽ Карта •• 0000',
+    'Оплата 770 ₽. Кэшбэк 10 ₽. Баланс 900 ₽ Карта •• 0000',
+    'Оплата — баланс 770 ₽ Карта •• 0000',
+    'Оплата 770 ₽ и 50 ₽ — Баланс 900 ₽ Карта •• 0000',
+    'Оплата 770 ₽ — Баланс 900 ₽ Код подтверждения 123456 Карта •• 0000',
+    'Оплата 770 ₽ — Баланс 900 ₽'
+  ])assert.equal(bankNoticeFallback({...example,text},accounts,''),null,text);
+});
+
+test('empty financial model output uses the usual proposal path, explicit auto-apply and deduplication',
+  {skip:process.env.RUN_NOTICE_DB!=='1'},async()=>{
+    process.env.OPENAI_API_KEY='mock';
+    const {prisma}=await import('../src/db/prisma.js');
+    const {id:userId}=await prisma.user.create({data:{subscriptionPlan:'pro',subscriptionExpiresAt:new Date(Date.now()+86400000),username:randomUUID(),aiPurchasedCreditsMilli:1000000}});
+    try{
+      const account=await prisma.economicAccount.create({data:{userId,name:'Сбербанк'}});
+      let calls=0;
+      const mock:typeof openAiFetch=async(_,options)=>{
+        calls++;
+        const request=JSON.parse(String(options?.body));
+        assert.match(request.instructions,/Стремительная оплата/);
+        return Response.json({status:'completed',id:randomUUID(),usage:{input_tokens:10,output_tokens:10,total_tokens:20},
+          output:[{content:[{text:JSON.stringify({actions:[]})}]}]});
+      };
+      const item={...notice,app:'СберБанк',text:'Стремительная оплата t2 770 ₽ — У вас ещё: 8 742,69 ₽ Счёт карты МИР •• 0000',accountId:account.id};
+      const body={owner:userId,finance:true,tasks:false,autoApplyFinance:true,items:[item]};
+      assert.equal((await analyzeNotifications(userId,body,mock)).proposals,1);
+      assert.equal((await analyzeNotifications(userId,body,mock)).status,200);
+      assert.equal(calls,1);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),1);
+      assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'APPLIED'}}),1);
+      assert.equal((await analyzeNotifications(userId,{...body,items:[{...item,id:'b'.repeat(64),accountId:undefined}]},mock)).proposals,1);
+      assert.equal((await analyzeNotifications(userId,{...body,items:[{...item,id:'c'.repeat(64)}],autoApplyFinance:false},mock)).proposals,1);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),1);
+      assert.equal(await prisma.economicAiProposal.count({where:{userId,status:'PENDING'}}),2);
+      assert.equal((await analyzeNotifications(userId,{...body,items:[{...item,id:'d'.repeat(64)}],guidance:'Не учитывать оплату связи'},mock)).proposals,0);
+      assert.equal(await prisma.economicOperation.count({where:{userId}}),1);
     }finally{await prisma.user.delete({where:{id:userId}});await prisma.$disconnect();}
   });

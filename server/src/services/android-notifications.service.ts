@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { bankNoticeFallback } from '../lib/bank-notice-fallback.js';
 import { formatAndroidNoticeMessages } from '../lib/android-notice-chat-content.js';
 import { androidNoticeTaskDeadline } from '../lib/android-notice-deadline.js';
 import { taskAccessWhere } from '../lib/task-access.js';
@@ -251,6 +252,9 @@ async function classify(
       ? 'Для create_task и create_subtask обязательно классифицируй время в deadlineMode. before: указан реальный крайний срок (например, прислать до 18:00), передай в dueDate сам крайний срок без вычитания запаса; сохрани исходный срок в description, сервер назначит задачу немного раньше. soon: точного срока нет, но из конкретного поручения явно следует необходимость сделать его в ближайшее время (например, срочно перезвонить); dueDate=null, сервер найдёт ближайший свободный слот примерно через 30 минут от now. at: явно назначенное время исполнения, а не крайний срок; передай его в dueDate без сдвига. none: срочность или время неясны, dueDate=null. Не считай любое поручение срочным. Уже истёкший срок не переносить самовольно и не назначать задним числом. Для create_event, create_reminder, rename, reschedule deadlineMode=null; точное согласованное время события, напоминания или переноса не сдвигай.'
       : '',
     ctx.accounts.length
+      ? 'Распознавай финансовые теги и их словоформы в произвольных фразах: оплата, оплачено, покупка, списание, списано, платёж выполнен, комиссия, снятие наличных, выполненный автоплатёж (расход); зачисление, поступление, пополнение, возврат средств, начисленный денежный кэшбэк (доход); перевод, переведено, отправлено, СБП (проверь направление и свои счета). Маркетинговое прилагательное не меняет смысл: «Стремительная оплата t2 770 ₽ — У вас ещё: 8 742,69 ₽ Счёт карты МИР •• 0000» означает расход 77000 копеек на мобильную связь, а не остаток. Суммы после «у вас ещё», «осталось», «баланс», «доступно», «остаток» не являются суммой операции. Кнопка «Создать автоплатёж» рядом с подтверждённой покупкой не делает покупку рекламой. Если факт совершённой операции и сумма однозначны, не возвращай пустой массив только из-за нестандартной формулировки; соблюдай guidance, конфиденциальность и исключения для будущих, отклонённых, неподтверждённых операций и неоднозначных внутренних переводов.'
+      : '',
+    ctx.accounts.length
       ? 'Для каждой подтверждённой рублёвой покупки или списания предложи EXPENSE, для зачисления или возврата INCOME. Пропусти отклонённые платежи, запросы, лимиты, рекламу и сообщения только об остатке. Не путай сумму с балансом и кэшбэком. Сначала проверь TRANSFER между своими счетами. Сопоставь app, банк, сокращения, последние цифры карты и текст с названиями accounts. Признаки — «себе», «между своими», пополнение своей карты из другого своего банка, встречные списание и зачисление близко по времени с совпадающими реквизитами. Одного совпадения сумм, СБП или имени чужого получателя недостаточно. Для TRANSFER укажи разные ID из accounts: sourceAccountId откуда, targetAccountId куда. side — outgoing при списании, incoming при зачислении, иначе null. Привязка accountId задаёт сторону уведомления: для входящего перевода это targetAccountId. Например «Зачислено себе из Т-Банка» в Сбере — Т-Банк → Сбер. Для пары уведомлений верни TRANSFER на каждый индекс с одинаковым направлением и разными side, сервер объединит. Когда очевидно, что перевод свой, но один счёт неоднозначен, пропусти его. Для обычных доходов и расходов используй accountId как sourceAccountId или выбери по названию, при сомнении основной. Для покупки 123,45 ₽ пример JSON {"index":0,"operation":"money","kind":"EXPENSE","amountMinor":"12345","title":"Покупка","sourceAccountId":"ID из accounts"}. amountMinor — положительная сумма в копейках строкой. В title укажи продавца или краткое назначение, в category — подходящую краткую категорию покупки, если понятна. В note переноси значимый дополнительный контекст из того же уведомления: назначение платежа, заказ, продавца или условия, если они не отражены в других полях. До 500 символов; при отсутствии дополнительных фактов верни null. Не копируй реквизиты карты, коды, остаток или лишние персональные данные.'
       : ''
   ].join(' ');
@@ -339,6 +343,7 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
   });
   const zone = user.timeZone || 'Europe/Moscow';
   let proposals = 0;
+  let fallbackProposals=0, fallbackApplied=0, financeWithoutAction=0, financeRejectedAction=0, autoFinanceApplied=0, autoFinancePending=0;
   const actions = await classify(userId, requestId, model, ctx, items, zone, b.tasks, b.guidance?.trim() ?? '', provider)
     .catch(async error=>{
       if(error instanceof Error && error.message==='Недостаточно AI кредитов')
@@ -384,7 +389,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     const eventKey = key(n.id);
     if (await prisma.generalAiMessage.findUnique({ where: { monitoringEventKey: eventKey } })) continue;
     let scheduledTasks = 0;
-    const parsed = actions.filter((a) => a?.index === index || a?.index===String(index)).map((a) => {
+    const noticeActions = actions.filter((a) => a?.index === index || a?.index===String(index));
+    const parsed = noticeActions.map((a) => {
       const suggestion = parseSuggestion(a, ctx, n, {now: Date.now(), occupied});
       if (b.tasks && suggestion?.task && scheduledTasks < 5) {
         scheduledTasks++;
@@ -395,7 +401,18 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       return suggestion;
     });
     const tasks = parsed.flatMap((a) => (b.tasks && a?.task ? [a.task] : [])).slice(0, 5);
-    const candidate = b.finance ? parsed.find(a=>a?.money) : null;
+    let candidate = b.finance ? parsed.find(a=>a?.money) : null;
+    let fallback: ReturnType<typeof bankNoticeFallback> = null;
+    if(financeOnly && !candidate?.money){
+      if(noticeActions.some(a=>a.operation==='money'))financeRejectedAction++;
+      else {
+        financeWithoutAction++;
+        // Do not replace a rejected financial action, especially a transfer.
+        // Reuse the normal validation, transaction and event-key deduplication.
+        fallback=bankNoticeFallback(n,ctx.accounts,b.guidance??'');
+        if(fallback)candidate=parseSuggestion(fallback.action,ctx,n);
+      }
+    }
     const money = candidate?.money ? [candidate.money] : [];
     if (!tasks.length && !money.length) continue;
     const proposal = tasks.length
@@ -437,7 +454,7 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
       })
     ];
     const taskApplied = proposal?.status === 'APPLIED';
-    const autoFinance = b.autoApplyFinance === true && prepared.length > 0;
+    const autoFinance = b.autoApplyFinance === true && prepared.length > 0 && (!fallback || fallback.allowAutoApply);
     const message = (financeApplied:boolean) => formatAndroidNoticeMessages({
       previewLabels: labels(true), chatLabels: labels(false),
       app: clean(n.app), time: date(n.time), text: n.text,
@@ -487,6 +504,7 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     });
     if(saved){
       proposals += tasks.length + prepared.length;
+      if(fallback)fallbackProposals+=prepared.length;
       if(autoFinance){
         let applied = false;
         // Apply only after the transfer deduplication transaction commits, and
@@ -495,6 +513,8 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
           try { applied = (await applyEconomicProposal(userId,id,true)).status === 'APPLIED'; }
           catch { await prisma.economicAiProposal.updateMany({where:{id,userId,status:'PENDING'},data:{error:'Автоприменение не удалось. Проверьте предложение в чате.'}}); }
         }
+        if(applied){autoFinanceApplied++;if(fallback)fallbackApplied++;}
+        else autoFinancePending++;
         const updated=message(applied);
         await prisma.$transaction(async tx=>{
           await tx.generalAiMessage.update({where:{id:saved.messageId},data:{content:updated.chat}});
@@ -506,6 +526,7 @@ export async function analyzeNotifications(userId: string, b: Batch, provider = 
     }
   }
   await prisma.notificationAnalysis.update({ where: { id: requestId }, data: { finished: true } });
-  console.info('[Android notices] completed',{...trace,actions:actions.length,proposals});
+  console.info('[Android notices] completed',{...trace,actions:actions.length,proposals,
+    ...(b.finance?{fallbackProposals,fallbackApplied,financeWithoutAction,financeRejectedAction,autoFinanceApplied,autoFinancePending}:{} )});
   return { status: 200, analyzed: items.length, proposals };
 }
