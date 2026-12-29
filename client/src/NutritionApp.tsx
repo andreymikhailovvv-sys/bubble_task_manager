@@ -62,7 +62,14 @@ function Dialog({title,close,children,busy=false}:{title:string;close:()=>void;c
 const foodKeys=['calories','protein','fat','carbs'] as const;
 const positionFields=['name','grams',...foodKeys] as const;
 type PositionDraft=Record<typeof positionFields[number],string>&{catalog?:Dish};
-const toDraft=(p?:Position):PositionDraft=>Object.fromEntries(positionFields.map(k=>[k,p?.[k]==null?'':String(p[k])])) as PositionDraft;
+const toDraft=(p?:Position):PositionDraft=>({
+  name:p?.name??'',
+  grams:p?.grams==null?'':String(p.grams),
+  calories:p?.calories==null?'':String(p.calories),
+  protein:p?.protein==null?'':String(p.protein),
+  fat:p?.fat==null?'':String(p.fat),
+  carbs:p?.carbs==null?'':String(p.carbs),
+});
 const fromDraft=(p:PositionDraft):Position=>({name:p.name,grams:Number(p.grams),calories:p.calories.trim()?Number(p.calories):null,protein:p.protein.trim()?Number(p.protein):null,fat:p.fat.trim()?Number(p.fat):null,carbs:p.carbs.trim()?Number(p.carbs):null});
 
 const metricNames:Record<Measure,string>={calories:'Калории за день',protein:'Белки за день',fat:'Жиры за день',carbs:'Углеводы за день',waterMl:'Вода за день'};
