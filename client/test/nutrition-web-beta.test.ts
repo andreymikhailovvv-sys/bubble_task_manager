@@ -13,7 +13,7 @@ test('isolated nutrition entry and beta-only module label',()=>{
 test('manual diary has neutral base, sidebar, missing nutrient state and real API calls',()=>{
   const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
   assert.match(app,/fetch\('\/api\/nutrition'/);assert.match(app,/nu-sidebar/);assert.match(app,/data\.missing\.calories/);
-  assert.match(app,/connectWorkspaceChanges/);assert.match(css,/--nu-bg:#0b0c0e/);assert.match(css,/--nu-bg:#fff/);
+  assert.match(app,/connectWorkspaceChanges/);assert.match(css,/--nu-bg:#171719/);assert.match(css,/--nu-bg:#f2f1f3/);
 });
 
 test('shared Planner chat, proposal chip and neutral expanded layout',()=>{
@@ -34,4 +34,22 @@ test('manual portion changes preserve the original dish and scale each component
  assert.equal(d.grams,300);assert.equal(scaledDish(d,150).protein,3);
  const multi={...d,positions:[{name:'Овсянка',grams:100,calories:100,protein:6,fat:2,carbs:16},{name:'Молоко',grams:200,calories:80,protein:null,fat:2,carbs:8}]};
  const scaled=scaledDish(multi,450);assert.equal(scaled.positions[0].grams,150);assert.equal(scaled.positions[1].grams,300);assert.equal(scaled.positions[1].protein,null);
+});
+
+test('overview uses an isolated neutral canvas, hero, two daily metrics then macros; dates stay in diary',()=>{
+ const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
+ assert.match(app,/section==='overview'&&<section className="nu-hero"/);
+ assert.match(app,/section==='diary'&&<div className="nu-date"/);
+ assert.match(app,/nu-daily-grid[\s\S]*?nu-energy[\s\S]*?nu-water[\s\S]*?nu-macros/);
+ assert.match(css,/body:has\(\.nutrition-root\[data-theme="dark"\]\)\{background:#171719!important;background-image:none!important/);
+ assert.match(app,/window.confirm\('Удалить эту запись из дневника питания\?'\)/);
+ assert.doesNotMatch(app,/confirmDelete|setConfirmDelete/);
+});
+
+test('rounded calorie arc and goal/photo controls use existing nutrition chat',()=>{
+ const app=read('../src/NutritionApp.tsx'),chat=read('../src/TestPageChat.tsx'),card=read('../src/components/NutritionProposalCard.tsx');
+ assert.match(app,/className="nu-ring-value"[\s\S]*?strokeLinecap="round"/);
+ assert.match(chat,/Распознай еду на фото и предложи запись/);
+ assert.match(card,/function NutritionGoalCard/);
+ assert.match(card,/Вернуть прежние цели/);
 });

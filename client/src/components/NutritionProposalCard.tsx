@@ -1,5 +1,5 @@
 import { useEffect,useState,type FormEvent } from 'react';
-import { Utensils,ChevronDown,Check,X,Pencil,Undo2,Plus } from 'lucide-react';
+import { Utensils,Target,ChevronDown,Check,X,Pencil,Undo2,Plus } from 'lucide-react';
 import './NutritionProposalCard.css';
 
 type Meal='breakfast'|'lunch'|'dinner'|'snack';
@@ -8,7 +8,13 @@ type Nutrient=typeof keys[number];
 type Numbers=Record<Nutrient,number|null>;
 type Position=Numbers&{name:string;grams:number};
 type Payload=Numbers&{day:string;name:string;meal:Meal;grams:number|null;positions:Position[];source:'manual'|'estimate'|'saved'};
-export type NutritionProposal={id:string;payload:Payload;status:string;entryId:string|null;updatedAt:string};
+type GoalValues=Numbers&{waterMl:number|null};
+type GoalPayload=GoalValues&{kind:'goals';before:GoalValues;beforeVersion:string|null};
+type ProposalBase={id:string;status:string;entryId:string|null;updatedAt:string};
+type FoodProposal=ProposalBase&{payload:Payload};
+type GoalProposal=ProposalBase&{payload:GoalPayload};
+export type NutritionProposal=FoodProposal|GoalProposal;
+const isGoal=(proposal:NutritionProposal):proposal is GoalProposal=>'kind' in proposal.payload&&proposal.payload.kind==='goals';
 const meals:Record<Meal,string>={breakfast:'Завтрак',lunch:'Обед',dinner:'Ужин',snack:'Перекус'};
 const labels:Record<Nutrient,string>={calories:'Калории, ккал',protein:'Белки, г',fat:'Жиры, г',carbs:'Углеводы, г'};
 const fmt=(n:number|null)=>n===null?'—':n.toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -20,9 +26,12 @@ async function proposalRequest(id:string,method='GET',action='',body?:unknown,si
  return data;
 }
 export function NutritionProposalCard({initial,onApplied}:{initial:NutritionProposal;onApplied?:()=>void}){
+ return isGoal(initial)?<NutritionGoalCard initial={initial} onApplied={onApplied}/>:<NutritionFoodCard initial={initial} onApplied={onApplied}/>;
+}
+function NutritionFoodCard({initial,onApplied}:{initial:FoodProposal;onApplied?:()=>void}){
  const [item,setItem]=useState(initial),[expanded,setExpanded]=useState(false),[editing,setEditing]=useState(false),[draft,setDraft]=useState<Payload>(initial.payload),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{setItem(initial);},[initial]);
- useEffect(()=>{const abort=new AbortController();void proposalRequest(initial.id,'GET','',undefined,abort.signal).then(p=>{if(!abort.signal.aborted)setItem(p);}).catch(()=>undefined);return()=>abort.abort();},[initial.id]);
+ useEffect(()=>{const abort=new AbortController();void proposalRequest(initial.id,'GET','',undefined,abort.signal).then(p=>{if(!abort.signal.aborted&&!isGoal(p))setItem(p);}).catch(()=>undefined);return()=>abort.abort();},[initial.id]);
  const payload=item.payload;
  const update=(key:keyof Payload,value:unknown)=>setDraft(old=>({...old,[key]:value}));
  const number=(value:string)=>value.trim()===''?null:Number(value);
@@ -31,7 +40,7 @@ export function NutritionProposalCard({initial,onApplied}:{initial:NutritionProp
   e?.preventDefault();if(busy)return;setBusy(true);setError('');
   try{
    const next=await proposalRequest(item.id,action==='edit'?'PUT':'POST',action==='edit'?'':'/'+action,action==='edit'?{...draft,expectedUpdatedAt:item.updatedAt}:{expectedUpdatedAt:item.updatedAt});
-   setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
+   if(isGoal(next))throw new Error('Некорректный тип предложения');setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
   }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось выполнить действие');}finally{setBusy(false);}
  }
  const field=(k:Nutrient,value:number|null,onChange:(n:number|null)=>void)=><label key={k}>{labels[k]}<input type="number" step="any" min="0" max={k==='calories'?20000:k==='carbs'?3000:2000} value={value??''} onChange={e=>onChange(number(e.target.value))}/></label>;
@@ -50,5 +59,32 @@ export function NutritionProposalCard({initial,onApplied}:{initial:NutritionProp
   {!editing&&item.status==='PENDING'&&<div className="nutrition-proposal-actions"><button type="button" aria-label="Отклонить" disabled={busy} onClick={()=>void act('reject')}><X size={15}/></button><button type="button" disabled={busy} onClick={()=>{setDraft({...payload,positions:payload.positions||[]});setExpanded(true);setEditing(true);}}><Pencil size={14}/>Изменить</button><button type="button" className="nutrition-proposal-accept" disabled={busy} onClick={()=>void act('apply')}><Check size={15}/>Принять</button></div>}
   {item.status==='APPLIED'&&<div className="nutrition-proposal-actions"><button type="button" disabled={busy} onClick={()=>void act('undo')}><Undo2 size={15}/>Отменить внесение</button></div>}
   {error&&<small role="alert" className="nutrition-proposal-error">{error}</small>}
+ </section>;
+}
+
+const goalKeys=['calories','protein','fat','carbs','waterMl'] as const;
+const goalLabels={...labels,waterMl:'Вода, мл'};
+const goalMax={calories:20000,protein:2000,fat:2000,carbs:3000,waterMl:30000};
+function NutritionGoalCard({initial,onApplied}:{initial:GoalProposal;onApplied?:()=>void}){
+ const [item,setItem]=useState(initial),[expanded,setExpanded]=useState(false),[editing,setEditing]=useState(false),[draft,setDraft]=useState<GoalValues>(initial.payload),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{setItem(initial);},[initial]);
+ useEffect(()=>{const abort=new AbortController();void proposalRequest(initial.id,'GET','',undefined,abort.signal).then(p=>{if(!abort.signal.aborted&&isGoal(p))setItem(p);}).catch(()=>undefined);return()=>abort.abort();},[initial.id]);
+ async function act(action:'apply'|'reject'|'undo'|'edit',e?:FormEvent){
+  e?.preventDefault();if(busy)return;setBusy(true);setError('');
+  try{
+   const next=await proposalRequest(item.id,action==='edit'?'PUT':'POST',action==='edit'?'':'/'+action,action==='edit'?{...draft,expectedUpdatedAt:item.updatedAt}:{expectedUpdatedAt:item.updatedAt});
+   if(!isGoal(next))throw new Error('Некорректный тип предложения');
+   setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
+  }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось выполнить действие');}finally{setBusy(false);}
+ }
+ const p=item.payload;
+ return <section className="nutrition-proposal">
+ <button type="button" className="nutrition-proposal-head" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded}><span className="nutrition-proposal-symbol"><Target size={17}/></span><span className="nutrition-proposal-heading"><strong>{item.status==='APPLIED'?'Дневные цели установлены':item.status==='REJECTED'?'Отклонено':item.status==='UNDONE'?'Цели восстановлены':'Установить дневные цели'}</strong><small>Ежедневные ориентиры питания</small></span><ChevronDown size={16} className={expanded?'is-open':''}/></button>
+ <div className="nutrition-proposal-summary"><span>{fmt(p.calories)} ккал</span><span>Б {fmt(p.protein)}</span><span>Ж {fmt(p.fat)}</span><span>У {fmt(p.carbs)}</span><span>Вода {fmt(p.waterMl)} мл</span></div>
+ {(expanded||editing)&&<div className="nutrition-proposal-details">{goalKeys.map(k=><small key={k}>{goalLabels[k]}: {fmt(p.before[k])} → {fmt(p[k])}</small>)}</div>}
+ {editing&&item.status==='PENDING'&&<form className="nutrition-proposal-editor" onSubmit={e=>void act('edit',e)}><div className="nutrition-proposal-fields">{goalKeys.map(k=><label key={k}>{goalLabels[k]}<input type="number" step="1" min="1" max={goalMax[k]} value={draft[k]??''} onChange={e=>setDraft(old=>({...old,[k]:e.target.value===''?null:Number(e.target.value)}))}/></label>)}</div><div className="nutrition-proposal-actions"><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Отмена</button><button type="submit" className="nutrition-proposal-accept" disabled={busy}>Сохранить</button></div></form>}
+ {!editing&&item.status==='PENDING'&&<div className="nutrition-proposal-actions"><button type="button" aria-label="Отклонить" disabled={busy} onClick={()=>void act('reject')}><X size={15}/></button><button type="button" disabled={busy} onClick={()=>{setDraft(p);setExpanded(true);setEditing(true);}}><Pencil size={14}/>Изменить</button><button type="button" className="nutrition-proposal-accept" disabled={busy} onClick={()=>void act('apply')}><Check size={15}/>Принять</button></div>}
+ {item.status==='APPLIED'&&<div className="nutrition-proposal-actions"><button type="button" disabled={busy} onClick={()=>void act('undo')}><Undo2 size={15}/>Вернуть прежние цели</button></div>}
+ {error&&<small role="alert" className="nutrition-proposal-error">{error}</small>}
  </section>;
 }

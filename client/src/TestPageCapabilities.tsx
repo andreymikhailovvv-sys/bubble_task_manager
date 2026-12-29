@@ -1,7 +1,7 @@
 import { useTestPageWindowExiting } from './TestPageWindowPresence';
 import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Crown, ShieldCheck, Sparkles, Star, Zap, X } from 'lucide-react';
+import { ArrowUpRight, Camera, Target, Crown, ShieldCheck, Sparkles, Star, Zap, X } from 'lucide-react';
 import { generalGroups, taskGroups } from './components/AiChatWelcome';
 
 // Minimum advertised subscription tier; credit-based access may also exist.
@@ -47,7 +47,7 @@ export function TestPageCapabilities({kind,theme,onClose,onOpenCheckups}:Props) 
             <p>Выберите направление или просто опишите свой запрос в чате.</p></div>
           <button type="button" aria-label="Закрыть" onClick={onClose}><X size={20}/></button></header>
         <div className="tp-capabilities-content">
-          {kind==='nutrition'?<section className="tp-capabilities-group"><h3>Дневник питания</h3><div className="tp-capabilities-grid"><article className="tp-capability"><span className="tp-capability-icon"><Sparkles size={20}/></span><div><strong>Добавление еды</strong><p>Назовите блюдо и вес. ИИ подберёт КБЖУ, проверит сохранённые блюда и предложит запись. Оценочные значения можно уточнить.</p></div></article><article className="tp-capability"><span className="tp-capability-icon"><ShieldCheck size={20}/></span><div><strong>Подтверждение изменений</strong><p>Проверьте розовый чип. Принятие создаёт запись, отмена удаляет только неизменённую запись. Задачи и финансы недоступны в этом чате.</p></div></article></div></section>:groups.map(group=><section className="tp-capabilities-group" key={group.label}>
+          {kind==='nutrition'?<section className="tp-capabilities-group"><h3>Дневник питания</h3><div className="tp-capabilities-grid"><article className="tp-capability"><span className="tp-capability-icon"><Sparkles size={20}/></span><div><strong>Добавление еды</strong><p>Назовите блюдо и вес. ИИ подберёт КБЖУ, проверит сохранённые блюда и предложит запись. Оценочные значения можно уточнить.</p></div></article><article className="tp-capability"><span className="tp-capability-icon"><Camera size={20}/></span><div><strong>Распознавание еды по фото</strong><p>Прикрепите фотографию блюда. ИИ распознает видимые продукты, оценит порцию и КБЖУ, предложит запись. Вес и состав можно уточнить.</p></div></article><article className="tp-capability"><span className="tp-capability-icon"><Target size={20}/></span><div><strong>Составление дневных целей</strong><p>Укажите желаемые калории, белки, жиры, углеводы и воду или попросите подобрать ориентиры по вашим данным. Цели вступают в силу после принятия чипа.</p></div></article><article className="tp-capability"><span className="tp-capability-icon"><ShieldCheck size={20}/></span><div><strong>Подтверждение изменений</strong><p>Проверьте розовый чип. Принятие создаёт запись или обновляет цели. Отмена возвращает прежнее состояние, если оно не изменено вручную. Задачи и финансы недоступны в этом чате.</p></div></article></div></section>:groups.map(group=><section className="tp-capabilities-group" key={group.label}>
             <h3>{group.label}</h3>
             <div className="tp-capabilities-grid">{group.items.map(item=>{
               const Icon=item.icon;

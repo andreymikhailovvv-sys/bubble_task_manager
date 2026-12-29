@@ -237,7 +237,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     }
     inFlight.current=true;historyVersion.current++;setBusy(true);setError('');setProgress('analyzing_request');
     setUploadProgress(null);setStreamText('');setStreamTurn(null);
-    const forAi=serializeAiReply(question||'Проанализируй прикреплённые файлы.',replyTo);
+    const forAi=serializeAiReply(question||(nutritionMode&&pendingFiles.some(file=>file.type.startsWith('image/'))?'Распознай еду на фото и предложи запись в дневник питания.':'Проанализируй прикреплённые файлы.'),replyTo);
     const sendingFiles=[...pendingFiles];setPendingFiles([]);
     setReplyTo(null);setDraft('');
     const previous=messages;
