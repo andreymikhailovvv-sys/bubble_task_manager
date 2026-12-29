@@ -37,6 +37,7 @@ import { AI_READ_FILE_TOOL, AI_EDIT_FILE_TOOL, executeAiFileTool, resolveCatalog
 import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type TelegramReadDraft } from './telegram-ai-read-consent.service.js';
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { SEARCH_MAIL_TOOL, PREPARE_MAIL_TOOL, searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
+import { searchNutritionCatalog } from './nutrition-catalog.service.js';
 import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, saveNutritionProposals, readNutritionGoals, prepareNutritionGoals, type NutritionChangePayload } from './nutrition-ai.service.js';
 import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.js';
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
@@ -658,6 +659,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           if(!value||typeof value!=='object'||Array.isArray(value))return {ok:false,code:'INVALID_ARGUMENTS'};
           const args=value as Record<string,unknown>;
           try{
+            if(name==='find_nutrition_catalog'){emitProgress('analyzing_retrieved_context');return {ok:true,products:await searchNutritionCatalog(args.query),basisGrams:100};}
             if(name==='find_nutrition_dishes'){emitProgress('analyzing_retrieved_context');return {ok:true,dishes:await searchNutritionDishes(input.userId,args.query)};}
             emitProgress('applying_changes');
             if(name==='read_nutrition_goals'){emitProgress('analyzing_retrieved_context');return {ok:true,...await readNutritionGoals(input.userId)};}

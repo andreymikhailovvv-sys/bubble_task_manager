@@ -49,6 +49,14 @@ async function parseFoodBody(body:Record<string,unknown>){
     if(!product)throw new Error('Продукт не найден в каталоге');
     return {data:parseNutritionEntry({...body,...catalogPortion(product,body.grams)}),source:'catalog'};
   }
+  if(body.kind==='food'&&Array.isArray(body.positions)&&body.positions.length<=30&&body.positions.some(p=>p&&typeof p==='object'&&p.catalogFdcId!=null)){
+    const positions=await Promise.all(body.positions.map(async p=>{
+      if(!p||typeof p!=='object'||p.catalogFdcId==null)return p;
+      const product=await getNutritionCatalogProduct(p.catalogFdcId);if(!product)throw new Error('Продукт не найден в каталоге');
+      return catalogPortion(product,p.grams);
+    }));
+    return {data:parseNutritionEntry({...body,positions}),source:body.positions.every(p=>p&&typeof p==='object'&&p.catalogFdcId!=null)?'catalog':'manual'};
+  }
   return {data:parseNutritionEntry(body),source:'manual'};
 }
 async function rememberDish(tx:Prisma.TransactionClient,userId:string,data:ReturnType<typeof parseNutritionEntry>,remember:boolean){
