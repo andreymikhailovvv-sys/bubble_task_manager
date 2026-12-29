@@ -58,15 +58,15 @@ export async function buildCatalog(directory,translationPath){
   const searchKey=norm([name,originalName,...aliases.filter(([pattern])=>pattern.test(originalName)).map(([,label])=>label)].join(' '));
   products.set(fdcId,{fdcId,name,originalName,categoryId,category,searchKey,calories:null,protein:null,fat:null,carbs:null,source:'USDA SR Legacy'});
  }
- const conflicts=new Set();let duplicates=0;
+ const conflicts=new Set();let duplicates=0,invalidAmounts=0;
  for(const r of csvObjects(amounts,['fdc_id','nutrient_id','amount'])){
   const product=products.get(positiveId(r.fdc_id)),key=valid.get(r.nutrient_id);if(!product||!key||r.amount.trim()==='')continue;
-  const n=Number(r.amount);if(!Number.isFinite(n)||n<0||n>(key==='calories'?1000:100))throw new Error('Invalid amount: '+r.fdc_id+' / '+r.nutrient_id);
+  const n=Number(r.amount);if(!Number.isFinite(n)||n<0||n>(key==='calories'?1000:100)){invalidAmounts++;continue;}
   const id=product.fdcId+':'+key;if(conflicts.has(id))continue;
   if(product[key]!==null&&product[key]!==n){product[key]=null;conflicts.add(id);duplicates++;continue;}
   product[key]=n;
  }
  const rows=[...products.values()].filter(p=>[p.calories,p.protein,p.fat,p.carbs].some(n=>n!==null)&&p.categoryId!==27);
  if(!rows.length)throw new Error('No usable SR Legacy rows');
- return {rows,report:{foods:products.size,importable:rows.length,translated:rows.filter(p=>p.name!==p.originalName).length,complete:rows.filter(p=>[p.calories,p.protein,p.fat,p.carbs].every(n=>n!==null)).length,conflictingNutrients:duplicates}};
+ return {rows,report:{foods:products.size,importable:rows.length,translated:rows.filter(p=>p.name!==p.originalName).length,complete:rows.filter(p=>[p.calories,p.protein,p.fat,p.carbs].every(n=>n!==null)).length,conflictingNutrients:duplicates,invalidAmounts}};
 }

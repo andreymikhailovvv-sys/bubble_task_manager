@@ -74,3 +74,19 @@ test('explicit nutrition autoapply persists a normal reversible proposal',async(
   assert.equal(await prisma.nutritionEntry.count({where:{userId:a.id}}),0);
  }finally{await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
 });
+
+test('catalog search and AI use authoritative per-100g nutrients, keep missing values, and scale composite entries',async()=>{
+ const {searchNutritionCatalog,catalogPortion}=await import('../src/services/nutrition-catalog.service.js');
+ const suffix=randomUUID();const a=await prisma.user.create({data:{email:'nutrition-catalog-'+suffix+'@example.test'}});
+ const product=await prisma.nutritionCatalogProduct.create({data:{fdcId:2147483646,name:'Макароны тестовые '+suffix,originalName:'Pasta cooked '+suffix,searchKey:'макароны тестовые '+suffix.replace(/-/g,' '),calories:158,protein:5.8,fat:0.9,carbs:null}});
+ try{
+  const found=await searchNutritionCatalog('макароны '+suffix);
+  assert.ok(found.some(p=>p.fdcId===product.fdcId));
+  assert.deepEqual(catalogPortion(product,250),{name:product.name,grams:250,calories:395,protein:14.5,fat:2.25,carbs:null,positions:[]});
+  const prepared=await prepareNutritionFood(a.id,JSON.stringify([{day:'2026-12-29',meal:'lunch',catalogFdcId:product.fdcId,grams:250,calories:1}]));
+  assert.equal(prepared[0].source,'catalog');assert.equal(prepared[0].calories,395);assert.equal(prepared[0].carbs,null);
+  const mixed=await prepareNutritionFood(a.id,JSON.stringify([{day:'2026-12-29',meal:'lunch',name:'Макароны с добавкой',positions:[{catalogFdcId:product.fdcId,grams:100},{name:'Добавка',grams:10,calories:20,protein:1,fat:1,carbs:1}]}]));
+  assert.equal(mixed[0].calories,178);assert.equal(mixed[0].carbs,null);assert.equal(mixed[0].grams,110);
+  await assert.rejects(()=>prepareNutritionFood(a.id,JSON.stringify([{day:'2026-12-29',meal:'lunch',catalogFdcId:product.fdcId,grams:0}])),/вес/);
+ }finally{await prisma.nutritionCatalogProduct.delete({where:{fdcId:product.fdcId}});await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
+});

@@ -109,3 +109,13 @@ test('nutrition goal notices reuse the central dialog and have rose accents',()=
  assert.match(central,/if\(nutritionOnly\)return/);
  assert.match(css,/\.central-nutrition-notice\{--cn-accent:#ac3267/);
 });
+
+test('USDA catalog picker is available in manual editor and positions; reference recalculates on weight changes',()=>{
+ const app=read('../src/NutritionApp.tsx');
+ assert.match(app,/function CatalogPicker/);
+ assert.match(app,/\/catalog\?q=/);
+ assert.match(app,/onChoose=\{chooseCatalog\}/);
+ assert.match(app,/choosePositionCatalog\(i,product\)/);
+ assert.match(app,/catalogFdcId:positions.length\?undefined:reference\?\.catalogFdcId/);
+ assert.match(app,/scaledDish\(p.catalog,grams\)/);
+});
