@@ -1,3 +1,4 @@
+import { installFormBackdropGuard } from './lib/formBackdropGuard';
 import GuestRegistrationNotice from './components/GuestRegistrationNotice';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
@@ -21,6 +22,7 @@ import { api } from './lib/api';
 import { isDefaultPlannerLocation, resolvePlannerWorkspaceMode } from './lib/plannerWorkspaceMode';
 import { startUiPerformanceDiagnostics } from './lib/ui-performance-diagnostics';
 import './styles.css';
+if(!/^\/miniapp(?:\/|$)/i.test(window.location.pathname))installFormBackdropGuard();
 
 type AppErrorBoundaryState = {
   hasError: boolean;
