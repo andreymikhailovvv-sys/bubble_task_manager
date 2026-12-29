@@ -8,14 +8,14 @@ test('template requires explicit organization package and valid fields',()=>{
  assert.equal(parseSocialVisual({...visual,template:'unknown'},'space-v1'),null);
  assert.equal(parseSocialVisual({...visual,value:'<script>'},'space-v1'),null);
  assert.equal(parseSocialVisual({...visual,caption:'x'.repeat(161)},'space-v1'),null);
- assert.equal(parseSocialVisual({...visual,caption:''},'space-v1'),null);
+ assert.ok(parseSocialVisual({...visual,caption:''},'space-v1'));
 });
 test('rubric names normalize and deduplicate without losing case',()=>{
  assert.equal(normalizeSocialRubric('  Космос   в цифрах '),'Космос в цифрах');
  assert.equal(socialRubricKey('КОСМОС В ЦИФРАХ'),socialRubricKey('Космос  в цифрах'));
 });
 
-import {visualPageCount,patchVisualCard,renderSpaceVisual,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE,alignedLogoRect,visualRegionAt,seriesTextPaddingY,applyVisualBranding,type VisualRegion} from '../../client/src/lib/workSocialVisual.js';
+import {visualPageCount,patchVisualCard,renderSpaceVisual,clearVisualDraft,isSpaceRubric,validSpaceVisual,spaceTemplate,templateForRubric,addVisualDetail,containedPhotoRect,emptyVisual,coveredPhotoRect,photoPoint,photoCoordinates,detailsPhotoFrame,validPhotoCrop,pointInPhotoFrame,archiveCalloutGeometry,archiveDragCoordinates,archivePhotoFrame,archiveCalloutHeight,passportTextLayout,ensurePassportRows,hasPhotoPayload,visualLogoSlot,DEFAULT_VISUAL_LOGO_SCALE,alignedLogoRect,visualRegionAt,seriesTextPaddingY,applyVisualBranding,type VisualRegion} from '../../client/src/lib/workSocialVisual.js';
 test('client and server agree on template validation and dimensions',()=>{
  const input={template:'space-number-v1' as const,value:'7,9',unit:'км/с',caption:'Первая космическая скорость',brand:'Космос'};
  assert.equal(validSpaceVisual(input),true);
@@ -608,5 +608,36 @@ test('universal cover has an editable standard rubric heading and one large cent
   assert.equal(main.x,540);
   const size=(font:string)=>Number(font.match(/([\d.]+)px/)?.[1]);
   assert.ok(size(main.font)>size(rubric.font));
+ }
+});
+
+test('all four active rubrics serialize for publication and retain photos and continuation cards',()=>{
+ const common={brand:'Космос',season:'normal' as const};
+ const cases=[
+  ['Космос в цифрах',{...common,template:'space-number-v1' as const,value:'1\u202f000+',unit:'км',caption:'',cards:[{caption:'Продолжение'},{caption:'',photo:jpeg}]}],
+  ['Универсальная',{...common,template:'space-universal-v1' as const,title:'Новости',caption:'Заголовок',photo:jpeg,cards:[{caption:'Текст'}]}],
+  ['День рождения',{...common,template:'space-birthday-v1' as const,title:'Имя',photo:jpeg,items:[],facts:[],cards:[{caption:'Текст'}]}],
+  ['Вопрос от посетителя',{...common,template:'space-question-v1' as const,question:'Вопрос?',photo:jpeg,slides:[{icon:'none' as const,text:'Ответ'}]}]
+ ] as const;
+ for(const [rubric,raw] of cases){
+  const v=JSON.parse(JSON.stringify(raw));
+  assert.ok(validSpaceVisual(v),rubric);
+  const parsed=parseSocialVisual(v,'space-v1',rubric);
+  assert.ok(parsed,rubric);
+  const packed=splitSocialVisual(parsed);
+  assert.deepEqual(hydrateSocialVisual(packed.visual,packed.photos),parsed);
+  const cleared=clearVisualDraft(v,null);
+  assert.deepEqual(cleared,emptyVisual(v.template,v.brand));
+  assert.equal(visualPageCount(v),2+(rubric==='Космос в цифрах'?1:0));
+ }
+});
+test('number captions are optional and common numeric formats are accepted on both sides',()=>{
+ for(const value of ['1 000','1\u00a0000','1\u202f000+','≈ 7,9','10–12','10×10','2,5 млн','≥100']){
+  const v={...visual,template:'space-number-v1' as const,value,caption:''};
+  assert.ok(validSpaceVisual(v),value);assert.ok(parseSocialVisual(v,'space-v1','Космос в цифрах'),value);
+ }
+ for(const value of ['','текст','<script>','123\n456']){
+  const v={...visual,template:'space-number-v1' as const,value,caption:''};
+  assert.equal(validSpaceVisual(v),false);assert.equal(parseSocialVisual(v,'space-v1','Космос в цифрах'),null);
  }
 });

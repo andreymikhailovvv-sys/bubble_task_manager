@@ -199,3 +199,17 @@ test('all bounded visual text controls display their character count',async()=>{
   }
  }
 });
+
+test('visual editors clear local drafts before settings and saving is independent from preview fonts',async()=>{
+ const editor=await readFile(new URL('../../client/src/WorkSocialVisualEditor.tsx',import.meta.url),'utf8');
+ assert.equal((editor.match(/onClick=\{clear\}>Очистить/g)??[]).length,2);
+ assert.match(editor,/clearVisualDraft\(v,defaults.current\)/);
+ assert.match(editor,/onReady\?\.\(saveReady\)/);
+ assert.match(editor,/const saveReady=!pending&&valid/);
+});
+test('social calendar scrolls to the current week after loading, without repeated jumps',async()=>{
+ const calendar=await readFile(new URL('../../client/src/WorkSocialView.tsx',import.meta.url),'utf8');
+ assert.match(calendar,/days.includes\(socialToday\(\)\)\?todayWeekLink/);
+ assert.match(calendar,/scrollToToday.current=false;todayWeekLink.current\?\.scrollIntoView/);
+ assert.match(calendar,/loadedMonth!==month/);
+});
