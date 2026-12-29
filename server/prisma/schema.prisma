@@ -2499,6 +2499,7 @@ model NutritionEntry {
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   day String
+  mealTime String?
   kind String
   meal String?
   name String?
