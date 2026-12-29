@@ -250,3 +250,5 @@ body[data-theme="dark"] .work-social-rubric-chip[data-color="9"]{--rubric-fg:#d8
 .work-social-logo-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px}
 .work-social-logo-actions button{min-height:32px}
 .work-social-series-export{min-width:117px;justify-content:center}
+
+.work-social-clear-button{border:1px solid var(--work-border);border-radius:8px;background:var(--work-surface);color:inherit;padding:6px 12px;white-space:nowrap;cursor:pointer;font:inherit;font-size:13px}.work-social-clear-button:disabled{opacity:.5;cursor:default}.work-social-week-link{scroll-margin-top:12px}

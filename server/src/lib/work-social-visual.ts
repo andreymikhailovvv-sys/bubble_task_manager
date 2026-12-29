@@ -155,8 +155,8 @@ export function parseSocialVisual(input:unknown,visualPackage:string,rubric?:str
   return {template:UNIVERSAL_TEMPLATE,...extra,...(v.photo?{photo:v.photo}:{}),title,caption,...common,...(crop?{crop}:{})};
  }
  if(v.template===SPACE_NUMBER_TEMPLATE){
-  const value=field('value',14,true),unit=field('unit',48),caption=field('caption',160,true);
-  if(value===null||unit===null||caption===null||!/^[-+−≈~]?\s*\d[\d ,.]*$/.test(value))return null;
+  const value=field('value',14,true),unit=field('unit',48),caption=field('caption',160);
+  if(value===null||unit===null||caption===null||!/^(?=.*\d)[\p{L}\p{N} \u00a0\u202f.,+\-−–—≈~≤≥×·*/^%°:]+$/u.test(value))return null;
   return {template:SPACE_NUMBER_TEMPLATE,...extra,value,unit,caption,...common};
  }
  if(v.template===DETAILS_TEMPLATE){

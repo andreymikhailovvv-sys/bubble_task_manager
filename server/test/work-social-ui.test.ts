@@ -165,7 +165,8 @@ test('visual selection follows a single active page and edit regions are separat
  assert.match(editor,/ThenNowPhotoFields page=\{page\}/);assert.match(fields,/cardCrop/);
  assert.match(editor,/work-social-region-highlight/);assert.match(editor,/visualRegionAt/);
  assert.match(editor,/onFocusCapture=\{regionFromField\}/);
- assert.match(editor,/headerActions=\{<button[^>]*className="work-create-close work-social-settings-button"/);
+ const headers=[...editor.matchAll(/headerActions=\{<>(.*?)<\/>\} onClose=/gs)];assert.equal(headers.length,2);
+ for(const [,header] of headers){assert.match(header,/className="work-social-clear-button"[\s\S]*>Очистить<\/button>[\s\S]*className="work-create-close work-social-settings-button"/);}
  assert.match(brand,/Основной шрифт/);assert.match(brand,/Полужирный шрифт/);
  assert.match(css,/pointer-events:none/);
  assert.match(editor,/renderSpaceVisual\(target,value,loaded,index,\{fontFamily\}\)/);
@@ -198,4 +199,18 @@ test('all bounded visual text controls display their character count',async()=>{
    assert.match(after,/^<small>/,file+': '+control);
   }
  }
+});
+
+test('visual editors clear local drafts before settings and saving is independent from preview fonts',async()=>{
+ const editor=await readFile(new URL('../../client/src/WorkSocialVisualEditor.tsx',import.meta.url),'utf8');
+ assert.equal((editor.match(/onClick=\{clear\}>Очистить/g)??[]).length,2);
+ assert.match(editor,/clearVisualDraft\(v,defaults.current\)/);
+ assert.match(editor,/onReady\?\.\(saveReady\)/);
+ assert.match(editor,/const saveReady=!pending&&valid/);
+});
+test('social calendar scrolls to the current week after loading, without repeated jumps',async()=>{
+ const calendar=await readFile(new URL('../../client/src/WorkSocialView.tsx',import.meta.url),'utf8');
+ assert.match(calendar,/days.includes\(socialToday\(\)\)\?todayWeekLink/);
+ assert.match(calendar,/scrollToToday.current=false;todayWeekLink.current\?\.scrollIntoView/);
+ assert.match(calendar,/loadedMonth!==month/);
 });

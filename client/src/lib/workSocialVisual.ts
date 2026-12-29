@@ -56,6 +56,8 @@ export function emptyVisual(template:VisualTemplateId,brand=''):WorkSocialVisual
  }
 }
 export const emptySpaceVisual=()=>emptyVisual(spaceTemplate.id);
+// Clear only this draft; organization defaults are reapplied without touching the saved preset or post.
+export function clearVisualDraft(value:WorkSocialVisual,branding:WorkSocialBranding|null){return applyVisualBranding(emptyVisual(value.template,value.brand),branding);}
 export const MAX_VISUAL_PHOTO_LENGTH=600000;
 export function isVisualPhoto(s:string){return s.length<=MAX_VISUAL_PHOTO_LENGTH&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(s);}
 export function isPhotoTemplate(v:WorkSocialVisual){return (v.template==='space-question-v1'&&!!v.photo)||v.template==='space-details-v1'||v.template==='space-then-now-v1'||v.template==='space-archive-v1'||v.template==='space-passport-v1'||v.template==='space-birthday-v1'||v.template==='space-universal-v1'||v.template==='space-guess-v1';}
@@ -83,7 +85,7 @@ export function validSpaceVisual(v:WorkSocialVisual,allowLegacyPassport=false){
  if('cards' in v&&v.cards&&(v.cards.length>19||!v.cards.every(c=>field(c.caption,300,!c.photo)&&validPhotoCrop(c.crop)&&(c.photo===undefined||isVisualPhoto(c.photo)))))return false;
  if(v.template==='space-question-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.question,180,true)&&v.slides.length>=1&&v.slides.length<=19&&v.slides.every(s=>guessIcons.some(k=>k.id===s.icon)&&field(s.text,300,true));
  if(v.template==='space-universal-v1')return validPhotoCrop(v.crop)&&(v.photo===undefined||isVisualPhoto(v.photo))&&field(v.title,65)&&field(v.caption,120,!v.photo&&!v.title.trim());
- if(v.template==='space-number-v1')return field(v.value,14,true)&&/^[-+−≈~]?\s*\d[\d ,.]*$/.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160,true);
+ if(v.template==='space-number-v1')return field(v.value,14,true)&&/^(?=.*\d)[\p{L}\p{N} \u00a0\u202f.,+\-−–—≈~≤≥×·*/^%°:]+$/u.test(v.value.trim())&&field(v.unit,48)&&field(v.caption,160);
  if(v.template==='space-three-v1')return field(v.title,90,true)&&[v.detail1,v.detail2,v.detail3].every(s=>field(s,130,true));
  if(v.template==='space-guess-v1')return (v.ripple===undefined||typeof v.ripple==='boolean')&&validPhotoCrop(v.crop,7)&&isVisualPhoto(v.photo)&&field(v.question,90,true)&&v.options.length===3&&v.options.every(o=>guessIcons.some(k=>k.id===o.icon)&&field(o.label,48,true));
  if(v.template==='space-birthday-v1')return validPhotoCrop(v.crop)&&isVisualPhoto(v.photo)&&field(v.title,120,true)&&v.items.length<=6&&v.items.every(i=>passportIcons.some(k=>k.id===i.icon)&&field(i.label,48,true)&&field(i.value,90,true))&&v.facts.length<=3&&v.facts.every(f=>field(f,150,true));
@@ -163,7 +165,7 @@ function renderNumber(canvas:HTMLCanvasElement,v:Extract<WorkSocialVisual,{templ
  const value=v.value.trim()||'—';fit(ctx,value,920,260,700);ctx.fillText(value,80,515);
  ctx.fillStyle='#A8D9EE';fit(ctx,v.unit.trim(),920,65,600);ctx.fillText(v.unit.trim(),85,610);
  ctx.fillStyle='#FFFFFF';let size=56;let rows:string[]=[];
- do{ctx.font='500 '+size+'px '+visualFontFamily(ctx);rows=wrap(ctx,v.caption||'Дополнительная информация',920);if(rows.length*size*1.22<=220)break;size-=2;}while(size>=20);
+ do{ctx.font='500 '+size+'px '+visualFontFamily(ctx);rows=wrap(ctx,v.caption,920);if(rows.length*size*1.22<=220)break;size-=2;}while(size>=20);
  for(let i=0;i<rows.length;i++)ctx.fillText(rows[i],80,720+i*size*1.22);
  ctx.fillStyle='#A8D9EE';ctx.fillRect(80,965,920,2);ctx.fillStyle='#D3E5F5';fit(ctx,v.brand.trim(),920,30,500);ctx.fillText(v.brand.trim(),80,1010);
 }
