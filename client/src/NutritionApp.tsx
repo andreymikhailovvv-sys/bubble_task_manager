@@ -140,6 +140,16 @@ function CatalogPicker({value,onChange,onChoose,dishes,onChooseDish,disabled=fal
   const matches=results?.query===q?results:null;
   const localSaved=(dishes||[]).filter(d=>dishSearchKey(q).split(' ').every(word=>dishSearchKey(d.name).includes(word)));
   const savedMatches=includeSaved?(matches?.savedDishes??localSaved):[];
+  const showMatches=open&&!disabled&&!!portalHost&&!!placement&&(savedMatches.length>0||q.length>=2);
+  useEffect(()=>{
+    const popup=popupRef.current;
+    if(!showMatches||!popup||typeof popup.showPopover!=='function')return;
+    // Keep the popup in the native dialog for modal accessibility, but lift it
+    // above clipping and scrolling ancestors with a manual top-layer popover.
+    popup.setAttribute('popover','manual');
+    try{popup.showPopover();}catch{popup.removeAttribute('popover');return;}
+    return()=>{if(popup.matches(':popover-open'))popup.hidePopover();popup.removeAttribute('popover');};
+  },[showMatches,portalHost]);
   const more=()=>{
     if(!matches||matches.nextOffset===null||loadingMore||disabled)return;
     const controller=controllerRef.current;if(!controller||controller.signal.aborted)return;
@@ -149,9 +159,9 @@ function CatalogPicker({value,onChange,onChoose,dishes,onChooseDish,disabled=fal
     }).catch(()=>{if(!controller.signal.aborted)setError('Не удалось загрузить ещё. Повторите попытку.');}).finally(()=>{if(!controller.signal.aborted)setLoadingMore(false);});
   };
   const finish=()=>{setOpen(false);setResults(null);setError('');};
-  return <div className="nu-catalog-picker" onBlur={e=>{const target=e.relatedTarget as Node|null;if(!e.currentTarget.contains(target)&&!popupRef.current?.contains(target))setOpen(false);}}>
-    <label>Введите блюдо или продукт<input ref={anchorRef} type="text" autoFocus={autoFocus} aria-expanded={open} onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);}}} required maxLength={150} disabled={disabled} value={value} onFocus={()=>setOpen(true)} onChange={e=>{onChange(e.target.value);setOpen(true);if(e.target.value.trim()!==q){setResults(null);setError('');}}} placeholder="Например, омлет или макароны" autoComplete="off"/></label>
-    {open&&!disabled&&portalHost&&placement&&(savedMatches.length>0||q.length>=2)&&createPortal(<div ref={popupRef} className="nu-catalog-results nu-catalog-overlay" style={placement} aria-label="Совпадения блюд и продуктов">
+  return <div className="nu-catalog-picker" onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);anchorRef.current?.focus();}}} onBlur={e=>{const target=e.relatedTarget as Node|null;if(target&&!e.currentTarget.contains(target)&&!popupRef.current?.contains(target))setOpen(false);}}>
+    <label>Введите блюдо или продукт<input ref={anchorRef} type="text" autoFocus={autoFocus} aria-expanded={open} required maxLength={150} disabled={disabled} value={value} onFocus={()=>setOpen(true)} onClick={()=>setOpen(true)} onChange={e=>{onChange(e.target.value);setOpen(true);if(e.target.value.trim()!==q){setResults(null);setError('');}}} placeholder="Например, омлет или макароны" autoComplete="off"/></label>
+    {showMatches&&portalHost&&placement&&createPortal(<div ref={popupRef} className="nu-catalog-results nu-catalog-overlay" style={placement} aria-label="Совпадения блюд и продуктов">
       {savedMatches.length>0&&<><p className="nu-note nu-search-heading">Сохранённые блюда</p>{savedMatches.map(d=><button type="button" className="nu-catalog-result" key={'dish:'+d.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChooseDish?.(d);finish();}}><strong className="nu-saved-dish-name"><Star size={15} fill="currentColor"/>{d.name}</strong><small>Порция {fmt(d.grams)} г · {d.calories===null?'—':fmt(d.calories)} ккал</small></button>)}</>}
       {q.length>=2&&(matches===null?<p role="status" className="nu-note">{error||'Ищем в каталоге…'}</p>:matches.total===0?<p role="status" className="nu-note">{savedMatches.length?'В каталоге совпадений нет.':'Совпадений нет. Можно оставить название вручную.'}</p>:<><p role="status" className="nu-note nu-search-heading">Каталог · найдено {matches.total.toLocaleString('ru-RU')} · показано {matches.products.length.toLocaleString('ru-RU')}</p>{matches.products.map(product=><button type="button" className="nu-catalog-result" title={product.originalName} key={product.fdcId} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChoose(product);finish();}}><strong>{product.name}</strong><small>На 100 г: {product.calories===null?'—':fmt(product.calories)} ккал · Б {product.protein===null?'—':fmt(product.protein)} · Ж {product.fat===null?'—':fmt(product.fat)} · У {product.carbs===null?'—':fmt(product.carbs)}</small><small>{product.category?product.category+' · ':''}{product.source}</small></button>)}{matches.nextOffset!==null&&<button type="button" className="nu-secondary nu-catalog-more" disabled={loadingMore} onMouseDown={e=>e.preventDefault()} onClick={more}>{loadingMore?'Загружаем…':'Показать ещё'}</button>}</>)}
       {matches&&error&&<p role="status" className="nu-note">{error}</p>}

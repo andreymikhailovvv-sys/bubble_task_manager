@@ -160,3 +160,27 @@ test('nutrition chat uses the Planner history selector without unbounded smart c
  assert.match(service,/history=selected\.historyBudgetExceededBySingleMessage\?\[\]:selected\.messages/);
  assert.match(service,/if \(!quick && !nutritionOnly && process.env.AI_CHAT_SMART_CONTEXT_ENABLED/);
 });
+
+test('catalog overlay stays in the dialog top layer and uses available height rather than an inline 230px list',()=>{
+ const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
+ assert.match(app,/createPortal\(<div ref=\{popupRef\} className="nu-catalog-results nu-catalog-overlay"/);
+ assert.match(app,/popup\.showPopover\(\)/);assert.match(app,/dialog\.getBoundingClientRect/);
+ assert.match(css,/nu-catalog-overlay\{position:fixed/);assert.doesNotMatch(css,/nu-catalog-results\{[^}]*max-height:230px/);
+});
+test('form dialogs share the NotesEditor pointer-press guard across web entrypoints',()=>{
+ const app=read('../src/NutritionApp.tsx'),guard=read('../src/lib/formBackdropGuard.ts');
+ assert.match(app,/backdropPressRef\.current=e\.target===e\.currentTarget&&e\.button===0/);
+ assert.match(app,/const dismiss=backdropPressRef\.current&&e\.target===e\.currentTarget/);
+ assert.match(guard,/pressedInside\.has\(event\.target\)/);
+ for(const entry of ['main','economic-main','nutrition-main','work-entry'])assert.match(read('../src/'+entry+'.tsx'),/installFormBackdropGuard\(\)/);
+ assert.match(read('../../BRANDBOOK.md'),/Защита окон с полями ввода от случайного закрытия/);
+});
+test('water proposals render their own reversible card and progress reads are restricted to nutrition chat',()=>{
+ const card=read('../src/components/NutritionProposalCard.tsx'),tools=read('../../server/src/services/ai-chat-tools.service.ts'),assistant=read('../../server/src/services/ai-assistant.service.ts');
+ assert.match(card,/isWater\(initial\)\?<NutritionWaterCard/);
+ assert.match(card,/Вода записана/);assert.match(card,/openNutritionEntry\(item\.entryId!/);
+ assert.match(tools,/name==='propose_nutrition_water'\?prepareNutritionWater/);
+ assert.match(tools,/!nutritionOnly&&\(name==='read_nutrition_goals'\|\|name==='propose_nutrition_goals'\|\|name==='read_nutrition_progress'\)/);
+ assert.match(tools,/readNutritionProgress\(input\.userId,args\.day\?\?input\.nutritionDay/);
+ assert.match(assistant,/nutritionEnabled,nutritionOnly,nutritionDay:input\.nutritionDay/);
+});

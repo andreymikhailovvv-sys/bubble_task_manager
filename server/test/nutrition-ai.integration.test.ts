@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {prisma} from '../src/db/prisma.js';
-import {prepareNutritionFood,saveNutritionProposals,mutateNutritionProposal,nutritionProposalsById,appendNutritionHistory,nutritionHistory,searchNutritionDishes,prepareNutritionGoals,readNutritionGoals,mergeNutritionGoalPatch} from '../src/services/nutrition-ai.service.js';
+import {prepareNutritionFood,saveNutritionProposals,mutateNutritionProposal,nutritionProposalsById,appendNutritionHistory,nutritionHistory,searchNutritionDishes,prepareNutritionGoals,readNutritionGoals,mergeNutritionGoalPatch,prepareNutritionWater,readNutritionProgress} from '../src/services/nutrition-ai.service.js';
 
 test('nutrition AI uses owner-only saved dishes and atomic editable approval with undo',async()=>{
  assert.ok(process.env.DATABASE_URL?.startsWith('postgresql://'),'Requires ephemeral PostgreSQL');
@@ -105,4 +105,38 @@ test('catalog pagination covers every matching row and Russian inflections witho
   assert.equal((await searchNutritionCatalogPage('кароны '+suffix)).total,0);
   assert.equal((await searchNutritionCatalogPage('макароны '+suffix,100)).total,47);
  }finally{await prisma.nutritionCatalogProduct.deleteMany({where:{fdcId:{in:ids}}});await prisma.$disconnect();}
+});
+
+test('AI water proposals edit, apply once, autoapply and undo with owner-only live goal progress',async()=>{
+ const suffix=randomUUID(),day='2026-12-29',otherDay='2026-12-28';
+ const [a,b]=await Promise.all([prisma.user.create({data:{email:'nutrition-water-a-'+suffix+'@example.test'}}),prisma.user.create({data:{email:'nutrition-water-b-'+suffix+'@example.test'}})]);
+ try{
+  await prisma.nutritionProfile.create({data:{userId:a.id,calories:2000,protein:100,waterMl:1500}});
+  const food=await prepareNutritionFood(a.id,JSON.stringify([{day,meal:'lunch',name:'Каша',grams:200,calories:500,protein:25,fat:null,carbs:80}]));
+  await saveNutritionProposals(a.id,food,true);
+  const batch=prepareNutritionWater(JSON.stringify([{day,waterMl:500}]));
+  assert.equal(batch[0].kind,'water');assert.equal(batch[0].waterMl,500);assert.equal(batch[0].calories,null);
+  for(const waterMl of [0,-5,1.5,10001,'500',null])assert.throws(()=>prepareNutritionWater(JSON.stringify([{day,waterMl}])));
+  assert.throws(()=>prepareNutritionWater(JSON.stringify([{day:'2026-02-31',waterMl:500}])));
+  const [pending]=await saveNutritionProposals(a.id,batch);
+  assert.equal((await readNutritionProgress(a.id,day)).progress.waterMl.consumed,0);
+  await assert.rejects(()=>mutateNutritionProposal(b.id,pending.id,'apply'),/не найдено/);
+  const edit=await mutateNutritionProposal(a.id,pending.id,'edit',{day,waterMl:750,kind:'food',expectedUpdatedAt:pending.updatedAt});
+  assert.equal(edit.payload.kind,'water');assert.equal(edit.payload.waterMl,750);
+  const applied=await mutateNutritionProposal(a.id,pending.id,'apply');
+  await mutateNutritionProposal(a.id,pending.id,'apply');
+  const [automatic]=await saveNutritionProposals(a.id,prepareNutritionWater(JSON.stringify([{day,waterMl:900}])),true);
+  assert.equal(automatic.status,'APPLIED');
+  await saveNutritionProposals(a.id,prepareNutritionWater(JSON.stringify([{day:otherDay,waterMl:1000}])),true);
+  await saveNutritionProposals(b.id,prepareNutritionWater(JSON.stringify([{day,waterMl:123}])),true);
+  const progress=await readNutritionProgress(a.id,day);
+  assert.equal(progress.foodEntries,1);assert.equal(progress.waterEntries,2);
+  assert.equal(progress.progress.waterMl.consumed,1650);assert.equal(progress.progress.waterMl.percent,110);assert.equal(progress.progress.waterMl.remaining,0);assert.equal(progress.progress.waterMl.excess,150);
+  assert.equal(progress.progress.calories.consumed,500);assert.equal(progress.progress.calories.remaining,1500);assert.equal(progress.progress.calories.percent,25);
+  assert.equal(progress.progress.fat.missingEntries,1);assert.equal(progress.progress.fat.goal,null);assert.equal(progress.progress.fat.percent,null);
+  assert.equal((await readNutritionProgress(b.id,day)).progress.waterMl.consumed,123);
+  assert.equal((await readNutritionProgress(a.id,otherDay)).progress.waterMl.consumed,1000);
+  await mutateNutritionProposal(a.id,applied.id,'undo');
+  assert.equal((await readNutritionProgress(a.id,day)).progress.waterMl.consumed,900);
+ }finally{await prisma.user.deleteMany({where:{id:{in:[a.id,b.id]}}});await prisma.$disconnect();}
 });
