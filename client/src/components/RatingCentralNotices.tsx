@@ -1,17 +1,18 @@
 import { listenWorkspaceChanges } from '../lib/workspaceChanges';
 import {useEffect,useId,useRef,useState,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {Check,CheckCircle2,Flame,Gift,Sparkles,X} from 'lucide-react';
+import {Check,CheckCircle2,Droplets,Flame,Gift,Sparkles,Utensils,X} from 'lucide-react';
 import {api} from '../lib/api';
 import {observeRating,getRatingNoticeSnapshot,subscribeRatingNotices,getRatingObservationRevision,dismissRatingNotice,type Milestone} from '../lib/ratingMilestones';
 import {setCentralNoticeBusy} from '../lib/centralNoticeState';
+import type {NutritionGoalNotice} from '../lib/nutritionGoalNotices';
 import type {AchievementChange,CompletedAchievementLevel} from '../lib/achievementChanges';
 import {strikeDayWord,strikeWeekday,type StrikeStatus} from '../lib/strikeMode';
 import './RatingCentralNotices.css';
-type Notice={kind:'habit-completion';id:string;habitId:string;title:string;completedAt:string;automatic:boolean}|{kind:'task-completion';id:string;scope:'daily'|'all';bonus:number}|{kind:'strike';status:StrikeStatus}|{kind:'goal';id:string;title:string}|{kind:'rating';value:Milestone}|({kind:'level'}&CompletedAchievementLevel)|({kind:'achievement'}&AchievementChange);
-function Fireworks({count=36}:{count?:number}={}){return <div className="central-fireworks" aria-hidden="true">{Array.from({length:count},(_,i)=>{
+type Notice=({kind:'nutrition-goal'}&NutritionGoalNotice)|{kind:'habit-completion';id:string;habitId:string;title:string;completedAt:string;automatic:boolean}|{kind:'task-completion';id:string;scope:'daily'|'all';bonus:number}|{kind:'strike';status:StrikeStatus}|{kind:'goal';id:string;title:string}|{kind:'rating';value:Milestone}|({kind:'level'}&CompletedAchievementLevel)|({kind:'achievement'}&AchievementChange);
+function Fireworks({count=36,palette=['#a18bd5','#f7c66e','#56d5a1','#7cc9f2','#f59ab6']}:{count?:number;palette?:string[]}={}){return <div className="central-fireworks" aria-hidden="true">{Array.from({length:count},(_,i)=>{
  const a=i*Math.PI*2/count;
- return <i key={i} style={{'--fx':Math.cos(a)*(130+i%3*35)+'px','--fy':Math.sin(a)*(120+i%4*22)+'px','--fc':['#a18bd5','#f7c66e','#56d5a1','#7cc9f2','#f59ab6'][i%5],'--fd':i%4*35+'ms'} as CSSProperties}/>;
+ return <i key={i} style={{'--fx':Math.cos(a)*(130+i%3*35)+'px','--fy':Math.sin(a)*(120+i%4*22)+'px','--fc':palette[i%palette.length],'--fd':i%4*35+'ms'} as CSSProperties}/>;
 })}</div>}
 /** Keep the result area mounted so the entire card expands smoothly, not just its checkmark. */
 function NoticeResult({visible,children}:{visible:boolean;children:ReactNode}){
@@ -29,9 +30,9 @@ function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
   if(reduced)setStage(notice.kind==='level'?4:2);
   return()=>{timers.forEach(t=>window.clearTimeout(t));dialog.current?.close();};
  },[notice]);
- return createPortal(<dialog ref={dialog} className="central-notice-backdrop central-notice-dialog" aria-label={notice.kind==='strike'?'Ударный режим':notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='habit-completion'?'Привычка завершена':notice.kind==='task-completion'?'Все задачи выполнены':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} data-dismiss-mode={manual?'manual':'auto'} onCancel={e=>{e.preventDefault();if(!manual)onClose();}} onClick={e=>{if(!manual&&e.target===e.currentTarget)onClose();}}>
-  <section className="central-notice-card"><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={onClose}><X size={19}/></button><Sparkles size={28}/>
-  {notice.kind==='strike'?<><span className="central-notice-eyebrow">УДАРНЫЙ РЕЖИМ</span><h2>Вы сегодня эффективны, так держать</h2><Flame className="central-strike-flame" size={48} aria-hidden="true"/><strong>{notice.status.streak} {strikeDayWord(notice.status.streak)} подряд</strong><div className="central-strike-days" aria-label="Серия ударного режима">{notice.status.days.map(day=>{
+ return createPortal(<dialog ref={dialog} className={'central-notice-backdrop central-notice-dialog'+(notice.kind==='nutrition-goal'?' central-nutrition-notice':'')} aria-label={notice.kind==='nutrition-goal'?'Дневной ориентир достигнут':notice.kind==='strike'?'Ударный режим':notice.kind==='level'?'Уровень пройден':notice.kind==='rating'?'Рубеж рейтинга':notice.kind==='habit-completion'?'Привычка завершена':notice.kind==='task-completion'?'Все задачи выполнены':notice.kind==='goal'?'Цель достигнута':'Достижение выполнено'} data-dismiss-mode={manual?'manual':'auto'} onCancel={e=>{e.preventDefault();if(!manual)onClose();}} onClick={e=>{if(!manual&&e.target===e.currentTarget)onClose();}}>
+  <section className="central-notice-card"><button type="button" className="central-notice-close" aria-label="Закрыть" onClick={onClose}><X size={19}/></button>{notice.kind==='nutrition-goal'?(notice.metric==='waterMl'?<Droplets size={32}/>:<Utensils size={32}/>):<Sparkles size={28}/>}
+  {notice.kind==='nutrition-goal'?<><span className="central-notice-eyebrow">РАЦИОНЫЧ AI · ДНЕВНАЯ ЦЕЛЬ</span><h2>{notice.metric==='waterMl'?'Цель по воде достигнута!':'Дневной ориентир по калориям достигнут!'}</h2><strong className="central-nutrition-value">{stage?100:0}%</strong><div className="central-level-track central-single-track" role="progressbar" aria-label="Прогресс дневной цели" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage?100:0}><i style={{width:stage?'100%':'0%'}}/></div><p>{notice.total.toLocaleString('ru-RU',{maximumFractionDigits:2})} / {notice.goal.toLocaleString('ru-RU')} {notice.metric==='waterMl'?'мл':'ккал'}</p><NoticeResult visible={stage===2}><CheckCircle2 size={44} className="central-level-check"/><b>Дневная цель достигнута</b></NoticeResult>{stage===2&&<Fireworks palette={['#ac3267','#ed9dc0','#f7c5d9','#d87ebc','#56d5a1']}/>}</>:notice.kind==='strike'?<><span className="central-notice-eyebrow">УДАРНЫЙ РЕЖИМ</span><h2>Вы сегодня эффективны, так держать</h2><Flame className="central-strike-flame" size={48} aria-hidden="true"/><strong>{notice.status.streak} {strikeDayWord(notice.status.streak)} подряд</strong><div className="central-strike-days" aria-label="Серия ударного режима">{notice.status.days.map(day=>{
    const qualified=day.qualified&&(day.offset!==0||stage>0);
    return <div key={day.key} className="central-strike-day" data-current={day.offset===0} data-qualified={qualified} data-checkpoint={!!day.checkpoint}><span className="central-strike-circle" aria-label={day.key+(qualified?' — ударный день':'')}>{qualified?<Check size={19} className={day.offset===0?'central-strike-check':undefined}/>:day.checkpoint?<Gift size={16}/>:null}</span><small>{strikeWeekday(day.key)}</small><b>{day.checkpoint?day.checkpoint+' '+strikeDayWord(day.checkpoint):'\u00a0'}</b></div>;
   })}</div>{notice.status.checkpoint&&<div className="central-strike-congrats"><Gift size={20}/><b>Поздравляем! {notice.status.checkpoint} {strikeDayWord(notice.status.checkpoint)} в ударном режиме!</b></div>}{notice.status.nextCheckpoint!==null&&notice.status.daysUntil!==null&&<p>Через {notice.status.daysUntil} {strikeDayWord(notice.status.daysUntil!)} будет чекпоинт ({notice.status.nextCheckpoint} {strikeDayWord(notice.status.nextCheckpoint)})</p>}{stage===2&&notice.status.checkpoint&&<Fireworks count={Math.min(140,32+Math.round(Math.sqrt(notice.status.checkpoint)*7))}/>}</>:notice.kind==='level'?<><span className="central-notice-eyebrow">УРОВЕНЬ {notice.level} ПРОЙДЕН</span><h2>{notice.title}</h2><div className="central-level-items">
@@ -56,7 +57,7 @@ function NoticeDialog({notice,onClose}:{notice:Notice;onClose:()=>void}){
 type AchievementNotice=Exclude<Notice,{kind:'rating'}>;
 type Pending={owner:string;notice:AchievementNotice};
 type Active={owner:string;notice:Notice};
-export function RatingCentralNotices(){
+export function RatingCentralNotices({nutritionOnly=false}:{nutritionOnly?:boolean}={}){
  const {id,queue}=useSyncExternalStore(subscribeRatingNotices,getRatingNoticeSnapshot,getRatingNoticeSnapshot);
  const [pending,setPending]=useState<Pending[]>([]);
  const [active,setActive]=useState<Active|null>(null);
@@ -78,6 +79,9 @@ export function RatingCentralNotices(){
    account(userId);setCentralNoticeBusy(true);
    setPending(old=>[...old,{owner:userId,notice}]);
   };
+  const nutritionGoal=(e:Event)=>{const {userId,...value}=(e as CustomEvent<NutritionGoalNotice&{userId:string}>).detail;append(userId,{kind:'nutrition-goal',...value});};
+  window.addEventListener('btm:central-nutrition-goal',nutritionGoal);
+  if(nutritionOnly)return()=>{window.removeEventListener('btm:central-nutrition-goal',nutritionGoal);setCentralNoticeBusy(false);};
   const level=(e:Event)=>{const {userId,...value}=(e as CustomEvent<CompletedAchievementLevel&{userId:string}>).detail;append(userId,{kind:'level',...value});};
   const achievement=(e:Event)=>{const {userId,...value}=(e as CustomEvent<AchievementChange&{userId:string}>).detail;append(userId,{kind:'achievement',...value});};
   const goal=(e:Event)=>{const {userId,id,title}=(e as CustomEvent<{userId:string;id:string;title:string}>).detail;append(userId,{kind:'goal',id,title});};
@@ -107,19 +111,19 @@ export function RatingCentralNotices(){
   const unsubscribe=subscribeRatingNotices(ratingChanged);
   window.addEventListener('btm:central-goal',goal);window.addEventListener('btm:central-level',level);window.addEventListener('btm:central-achievement',achievement);const refresh=()=>{void poll();void pollStrike();void pollCompletion();};
   ratingChanged();void poll();const unsubscribeChanges=listenWorkspaceChanges(refresh);
-  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:habit-completion-changed',habitChanged);window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);unsubscribeChanges();setCentralNoticeBusy(false);};
+  return()=>{alive=false;unsubscribe();window.removeEventListener('btm:central-nutrition-goal',nutritionGoal);window.removeEventListener('btm:habit-completion-changed',habitChanged);window.removeEventListener('btm:central-goal',goal);window.removeEventListener('btm:central-level',level);window.removeEventListener('btm:central-achievement',achievement);unsubscribeChanges();setCentralNoticeBusy(false);};
  },[]);
  useEffect(()=>{
   if(active)return;
-  if(id&&queue.length){setActive({owner:id,notice:{kind:'rating',value:queue[0]}});return;}
+  if(!nutritionOnly&&id&&queue.length){setActive({owner:id,notice:{kind:'rating',value:queue[0]}});return;}
   if(pending.length){setActive(pending[0]);setPending(old=>old.slice(1));}
- },[id,queue,pending,active]);
- useEffect(()=>{setCentralNoticeBusy(Boolean(active||pending.length||queue.length));},[active,pending,queue]);
+ },[id,queue,pending,active,nutritionOnly]);
+ useEffect(()=>{setCentralNoticeBusy(Boolean(active||pending.length||(!nutritionOnly&&queue.length)));},[active,pending,queue,nutritionOnly]);
  const dismiss=()=>{
   const current=activeRef.current;if(!current)return;
   if(current.notice.kind==='rating')dismissRatingNotice(current.owner,current.notice.value);
   activeRef.current=null;setActive(null);
  };
  useEffect(()=>{if(!active||active.notice.kind==='level'||active.notice.kind==='strike')return;const timeout=window.setTimeout(dismiss,4600);return()=>window.clearTimeout(timeout);},[active]);
- return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:active.notice.kind==='strike'?'strike-'+active.notice.status.today:active.notice.kind==='habit-completion'?'habit-completion-'+active.notice.id:active.notice.kind==='task-completion'?'task-completion-'+active.notice.id:active.notice.kind==='goal'?'goal-'+active.notice.id:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
+ return active?<NoticeDialog key={active.owner+':'+(active.notice.kind==='level'?'level-'+active.notice.level:active.notice.kind==='rating'?'rating-'+active.notice.value:active.notice.kind==='strike'?'strike-'+active.notice.status.today:active.notice.kind==='habit-completion'?'habit-completion-'+active.notice.id:active.notice.kind==='task-completion'?'task-completion-'+active.notice.id:active.notice.kind==='goal'?'goal-'+active.notice.id:active.notice.kind==='nutrition-goal'?'nutrition-goal-'+active.notice.id:'achievement-'+active.notice.title)} notice={active.notice} onClose={dismiss}/>:null;
 }

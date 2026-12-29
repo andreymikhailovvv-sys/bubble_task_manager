@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {scaledDish} from '../src/lib/nutritionPortions';
+import {nutritionGoalTransitions,claimNutritionGoalNotice,type NutritionGoalObservation} from '../src/lib/nutritionGoalNotices';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 test('isolated nutrition entry and beta-only module label',()=>{
   assert.match(read('../nutrition.html'),/src="\/src\/nutrition-main.tsx"/);
@@ -78,4 +79,33 @@ test('daily calorie and water cards share numeric row and water footer expands t
  assert.match(css,/nu-water>\.nu-big\{grid-row:2\}/);
  assert.match(css,/nu-water-footer>\.nu-progress\{flex:1 1 0;min-width:0;width:auto;max-width:none/);
  assert.match(css,/nu-water-footer>\.nu-water-add\{flex:0 0 auto/);
+});
+
+test('nutrition goal celebrations only on actual same-day crossing; separate notices and deduplication',()=>{
+ const before:NutritionGoalObservation={userId:'a',day:'2026-12-29',goals:{calories:2000,waterMl:1500},total:{calories:1900,waterMl:1400}};
+ const after={...before,total:{calories:2100,waterMl:1500}};
+ const notices=nutritionGoalTransitions(before,after);
+ assert.deepEqual(notices.map(n=>n.metric),['calories','waterMl']);
+ assert.equal(nutritionGoalTransitions(null,after).length,0);
+ assert.equal(nutritionGoalTransitions(after,after).length,0);
+ assert.equal(nutritionGoalTransitions(after,before).length,0);
+ assert.equal(nutritionGoalTransitions(before,{...after,day:'2026-12-30'}).length,0);
+ assert.equal(nutritionGoalTransitions(before,{...after,userId:'b'}).length,0);
+ assert.equal(nutritionGoalTransitions(before,{...before,goals:{calories:1800,waterMl:1000}}).length,0);
+ assert.equal(nutritionGoalTransitions({...before,goals:{calories:null,waterMl:null}},after).length,0);
+ const map=new Map<string,string>(),storage={getItem:(key:string)=>map.get(key)??null,setItem:(key:string,value:string)=>{map.set(key,value);}};
+ const seen=new Set<string>();
+ assert.equal(claimNutritionGoalNotice('a',notices[0],seen,storage),true);
+ assert.equal(claimNutritionGoalNotice('a',notices[0],seen,storage),false);
+ assert.equal(claimNutritionGoalNotice('a',notices[0],new Set(),storage),false);
+ assert.equal(claimNutritionGoalNotice('a',notices[1],seen,storage),true);
+ assert.equal(claimNutritionGoalNotice('b',notices[0],seen,storage),true);
+});
+test('nutrition goal notices reuse the central dialog and have rose accents',()=>{
+ const central=read('../src/components/RatingCentralNotices.tsx'),css=read('../src/components/RatingCentralNotices.css');
+ assert.match(read('../src/nutrition-main.tsx'),/<RatingCentralNotices nutritionOnly\/>/);
+ assert.match(read('../src/NutritionApp.tsx'),/btm:central-nutrition-goal/);
+ assert.match(central,/kind==='nutrition-goal'/);
+ assert.match(central,/if\(nutritionOnly\)return/);
+ assert.match(css,/\.central-nutrition-notice\{--cn-accent:#ac3267/);
 });

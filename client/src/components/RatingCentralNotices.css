@@ -67,3 +67,12 @@ body[data-theme=dark] .central-notice-rating,html[data-theme=dark] .central-noti
 .central-notice-result-content{display:grid;justify-items:center;gap:12px}
 .central-level-item .central-level-check{animation:central-notice-check-in .45s cubic-bezier(.22,.7,.24,1) both}
 @media(prefers-reduced-motion:reduce){.central-notice-result{transition:none;transform:none}.central-level-item .central-level-check{animation:none}}
+
+/* Nutrition uses the same centered dialog, timings and success semantics. */
+.central-nutrition-notice{--cn-accent:#ac3267;--cn-nutrition-fill:#ce6795;--cn-bg:#fff;--cn-edge:#e6d6df;--cn-track:#f1dce6;color-scheme:light}
+body[data-theme=dark] .central-nutrition-notice,html[data-theme=dark] .central-nutrition-notice{--cn-accent:#ed9dc0;--cn-nutrition-fill:#b84f80;--cn-bg:#252528;--cn-edge:#50404a;--cn-track:#47333f;color-scheme:dark}
+.central-nutrition-notice .central-notice-card>svg:first-of-type,.central-nutrition-notice .central-notice-eyebrow{color:var(--cn-accent)}
+.central-nutrition-notice .central-nutrition-value{font-size:36px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--cn-accent)}
+.central-nutrition-notice .central-level-track i{background:linear-gradient(90deg,var(--cn-nutrition-fill),var(--cn-accent))}
+.central-nutrition-notice .central-level-check{color:#16865b}
+body[data-theme=dark] .central-nutrition-notice .central-level-check{color:#61dba3}
