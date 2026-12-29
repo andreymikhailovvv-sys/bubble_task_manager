@@ -22,7 +22,9 @@ type Values = Record<Measure,number>;
 type Goals = Record<Measure,number|null>;
 type Meal = 'breakfast'|'lunch'|'dinner'|'snack';
 type Position={name:string;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
-type Dish=Position & {id:string;positions:Position[]|null};
+type Dish=Position & {id:string;positions:Position[]|null;catalogFdcId?:number};
+type CatalogProduct={fdcId:number;name:string;originalName:string;category:string|null;source:string}&Pick<Position,'calories'|'protein'|'fat'|'carbs'>;
+const catalogReference=(p:CatalogProduct):Dish=>({id:'catalog:'+p.fdcId,catalogFdcId:p.fdcId,name:p.name.slice(0,150),grams:100,calories:p.calories,protein:p.protein,fat:p.fat,carbs:p.carbs,positions:[]});
 type Entry = {id:string;day:string;kind:'food'|'water';meal:Meal|null;name:string|null;grams:number|null;positions?:Position[]|null;source?:string} & Goals;
 type Snapshot = {goals:Goals;entries:Entry[];dishes:Dish[];total:Values;missing:Record<Exclude<Measure,'waterMl'>,number>};
 type Section = 'overview'|'diary'|'dishes';
@@ -59,8 +61,15 @@ function Dialog({title,close,children,busy=false}:{title:string;close:()=>void;c
 }
 const foodKeys=['calories','protein','fat','carbs'] as const;
 const positionFields=['name','grams',...foodKeys] as const;
-type PositionDraft=Record<typeof positionFields[number],string>;
-const toDraft=(p?:Position):PositionDraft=>Object.fromEntries(positionFields.map(k=>[k,p?.[k]==null?'':String(p[k])])) as PositionDraft;
+type PositionDraft=Record<typeof positionFields[number],string>&{catalog?:Dish};
+const toDraft=(p?:Position):PositionDraft=>({
+  name:p?.name??'',
+  grams:p?.grams==null?'':String(p.grams),
+  calories:p?.calories==null?'':String(p.calories),
+  protein:p?.protein==null?'':String(p.protein),
+  fat:p?.fat==null?'':String(p.fat),
+  carbs:p?.carbs==null?'':String(p.carbs),
+});
 const fromDraft=(p:PositionDraft):Position=>({name:p.name,grams:Number(p.grams),calories:p.calories.trim()?Number(p.calories):null,protein:p.protein.trim()?Number(p.protein):null,fat:p.fat.trim()?Number(p.fat):null,carbs:p.carbs.trim()?Number(p.carbs):null});
 
 const metricNames:Record<Measure,string>={calories:'Калории за день',protein:'Белки за день',fat:'Жиры за день',carbs:'Углеводы за день',waterMl:'Вода за день'};
@@ -81,12 +90,26 @@ function MetricDetail({metric,data,day,close,onEntry}:{metric:Measure;data:Snaps
       const value=entry[metric],meal=mealGroups.find(group=>group.key===entry.meal)?.name;
       return <button type="button" className="nu-detail-row" key={entry.id} onClick={()=>onEntry(entry)}>
         <span className="nu-detail-row-head"><strong>{entry.kind==='water'?'Вода '+(index+1):entry.name}</strong><b>{amount(value)}</b></span>
-        {entry.kind==='food'&&<small>{[meal,entry.grams!==null?fmt(entry.grams)+' г':null,entry.source==='estimate'?'Оценка AI':null].filter(Boolean).join(' · ')}</small>}
+        {entry.kind==='food'&&<small>{[meal,entry.grams!==null?fmt(entry.grams)+' г':null,entry.source==='estimate'?'Оценка AI':entry.source==='catalog'?'USDA SR Legacy':null].filter(Boolean).join(' · ')}</small>}
         {value!==null&&total>0&&<div className="nu-progress" role="progressbar" aria-label="Доля в известном дневном итоге" aria-valuenow={Math.round(value/total*100)} aria-valuemin={0} aria-valuemax={100}><span style={{width:Math.min(100,value/total*100)+'%'}}/></div>}
         {value!==null&&total>0&&<small>{Math.round(value/total*100)}% от известного итога</small>}
       </button>;
     })}</div>}
     </div></Dialog>;
+}
+function CatalogPicker({onChoose,disabled=false}:{onChoose:(product:CatalogProduct)=>void;disabled?:boolean}){
+  const [query,setQuery]=useState(''),[results,setResults]=useState<{query:string;products:CatalogProduct[]}|null>(null),[error,setError]=useState('');
+  useEffect(()=>{
+    const q=query.trim();setError('');
+    if(q.length<2||disabled)return;
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>{void request<{products:CatalogProduct[]}>('/catalog?q='+encodeURIComponent(q),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setResults({query:q,products:data.products});}).catch(()=>{if(!controller.signal.aborted)setError('Каталог временно недоступен. Можно заполнить вручную.');});},250);
+    return()=>{window.clearTimeout(timer);controller.abort();};
+  },[query,disabled]);
+  const q=query.trim(),matches=results?.query===q?results.products:null;
+  return <div className="nu-catalog-picker"><label>Поиск в каталоге продуктов<input type="search" maxLength={150} disabled={disabled} value={query} onChange={e=>{setQuery(e.target.value);setResults(null);}} placeholder="Например, макароны, рис, курица"/></label>
+    {q.length>=2&&!disabled&&(error?<p role="status" className="nu-note">{error}</p>:matches===null?<p role="status" className="nu-note">Ищем в каталоге…</p>:matches.length===0?<p role="status" className="nu-note">Не найдено. Попробуйте другое название или заполните вручную.</p>:<div className="nu-catalog-results" aria-label="Продукты из каталога">{matches.map(product=><button type="button" className="nu-catalog-result" key={product.fdcId} onClick={()=>{onChoose(product);setQuery('');setResults(null);}}><strong>{product.name}</strong>{product.originalName!==product.name&&<small>{product.originalName}</small>}<small>На 100 г: {product.calories===null?'—':fmt(product.calories)} ккал · Б {product.protein===null?'—':fmt(product.protein)} · Ж {product.fat===null?'—':fmt(product.fat)} · У {product.carbs===null?'—':fmt(product.carbs)}</small><small>{product.category?product.category+' · ':''}{product.source}</small></button>)}</div>)}
+  </div>;
 }
 function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:string;goals:Goals;dishes:Dish[];close:()=>void;saved:()=>void}){
   const entry=editor.entry;
@@ -103,6 +126,15 @@ function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:st
     setValues(old=>({...old,...Object.fromEntries(['name','grams',...foodKeys].map(key=>[key,dish[key as keyof Dish]==null?'':String(dish[key as keyof Dish])]))}));
     setPositions((dish.positions||[]).map(toDraft));
   };
+  const chooseCatalog=(product:CatalogProduct)=>{
+    const reference=catalogReference(product),grams=Number(values.grams);
+    choose(scaledDish(reference,Number.isFinite(grams)&&grams>=.1&&grams<=20000?grams:100));
+    setReference(reference);
+  };
+  const choosePositionCatalog=(index:number,product:CatalogProduct)=>{
+    const reference=catalogReference(product);setReference(null);
+    setPositions(old=>old.map((p,i)=>{if(i!==index)return p;const grams=Number(p.grams);return {...toDraft(scaledDish(reference,Number.isFinite(grams)&&grams>=.1&&grams<=20000?grams:100)),catalog:reference};}));
+  };
   const changeWeight=(raw:string)=>{
     const grams=Number(raw);if(reference&&grams>0&&Number.isFinite(grams)){
       const d=scaledDish(reference,grams);
@@ -110,7 +142,11 @@ function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:st
       setPositions((d.positions||[]).map(toDraft));
     }else setValues(old=>({...old,grams:raw}));
   };
-  const changePosition=(index:number,key:keyof PositionDraft,value:string)=>{setReference(null);setPositions(old=>old.map((p,i)=>i===index?{...p,[key]:value}:p));};
+  const changePosition=(index:number,key:typeof positionFields[number],value:string)=>{setReference(null);setPositions(old=>old.map((p,i)=>{
+    if(i!==index)return p;
+    if(key==='grams'&&p.catalog){const grams=Number(value);return Number.isFinite(grams)&&grams>=.1&&grams<=20000?{...toDraft(scaledDish(p.catalog,grams)),grams:value,catalog:p.catalog}:{...p,grams:value};}
+    return {...p,[key]:value,catalog:undefined};
+  }));};
   const sums=positions.length?{grams:positions.reduce((s,p)=>s+(Number(p.grams)||0),0),...Object.fromEntries(foodKeys.map(k=>[k,positions.some(p=>!p[k].trim())?null:positions.reduce((s,p)=>s+Number(p[k]),0)]))} as Position:null;
   const update=(key:string,value:string)=>{if(key==='name'||foodKeys.some(k=>k===key))setReference(null);setValues(old=>({...old,[key]:value}));};
   const number=(key:string)=>values[key]?.trim()===''?null:Number(values[key]);
@@ -118,7 +154,7 @@ function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:st
     try{
       if(editor.kind==='goals')await request('/goals','PUT',Object.fromEntries(measures.map(key=>[key,number(key)])));
       else{
-        const body=editor.kind==='water'?{day,kind:'water',waterMl:number('waterMl')}:{day,kind:'food',name:values.name,meal:values.meal,grams:number('grams'),...Object.fromEntries(foodKeys.map(key=>[key,number(key)])),positions:positions.map(fromDraft),remember:remember&&(positions.length>0||Number(values.grams)>0)};
+        const body=editor.kind==='water'?{day,kind:'water',waterMl:number('waterMl')}:{day,kind:'food',name:values.name,meal:values.meal,grams:number('grams'),...Object.fromEntries(foodKeys.map(key=>[key,number(key)])),catalogFdcId:positions.length?undefined:reference?.catalogFdcId,positions:positions.map(p=>({...fromDraft(p),catalogFdcId:p.catalog?.catalogFdcId})),remember:remember&&(positions.length>0||Number(values.grams)>0)};
         await request(entry?'/entries/'+entry.id:'/entries',entry?'PUT':'POST',body);
       }
       saved();
@@ -128,7 +164,7 @@ function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:st
   const field=(key:string,label:string,max:number,step='1',min='0',required=false)=><label key={key}>{label}<input type="number" inputMode="decimal" min={min} max={max} step={step} required={required} value={values[key]||''} onChange={e=>update(key,e.target.value)} placeholder="Не указано"/></label>;
   return <Dialog title={editor.kind==='goals'?'Дневные цели':editor.kind==='water'?(entry?'Изменить запись воды':'Добавить воду'):(entry?'Изменить запись':'Добавить еду')} close={close} busy={busy}>
     <form onSubmit={submit}>
-      {editor.kind==='food'&&<>{dishes.length>0&&!entry&&<label>Сохранённые блюда<select value={reference?.id||''} onChange={e=>{const d=dishes.find(v=>v.id===e.target.value);if(d)choose(d);else setReference(null);}}><option value="">Выбрать блюдо</option>{dishes.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}<label>Название блюда или продукта<input autoFocus required maxLength={150} value={values.name||''} onChange={e=>update('name',e.target.value)} onBlur={()=>{if(entry||reference||positions.length||foodKeys.some(k=>values[k]?.trim()))return;const key=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');const match=dishes.find(d=>key(d.name)===key(values.name||''));if(match){const grams=Number(values.grams);choose(grams>0?scaledDish(match,grams):match);setReference(match);}}} placeholder="Например, омлет"/></label><label>Приём пищи<select value={values.meal} onChange={e=>update('meal',e.target.value)}>{mealGroups.map(m=><option key={m.key} value={m.key}>{m.name}</option>)}</select></label>{(!positions.length||reference)&&<label>Вес порции, г<input type="number" min=".1" max="20000" step="any" value={values.grams||''} onChange={e=>changeWeight(e.target.value)} required={!!reference}/></label>}{reference&&<p className="nu-note">Пересчёт от сохранённой порции: {fmt(reference.grams)} г.</p>}<p className="nu-note">Пищевая ценность всей порции, не на 100 г. Неизвестные значения можно оставить пустыми.</p>{!positions.length?<div className="nu-fields">{field('calories',goalLabels.calories,20000,'any')}{field('protein',goalLabels.protein,2000,'any')}{field('fat',goalLabels.fat,2000,'any')}{field('carbs',goalLabels.carbs,3000,'any')}</div>:<><div className="nu-positions">{positions.map((p,i)=><div className="nu-position" key={i}><div className="nu-position-head"><strong>Позиция {i+1}</strong><button className="nu-icon" type="button" aria-label="Удалить позицию" onClick={()=>{setReference(null);setPositions(old=>old.filter((_,j)=>j!==i));}}><X size={15}/></button></div><label>Название<input required maxLength={150} value={p.name} onChange={e=>changePosition(i,'name',e.target.value)}/></label><div className="nu-fields">{(['grams',...foodKeys] as const).map(k=><label key={k}>{k==='grams'?'Вес, г':goalLabels[k]}<input type="number" min={k==='grams'?'.1':'0'} max={k==='grams'||k==='calories'?20000:k==='carbs'?3000:2000} step="any" required={k==='grams'} value={p[k]} onChange={e=>changePosition(i,k,e.target.value)}/></label>)}</div></div>)}</div><div className="nu-position-total"><strong>Итого: {fmt(sums!.grams)} г</strong>{foodKeys.map(k=><span key={k}>{goalLabels[k]}: {sums![k]===null?'—':fmt(sums![k]!)}</span>)}</div></>}<button type="button" className="nu-secondary" disabled={positions.length>=30} onClick={()=>{setReference(null);setPositions(old=>[...old,toDraft()]);}}><Plus size={16}/>Добавить позицию</button><label className="nu-remember"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Запомнить или обновить блюдо по названию (если указан вес)</label></>}
+      {editor.kind==='food'&&<>{dishes.length>0&&!entry&&<label>Сохранённые блюда<select value={reference?.id||''} onChange={e=>{const d=dishes.find(v=>v.id===e.target.value);if(d)choose(d);else setReference(null);}}><option value="">Выбрать блюдо</option>{dishes.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}{!positions.length&&<CatalogPicker onChoose={chooseCatalog} disabled={busy}/>}<label>Название блюда или продукта<input autoFocus required maxLength={150} value={values.name||''} onChange={e=>update('name',e.target.value)} onBlur={()=>{if(entry||reference||positions.length||foodKeys.some(k=>values[k]?.trim()))return;const key=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');const match=dishes.find(d=>key(d.name)===key(values.name||''));if(match){const grams=Number(values.grams);choose(grams>0?scaledDish(match,grams):match);setReference(match);}}} placeholder="Например, омлет"/></label><label>Приём пищи<select value={values.meal} onChange={e=>update('meal',e.target.value)}>{mealGroups.map(m=><option key={m.key} value={m.key}>{m.name}</option>)}</select></label>{(!positions.length||reference)&&<label>Вес порции, г<input type="number" min=".1" max="20000" step="any" value={values.grams||''} onChange={e=>changeWeight(e.target.value)} required={!!reference}/></label>}{reference&&<p className="nu-note">{reference.catalogFdcId?'USDA SR Legacy · пересчёт от 100 г.':'Пересчёт от сохранённой порции: '+fmt(reference.grams)+' г.'}</p>}<p className="nu-note">Пищевая ценность всей порции, не на 100 г. Неизвестные значения можно оставить пустыми.</p>{!positions.length?<div className="nu-fields">{field('calories',goalLabels.calories,20000,'any')}{field('protein',goalLabels.protein,2000,'any')}{field('fat',goalLabels.fat,2000,'any')}{field('carbs',goalLabels.carbs,3000,'any')}</div>:<><div className="nu-positions">{positions.map((p,i)=><div className="nu-position" key={i}><div className="nu-position-head"><strong>Позиция {i+1}</strong><button className="nu-icon" type="button" aria-label="Удалить позицию" onClick={()=>{setReference(null);setPositions(old=>old.filter((_,j)=>j!==i));}}><X size={15}/></button></div><CatalogPicker onChoose={product=>choosePositionCatalog(i,product)} disabled={busy}/>{p.catalog&&<p className="nu-note">USDA SR Legacy · пересчёт от 100 г.</p>}<label>Название<input required maxLength={150} value={p.name} onChange={e=>changePosition(i,'name',e.target.value)}/></label><div className="nu-fields">{(['grams',...foodKeys] as const).map(k=><label key={k}>{k==='grams'?'Вес, г':goalLabels[k]}<input type="number" min={k==='grams'?'.1':'0'} max={k==='grams'||k==='calories'?20000:k==='carbs'?3000:2000} step="any" required={k==='grams'} value={p[k]} onChange={e=>changePosition(i,k,e.target.value)}/></label>)}</div></div>)}</div><div className="nu-position-total"><strong>Итого: {fmt(sums!.grams)} г</strong>{foodKeys.map(k=><span key={k}>{goalLabels[k]}: {sums![k]===null?'—':fmt(sums![k]!)}</span>)}</div></>}<button type="button" className="nu-secondary" disabled={positions.length>=30} onClick={()=>{setReference(null);setPositions(old=>[...old,toDraft()]);}}><Plus size={16}/>Добавить позицию</button><label className="nu-remember"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Запомнить или обновить блюдо по названию (если указан вес)</label></>}
       {editor.kind==='water'&&<>{field('waterMl','Объём, мл',10000,'1','1',true)}<div className="nu-water-presets">{[150,250,500].map(v=><button className="nu-secondary" type="button" key={v} onClick={()=>update('waterMl',String(v))}>{v} мл</button>)}</div></>}
       {editor.kind==='goals'&&<><p className="nu-note">Задайте собственные дневные ориентиры. Пустое поле означает, что цель не установлена.</p><div className="nu-fields">{field('calories',goalLabels.calories,20000,'1','1')}{field('protein',goalLabels.protein,2000,'1','1')}{field('fat',goalLabels.fat,2000,'1','1')}{field('carbs',goalLabels.carbs,3000,'1','1')}{field('waterMl',goalLabels.waterMl,30000,'1','1')}</div></>}
       {error&&<p role="alert" className="nu-error">{error}</p>}
@@ -183,7 +219,7 @@ export default function NutritionApp(){
   const currentDay=today(user.timeZone);
   const percent=data?.goals.calories?Math.round(data.total.calories/data.goals.calories*100):null;
   const renderEntry=(item:Entry)=><button type="button" className="nu-entry" key={item.id} onClick={()=>open(item.kind,item)}>
-    <span className="nu-entry-name"><strong>{item.kind==='water'?'Вода':item.name}</strong><small>{item.kind==='water'?'Запись воды':[(item.grams==null?null:fmt(item.grams)+' г'),(item.protein==null?null:'Б '+fmt(item.protein)),(item.fat==null?null:'Ж '+fmt(item.fat)),(item.carbs==null?null:'У '+fmt(item.carbs)),(item.source==='estimate'?'Оценка AI':null),(item.positions?.length?item.positions.length+' поз.':null)].filter(Boolean).join(' · ')||'Без дополнительных данных'}</small></span><b>{item.kind==='water'?fmt(item.waterMl??0)+' мл':item.calories==null?'— ккал':(item.source==='estimate'?'≈ ':'')+fmt(item.calories)+' ккал'}</b><Pencil size={15}/></button>;
+    <span className="nu-entry-name"><strong>{item.kind==='water'?'Вода':item.name}</strong><small>{item.kind==='water'?'Запись воды':[(item.grams==null?null:fmt(item.grams)+' г'),(item.protein==null?null:'Б '+fmt(item.protein)),(item.fat==null?null:'Ж '+fmt(item.fat)),(item.carbs==null?null:'У '+fmt(item.carbs)),(item.source==='estimate'?'Оценка AI':item.source==='catalog'?'USDA SR Legacy':null),(item.positions?.length?item.positions.length+' поз.':null)].filter(Boolean).join(' · ')||'Без дополнительных данных'}</small></span><b>{item.kind==='water'?fmt(item.waterMl??0)+' мл':item.calories==null?'— ккал':(item.source==='estimate'?'≈ ':'')+fmt(item.calories)+' ккал'}</b><Pencil size={15}/></button>;
   return <div className="nutrition-root" data-theme={theme}>
     <div className="nu-desktop-rail"><ModuleRail active="nutrition"/></div>
     <div className="nu-shell">

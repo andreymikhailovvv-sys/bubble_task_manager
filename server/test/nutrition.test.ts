@@ -36,3 +36,24 @@ test('saved dish portion is recalculated from the original, preserving missing v
   assert.equal(sumNutritionPositions(composite.positions).calories,270);
   assert.throws(()=>scaleNutritionPortion(reference,0));
 });
+
+test('SR Legacy importer reads quoted CSV, joins by FDC ID, preserves missing values and translates without changing nutrients',async()=>{
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {buildCatalog,csvRows}=await import('../scripts/usda-catalog.mjs');
+ assert.deepEqual([...csvRows('a,b\r\n"one, two","a ""quote""\nnext"\r\n')],[['a','b'],['one, two','a "quote"\nnext']]);
+ const dir=await mkdtemp(join(tmpdir(),'usda-test-'));
+ try{
+  await writeFile(join(dir,'food.csv'),'fdc_id,data_type,description,food_category_id,publication_date\n167512,sr_legacy_food,"Pasta, dry",20,2019-04-01\n167513,sr_legacy_food,"Pasta, cooked",20,2019-04-01\n');
+  await writeFile(join(dir,'food_category.csv'),'id,code,description\n20,2000,Cereal Grains and Pasta\n');
+  await writeFile(join(dir,'nutrient.csv'),'id,name,unit_name,nutrient_nbr,rank\n1008,Energy,KCAL,208,300\n1003,Protein,G,203,600\n1004,Total lipid,G,204,800\n1005,Carbohydrate,G,205,1110\n');
+  await writeFile(join(dir,'food_nutrient.csv'),'id,fdc_id,nutrient_id,amount\n1,167512,1008,371\n2,167512,1003,13\n3,167512,1004,1.5\n4,167512,1005,74.7\n5,167513,1008,158\n6,167513,1003,5.8\n7,167513,1004,0\n8,167513,1005,\n9,167512,9999,100\n');
+  const translations=join(dir,'translations.csv');await writeFile(translations,'fdc_id,name_ru\n167512,"Макароны, сухие"\n');
+  const {rows,report}=await buildCatalog(dir,translations);
+  assert.equal(report.importable,2);assert.equal(report.complete,1);assert.equal(report.translated,1);
+  assert.equal(rows[0].name,'Макароны, сухие');assert.equal(rows[0].originalName,'Pasta, dry');assert.equal(rows[0].calories,371);
+  assert.match(rows[1].searchKey,/макароны/);assert.match(rows[1].searchKey,/вареные/);assert.equal(rows[1].fat,0);assert.equal(rows[1].carbs,null);
+  await writeFile(join(dir,'nutrient.csv'),'id,name,unit_name\n1008,Energy,KJ\n1003,Protein,G\n1004,Fat,G\n1005,Carbohydrate,G\n');
+  await assert.rejects(()=>buildCatalog(dir),/Unexpected unit/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

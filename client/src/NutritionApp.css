@@ -256,3 +256,10 @@ body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root m
 @media(max-width:700px){
   .nutrition-root .nu-daily-grid .nu-energy,.nutrition-root .nu-daily-grid .nu-water{padding:16px 14px}
 }
+
+.nu-catalog-picker{display:grid;gap:6px;min-width:0}
+.nu-catalog-results{display:grid;gap:6px;max-height:230px;overflow:auto;padding:3px}
+.nu-catalog-result{width:100%;display:grid;gap:4px;text-align:left;border:1px solid var(--nu-border);border-radius:11px;padding:9px 10px;background:var(--nu-panel2);color:var(--nu-text);cursor:pointer;overflow-wrap:anywhere}
+.nu-catalog-result strong{font-size:13px;font-weight:650}.nu-catalog-result small{font-size:11px;color:var(--nu-muted);line-height:1.35}
+.nu-catalog-result:hover{border-color:var(--nu-pink);background:var(--nu-panel);box-shadow:0 2px 6px #0001}
+.nu-catalog-result:focus-visible{outline:2px solid var(--nu-pink);outline-offset:1px}

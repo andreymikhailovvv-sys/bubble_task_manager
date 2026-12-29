@@ -6,6 +6,7 @@ import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
 import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey } from '../lib/nutrition.js';
 import { nutritionHistory, nutritionProposalsById, mutateNutritionProposal, NutritionProposalError } from '../services/nutrition-ai.service.js';
+import { searchNutritionCatalog,getNutritionCatalogProduct,catalogPortion } from '../services/nutrition-catalog.service.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 export const nutritionRouter=Router();
@@ -15,6 +16,10 @@ nutritionRouter.use((req,res,next)=>{
   if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site'))){res.status(403).json({error:'Недопустимый источник запроса'});return;}
   next();
 });
+nutritionRouter.get('/catalog',asyncHandler(async(req,res)=>{
+  if(typeof req.query.q!=='string'||req.query.q.length>150){res.status(400).json({error:'Некорректный запрос каталога'});return;}
+  res.json({products:await searchNutritionCatalog(req.query.q)});
+}));
 nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
   const day=req.query.day;
   if(!isNutritionDay(day)){res.status(400).json({error:'Некорректная дата'});return;}
@@ -38,6 +43,22 @@ nutritionRouter.put('/goals',asyncHandler(async(req,res)=>{
   const goals=await prisma.nutritionProfile.upsert({where:{userId},create:{userId,...data},update:data});
   publishWorkspaceChange(userId);res.json(goals);
 }));
+async function parseFoodBody(body:Record<string,unknown>){
+  if(body.kind==='food'&&body.catalogFdcId!=null){
+    const product=await getNutritionCatalogProduct(body.catalogFdcId);
+    if(!product)throw new Error('Продукт не найден в каталоге');
+    return {data:parseNutritionEntry({...body,...catalogPortion(product,body.grams)}),source:'catalog'};
+  }
+  if(body.kind==='food'&&Array.isArray(body.positions)&&body.positions.length<=30&&body.positions.some(p=>p&&typeof p==='object'&&p.catalogFdcId!=null)){
+    const positions=await Promise.all(body.positions.map(async p=>{
+      if(!p||typeof p!=='object'||p.catalogFdcId==null)return p;
+      const product=await getNutritionCatalogProduct(p.catalogFdcId);if(!product)throw new Error('Продукт не найден в каталоге');
+      return catalogPortion(product,p.grams);
+    }));
+    return {data:parseNutritionEntry({...body,positions}),source:body.positions.every(p=>p&&typeof p==='object'&&p.catalogFdcId!=null)?'catalog':'manual'};
+  }
+  return {data:parseNutritionEntry(body),source:'manual'};
+}
 async function rememberDish(tx:Prisma.TransactionClient,userId:string,data:ReturnType<typeof parseNutritionEntry>,remember:boolean){
   if(!remember||data.kind!=='food'||!data.name||!data.grams)return;
   const nameKey=nutritionNameKey(data.name);
@@ -51,22 +72,24 @@ nutritionRouter.delete('/dishes/:id',asyncHandler(async(req,res)=>{
   publishWorkspaceChange(userId);res.json({ok:true});
 }));
 nutritionRouter.post('/entries',asyncHandler(async(req,res)=>{
-  let data;
-  try{data=parseNutritionEntry(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
+  let parsed;
+  try{parsed=await parseFoodBody(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
+  const {data,source}=parsed;
   const userId=req.user!.id;
   const entry=await prisma.$transaction(async tx=>{
-    const row=await tx.nutritionEntry.create({data:{userId,...data}});
+    const row=await tx.nutritionEntry.create({data:{userId,...data,source}});
     await rememberDish(tx,userId,data,req.body?.remember===true);
     return row;
   });
   publishWorkspaceChange(userId);res.status(201).json(entry);
 }));
 nutritionRouter.put('/entries/:id',asyncHandler(async(req,res)=>{
-  let data;
-  try{data=parseNutritionEntry(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
+  let parsed;
+  try{parsed=await parseFoodBody(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
+  const {data,source}=parsed;
   const userId=req.user!.id;
   const result=await prisma.$transaction(async tx=>{
-    const changed=await tx.nutritionEntry.updateMany({where:{id:req.params.id,userId},data:{...data,source:'manual'}});
+    const changed=await tx.nutritionEntry.updateMany({where:{id:req.params.id,userId},data:{...data,source}});
     if(changed.count)await rememberDish(tx,userId,data,req.body?.remember===true);
     return changed;
   });
