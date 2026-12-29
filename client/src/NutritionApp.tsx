@@ -55,8 +55,9 @@ function Progress({value,goal}:{value:number;goal:number|null}){
 }
 function Dialog({title,close,children,busy=false}:{title:string;close:()=>void;children:ReactNode;busy?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
+  const backdropPressRef=useRef(false);
   useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal();return()=>{if(dialog?.open)dialog.close();};},[]);
-  return <dialog ref={ref} className="nu-dialog" aria-labelledby="nu-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)close();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)close();}}>
+  return <dialog ref={ref} className="nu-dialog" aria-labelledby="nu-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)close();}} onPointerDown={e=>{backdropPressRef.current=e.target===e.currentTarget&&e.button===0;}} onPointerCancel={()=>{backdropPressRef.current=false;}} onClick={e=>{const dismiss=backdropPressRef.current&&e.target===e.currentTarget;backdropPressRef.current=false;if(dismiss&&!busy)close();}}>
     <div className="nu-dialog-inner"><header><h2 id="nu-dialog-title">{title}</h2><button type="button" className="nu-icon nu-close" aria-label="Закрыть" onClick={close} disabled={busy}><X size={19}/></button></header>{children}</div>
   </dialog>;
 }
@@ -103,6 +104,31 @@ const dishSearchKey=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/ё/g,
 function CatalogPicker({value,onChange,onChoose,dishes,onChooseDish,disabled=false,autoFocus=false}:{value:string;onChange:(name:string)=>void;onChoose:(product:CatalogProduct)=>void;dishes?:Dish[];onChooseDish?:(dish:Dish)=>void;disabled?:boolean;autoFocus?:boolean}){
   const [open,setOpen]=useState(false),[results,setResults]=useState<(CatalogPage&{query:string})|null>(null),[error,setError]=useState(''),[loadingMore,setLoadingMore]=useState(false);
   const controllerRef=useRef<AbortController|null>(null);
+  const anchorRef=useRef<HTMLInputElement>(null),popupRef=useRef<HTMLDivElement>(null);
+  const [placement,setPlacement]=useState<{left:number;top:number;width:number;maxHeight:number}|null>(null);
+  const [portalHost,setPortalHost]=useState<HTMLElement|null>(null);
+  useEffect(()=>{
+    if(!open||disabled)return;
+    const input=anchorRef.current;if(!input)return;
+    const dialog=input.closest('dialog');if(!dialog)return;
+    setPortalHost(dialog);
+    const position=()=>{
+      const r=input.getBoundingClientRect(),d=dialog.getBoundingClientRect();
+      const visual=window.visualViewport;
+      const bottom=Math.min(d.bottom-8,(visual?.offsetTop??0)+(visual?.height??window.innerHeight)-8);
+      const topLimit=Math.max(d.top+8,visual?.offsetTop??8);
+      const below=bottom-r.bottom-5,above=r.top-topLimit-5;
+      const flip=below<160&&above>below;
+      const height=Math.max(80,flip?above:below);
+      const width=Math.min(r.width,window.innerWidth-16);
+      setPlacement({left:Math.max(8,Math.min(r.left,window.innerWidth-width-8)),top:flip?Math.max(topLimit,r.top-height-5):r.bottom+5,width,maxHeight:height});
+    };
+    position();window.addEventListener('resize',position);dialog.addEventListener('scroll',position);
+    window.visualViewport?.addEventListener('resize',position);window.visualViewport?.addEventListener('scroll',position);
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!input.contains(e.target)&&!popupRef.current?.contains(e.target))setOpen(false);};
+    document.addEventListener('pointerdown',outside,true);
+    return()=>{window.removeEventListener('resize',position);dialog.removeEventListener('scroll',position);window.visualViewport?.removeEventListener('resize',position);window.visualViewport?.removeEventListener('scroll',position);document.removeEventListener('pointerdown',outside,true);};
+  },[open,disabled]);
   const q=value.trim(),includeSaved=!!onChooseDish;
   useEffect(()=>{
     setError('');setLoadingMore(false);
@@ -123,13 +149,13 @@ function CatalogPicker({value,onChange,onChoose,dishes,onChooseDish,disabled=fal
     }).catch(()=>{if(!controller.signal.aborted)setError('Не удалось загрузить ещё. Повторите попытку.');}).finally(()=>{if(!controller.signal.aborted)setLoadingMore(false);});
   };
   const finish=()=>{setOpen(false);setResults(null);setError('');};
-  return <div className="nu-catalog-picker" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setOpen(false);}}>
-    <label>Введите блюдо или продукт<input type="text" autoFocus={autoFocus} required maxLength={150} disabled={disabled} value={value} onFocus={()=>setOpen(true)} onChange={e=>{onChange(e.target.value);setOpen(true);if(e.target.value.trim()!==q){setResults(null);setError('');}}} placeholder="Например, омлет или макароны" autoComplete="off"/></label>
-    {open&&!disabled&&(savedMatches.length>0||q.length>=2)&&<div className="nu-catalog-results" aria-label="Совпадения блюд и продуктов">
+  return <div className="nu-catalog-picker" onBlur={e=>{const target=e.relatedTarget as Node|null;if(!e.currentTarget.contains(target)&&!popupRef.current?.contains(target))setOpen(false);}}>
+    <label>Введите блюдо или продукт<input ref={anchorRef} type="text" autoFocus={autoFocus} aria-expanded={open} onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);}}} required maxLength={150} disabled={disabled} value={value} onFocus={()=>setOpen(true)} onChange={e=>{onChange(e.target.value);setOpen(true);if(e.target.value.trim()!==q){setResults(null);setError('');}}} placeholder="Например, омлет или макароны" autoComplete="off"/></label>
+    {open&&!disabled&&portalHost&&placement&&(savedMatches.length>0||q.length>=2)&&createPortal(<div ref={popupRef} className="nu-catalog-results nu-catalog-overlay" style={placement} aria-label="Совпадения блюд и продуктов">
       {savedMatches.length>0&&<><p className="nu-note nu-search-heading">Сохранённые блюда</p>{savedMatches.map(d=><button type="button" className="nu-catalog-result" key={'dish:'+d.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChooseDish?.(d);finish();}}><strong className="nu-saved-dish-name"><Star size={15} fill="currentColor"/>{d.name}</strong><small>Порция {fmt(d.grams)} г · {d.calories===null?'—':fmt(d.calories)} ккал</small></button>)}</>}
       {q.length>=2&&(matches===null?<p role="status" className="nu-note">{error||'Ищем в каталоге…'}</p>:matches.total===0?<p role="status" className="nu-note">{savedMatches.length?'В каталоге совпадений нет.':'Совпадений нет. Можно оставить название вручную.'}</p>:<><p role="status" className="nu-note nu-search-heading">Каталог · найдено {matches.total.toLocaleString('ru-RU')} · показано {matches.products.length.toLocaleString('ru-RU')}</p>{matches.products.map(product=><button type="button" className="nu-catalog-result" title={product.originalName} key={product.fdcId} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChoose(product);finish();}}><strong>{product.name}</strong><small>На 100 г: {product.calories===null?'—':fmt(product.calories)} ккал · Б {product.protein===null?'—':fmt(product.protein)} · Ж {product.fat===null?'—':fmt(product.fat)} · У {product.carbs===null?'—':fmt(product.carbs)}</small><small>{product.category?product.category+' · ':''}{product.source}</small></button>)}{matches.nextOffset!==null&&<button type="button" className="nu-secondary nu-catalog-more" disabled={loadingMore} onMouseDown={e=>e.preventDefault()} onClick={more}>{loadingMore?'Загружаем…':'Показать ещё'}</button>}</>)}
       {matches&&error&&<p role="status" className="nu-note">{error}</p>}
-    </div>}
+    </div>,portalHost)}
   </div>;
 }
 const templateIcons={maintain:Leaf,loss:Scale,gain:Dumbbell};

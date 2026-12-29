@@ -1,3 +1,4 @@
+import { installFormBackdropGuard } from './lib/formBackdropGuard';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './economic-base.css';
@@ -5,6 +6,7 @@ const EconomicApp = React.lazy(() => import('./EconomicApp'));
 // The Android WebView loads /economic with explicit viewport and theme params.
 const economicParams = new URLSearchParams(window.location.search);
 const isMobileEconomic = economicParams.get('mobile') === '1';
+if(!isMobileEconomic)installFormBackdropGuard();
 const themeParam = economicParams.get('mobileTheme');
 const economicThemeOverride = themeParam === 'light' || themeParam === 'dark' ? themeParam : undefined;
 
