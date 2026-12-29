@@ -102,3 +102,23 @@
 @media(max-width:1024px){.nu-desktop-rail{display:none}.nu-shell{padding-left:0}.nu-sidebar{display:none;position:fixed;top:0;bottom:0;left:0;z-index:100;width:min(290px,calc(100vw - 45px));min-height:0;overflow:auto;box-shadow:0 12px 45px #0004}.nu-sidebar.is-open{display:flex}.nu-menu-trigger,.nu-mobile-close{display:inline-flex}.nu-mobile-close{margin-left:auto}.nu-brand{margin-bottom:30px;font-size:18px}.nu-menu-backdrop{display:block;position:fixed;inset:0;z-index:99;background:#0006;border:0}.nu-module-switch{display:block}.nu-main{padding:22px 18px 125px}}
 @media(max-width:540px){.nu-main{padding:17px 12px 115px}.nu-top{gap:7px;margin-bottom:17px}.nu-top h1{font-size:21px}.nu-add{font-size:11px;padding:8px;white-space:nowrap}.nu-heading{gap:7px}.nu-energy{padding:17px 14px;gap:8px}.nu-ring{width:98px;height:98px}.nu-ring>div{width:82px;height:82px}.nu-ring strong{font-size:20px}.nu-macros{gap:6px}.nu-macro{padding:11px 8px;border-radius:13px}.nu-macro .nu-metric-title{font-size:11px;gap:4px}.nu-macro .nu-metric-title svg{width:15px;height:15px}.nu-macro .nu-big{font-size:24px}.nu-macro p{font-size:10px}.nu-water,.nu-diary{padding:14px}.nu-water{gap:8px}.nu-water-add{padding:8px;font-size:11px}.nu-assistant .planik-mascot--launcher{width:88px;height:80px}}
 @media(prefers-reduced-motion:reduce){.nutrition-root *{transition:none!important}}
+
+/* Neutral raised Planner-style surfaces; colour only carries metric semantics. */
+@media(min-width:1025px){.nu-shell{max-width:none}.nu-main{max-width:none;padding-left:clamp(22px,2.4vw,48px);padding-right:clamp(122px,10vw,168px)}}
+.nutrition-root .nu-card{background:var(--nu-panel);border-color:var(--nu-border);color:var(--nu-text);box-shadow:0 6px 20px #00000014,0 1px 3px #0000000c}
+.nutrition-root[data-theme="dark"] .nu-card{box-shadow:0 6px 20px #0004,0 1px 2px #0003}
+.nutrition-root .nu-energy{color:var(--nu-text)}
+.nu-ring{background:conic-gradient(var(--nu-pink) var(--progress),color-mix(in srgb,var(--nu-pink) 18%,var(--nu-panel2)) 0)}
+.nu-ring>div{background:var(--nu-panel)}
+.nu-progress{background:color-mix(in srgb,var(--nu-card-accent,var(--nu-pink)) 15%,var(--nu-panel2))}
+.nu-overview{gap:12px;margin-bottom:24px}
+.nu-goal-link{color:var(--nu-blue)}
+.nu-meal-icon{background:var(--nu-panel2);color:var(--nu-pink)}
+.nu-saved-row{display:flex;align-items:center;gap:8px}.nu-saved-row>.nu-entry{flex:1}
+.nu-positions{display:grid;gap:9px}
+.nu-position{background:var(--nu-panel2);border:1px solid var(--nu-border);border-radius:13px;padding:12px;display:grid;gap:9px;box-shadow:0 2px 6px #0001}
+.nu-position-head{display:flex;align-items:center;justify-content:space-between}
+.nu-position-total{display:flex;flex-wrap:wrap;gap:7px 12px;font-size:12px;padding:10px;border:1px solid var(--nu-border);border-radius:10px}
+.nu-position-total>strong{flex-basis:100%}
+.nu-dialog label.nu-remember{display:flex;align-items:center;gap:7px;font-size:12px}
+.nu-dialog label.nu-remember input{width:16px;height:16px;flex:none;accent-color:var(--nu-primary)}

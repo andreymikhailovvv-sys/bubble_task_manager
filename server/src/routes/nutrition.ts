@@ -1,9 +1,10 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
-import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition } from '../lib/nutrition.js';
+import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey } from '../lib/nutrition.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 export const nutritionRouter=Router();
@@ -17,11 +18,12 @@ nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
   const day=req.query.day;
   if(!isNutritionDay(day)){res.status(400).json({error:'Некорректная дата'});return;}
   const userId=req.user!.id;
-  const [profile,entries]=await Promise.all([
+  const [profile,entries,dishes]=await Promise.all([
     prisma.nutritionProfile.findUnique({where:{userId}}),
-    prisma.nutritionEntry.findMany({where:{userId,day},orderBy:[{createdAt:'asc'},{id:'asc'}]})
+    prisma.nutritionEntry.findMany({where:{userId,day},orderBy:[{createdAt:'asc'},{id:'asc'}]}),
+    prisma.nutritionDish.findMany({where:{userId},orderBy:{updatedAt:'desc'},take:300})
   ]);
-  res.json({goals:profile??{calories:null,protein:null,fat:null,carbs:null,waterMl:null},entries,...summarizeNutrition(entries)});
+  res.json({goals:profile??{calories:null,protein:null,fat:null,carbs:null,waterMl:null},entries,dishes,...summarizeNutrition(entries)});
 }));
 nutritionRouter.put('/goals',asyncHandler(async(req,res)=>{
   let data;
@@ -30,18 +32,38 @@ nutritionRouter.put('/goals',asyncHandler(async(req,res)=>{
   const goals=await prisma.nutritionProfile.upsert({where:{userId},create:{userId,...data},update:data});
   publishWorkspaceChange(userId);res.json(goals);
 }));
+async function rememberDish(tx:Prisma.TransactionClient,userId:string,data:ReturnType<typeof parseNutritionEntry>,remember:boolean){
+  if(!remember||data.kind!=='food'||!data.name||!data.grams)return;
+  const nameKey=nutritionNameKey(data.name);
+  const dish={name:data.name,grams:data.grams,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:data.positions};
+  await tx.nutritionDish.upsert({where:{userId_nameKey:{userId,nameKey}},create:{userId,nameKey,...dish},update:dish});
+}
+nutritionRouter.delete('/dishes/:id',asyncHandler(async(req,res)=>{
+  const userId=req.user!.id;
+  const deleted=await prisma.nutritionDish.deleteMany({where:{id:req.params.id,userId}});
+  if(!deleted.count){res.status(404).json({error:'Блюдо не найдено'});return;}
+  publishWorkspaceChange(userId);res.json({ok:true});
+}));
 nutritionRouter.post('/entries',asyncHandler(async(req,res)=>{
   let data;
   try{data=parseNutritionEntry(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
   const userId=req.user!.id;
-  const entry=await prisma.nutritionEntry.create({data:{userId,...data}});
+  const entry=await prisma.$transaction(async tx=>{
+    const row=await tx.nutritionEntry.create({data:{userId,...data}});
+    await rememberDish(tx,userId,data,req.body?.remember===true);
+    return row;
+  });
   publishWorkspaceChange(userId);res.status(201).json(entry);
 }));
 nutritionRouter.put('/entries/:id',asyncHandler(async(req,res)=>{
   let data;
   try{data=parseNutritionEntry(req.body??{});}catch(e){res.status(400).json({error:(e as Error).message});return;}
   const userId=req.user!.id;
-  const result=await prisma.nutritionEntry.updateMany({where:{id:req.params.id,userId},data});
+  const result=await prisma.$transaction(async tx=>{
+    const changed=await tx.nutritionEntry.updateMany({where:{id:req.params.id,userId},data});
+    if(changed.count)await rememberDish(tx,userId,data,req.body?.remember===true);
+    return changed;
+  });
   if(!result.count){res.status(404).json({error:'Запись не найдена'});return;}
   publishWorkspaceChange(userId);res.json({ok:true});
 }));

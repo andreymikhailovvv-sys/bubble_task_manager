@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition} from '../src/lib/nutrition.js';
+import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey} from '../src/lib/nutrition.js';
 test('valid calendar dates, including leap day',()=>{
   assert.equal(isNutritionDay('2028-02-29'),true);assert.equal(isNutritionDay('2026-02-29'),false);assert.equal(isNutritionDay('2026-12-32'),false);
 });
@@ -17,4 +17,11 @@ test('reject invalid inputs, goals must be explicit or unset',()=>{
   assert.throws(()=>parseNutritionEntry({day:'2026-12-28',kind:'food',name:'x',meal:'lunch',calories:Infinity}));
   assert.throws(()=>parseNutritionGoals({calories:0}));
   assert.deepEqual(parseNutritionGoals({calories:null,protein:null,fat:null,carbs:null,waterMl:null}),{calories:null,protein:null,fat:null,carbs:null,waterMl:null});
+});
+
+test('composite meals are calculated from the positions, not forged totals',()=>{
+ const e=parseNutritionEntry({day:'2026-12-29',kind:'food',meal:'breakfast',name:'Каша',grams:999,calories:999,positions:[{name:'Овсянка',grams:100,calories:100,protein:6,fat:2,carbs:16},{name:'Молоко',grams:200,calories:80,protein:null,fat:2,carbs:8}]});
+ assert.equal(e.grams,300);assert.equal(e.calories,180);assert.equal(e.protein,null);assert.equal(e.fat,4);assert.equal(e.carbs,24);
+ assert.equal(sumNutritionPositions(e.positions).calories,180);
+ assert.equal(nutritionNameKey('  Овсянка   с МОЛОКОМ '),'овсянка с молоком');
 });
