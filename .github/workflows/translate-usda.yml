@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 180
     env:
       ARGOS_MODEL_PROVIDER: OPENNMT
-      ARGOS_CHUNK_TYPE: NONE
+      ARGOS_CHUNK_TYPE: MINISBD
       ARGOS_DEVICE_TYPE: cpu
       ARGOS_INTRA_THREADS: "4"
       PYTHONUNBUFFERED: "1"
@@ -33,10 +33,16 @@ jobs:
                   raise RuntimeError("Expected exactly one food.csv")
               Path("/tmp/food.csv").write_bytes(archive.read(names[0]))
           PY
-      - name: Install local translator and translate names
+      - name: Install CPU-only local translator
         run: |
-          python -m pip install 'argostranslate>=1.11,<2'
-          python server/scripts/translate-usda.py /tmp/food.csv /tmp/usda-names-ru.csv --install-model --expected-count 7793
+          python -m pip install --no-cache-dir 'torch==2.7.1' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --no-cache-dir 'argostranslate==1.11.0'
+      - name: Install model and verify English to Russian translation
+        run: |
+          python server/scripts/translate-usda.py /tmp/food.csv /tmp/usda-names-ru.csv --install-model --smoke-test
+      - name: Translate names
+        run: |
+          python server/scripts/translate-usda.py /tmp/food.csv /tmp/usda-names-ru.csv --expected-count 7793
       - name: Save complete translated CSV as artifact
         uses: actions/upload-artifact@v4
         with:
