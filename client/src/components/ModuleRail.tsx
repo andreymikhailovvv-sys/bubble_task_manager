@@ -19,7 +19,7 @@ export default function ModuleRail({ active }: { active: 'planner' | 'economic' 
       <a href="/nutrition" className={'module-rail-link module-rail-nutrition ' + (active === 'nutrition' ? 'is-active' : '')}
         aria-label="Рационыч AI, бета" aria-current={active === 'nutrition' ? 'page' : undefined}>
         <Utensils size={21} strokeWidth={2} aria-hidden="true"/>
-        <span className="module-rail-label" aria-hidden="true">Рационыч AI <span className="module-beta">β</span></span>
+        <span className="module-rail-label" aria-hidden="true">Рационыч AI <span className="module-beta">Бета</span></span>
       </a>
     </nav>
   );

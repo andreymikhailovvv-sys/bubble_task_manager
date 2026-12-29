@@ -13,7 +13,7 @@ test('isolated nutrition entry and beta-only module label',()=>{
 test('manual diary has neutral base, sidebar, missing nutrient state and real API calls',()=>{
   const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
   assert.match(app,/fetch\('\/api\/nutrition'/);assert.match(app,/nu-sidebar/);assert.match(app,/data\.missing\.calories/);
-  assert.match(app,/connectWorkspaceChanges/);assert.match(css,/--nu-bg:#171719/);assert.match(css,/--nu-bg:#f2f1f3/);
+  assert.match(app,/connectWorkspaceChanges/);assert.match(css,/--nu-bg:#171719/);assert.match(css,/--nu-bg:#eef2f7/);
 });
 
 test('shared Planner chat, proposal chip and neutral expanded layout',()=>{
@@ -52,4 +52,14 @@ test('rounded calorie arc and goal/photo controls use existing nutrition chat',(
  assert.match(chat,/Распознай еду на фото и предложи запись/);
  assert.match(card,/function NutritionGoalCard/);
  assert.match(card,/Вернуть прежние цели/);
+});
+
+test('nutrition canvas explicitly overrides global main background and header has theme/limit controls',()=>{
+ const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
+ assert.match(css,/body\[data-theme\] \.nutrition-root main\.nu-main[\s\S]*?background:transparent!important/);
+ assert.match(app,/href="\/test-page"/);
+ assert.match(app,/onClick=\{switchTheme\}/);
+ assert.doesNotMatch(app,/nu-primary nu-add/);
+ assert.match(app,/nu-water-head[\s\S]*?nu-water-add[\s\S]*?nu-big[\s\S]*?<Progress/);
+ assert.match(read('../src/components/ModuleRail.tsx'),/module-beta">Бета/);
 });

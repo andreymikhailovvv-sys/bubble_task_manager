@@ -416,6 +416,7 @@ model User {
   economicAssistantMessages EconomicAssistantMessage[]
   economicAiProposals EconomicAiProposal[]
   economicAiAutoApply Boolean @default(false)
+  nutritionAiAutoApply Boolean @default(false)
   id           String   @id @default(cuid())
   email        String?  @unique
   emailVerifiedAt DateTime?

@@ -64,7 +64,7 @@ export function ModuleSwitcher({active}:{active:'planner'|'economic'|'nutrition'
     {open&&<div className="planner-module-menu" aria-label="Модули">
       <a href={plannerModuleHref} onClick={()=>setOpen(false)} aria-current={active==='planner'?'page':undefined}><ListTodo size={16}/>Планировыч AI<ArrowUpRight size={13}/></a>
       <a href="/economic" onClick={()=>setOpen(false)} aria-current={active==='economic'?'page':undefined}><CircleDollarSign size={16}/>Экономыч AI<ArrowUpRight size={13}/></a>
-      <a href="/nutrition" onClick={()=>setOpen(false)} aria-current={active==='nutrition'?'page':undefined}><Utensils size={16}/>Рационыч AI<span className="module-beta" aria-label="Бета">β</span><ArrowUpRight size={13}/></a>
+      <a href="/nutrition" onClick={()=>setOpen(false)} aria-current={active==='nutrition'?'page':undefined}><Utensils size={16}/>Рационыч AI<span className="module-beta" aria-label="Бета">Бета</span><ArrowUpRight size={13}/></a>
     </div>}
   </div>;
 }
