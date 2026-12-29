@@ -13,6 +13,7 @@ import { loadThemePreference, resolveThemeMode, type EffectiveTheme } from './li
 import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
 import { plannerModuleHref } from './lib/plannerWorkspaceMode';
 import { scaledDish } from './lib/nutritionPortions';
+import { nutritionGoalTransitions,claimNutritionGoalNotice,type NutritionGoalObservation } from './lib/nutritionGoalNotices';
 import './NutritionApp.css';
 
 const measures = ['calories','protein','fat','carbs','waterMl'] as const;
@@ -154,6 +155,20 @@ export default function NutritionApp(){
   useEffect(()=>{if(!user)return;const controller=new AbortController();setError('');void request<Snapshot>('/day?day='+encodeURIComponent(day),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setSnapshot({day,data});}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'Не удалось загрузить дневник');});return()=>controller.abort();},[userId,day,revision]);
   useEffect(()=>{if(!userId)return;let active=true;let serial=0;const openEntry=(id:string)=>{if(!id)return;const requestId=++serial;void request<Entry>('/entries/'+encodeURIComponent(id)).then(entry=>{if(!active||requestId!==serial)return;setDay(entry.day);setSection('diary');setEditor({kind:entry.kind,entry});}).catch(cause=>{if(active&&requestId===serial)setError(cause instanceof Error?cause.message:'Запись не найдена');});};const listener=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openEntry(id);};window.addEventListener('btm:nutrition-open-entry',listener);const url=new URL(window.location.href);const initial=url.searchParams.get('entry');if(initial){openEntry(initial);}return()=>{active=false;window.removeEventListener('btm:nutrition-open-entry',listener);};},[userId]);
   const data=snapshot?.day===day?snapshot.data:null;
+  const previousGoalObservation=useRef<NutritionGoalObservation|null>(null);
+  const goalNoticeSeen=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!userId||day!==today(user?.timeZone)){previousGoalObservation.current=null;return;}
+    if(!data)return;
+    const next={userId,day,goals:{calories:data.goals.calories,waterMl:data.goals.waterMl},total:{calories:data.total.calories,waterMl:data.total.waterMl}};
+    const previous=previousGoalObservation.current;
+    if(previous&&(previous.day!==day||previous.userId!==userId))goalNoticeSeen.current.clear();
+    previousGoalObservation.current=next;
+    let storage:Storage|undefined;try{storage=window.localStorage;}catch{}
+    for(const notice of nutritionGoalTransitions(previous,next)){
+      if(claimNutritionGoalNotice(userId,notice,goalNoticeSeen.current,storage))window.dispatchEvent(new CustomEvent('btm:central-nutrition-goal',{detail:{userId,...notice}}));
+    }
+  },[userId,user?.timeZone,day,data]);
   const closeEditor=()=>{setEditor(null);const url=new URL(window.location.href);if(url.searchParams.has('entry')){url.searchParams.delete('entry');window.history.replaceState(null,'',url.pathname+url.search+url.hash);}};
   const saved=()=>{closeEditor();reload();};
   const open=(kind:Editor['kind'],entry?:Entry,meal?:Meal)=>{setMetricDetail(null);setEditor({kind,entry,meal});};
