@@ -5,6 +5,15 @@ export function isNutritionDay(value: unknown): value is string {
   const parsed = new Date(value+'T00:00:00Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10)===value;
 }
+export function nutritionLocalTime(zone?:string|null, now=new Date()) {
+  const options:Intl.DateTimeFormatOptions={hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:zone||'UTC'};
+  try{return new Intl.DateTimeFormat('en-GB',options).format(now);}catch{return new Intl.DateTimeFormat('en-GB',{...options,timeZone:'UTC'}).format(now);}
+}
+export function parseNutritionMealTime(value:unknown):string|null {
+  if(value==null)return null;
+  if(typeof value!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw new Error('Некорректное время приёма пищи');
+  return value;
+}
 function numeric(value: unknown, max:number, min=0, integer=false): number {
   if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max||(integer&&!Number.isInteger(value))) throw new Error('Проверьте числовые значения');
   return value;
@@ -47,7 +56,7 @@ export function parseNutritionEntry(body:Record<string,unknown>) {
   const positions=parseNutritionPositions(body.positions);
   const values=positions.length?sumNutritionPositions(positions):{grams:optional('grams',20000,0.1),calories:optional('calories',20000),protein:optional('protein',2000),fat:optional('fat',2000),carbs:optional('carbs',3000)};
   for(const [key,max] of Object.entries({grams:20000,calories:20000,protein:2000,fat:2000,carbs:3000}))if(values[key as keyof typeof values]!==null)numeric(values[key as keyof typeof values],max);
-  return {day,kind:'food',meal:body.meal as string,name:body.name.trim(),...values,positions,waterMl:null};
+  return {day,mealTime:parseNutritionMealTime(body.mealTime),kind:'food',meal:body.meal as string,name:body.name.trim(),...values,positions,waterMl:null};
 }
 export function summarizeNutrition(entries: Array<{calories:number|null;protein:number|null;fat:number|null;carbs:number|null;waterMl:number|null;kind:string}>) {
   const total={calories:0,protein:0,fat:0,carbs:0,waterMl:0};

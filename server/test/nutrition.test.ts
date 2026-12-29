@@ -57,3 +57,11 @@ test('SR Legacy importer reads quoted CSV, joins by FDC ID, preserves missing va
   await assert.rejects(()=>buildCatalog(dir),/Unexpected unit/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('nutrition meal time validation and legacy entries',()=>{
+ const body={day:'2026-12-29',kind:'food',meal:'lunch',name:'Суп'};
+ assert.equal(parseNutritionEntry({...body,mealTime:'00:05'}).mealTime,'00:05');
+ assert.equal(parseNutritionEntry(body).mealTime,null);
+ assert.throws(()=>parseNutritionEntry({...body,mealTime:'24:00'}));
+ assert.throws(()=>parseNutritionEntry({...body,mealTime:'12:60'}));
+});

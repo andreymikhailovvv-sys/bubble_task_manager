@@ -59,7 +59,10 @@ test('rounded calorie arc and goal/photo controls use existing nutrition chat',(
 test('nutrition canvas explicitly overrides global main background and header has theme/limit controls',()=>{
  const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css');
  assert.match(css,/body\[data-theme\] \.nutrition-root main\.nu-main[\s\S]*?background:transparent!important/);
- assert.match(app,/href="\/test-page"/);
+ assert.match(app,/href="\/\?enter=1&openCredits=1"/);
+ const planner=read('../src/TestPage.tsx');
+ assert.match(planner,/params\.get\('openCredits'\)!=='1'/);
+ assert.match(planner,/params\.delete\('openCredits'\)[\s\S]*?void openCredits\(\)/);
  assert.match(app,/onClick=\{switchTheme\}/);
  assert.doesNotMatch(app,/nu-primary nu-add/);
  assert.match(app,/nu-water nu-metric-interactive[\s\S]*?nu-big[\s\S]*?nu-water-footer[\s\S]*?<Progress[\s\S]*?nu-water-add/);
