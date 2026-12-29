@@ -15,7 +15,7 @@ const unsafe = /отклон|отмен|не\s+(?:прош[её]л|выполн|
 const balance = /(?:у вас (?:ещ[её]|осталось)|(?:баланс|остаток|доступно|осталось)(?!\p{L}))/iu;
 const card = /(?:сч[её]т\s+карты|(?:карта|карте|карты|мир|visa|mastercard)\s*(?:[•*·]{1,4}\s*)?\d{4}(?!\d))/iu;
 const payment = /(?<!\p{L})(?:оплата|оплачено|покупка|списание|списано)(?!\p{L})/iu;
-const rubles = /(?<![\d.,+\-])(\d{1,3}(?: \d{3})+|\d+)(?:[,.](\d{1,2}))?\s*(?:₽|руб(?:ль|ля|лей)?\.?|rub|р\.)(?!\p{L})/giu;
+const rubles = /(?<![\p{L}\d.,+\-])(\d{1,3}(?: \d{3})+|\d+)(?:[,.](\d{1,2}))?\s*(?:₽|руб(?:ль|ля|лей)?\.?|rub|р\.)(?!\p{L})/giu;
 export function bankNoticeFallback(notice:BankNotice,accounts:BankAccount[],guidance:string) {
   // A custom selection instruction may intentionally exclude a real payment.
   if(guidance.trim())return null;
@@ -49,6 +49,9 @@ export function bankNoticeFallback(notice:BankNotice,accounts:BankAccount[],guid
   const merchant=head.slice(verb.index+verb[0].length,match.index).replace(/^[\s:–-]+|[\s:–-]+$/g,'');
   // Do not copy card digits, links or arbitrary text into a generated title.
   const mobile=/^(?:t2|т2|tele2|теле2)$/iu.test(merchant);
+  // Without a separator, a grouped sum after an unknown merchant may
+  // actually start with a digit belonging to the merchant's name.
+  if(match[1].includes(' ')&&merchant&&!mobile&&!/[:=]\s*$/u.test(head.slice(0,match.index)))return null;
   return {
     action:{operation:'money',kind:'EXPENSE',title:mobile?'Оплата t2':'Оплата картой',
       amountMinor:minor.toString(),sourceAccountId:account.id,category:mobile?'Мобильная связь':null,note:null},

@@ -465,6 +465,7 @@ test('bank fallback recognizes a creative payment title and not the account bala
   assert.equal(bankNoticeFallback({...example,app:'Мессенджер'},accounts,''),null);
   assert.equal(bankNoticeFallback({...example,accountId:undefined},[...accounts,{...accounts[0],id:'bank_67890'}],''),null);
   assert.equal(bankNoticeFallback({...example,text:'Покупка 1 234,56 ₽ — Баланс 8 000 ₽ Карта •• 0000'},accounts,'')?.action.amountMinor,'123456');
+  assert.equal(bankNoticeFallback({...example,text:'Оплата t2 1 234,56 ₽ — Баланс 8 000 ₽ Карта •• 0000'},accounts,'')?.action.amountMinor,'123456');
   for(const text of [
     'Оплата 770 ₽ отклонена. Баланс 900 ₽ Карта •• 0000',
     'Предстоящая оплата 770 ₽. Баланс 900 ₽ Карта •• 0000',
@@ -477,6 +478,7 @@ test('bank fallback recognizes a creative payment title and not the account bala
     'Оплата 770 ₽ — Баланс 900 ₽ Код подтверждения 123456 Карта •• 0000',
     'Оплата 770 ₽ — Баланс 900 ₽',
     'Оплата 12 34 ₽ — Баланс 900 ₽ Карта •• 0000',
+    'Покупка Магазин 24 770 ₽ — Баланс 8 000 ₽ Карта •• 0000',
     'Оплата 770 ₽ — Баланс неизвестен Карта •• 0000',
     'Оплата 770 ₽ в месяц — Баланс 900 ₽ Карта •• 0000',
     'Оплата 770 ₽ будет выполнена — Баланс 900 ₽ Карта •• 0000'
