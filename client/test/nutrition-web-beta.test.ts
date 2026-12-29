@@ -45,3 +45,11 @@ test('overview uses an isolated neutral canvas, hero, two daily metrics then mac
  assert.match(app,/window.confirm\('Удалить эту запись из дневника питания\?'\)/);
  assert.doesNotMatch(app,/confirmDelete|setConfirmDelete/);
 });
+
+test('rounded calorie arc and goal/photo controls use existing nutrition chat',()=>{
+ const app=read('../src/NutritionApp.tsx'),chat=read('../src/TestPageChat.tsx'),card=read('../src/components/NutritionProposalCard.tsx');
+ assert.match(app,/className="nu-ring-value"[\s\S]*?strokeLinecap="round"/);
+ assert.match(chat,/Распознай еду на фото и предложи запись/);
+ assert.match(card,/function NutritionGoalCard/);
+ assert.match(card,/Вернуть прежние цели/);
+});

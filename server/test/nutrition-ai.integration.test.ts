@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {prisma} from '../src/db/prisma.js';
-import {prepareNutritionFood,saveNutritionProposals,mutateNutritionProposal,nutritionProposalsById,appendNutritionHistory,nutritionHistory,searchNutritionDishes} from '../src/services/nutrition-ai.service.js';
+import {prepareNutritionFood,saveNutritionProposals,mutateNutritionProposal,nutritionProposalsById,appendNutritionHistory,nutritionHistory,searchNutritionDishes,prepareNutritionGoals,readNutritionGoals,mergeNutritionGoalPatch} from '../src/services/nutrition-ai.service.js';
 
 test('nutrition AI uses owner-only saved dishes and atomic editable approval with undo',async()=>{
  assert.ok(process.env.DATABASE_URL?.startsWith('postgresql://'),'Requires ephemeral PostgreSQL');
@@ -37,4 +37,25 @@ test('nutrition AI uses owner-only saved dishes and atomic editable approval wit
   await appendNutritionHistory(a.id,'Запиши кашу',{answer:'Подготовил',billing:{creditsSpentMilli:0},nutritionProposals:[stored],webSearchUsed:false,webSources:[],webCitations:[]});
   const history=await nutritionHistory(a.id);assert.equal(history.length,2);assert.equal(history[1].nutritionProposals[0].id,another.id);assert.equal((await nutritionHistory(b.id)).length,0);
  }finally{await prisma.user.deleteMany({where:{id:{in:[a.id,b.id]}}});await prisma.$disconnect();}
+});
+
+test('goal proposals retain unspecified values, require approval and can be reverted safely',async()=>{
+ const suffix=randomUUID();const a=await prisma.user.create({data:{email:'nutrition-goal-'+suffix+'@example.test'}});
+ try{
+  const empty=await readNutritionGoals(a.id);
+  assert.throws(()=>mergeNutritionGoalPatch(empty.goals,{waterMl:-1}));
+  assert.throws(()=>mergeNutritionGoalPatch(empty.goals,{unknown:1}));
+  const [p]=await saveNutritionProposals(a.id,[await prepareNutritionGoals(a.id,JSON.stringify({calories:2200,protein:110,waterMl:1800}))]);
+  assert.equal((await readNutritionGoals(a.id)).goals.calories,null);
+  const applied=await mutateNutritionProposal(a.id,p.id,'apply');
+  assert.equal((await readNutritionGoals(a.id)).goals.calories,2200);
+  assert.equal((await readNutritionGoals(a.id)).goals.fat,null);
+  const [next]=await saveNutritionProposals(a.id,[await prepareNutritionGoals(a.id,JSON.stringify({waterMl:2000}))]);
+  await mutateNutritionProposal(a.id,next.id,'apply');
+  assert.equal((await readNutritionGoals(a.id)).goals.protein,110);
+  await assert.rejects(()=>mutateNutritionProposal(a.id,applied.id,'undo'),/Цели уже изменены/);
+  await mutateNutritionProposal(a.id,next.id,'undo');
+  assert.equal((await readNutritionGoals(a.id)).goals.waterMl,1800);
+  assert.equal(await prisma.nutritionEntry.count({where:{userId:a.id}}),0);
+ }finally{await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
 });

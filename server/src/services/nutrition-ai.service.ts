@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { parseNutritionEntry, scaleNutritionPortion, nutritionNameKey } from '../lib/nutrition.js';
+import { parseNutritionEntry, scaleNutritionPortion, nutritionNameKey, parseNutritionGoals, goalLimits } from '../lib/nutrition.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 export const NUTRITION_CHAT_ID='nutrition-web-chat';
@@ -8,12 +8,38 @@ export const NUTRITION_PROJECT_ID='nutrition-web-project';
 export const NUTRITION_AI_TOOLS=[
   {type:'function',name:'find_nutrition_dishes',strict:true,description:'Найти сохранённые блюда владельца по названию. Перед записью съеденного проверь, нет ли подходящего сохранённого блюда. Возвращает состав и пищевую ценность эталонной порции.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}},
   {type:'function',name:'propose_nutrition_food',strict:true,description:'Подготовить чипы добавления съеденной еды, не записывать до принятия. entries_json: JSON-массив до 10 объектов с day (YYYY-MM-DD), meal (breakfast/lunch/dinner/snack), name, grams (вес всей порции в граммах), calories,protein,fat,carbs (значения всей порции, не на 100 г; неизвестные null), positions (массив объектов name,grams,calories,protein,fat,carbs или []), savedDishId (реальный ID из поиска или null). При savedDishId и grams сервер сам пересчитает эталон, прочие числа не нужны. Не записывай планы питания как съеденное.',parameters:{type:'object',properties:{entries_json:{type:'string'}},required:['entries_json'],additionalProperties:false}}
+,
+  {type:'function',name:'read_nutrition_goals',strict:true,description:'Прочитать текущие ежедневные ориентиры пользователя по калориям, белкам, жирам, углеводам и воде.',parameters:{type:'object',properties:{},required:[],additionalProperties:false}},
+  {type:'function',name:'propose_nutrition_goals',strict:true,description:'Подготовить предложение изменения ежедневных целей питания. goals_json — JSON-объект только изменяемых полей: calories (ккал), protein,fat,carbs (г), waterMl (мл), положительные целые числа. null только при явной просьбе сбросить цель. Неуказанные поля сохраняются. Сначала прочитай текущие цели. Требуется принятие чипа.',parameters:{type:'object',properties:{goals_json:{type:'string'}},required:['goals_json'],additionalProperties:false}}
 ] as const;
-export const NUTRITION_INSTRUCTION='Для явного запроса записать съеденное, например «съел 250 г овсянки», сначала find_nutrition_dishes, затем propose_nutrition_food. При совпадении блюда используй savedDishId и новый вес: сервер пересчитает пищевую ценность. Иначе рассчитай значения на всю порцию из известных данных; при необходимости используй веб-поиск, если доступен. Не выдумывай точность и источники, обозначай оценку, неизвестное оставляй null. Для составного блюда передавай позиции с весом и КБЖУ каждой; сервер суммирует. Учитывай локальную дату и указанную пользователем дату, при отсутствии приёма пищи выбери разумный или уточни. Если человек просто спрашивает про калории или планирует еду, запись не создавай. Чип — предложение, до принятия ничего не внесено. Не меняй питание без явной просьбы или в отдельном чате без сообщения о съеденной еде. Не давай лечебных рекомендаций, не стимулируй ограничения питания.';
+export const NUTRITION_INSTRUCTION='Для явного запроса записать съеденное, например «съел 250 г овсянки», сначала find_nutrition_dishes, затем propose_nutrition_food. При совпадении блюда используй savedDishId и новый вес: сервер пересчитает пищевую ценность. Иначе рассчитай значения на всю порцию из известных данных; при необходимости используй веб-поиск, если доступен. Не выдумывай точность и источники, обозначай оценку, неизвестное оставляй null. Для составного блюда передавай позиции с весом и КБЖУ каждой; сервер суммирует. Учитывай локальную дату и указанную пользователем дату, при отсутствии приёма пищи выбери разумный или уточни. Если человек просто спрашивает про калории или планирует еду, запись не создавай. Чип — предложение, до принятия ничего не внесено. Не меняй питание без явной просьбы или в отдельном чате без сообщения о съеденной еде. Не давай лечебных рекомендаций, не стимулируй ограничения питания. При фото еды в Рационыче распознай видимые блюда и предложи запись, если пользователь хочет её внести. Вес и скрытые ингредиенты по фото приблизительны; при неразборчивом фото уточни. Если просят только проанализировать фото, ответь текстом. Для установки ежедневных целей вызови read_nutrition_goals, затем propose_nutrition_goals; сохраняй неуказанные поля, воду передавай в мл. Если просят подобрать персональные нормы, а не задают числа сами, уточни возраст, рост, вес, активность и цель, не угадывай их; учитывай возраст до 18 лет и медицинские обстоятельства, не назначай опасные ограничения. Цели повторяются ежедневно, не создают запись съеденной еды и вступают в силу только после подтверждения.';
 export const isNutritionTool=(name:string)=>NUTRITION_AI_TOOLS.some(tool=>tool.name===name);
 export type NutritionPayload=ReturnType<typeof parseNutritionEntry>&{source:'saved'|'estimate'|'manual'};
+type GoalValues=ReturnType<typeof parseNutritionGoals>;
+export type NutritionGoalPayload=GoalValues&{kind:'goals';before:GoalValues;beforeVersion:string|null};
+export type NutritionChangePayload=NutritionPayload|NutritionGoalPayload;
+const goalKeys=Object.keys(goalLimits) as (keyof GoalValues)[];
+const goalValues=(profile:GoalValues|null):GoalValues=>Object.fromEntries(goalKeys.map(key=>[key,profile?.[key]??null])) as GoalValues;
+export async function readNutritionGoals(userId:string){
+ const profile=await prisma.nutritionProfile.findUnique({where:{userId}});
+ return {goals:goalValues(profile),version:profile?.updatedAt.toISOString()??null};
+}
+export function mergeNutritionGoalPatch(before:GoalValues,raw:unknown):GoalValues{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Некорректные цели');
+ const patch=raw as Record<string,unknown>;
+ const keys=Object.keys(patch);
+ if(!keys.length||keys.some(key=>!goalKeys.includes(key as keyof GoalValues)))throw new Error('Укажите только изменяемые цели питания');
+ return parseNutritionGoals({...before,...patch});
+}
+export async function prepareNutritionGoals(userId:string,raw:unknown):Promise<NutritionGoalPayload>{
+ if(typeof raw!=='string'||raw.length>2000)throw new Error('Некорректные цели питания');
+ const {goals,version}=await readNutritionGoals(userId);
+ const after=mergeNutritionGoalPatch(goals,JSON.parse(raw));
+ if(goalKeys.every(k=>goals[k]===after[k]))throw new Error('Цели не изменились');
+ return {kind:'goals',...after,before:goals,beforeVersion:version};
+}
 type ProposalRow={id:string;payload:Prisma.JsonValue;status:string;entryId:string|null;updatedAt:Date};
-export function nutritionProposalView(row:ProposalRow){return {id:row.id,payload:row.payload as unknown as NutritionPayload,status:row.status,entryId:row.entryId,updatedAt:row.updatedAt.toISOString()};}
+export function nutritionProposalView(row:ProposalRow){return {id:row.id,payload:row.payload as unknown as NutritionChangePayload,status:row.status,entryId:row.entryId,updatedAt:row.updatedAt.toISOString()};}
 export type NutritionProposalView=ReturnType<typeof nutritionProposalView>;
 export async function searchNutritionDishes(userId:string,query:unknown){
   if(typeof query!=='string'||query.trim().length>150)throw new Error('Некорректный поиск блюда');
@@ -38,7 +64,7 @@ export async function prepareNutritionFood(userId:string,raw:unknown):Promise<Nu
     return {...data,source:'estimate' as const};
   }));
 }
-export async function saveNutritionProposals(userId:string,items:NutritionPayload[]){
+export async function saveNutritionProposals(userId:string,items:NutritionChangePayload[]){
   if(!items.length)return [];
   const rows=await prisma.$transaction(items.map(payload=>prisma.nutritionAiProposal.create({data:{userId,payload}})));
   return rows.map(nutritionProposalView);
@@ -76,16 +102,41 @@ export async function mutateNutritionProposal(userId:string,id:string,action:'ed
     }
     if(action==='edit'){
       if(!body||typeof body!=='object'||Array.isArray(body))throw new NutritionProposalError('Некорректные данные',400);
-      let payload:NutritionPayload;
-      try{payload={...parseNutritionEntry({...body,kind:'food'}),source:'manual'};}catch(e){throw new NutritionProposalError((e as Error).message,400);}
+      const original=row.payload as unknown as NutritionChangePayload;
+      let payload:NutritionChangePayload;
+      try{if(original.kind==='goals'){const goal=original as NutritionGoalPayload;const values=Object.fromEntries(goalKeys.map(k=>[k,(body as Record<string,unknown>)[k]]));payload={...goal,...parseNutritionGoals(values)};}else payload={...parseNutritionEntry({...body,kind:'food'}),source:'manual'};}catch(e){throw new NutritionProposalError((e as Error).message,400);}
       const changed=await tx.nutritionAiProposal.updateMany({where:{id,userId,status:expected,updatedAt:row.updatedAt},data:{payload}});
       if(!changed.count)throw new NutritionProposalError('Предложение уже изменено');
     }else{
       const status=action==='apply'?'APPLIED':action==='reject'?'REJECTED':'UNDONE';
       const changed=await tx.nutritionAiProposal.updateMany({where:{id,userId,status:expected,updatedAt:row.updatedAt},data:{status}});
       if(!changed.count)throw new NutritionProposalError('Предложение уже изменено');
+      const rawPayload=row.payload as unknown as NutritionChangePayload;
+      if(rawPayload.kind==='goals'&&(action==='apply'||action==='undo')){
+        const payload=rawPayload as NutritionGoalPayload;
+        if(action==='apply'){
+          const values=parseNutritionGoals(payload);
+          if(payload.beforeVersion===null){
+            const created=await tx.nutritionProfile.createMany({data:[{userId,...values}],skipDuplicates:true});
+            if(!created.count)throw new NutritionProposalError('Цели уже изменены. Подготовьте новое предложение.');
+          }else{
+            const updated=await tx.nutritionProfile.updateMany({where:{userId,updatedAt:new Date(payload.beforeVersion)},data:values});
+            if(!updated.count)throw new NutritionProposalError('Цели уже изменены. Подготовьте новое предложение.');
+          }
+          const profile=await tx.nutritionProfile.findUniqueOrThrow({where:{userId}});
+          await tx.nutritionAiProposal.update({where:{id},data:{entryUpdatedAt:profile.updatedAt}});
+        }else{
+          if(!row.entryUpdatedAt)throw new NutritionProposalError('Цели недоступны для отмены');
+          const where={userId,updatedAt:row.entryUpdatedAt};
+          const result=payload.beforeVersion===null
+            ?await tx.nutritionProfile.deleteMany({where})
+            :await tx.nutritionProfile.updateMany({where,data:parseNutritionGoals(payload.before)});
+          if(!result.count)throw new NutritionProposalError('Цели уже изменены вручную');
+        }
+        return tx.nutritionAiProposal.findUniqueOrThrow({where:{id}});
+      }
       if(action==='apply'){
-        const payload=row.payload as unknown as NutritionPayload;
+        const payload=rawPayload as NutritionPayload;
         const data=parseNutritionEntry(payload);
         const entry=await tx.nutritionEntry.create({data:{userId,...data,source:payload.source}});
         await tx.nutritionAiProposal.update({where:{id},data:{entryId:entry.id,entryUpdatedAt:entry.updatedAt}});

@@ -164,3 +164,12 @@ body:has(.nutrition-root) #root{background:transparent!important;min-height:100d
 @media(min-width:1025px){.nu-shell{max-width:1740px;padding-left:clamp(56px,8vw,156px)}.nu-main{padding:24px clamp(96px,8vw,148px) 140px clamp(22px,2.4vw,44px)}}
 @media(max-width:700px){.nu-hero{min-height:190px;padding:19px 16px}.nu-hero-copy{max-width:75%}.nu-hero-art{left:66%;opacity:.65}.nu-daily-grid{grid-template-columns:1fr}.nu-daily-grid .nu-water{flex-direction:row;align-items:center}.nu-daily-grid .nu-water-add{align-self:center}}
 @media(max-width:420px){.nu-hero-art{left:72%;opacity:.4}.nu-hero-copy{max-width:90%}.nu-hero h2{font-size:30px}.nu-eyebrow{display:none}}
+
+/* Same rounded SVG arc geometry as the Planner rating, in nutrition rose. */
+.nutrition-root .nu-ring{position:relative;background:none;display:grid;place-items:center}
+.nutrition-root .nu-ring>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.nutrition-root .nu-ring circle{fill:none;stroke-width:10;stroke-linecap:round}
+.nutrition-root .nu-ring-track{stroke:color-mix(in srgb,var(--nu-pink) 18%,var(--nu-panel2))}
+.nutrition-root .nu-ring-value{stroke:var(--nu-pink);transition:stroke-dasharray .22s}
+.nutrition-root .nu-ring>div{background:transparent;z-index:1}
+body:has(.nutrition-root) .tp-root.tp-floating-layer{background:transparent!important;min-height:0!important}
