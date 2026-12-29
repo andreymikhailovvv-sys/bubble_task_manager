@@ -97,18 +97,29 @@ function MetricDetail({metric,data,day,close,onEntry}:{metric:Measure;data:Snaps
     })}</div>}
     </div></Dialog>;
 }
+type CatalogPage={products:CatalogProduct[];total:number;nextOffset:number|null};
 function CatalogPicker({onChoose,disabled=false}:{onChoose:(product:CatalogProduct)=>void;disabled?:boolean}){
-  const [query,setQuery]=useState(''),[results,setResults]=useState<{query:string;products:CatalogProduct[]}|null>(null),[error,setError]=useState('');
+  const [query,setQuery]=useState(''),[results,setResults]=useState<(CatalogPage&{query:string})|null>(null),[error,setError]=useState(''),[loadingMore,setLoadingMore]=useState(false);
+  const controllerRef=useRef<AbortController|null>(null);
+  const q=query.trim();
   useEffect(()=>{
-    const q=query.trim();setError('');
+    setError('');setLoadingMore(false);
     if(q.length<2||disabled)return;
-    const controller=new AbortController();
-    const timer=window.setTimeout(()=>{void request<{products:CatalogProduct[]}>('/catalog?q='+encodeURIComponent(q),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setResults({query:q,products:data.products});}).catch(()=>{if(!controller.signal.aborted)setError('Каталог временно недоступен. Можно заполнить вручную.');});},250);
-    return()=>{window.clearTimeout(timer);controller.abort();};
-  },[query,disabled]);
-  const q=query.trim(),matches=results?.query===q?results.products:null;
-  return <div className="nu-catalog-picker"><label>Поиск в каталоге продуктов<input type="search" maxLength={150} disabled={disabled} value={query} onChange={e=>{setQuery(e.target.value);setResults(null);}} placeholder="Например, макароны, рис, курица"/></label>
-    {q.length>=2&&!disabled&&(error?<p role="status" className="nu-note">{error}</p>:matches===null?<p role="status" className="nu-note">Ищем в каталоге…</p>:matches.length===0?<p role="status" className="nu-note">Не найдено. Попробуйте другое название или заполните вручную.</p>:<div className="nu-catalog-results" aria-label="Продукты из каталога">{matches.map(product=><button type="button" className="nu-catalog-result" key={product.fdcId} onClick={()=>{onChoose(product);setQuery('');setResults(null);}}><strong>{product.name}</strong>{product.originalName!==product.name&&<small>{product.originalName}</small>}<small>На 100 г: {product.calories===null?'—':fmt(product.calories)} ккал · Б {product.protein===null?'—':fmt(product.protein)} · Ж {product.fat===null?'—':fmt(product.fat)} · У {product.carbs===null?'—':fmt(product.carbs)}</small><small>{product.category?product.category+' · ':''}{product.source}</small></button>)}</div>)}
+    const controller=new AbortController();controllerRef.current=controller;
+    const timer=window.setTimeout(()=>{void request<CatalogPage>('/catalog?q='+encodeURIComponent(q),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setResults({query:q,...data});}).catch(()=>{if(!controller.signal.aborted)setError('Каталог временно недоступен. Можно заполнить вручную.');});},250);
+    return()=>{window.clearTimeout(timer);controller.abort();if(controllerRef.current===controller)controllerRef.current=null;};
+  },[q,disabled]);
+  const matches=results?.query===q?results:null;
+  const more=()=>{
+    if(!matches||matches.nextOffset===null||loadingMore||disabled)return;
+    const controller=controllerRef.current;if(!controller||controller.signal.aborted)return;
+    setLoadingMore(true);setError('');
+    void request<CatalogPage>('/catalog?q='+encodeURIComponent(q)+'&offset='+matches.nextOffset,'GET',undefined,controller.signal).then(page=>{
+      if(!controller.signal.aborted)setResults(old=>old?.query===q?{query:q,total:page.total,nextOffset:page.nextOffset,products:[...old.products,...page.products.filter(p=>!old.products.some(existing=>existing.fdcId===p.fdcId))]}:old);
+    }).catch(()=>{if(!controller.signal.aborted)setError('Не удалось загрузить ещё. Повторите попытку.');}).finally(()=>{if(!controller.signal.aborted)setLoadingMore(false);});
+  };
+  return <div className="nu-catalog-picker"><label>Поиск в каталоге продуктов<input type="search" maxLength={150} disabled={disabled} value={query} onChange={e=>{setQuery(e.target.value);setResults(null);setError('');}} placeholder="Например, макароны, рис, курица"/></label>
+    {q.length>=2&&!disabled&&<>{matches===null?<p role="status" className="nu-note">{error||'Ищем в каталоге…'}</p>:matches.total===0?<p role="status" className="nu-note">Не найдено. Попробуйте другое название или заполните вручную.</p>:<><p role="status" className="nu-note">Найдено: {matches.total.toLocaleString('ru-RU')} · показано {matches.products.length.toLocaleString('ru-RU')}</p><div className="nu-catalog-results" aria-label="Продукты из каталога">{matches.products.map(product=><button type="button" className="nu-catalog-result" title={product.originalName} key={product.fdcId} onClick={()=>{onChoose(product);setQuery('');setResults(null);}}><strong>{product.name}</strong><small>На 100 г: {product.calories===null?'—':fmt(product.calories)} ккал · Б {product.protein===null?'—':fmt(product.protein)} · Ж {product.fat===null?'—':fmt(product.fat)} · У {product.carbs===null?'—':fmt(product.carbs)}</small><small>{product.category?product.category+' · ':''}{product.source}</small></button>)}{matches.nextOffset!==null&&<button type="button" className="nu-secondary nu-catalog-more" disabled={loadingMore} onClick={more}>{loadingMore?'Загружаем…':'Показать ещё'}</button>}</div>{error&&<p role="status" className="nu-note">{error}</p>}</>}</>}
   </div>;
 }
 function EntryEditor({editor,day,goals,dishes,close,saved}:{editor:Editor;day:string;goals:Goals;dishes:Dish[];close:()=>void;saved:()=>void}){

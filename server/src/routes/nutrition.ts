@@ -6,7 +6,7 @@ import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
 import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey } from '../lib/nutrition.js';
 import { nutritionHistory, nutritionProposalsById, mutateNutritionProposal, NutritionProposalError } from '../services/nutrition-ai.service.js';
-import { searchNutritionCatalog,getNutritionCatalogProduct,catalogPortion } from '../services/nutrition-catalog.service.js';
+import { searchNutritionCatalogPage,getNutritionCatalogProduct,catalogPortion } from '../services/nutrition-catalog.service.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 export const nutritionRouter=Router();
@@ -18,7 +18,9 @@ nutritionRouter.use((req,res,next)=>{
 });
 nutritionRouter.get('/catalog',asyncHandler(async(req,res)=>{
   if(typeof req.query.q!=='string'||req.query.q.length>150){res.status(400).json({error:'Некорректный запрос каталога'});return;}
-  res.json({products:await searchNutritionCatalog(req.query.q)});
+  const offset=req.query.offset===undefined?0:typeof req.query.offset==='string'&&/^\d+$/.test(req.query.offset)?Number(req.query.offset):NaN;
+  if(!Number.isSafeInteger(offset)||offset<0||offset>100000){res.status(400).json({error:'Некорректная страница каталога'});return;}
+  res.json(await searchNutritionCatalogPage(req.query.q,offset));
 }));
 nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
   const day=req.query.day;

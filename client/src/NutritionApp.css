@@ -263,3 +263,5 @@ body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root m
 .nu-catalog-result strong{font-size:13px;font-weight:650}.nu-catalog-result small{font-size:11px;color:var(--nu-muted);line-height:1.35}
 .nu-catalog-result:hover{border-color:var(--nu-pink);background:var(--nu-panel);box-shadow:0 2px 6px #0001}
 .nu-catalog-result:focus-visible{outline:2px solid var(--nu-pink);outline-offset:1px}
+
+.nu-catalog-more{width:100%;justify-content:center;min-height:37px}
