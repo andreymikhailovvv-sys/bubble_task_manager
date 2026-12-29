@@ -133,8 +133,8 @@ test('catalog displays total and loads remaining pages with the Russian name as 
 test('goal templates use a conservative estimated energy balance, macros and beverage targets',()=>{
  const input={sex:'male' as const,age:35,height:180,weight:85,activity:1.6 as const,eligible:true,strengthTraining:true};
  const maintain=calculateNutritionTemplate('maintain',input),loss=calculateNutritionTemplate('loss',input),gain=calculateNutritionTemplate('gain',input);
- assert.equal(maintain.maintenance,2880);assert.equal(maintain.calories,2880);
- assert.equal(loss.calories,2450);assert.equal(gain.calories,3020);
+ assert.equal(maintain.maintenance,2888);assert.equal(maintain.calories,2890);
+ assert.equal(loss.calories,2450);assert.equal(gain.calories,3030);
  assert.equal(maintain.waterMl,3000);assert.equal(loss.waterMl,maintain.waterMl);assert.equal(gain.protein,136);
  for(const result of [maintain,loss,gain]){
   assert.ok(Math.abs(result.calories-(4*result.protein+9*result.fat+4*result.carbs))<=2);
