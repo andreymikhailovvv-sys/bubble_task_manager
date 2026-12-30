@@ -187,3 +187,12 @@ test('water proposals render their own reversible card and progress reads are re
  assert.match(tools,/readNutritionProgress\(input\.userId,args\.day\?\?input\.nutritionDay/);
  assert.match(assistant,/nutritionEnabled,nutritionOnly,nutritionDay:input\.nutritionDay/);
 });
+
+test('nutrition diary and calendar use scoped record styling, day rings and compact overflow',()=>{
+ const app=read('../src/NutritionApp.tsx'),css=read('../src/NutritionApp.css'),calendar=read('../src/components/NutritionCalendar.tsx'),ring=read('../src/components/NutritionGoalRing.tsx');
+ assert.match(app,/nu-diary-progress-button/);assert.match(app,/setMetricDetail\(metric\)/);
+ assert.match(app,/nu-entry nu-record-card/);assert.match(app,/nu-saved-row nu-record-card/);
+ assert.match(css,/--nu-record-bg:#fff/);assert.match(css,/--nu-record-bg:linear-gradient/);
+ assert.match(calendar,/MONTH_LIMIT=3/);assert.match(calendar,/rows\.slice\(0,limit\)/);assert.match(calendar,/nu-calendar-modes/);assert.match(calendar,/current\.totals\[day\]/);
+ assert.match(ring,/ratio!==null&&ratio>=1/);assert.match(css,/\.nu-calendar-food\{height:24px/);
+});
