@@ -166,7 +166,7 @@ export async function mutateNutritionProposal(userId:string,id:string,action:'ed
       let payload:NutritionChangePayload;
       try{if(original.kind==='goals'){const goal=original as NutritionGoalPayload;const values=Object.fromEntries(goalKeys.map(k=>[k,(body as Record<string,unknown>)[k]]));payload={...goal,...parseNutritionGoals(values)};}else{
         const food=original as NutritionPayload;
-        payload={...parseNutritionEntry({...body,kind:original.kind==='water'?'water':'food'}),source:'manual',...(food.planned?{planned:true}:{}),...(food.planEntryId?{planEntryId:food.planEntryId}:{})};
+        payload={...parseNutritionEntry({...body,kind:original.kind==='water'?'water':'food'}),source:'manual',...(food.planned?{planned:true}:{}),...(food.planEntryId?{planEntryId:food.planEntryId,day:food.day,mealTime:food.mealTime}:{})};
         if(food.planned){const user=await tx.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true}});nutritionPlannedAt(payload.day,payload.mealTime,user.timeZone);}
       }}catch(e){throw new NutritionProposalError((e as Error).message,400);}
       const changed=await tx.nutritionAiProposal.updateMany({where:{id,userId,status:expected,updatedAt:row.updatedAt},data:{payload}});

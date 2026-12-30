@@ -5,8 +5,8 @@ import {parseNutritionEntry} from '../lib/nutrition.js';
 // Only the website feed: mark native push channels dispatched at creation.
 // One transaction claims the plan and persists both chip and notice. A restart
 // or a competing worker cannot duplicate the reminder.
-export async function dispatchNutritionPlanReminders(now=new Date()){
- const due=await prisma.nutritionEntry.findMany({where:{kind:'food',plannedAt:{lte:now},reminderProposalId:null},orderBy:{plannedAt:'asc'},take:100});
+export async function dispatchNutritionPlanReminders(now=new Date(),userId?:string){
+ const due=await prisma.nutritionEntry.findMany({where:{...(userId?{userId}:{}),kind:'food',plannedAt:{lte:now},reminderProposalId:null},orderBy:{plannedAt:'asc'},take:100});
  for(const row of due){
   const id=randomUUID();
   const created=await prisma.$transaction(async tx=>{

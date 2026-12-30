@@ -720,7 +720,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
             if(preparedNutrition.length+batch.length>10)return {ok:false,code:'TOO_MANY_ENTRIES'};
             preparedNutrition.push(...batch);
             nutritionProposalFailed=false;
-            return {ok:true,status:'prepared',count:batch.length,entries:batch,message:'Предложения подготовлены, требуется подтверждение.'};
+            return {ok:true,status:'prepared',count:batch.length,entries:batch,message:name==='propose_nutrition_plan'?'Планы подготовлены, требуется подтверждение. Это не запись съеденной еды.':'Предложения подготовлены, требуется подтверждение.'};
           }catch(e){
             if(name.startsWith('propose_nutrition_'))nutritionProposalFailed=true;
             const message=e instanceof Error?e.message:'Некорректные данные';

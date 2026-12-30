@@ -373,3 +373,7 @@ body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root m
 .nu-meal-reminders{flex:none;display:grid;gap:8px;margin-bottom:12px;max-height:34dvh;overflow:auto}
 .nu-meal-reminders p{font-size:12px;color:var(--nu-muted);margin:4px 0}
 @media(max-width:700px){.nutrition-root .nu-main[data-section=calendar]{padding-bottom:84px}}
+
+.nu-calendar-grid[data-mode=month]{grid-auto-rows:minmax(142px,1fr)}
+.nu-calendar-cell{min-height:142px}
+.nu-meal-reminders{--tp-panel:var(--nu-panel);--tp-panel2:var(--nu-panel2);--tp-input:var(--nu-input);--tp-muted:var(--nu-muted);--tp-text:var(--nu-text);--tp-border:var(--nu-border);--tp-accent:var(--nu-pink)}

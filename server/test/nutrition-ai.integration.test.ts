@@ -1,8 +1,9 @@
+import {dispatchNutritionPlanReminders} from '../src/services/nutrition-plan-worker.service.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {prisma} from '../src/db/prisma.js';
-import {prepareNutritionFood,saveNutritionProposals,mutateNutritionProposal,nutritionProposalsById,appendNutritionHistory,nutritionHistory,searchNutritionDishes,prepareNutritionGoals,readNutritionGoals,mergeNutritionGoalPatch,prepareNutritionWater,readNutritionProgress} from '../src/services/nutrition-ai.service.js';
+import {prepareNutritionFood,prepareNutritionPlan,saveNutritionProposals,mutateNutritionProposal,nutritionProposalsById,appendNutritionHistory,nutritionHistory,searchNutritionDishes,prepareNutritionGoals,readNutritionGoals,mergeNutritionGoalPatch,prepareNutritionWater,readNutritionProgress} from '../src/services/nutrition-ai.service.js';
 
 test('nutrition AI uses owner-only saved dishes and atomic editable approval with undo',async()=>{
  assert.ok(process.env.DATABASE_URL?.startsWith('postgresql://'),'Requires ephemeral PostgreSQL');
@@ -153,4 +154,34 @@ test('nutrition proposal defaults to selected day and account-local meal time',a
   assert.equal(stored.mealTime,'12:47');assert.equal(stored.day,defaults.day);
   await assert.rejects(()=>prepareNutritionFood(a.id,JSON.stringify([{day:'2026-02-31',mealTime:'12:00',meal:'lunch',name:'Суп'}]),defaults),/дата/);
  }finally{await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
+});
+
+test('planned AI meals remain pending with autoapply, are excluded from actual progress and produce one owner-only manual reminder',async()=>{
+ const suffix=randomUUID();
+ const [a,b]=await Promise.all([prisma.user.create({data:{email:'plan-a-'+suffix+'@example.test',timeZone:'UTC'}}),prisma.user.create({data:{email:'plan-b-'+suffix+'@example.test',timeZone:'UTC'}})]);
+ try{
+  const day='2099-12-29';
+  const batch=await prepareNutritionPlan(a.id,JSON.stringify([{day,mealTime:'12:00',meal:'lunch',name:'Суп',grams:300,calories:200}]));
+  await assert.rejects(()=>prepareNutritionPlan(a.id,JSON.stringify([{day:'2000-01-01',mealTime:'12:00',meal:'lunch',name:'Суп'}])),/прошлом/);
+  const [proposal]=await saveNutritionProposals(a.id,batch,true);
+  assert.equal(proposal.status,'PENDING');
+  const applied=await mutateNutritionProposal(a.id,proposal.id,'apply');
+  assert.equal((await readNutritionProgress(a.id,day)).total.calories,0);
+  const entry=await prisma.nutritionEntry.findUniqueOrThrow({where:{id:applied.entryId!}});
+  assert.equal(entry.plannedAt?.toISOString(),day+'T12:00:00.000Z');
+  await prisma.nutritionEntry.update({where:{id:entry.id},data:{plannedAt:new Date(Date.now()-1000)}});
+  await Promise.all([dispatchNutritionPlanReminders(new Date(),a.id),dispatchNutritionPlanReminders(new Date(),a.id)]);
+  const notices=await prisma.systemNotification.findMany({where:{userId:a.id,eventKey:{startsWith:'nutrition-meal:'}}});
+  assert.equal(notices.length,1);assert.ok(notices[0].pushDispatchedAt);assert.ok(notices[0].iosPushDispatchedAt);
+  const chip=notices[0].eventKey.slice('nutrition-meal:'.length);
+  assert.equal((await nutritionProposalsById(b.id,[chip])).size,0);
+  await assert.rejects(()=>mutateNutritionProposal(b.id,chip,'apply'),/не найдено/);
+  assert.equal((await readNutritionProgress(a.id,day)).total.calories,0);
+  const confirmed=await mutateNutritionProposal(a.id,chip,'apply');
+  assert.equal(confirmed.entryId,entry.id);
+  assert.equal(await prisma.nutritionEntry.count({where:{userId:a.id}}),1);
+  assert.equal((await readNutritionProgress(a.id,day)).total.calories,200);
+  await dispatchNutritionPlanReminders(new Date(),a.id);
+  assert.equal(await prisma.systemNotification.count({where:{userId:a.id,eventKey:{startsWith:'nutrition-meal:'}}}),1);
+ }finally{await prisma.user.deleteMany({where:{id:{in:[a.id,b.id]}}});await prisma.$disconnect();}
 });

@@ -201,8 +201,10 @@ function GoalTemplateForm({template,back,apply}:{template:NutritionTemplate;back
 function EntryEditor({editor,day,timeZone,goals,dishes,close,saved}:{editor:Editor;day:string;timeZone:string;goals:Goals;dishes:Dish[];close:()=>void;saved:()=>void}){
   const entry=editor.entry;
   const planned=!!(editor.planned||entry?.plannedAt);
-  const [foodDay,setFoodDay]=useState(entry?.day??editor.day??day);
-  const [mealTime,setMealTime]=useState(entry?.mealTime??editor.mealTime??calendarLocalValue(new Date(Date.now()+(planned?3600000:0)).toISOString(),timeZone).slice(11));
+  const defaultLocal=calendarLocalValue(new Date(Date.now()+(planned?3600000:0)).toISOString(),timeZone);
+  const selectedDay=entry?.day??editor.day??day;
+  const [foodDay,setFoodDay]=useState(planned&&!entry&&!editor.mealTime&&selectedDay===today(timeZone)&&defaultLocal.slice(0,10)>selectedDay?defaultLocal.slice(0,10):selectedDay);
+  const [mealTime,setMealTime]=useState(entry?.mealTime??editor.mealTime??defaultLocal.slice(11));
   const [template,setTemplate]=useState<NutritionTemplate|null>(null);
   const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(['name','meal','grams',...measures].map(key=>{
     const value=editor.kind==='goals'?goals[key as Measure]:entry?.[key as keyof Entry]??editor.dish?.[key as keyof Dish];
@@ -336,7 +338,7 @@ export default function NutritionApp(){
         {error&&<div className="nu-error nu-card" role="alert">{error} <button type="button" className="nu-secondary" onClick={reload}>Повторить</button></div>}
         {section!=='calendar'&&!data&&!error&&<p className="nu-loading" role="status">Загружаем дневник…</p>}
         <NutritionMealReminders key={user.id} revision={revision} onApplied={reload}/>
-        {section==='calendar'&&<NutritionCalendar currentDay={currentDay} revision={revision} onOpen={entry=>setEditor({kind:'food',entry})} onAdd={(selectedDay,selectedTime,planned)=>setEditor({kind:'food',day:selectedDay,mealTime:selectedTime,planned})} load={loadCalendar}/>}
+        {section==='calendar'&&<NutritionCalendar currentDay={currentDay} currentTime={calendarLocalValue(new Date().toISOString(),user.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone).slice(11)} revision={revision} onOpen={entry=>setEditor({kind:'food',entry})} onAdd={(selectedDay,selectedTime,planned)=>setEditor({kind:'food',day:selectedDay,mealTime:selectedTime,planned})} load={loadCalendar}/>}
         {data&&<>
           {section==='overview'&&<div className="nu-overview">
             <div className="nu-daily-grid"><section className="nu-card nu-energy nu-metric-interactive" {...metricCard('calories')}><div className="nu-metric-title"><Flame size={22}/>Калории за день</div><div className="nu-big">{fmt(data.total.calories)} <small>ккал{data.goals.calories?' / '+fmt(data.goals.calories):''}</small></div><p>{data.missing.calories>0?'Не все калории указаны':data.goals.calories?data.total.calories>data.goals.calories?'Выше ориентира на '+fmt(data.total.calories-data.goals.calories)+' ккал':'До ориентира '+fmt(data.goals.calories-data.total.calories)+' ккал':'Цель не установлена'}</p><button className="nu-goal-link" type="button" onClick={()=>open('goals')}><Settings2 size={15}/>{data.goals.calories?'Изменить цель':'Указать цель'}</button><div className="nu-ring" role="img" aria-label={percent===null?'Цель не установлена':percent+'% от цели'}><svg viewBox="0 0 120 120" aria-hidden="true"><circle className="nu-ring-track" cx="60" cy="60" r="51"/>{percent!==null&&percent>0&&<circle className="nu-ring-value" cx="60" cy="60" r="51" pathLength="100" strokeDasharray={Math.min(100,percent)+' 100'} strokeLinecap="round" transform="rotate(-90 60 60)"/>}</svg><div><strong>{percent==null?'—':percent+'%'}</strong><small>от цели</small></div></div></section>

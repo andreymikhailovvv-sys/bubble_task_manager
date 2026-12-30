@@ -5,14 +5,14 @@ import {calendarDays,calendarMove,type CalendarMode} from '../lib/testPageCalend
 import type {Entry} from '../NutritionApp';
 import {NutritionGoalRing} from './NutritionGoalRing';
 export type NutritionCalendarData={entries:Entry[];goals:{calories:number|null;waterMl:number|null};totals:Record<string,{calories:number;waterMl:number}>};
-type Props={currentDay:string;revision:number;onOpen:(entry:Entry)=>void;onAdd:(day:string,time?:string,planned?:boolean)=>void;load:(start:string,end:string,signal:AbortSignal)=>Promise<NutritionCalendarData>};
+type Props={currentDay:string;currentTime:string;revision:number;onOpen:(entry:Entry)=>void;onAdd:(day:string,time?:string,planned?:boolean)=>void;load:(start:string,end:string,signal:AbortSignal)=>Promise<NutritionCalendarData>};
 const label=(day:string,options:Intl.DateTimeFormatOptions)=>new Date(day+'T12:00:00Z').toLocaleDateString('ru-RU',{...options,timeZone:'UTC'});
 const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 const mealNames={breakfast:'Завтрак',lunch:'Обед',dinner:'Ужин',snack:'Перекус'};
 const MONTH_LIMIT=3;
 const fmt=(n:number)=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
 function moreRecords(count:number){const last=count%10,lastTwo=count%100;return 'Ещё '+count+' '+(last===1&&lastTwo!==11?'запись':last>=2&&last<=4&&!(lastTwo>=12&&lastTwo<=14)?'записи':'записей');}
-export function NutritionCalendar({currentDay,revision,onOpen,onAdd,load}:Props){
+export function NutritionCalendar({currentDay,currentTime,revision,onOpen,onAdd,load}:Props){
  const [mode,setMode]=useState<CalendarMode>('month'),[anchor,setAnchor]=useState(currentDay);
  const [menu,setMenu]=useState<{day:string;time?:string;x:number;y:number}|null>(null);
  const menuRef=useRef<HTMLDivElement>(null);
@@ -36,5 +36,5 @@ export function NutritionCalendar({currentDay,revision,onOpen,onAdd,load}:Props)
  <div className="nu-calendar-weekday">Время</div>{days.map(d=><div className="nu-calendar-weekday" key={d}>{dayButton(d)}</div>)}
  <div className="nu-calendar-hour">Без времени</div>{days.map(d=><div className="nu-calendar-slot" key={'untimed:'+d}>{showCards((byDay.get(d)??[]).filter(e=>!e.mealTime),d,mode==='day'?Infinity:MONTH_LIMIT)}</div>)}
  {slots.flatMap(time=>[<div className="nu-calendar-hour" key={time}>{time}</div>,...days.map(d=><div className="nu-calendar-slot" key={d+time}>{showCards((byDay.get(d)??[]).filter(e=>bucket(e)===time),d,mode==='day'?Infinity:MONTH_LIMIT)}<button type="button" className="nu-calendar-add-slot" aria-label={'Добавить еду '+d+' '+time} onClick={e=>showMenu(d,time,e.currentTarget)}>+</button></div>)])}</>}
- </div></div>{menu&&createPortal(<div ref={menuRef} className="nu-calendar-add-menu" data-theme={document.body.dataset.theme} style={{left:menu.x,top:menu.y}}><button type="button" onClick={()=>{onAdd(menu.day,menu.time,false);setMenu(null);}}>Добавить еду</button><button type="button" disabled={menu.day<currentDay} onClick={()=>{onAdd(menu.day,menu.time,true);setMenu(null);}}>Запланировать еду</button></div>,document.body)}</section>;
+ </div></div>{menu&&createPortal(<div ref={menuRef} className="nu-calendar-add-menu" data-theme={document.body.dataset.theme} style={{left:menu.x,top:menu.y}}><button type="button" onClick={()=>{onAdd(menu.day,menu.time,false);setMenu(null);}}>Добавить еду</button><button type="button" disabled={menu.day<currentDay||(menu.day===currentDay&&!!menu.time&&menu.time<=currentTime)} onClick={()=>{onAdd(menu.day,menu.time,true);setMenu(null);}}>Запланировать еду</button></div>,document.body)}</section>;
 }
