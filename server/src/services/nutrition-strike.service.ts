@@ -9,7 +9,7 @@ export async function recordNutritionStrike(tx:Prisma.TransactionClient,userId:s
  if(day!==strikeDateKey(now,user.timeZone||'UTC'))return;
  const [profile,entries]=await Promise.all([
   tx.nutritionProfile.findUnique({where:{userId},select:{calories:true}}),
-  tx.nutritionEntry.findMany({where:{userId,day,kind:'food'},select:{kind:true,calories:true,protein:true,fat:true,carbs:true,waterMl:true}})
+  tx.nutritionEntry.findMany({where:{userId,day,kind:'food',plannedAt:null},select:{kind:true,calories:true,protein:true,fat:true,carbs:true,waterMl:true}})
  ]);
  const {total,missing}=summarizeNutrition(entries);
  if(!profile?.calories||missing.calories||roundNutrition(total.calories)<profile.calories)return;

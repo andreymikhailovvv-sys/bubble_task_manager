@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals} from '../src/lib/nutrition.js';
+import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals,nutritionPlannedAt} from '../src/lib/nutrition.js';
 test('valid calendar dates, including leap day',()=>{
   assert.equal(isNutritionDay('2028-02-29'),true);assert.equal(isNutritionDay('2026-02-29'),false);assert.equal(isNutritionDay('2026-12-32'),false);
 });
@@ -80,4 +80,15 @@ test('calendar totals include water, preserve local day separation and skip unkn
  const water=parseNutritionEntry({day:'2026-12-29',kind:'water',waterMl:250});
  const b=parseNutritionEntry({day:'2026-12-30',kind:'water',waterMl:1000});
  assert.deepEqual(nutritionCalendarTotals([a,water,b,{...a,calories:null}]),{'2026-12-29':{calories:130,waterMl:250},'2026-12-30':{calories:0,waterMl:1000}});
+});
+
+test('planned meals validate account time zone and never enter actual nutrition totals',()=>{
+ const now=new Date('2026-12-30T15:00:00Z');
+ assert.equal(nutritionPlannedAt('2026-12-30','18:00','Europe/Warsaw',now).toISOString(),'2026-12-30T17:00:00.000Z');
+ assert.throws(()=>nutritionPlannedAt('2026-12-30','15:00','Europe/Warsaw',now),/прошлом/);
+ assert.throws(()=>nutritionPlannedAt('2027-03-28','02:30','Europe/Warsaw',now),/перевода часов/);
+ const meal=parseNutritionEntry({day:'2026-12-30',kind:'food',meal:'dinner',name:'Суп',calories:250});
+ const planned={...meal,plannedAt:new Date('2026-12-30T17:00:00Z')};
+ assert.equal(summarizeNutrition([planned,meal]).total.calories,250);
+ assert.deepEqual(nutritionCalendarTotals([planned,meal]),{'2026-12-30':{calories:250,waterMl:0}});
 });

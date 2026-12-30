@@ -2512,9 +2512,12 @@ model NutritionEntry {
   waterMl Int?
   positions Json?
   source String @default("manual")
+  plannedAt DateTime?
+  reminderProposalId String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([userId, day, createdAt])
+  @@index([plannedAt, reminderProposalId])
 }
 
 model NutritionDish {
