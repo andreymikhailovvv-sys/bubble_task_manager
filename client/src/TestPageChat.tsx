@@ -1,3 +1,4 @@
+import {NutritionMealReminder,mealReminderId} from './components/NutritionMealReminder';
 import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Check, ChevronDown, CircleHelp, Copy, Loader2, MessageCircle, Paperclip, Plus, Send, Sparkles, X } from 'lucide-react';
@@ -324,7 +325,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
     return messages.findIndex((message,index)=>index>anchorIndex&&message.role==='assistant'&&message.content===streamTurn.answer);
   },[messages,streamTurn,anchorIndex]);
   const showStream=busy&&!!streamText&&!!streamTurn&&finalStreamIndex<0;
-  const renderNotice=(item:SystemNotice)=><button type="button" className="tp-chat-system-notice" key={'notice:'+item.id}
+  const renderNotice=(item:SystemNotice)=>mealReminderId(item.eventKey)?<div className="tp-chat-system-notice" key={'notice:'+item.id}><span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{item.content}</strong><NutritionMealReminder eventKey={item.eventKey} onApplied={onDataChanged}/></div>:<button type="button" className="tp-chat-system-notice" key={'notice:'+item.id}
     onClick={()=>onOpenNotification?.(item)} title="Открыть уведомление">
     <span className="tp-notice-label">⚙️ Системное уведомление</span><strong>{item.content}</strong>
     <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
