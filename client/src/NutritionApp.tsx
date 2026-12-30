@@ -1,3 +1,4 @@
+import { signalNutritionFoodRecorded } from './lib/nutritionMascotEvents';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
 import { Utensils, LayoutDashboard, BookOpen, Settings2, Menu, X, Plus, ChevronLeft, ChevronRight, Flame, Droplets, Beef, Nut, Wheat, Coffee, Sun, Moon, Apple, Pencil, Trash2, Sparkles, Coins, Star, Leaf, Dumbbell, Scale, CalendarDays } from 'lucide-react';
 import ModuleRail from './components/ModuleRail';
@@ -249,11 +250,12 @@ function EntryEditor({editor,day,timeZone,goals,dishes,close,saved}:{editor:Edit
       else{
         const body=editor.kind==='water'?{day,kind:'water',waterMl:number('waterMl')}:{day:foodDay,mealTime,kind:'food',planned,name:values.name,meal:values.meal,grams:number('grams'),...Object.fromEntries(foodKeys.map(key=>[key,number(key)])),catalogFdcId:positions.length?undefined:reference?.catalogFdcId,positions:positions.map(p=>({...fromDraft(p),catalogFdcId:p.catalog?.catalogFdcId})),remember:remember&&(positions.length>0||Number(values.grams)>0)};
         await request(editor.saveDishOnly?'/dishes':entry?'/entries/'+entry.id:'/entries',entry?'PUT':'POST',body);
+        if(editor.kind==='food'&&!planned&&!entry&&!editor.saveDishOnly)signalNutritionFoodRecorded();
       }
       saved();
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сохранить');}finally{setBusy(false);}
   }
-  async function confirmPlan(){if(!entry||busy)return;setBusy(true);setError('');try{await request('/entries/'+entry.id+'/confirm','POST',{});saved();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось подтвердить');}finally{setBusy(false);}}
+  async function confirmPlan(){if(!entry||busy)return;setBusy(true);setError('');try{await request('/entries/'+entry.id+'/confirm','POST',{});signalNutritionFoodRecorded();saved();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось подтвердить');}finally{setBusy(false);}}
   async function remove(){if(!entry||busy||!window.confirm('Удалить эту запись из дневника питания?'))return;setBusy(true);setError('');try{await request('/entries/'+entry.id,'DELETE');saved();}catch(cause){setError(cause instanceof Error?cause.message:'Не удалось удалить');}finally{setBusy(false);}}
   const field=(key:string,label:string,max:number,step='1',min='0',required=false)=><label key={key}>{label}<input type="number" inputMode="decimal" min={min} max={max} step={step} required={required} value={values[key]||''} onChange={e=>update(key,e.target.value)} placeholder="Не указано"/></label>;
   if(template&&editor.kind==='goals')return <Dialog title={nutritionTemplateInfo[template].name} close={()=>setTemplate(null)}><GoalTemplateForm key={template} template={template} back={()=>setTemplate(null)} apply={next=>{setValues(old=>({...old,...Object.fromEntries(measures.map(key=>[key,String(next[key])]))}));setTemplate(null);}}/></Dialog>;

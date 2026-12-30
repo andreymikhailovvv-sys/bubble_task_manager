@@ -1,9 +1,10 @@
+import { NUTRITION_FOOD_RECORDED_EVENT } from '../lib/nutritionMascotEvents';
 import {useCentralNoticeBusy} from '../lib/centralNoticeState';
 import { EconomicMoneyGesture, FINANCIAL_MASCOT_EVENT, FINANCIAL_CHAT_MASCOT_EVENT, type FinancialMascotMode } from './EconomicMoneyGesture';
 import { PLANIK_SEND_EVENT, PlanikSendGesture, type PlanikSendMode } from './PlanikSendGesture';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import './PlanikMascot.css';
-import { nutritionSkinId, hasNutritionArrival, NutritionOutfit, NutritionFaceDetails, NutritionHover, NutritionArrival } from './NutritionMascotSkins';
+import { nutritionSkinId, hasNutritionArrival, NutritionOutfit, NutritionFaceDetails, NutritionHover, NutritionArrival, NutritionSanjiDream, NutritionSanjiServing } from './NutritionMascotSkins';
 import { CalendarDays, Check, CheckCircle2, ListChecks } from 'lucide-react';
 import type { RatingCelebration } from '../hooks/useRatingCelebration';
 import type { CompletionProgress } from '../lib/completionStatistics';
@@ -18,7 +19,7 @@ import { RefinedSkin, Mitten, NorthernHover, WizardHover, WizardCards } from './
 import { ShirtOutfit, ShirtArm, ZoomerPhone, BankerMoney } from './ShirtMascotSkins';
 import { AdventureOutfit, AdventureArm, AdventureIdle, AdventureHover, PirateMap, SpaceSignal, NinjaNotebook, type AdventureSkin } from './AdventureMascotSkins';
 
-export type PlanikMode = 'idle' | 'hover' | 'thinking' | 'typing' | 'searching' | 'painting' | 'celebrating' | 'clearing' | 'showcase' | 'income' | 'expense' | PlanikSendMode;
+export type PlanikMode = 'idle' | 'hover' | 'thinking' | 'typing' | 'searching' | 'painting' | 'celebrating' | 'clearing' | 'showcase' | 'meal-recorded' | 'income' | 'expense' | PlanikSendMode;
 
 // Fixed particle paths avoid creating random values or timers on every render.
 const POPPER_CONFETTI = Array.from({ length: 24 }, (_, index) => ({
@@ -172,6 +173,14 @@ export const PlanikMascot = memo(function PlanikMascot({
   const [clearingCount, setClearingCount] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const priorCelebration = useRef(celebrationKey);
+  const [mealGesture,setMealGesture]=useState(0);
+  useEffect(()=>{
+    if(nutritionSkin!=='nutrition-sanji'||previewMode||showcase){setMealGesture(0);return;}
+    let timer:number|undefined,sequence=0;
+    const serve=()=>{window.clearTimeout(timer);setMealGesture(++sequence);timer=window.setTimeout(()=>setMealGesture(0),2600);};
+    window.addEventListener(NUTRITION_FOOD_RECORDED_EVENT,serve);
+    return()=>{window.removeEventListener(NUTRITION_FOOD_RECORDED_EVENT,serve);window.clearTimeout(timer);};
+  },[nutritionSkin,previewMode,showcase]);
   const leftEye = useRef<SVGGElement>(null);
   const rightEye = useRef<SVGGElement>(null);
 
@@ -214,7 +223,8 @@ export const PlanikMascot = memo(function PlanikMascot({
   const showCompletion = variant === 'planner' && !previewMode && !centralBusy && !!(completion||rating);
   const mode: PlanikMode = previewMode ?? financeMode ?? (baseVariant==='planner' && swap==='economic' ? 'idle' : showCompletion ? 'celebrating' : sendGesture ? sendGesture.mode : clearingCount !== null ? 'clearing'
     : celebrating&&!centralBusy ? 'celebrating'
-    : busy ? (isPainting ? 'painting' : isSearching ? 'searching' : isThinking ? 'thinking' : 'typing')
+    : mealGesture>0&&nutritionSkin==='nutrition-sanji'&&!centralBusy ? 'meal-recorded'
+    : busy ? (isPainting ? 'painting' : nutritionSkin==='nutrition-sanji'&&isThinking ? 'thinking' : isSearching ? 'searching' : isThinking ? 'thinking' : 'typing')
     : showcase && skinId !== 'classic' ? 'showcase'
     : hovered ? 'hover' : 'idle');
   const badgeNumber = previewMode === 'clearing' ? 3 : clearingCount ?? count;
@@ -240,6 +250,7 @@ export const PlanikMascot = memo(function PlanikMascot({
     if (mode === 'thinking' && ninja) gaze(0, 9);
     else if (mode === 'thinking' && pirate) gaze(0, 8);
     else if (mode === 'thinking' && space) gaze(7, -8);
+    else if (mode === 'thinking' && nutritionSkin==='nutrition-sanji') gaze(6,-6);
     else if (mode === 'thinking') gaze(-2, 4);
     else if (mode === 'searching') gaze(-9, 5);
     else if (mode === 'typing') gaze(0, 7);
@@ -254,7 +265,7 @@ export const PlanikMascot = memo(function PlanikMascot({
     else if (mode === 'clearing') gaze(-5, 1);
     else if (mode === 'idle' && zoomer) gaze(0, 7);
     else if (mode !== 'hover' || previewMode) gaze(0, 0);
-  }, [mode, gaze, zoomer, previewMode, pirate, space, ninja, showCompletion]);
+  }, [mode, gaze, zoomer, previewMode, pirate, space, ninja, showCompletion,nutritionSkin]);
 
   // Follow the cursor anywhere in the working area, including empty space
   // and modal surfaces. Only the eyes move while idle; the reaching-hands
@@ -446,7 +457,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g>
         </g>}
 
-        {king && mode==='thinking' ? null : wizard && mode === 'thinking' ? <WizardCards/> : pirate && mode==='thinking' ? <PirateMap suffix={gradientSuffix}/> : space && mode==='thinking' ? <SpaceSignal suffix={gradientSuffix}/> : ninja && mode==='thinking' ? <NinjaNotebook/> : <g className="planik-thinking">
+        {(king||nutritionSkin==='nutrition-sanji') && mode==='thinking' ? null : wizard && mode === 'thinking' ? <WizardCards/> : pirate && mode==='thinking' ? <PirateMap suffix={gradientSuffix}/> : space && mode==='thinking' ? <SpaceSignal suffix={gradientSuffix}/> : ninja && mode==='thinking' ? <NinjaNotebook/> : <g className="planik-thinking">
           <g className="planik-scratch-arm">
             {rewardPolo ? <RewardPoloArm variant={variant} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth={18}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth="18"/> : adventure ? <AdventureArm skin={adventure} d="M301 188Q327 185 330 163Q335 140 309 118" strokeWidth="18"/> : <path d="M301 188Q327 185 330 163Q335 140 309 118" fill="none" stroke="#7274b4" strokeWidth="18" strokeLinecap="round" />}
             {north ? <Mitten x={309} y={118} dx={-26} dy={-22} right suffix={gradientSuffix}/> : <><circle cx="306" cy="116" r="10" fill="#a8a3ed" />
@@ -584,6 +595,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           <circle cx={isScarfSkin(skinId) ? 254 : 265} cy={isScarfSkin(skinId) ? 233 : 83} r="10" fill="#aaa6f0"/>
           <path d={isScarfSkin(skinId) ? 'M252 226l-6 2M251 233l-8 2' : 'M262 75l-4-7M270 76l1-8'} fill="none" stroke="#c4c0f4" strokeWidth="3.5" strokeLinecap="round"/>
         </g>}
+        {nutritionSkin==='nutrition-sanji'&&mode==='meal-recorded'&&<NutritionSanjiServing key={mealGesture||'preview'}/>}
         {nutritionSkin&&mode==='hover' ? (arriving?null:<NutritionHover skin={nutritionSkin} suffix={gradientSuffix}/>) : rewardGlasses&&mode==='hover' ? <RewardGlassesHover variant={variant} polo={rewardPolo}/> : cinema && mode==='hover' ? <AchievementCinemaHover skin={cinema} suffix={gradientSuffix}/> : king && mode==='hover' ? null : north && mode === 'hover' ? <NorthernHover suffix={gradientSuffix}/> : wizard && mode === 'hover' ? <WizardHover suffix={gradientSuffix}/> : adventure && mode==='hover' ? <AdventureHover skin={adventure}/> : banker && mode==='hover' ? null : <g className="planik-hover">
           <g className="planik-hover-left"><g>
             {rewardPolo ? <RewardPoloArm variant={variant} d="M129 194Q141 219 170 224" strokeWidth={17}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M129 194Q141 219 170 224" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M129 194Q141 219 170 224" strokeWidth="17"/> : <path d="M129 194Q141 219 170 224" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
@@ -595,6 +607,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g></g>
         </g>}
         </g>
+      {nutritionSkin==='nutrition-sanji'&&mode==='thinking'&&!arriving&&<NutritionSanjiDream suffix={gradientSuffix}/>}
       {nutritionSkin&&hasNutritionArrival(nutritionSkin)&&arriving&&<NutritionArrival skin={nutritionSkin} suffix={gradientSuffix}/>}
       {fileHover&&<g className="planik-file-briefcase" aria-hidden="true" pointerEvents="none"><path d="M174 248 L183 210 L247 210 L256 248" fill="#b9afff" stroke="#514785" strokeWidth="5"/><rect x="161" y="246" width="108" height="52" rx="9" fill="#56528c" stroke="#b9afff" strokeWidth="4"/><path d="M202 269h26M215 256v26" stroke="#fff" strokeWidth="5" strokeLinecap="round"/></g>}
       </svg>

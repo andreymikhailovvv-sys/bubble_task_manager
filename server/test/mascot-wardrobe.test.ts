@@ -368,3 +368,25 @@ test('nutrition polish keeps entrances independent from hover and fits all three
  assert.match(layout,/width:min\(740px,calc\(100vw - 28px\)\)/);
  assert.match(layout,/\.wardrobe-mascot-switch\{flex-direction:column\}/);
 });
+
+test('Sanji daydream and serving gesture use only the nutrition skin and successful food writes',()=>{
+ const art=read('../../client/src/components/NutritionMascotSkins.tsx');
+ const css=read('../../client/src/components/NutritionMascotSkins.css');
+ const rig=read('../../client/src/components/PlanikMascot.tsx');
+ const modal=read('../../client/src/components/MascotWardrobe.tsx');
+ const app=read('../../client/src/NutritionApp.tsx');
+ const proposal=read('../../client/src/components/NutritionProposalCard.tsx');
+ const chat=read('../../client/src/TestPageChat.tsx');
+ const events=read('../../client/src/lib/nutritionMascotEvents.ts');
+ assert.match(art,/nutrition-sanji-brow[\s\S]*?stroke="#151419"/);
+ assert.match(art,/export function NutritionSanjiDream/);assert.match(art,/nutrition-nami-mini/);
+ assert.match(art,/export function NutritionSanjiServing/);assert.match(css,/animation:nutrition-sanji-serve/);
+ assert.match(rig,/nutritionSkin==='nutrition-sanji'&&mode==='thinking'&&!arriving&&<NutritionSanjiDream/);
+ assert.match(rig,/nutritionSkin==='nutrition-sanji'&&mode==='meal-recorded'&&<NutritionSanjiServing/);
+ assert.match(modal,/selected==='nutrition-sanji'\?\['meal-recorded' as const\]/);
+ assert.match(app,/if\(editor.kind==='food'&&!planned&&!entry&&!editor.saveDishOnly\)signalNutritionFoodRecorded/);
+ assert.match(app,/\/confirm','POST',\{\}\);signalNutritionFoodRecorded/);
+ assert.match(proposal,/action==='apply'&&item.status==='PENDING'&&isAppliedNutritionFood\(next\)/);
+ assert.match(chat,/answer.nutritionProposals\?\.some\(isAppliedNutritionFood\)/);
+ assert.match(events,/proposal.status==='APPLIED'/);assert.match(events,/p.kind==='water'\|\|p.kind==='goals'/);assert.match(events,/p.planned===true/);
+});
