@@ -6,7 +6,7 @@ body[data-theme="light"] .mascot-wardrobe-trigger,.tp-light .mascot-wardrobe-tri
 .mascot-wardrobe-trigger:hover{border-color:#83d8d3}
 .mascot-wardrobe-trigger:focus-visible{outline:2px solid #73cac8;outline-offset:2px}
 @media(hover:none){.mascot-wardrobe-trigger{opacity:1;pointer-events:auto;transform:translate(-50%,0)}}
-.mascot-wardrobe-dialog{--wd-bg:#1d2131;--wd-stage:#171b29;--wd-line:#373e50;--wd-text:#f0f2f8;--wd-muted:#a0acc4;--wd-hover:#272d40;--wd-selected:#2b3949;--wd-accent:#78d7cf;--wd-ink:#133a3b;position:fixed;inset:0;margin:auto;width:min(640px,calc(100vw - 28px));height:auto;max-height:calc(100dvh - 34px);padding:0;border:1px solid var(--wd-line);border-radius:24px;background:var(--wd-bg);color:var(--wd-text);box-shadow:0 28px 100px #070a145e;overflow:hidden;font-family:inherit}
+.mascot-wardrobe-dialog{--wd-bg:#1d2131;--wd-stage:#171b29;--wd-line:#373e50;--wd-text:#f0f2f8;--wd-muted:#a0acc4;--wd-hover:#272d40;--wd-selected:#2b3949;--wd-accent:#78d7cf;--wd-ink:#133a3b;position:fixed;inset:0;margin:auto;width:min(740px,calc(100vw - 28px));height:auto;max-height:calc(100dvh - 34px);padding:0;border:1px solid var(--wd-line);border-radius:24px;background:var(--wd-bg);color:var(--wd-text);box-shadow:0 28px 100px #070a145e;overflow:hidden;font-family:inherit}
 .mascot-wardrobe-dialog[data-theme=light]{--wd-bg:#fff;--wd-stage:#f2f5fa;--wd-line:#dce2ec;--wd-text:#24334e;--wd-muted:#697992;--wd-hover:#f2f4f9;--wd-selected:#e5f3f2;--wd-accent:#288c8a;--wd-ink:#fff}
 .mascot-wardrobe-dialog::backdrop{background:rgba(12,15,26,.53);backdrop-filter:blur(5px)}
 .mascot-wardrobe-shell{display:flex;flex-direction:column;height:auto;max-height:calc(100dvh - 36px);min-height:0}
@@ -16,7 +16,7 @@ body[data-theme="light"] .mascot-wardrobe-trigger,.tp-light .mascot-wardrobe-tri
 .mascot-wardrobe-header p,.mascot-wardrobe-details p,.mascot-wardrobe-actions p{font-size:12px;color:var(--wd-muted);line-height:1.55;margin:0}
 .mascot-wardrobe-close{flex:none;border:0;background:transparent;color:var(--wd-accent);padding:4px;cursor:pointer;border-radius:8px}
 .mascot-wardrobe-close:hover{background:var(--wd-hover)}
-.mascot-wardrobe-content{flex:0 1 auto;min-height:0;display:grid;grid-template-columns:minmax(144px,32%) minmax(0,1fr);overflow:hidden}
+.mascot-wardrobe-content{flex:0 1 auto;min-height:0;display:grid;grid-template-columns:minmax(238px,36%) minmax(0,1fr);overflow:hidden}
 .mascot-wardrobe-list-wrap{position:relative;min-width:0;min-height:0;border-right:1px solid var(--wd-line)}
 .mascot-wardrobe-list-fade{position:absolute;bottom:0;left:0;right:0;height:30px;pointer-events:none;background:linear-gradient(transparent,var(--wd-bg));backdrop-filter:blur(2px);mask-image:linear-gradient(transparent,#000);opacity:0;transition:opacity .18s}
 .mascot-wardrobe-list-wrap[data-more-below="true"] .mascot-wardrobe-list-fade{opacity:1}
@@ -100,3 +100,9 @@ body:has(.mascot-wardrobe-dialog[open]) .mascot-wardrobe-trigger{opacity:0;point
 @media(max-width:470px){.wardrobe-accessory-option{grid-template-columns:1fr;gap:4px}.wardrobe-accessory-option .reward-accessory-thumbnail{width:100%;height:44px}}
 
 .mascot-wardrobe-character.phase-entering[data-arrival-outfit^="nutrition-"]{animation:none}
+
+/* Three module names fit on desktop; compact screens stack the switches. */
+.wardrobe-mascot-switch{flex:none}
+.wardrobe-mascot-switch button{min-width:0;white-space:nowrap;line-height:1.2;padding-inline:5px}
+@media(max-width:700px){.mascot-wardrobe-content{grid-template-columns:minmax(216px,37%) minmax(0,1fr)}}
+@media(max-width:600px){.mascot-wardrobe-content{grid-template-columns:minmax(112px,34%) minmax(0,1fr)}.wardrobe-mascot-switch{flex-direction:column}.wardrobe-mascot-switch button{flex:none;width:100%;padding-block:7px}.mascot-wardrobe-module-switch.wardrobe-section-switch{flex-wrap:wrap}.wardrobe-section-switch button{min-width:max-content}}

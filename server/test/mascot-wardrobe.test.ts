@@ -346,3 +346,25 @@ test('nutrition wardrobe has independent selections and enforces tiers and comin
  assert.equal(wardrobeState(base,now).selected.planner,'wizard');
  assert.equal(wardrobeState(base,now).selected.economic,'king');
 });
+
+test('nutrition polish keeps entrances independent from hover and fits all three wardrobe switches',()=>{
+ const art=read('../../client/src/components/NutritionMascotSkins.tsx');
+ const css=read('../../client/src/components/NutritionMascotSkins.css');
+ const rig=read('../../client/src/components/PlanikMascot.tsx');
+ const modal=read('../../client/src/components/MascotWardrobe.tsx');
+ const layout=read('../../client/src/components/MascotWardrobe.css');
+ const arrival=art.slice(art.indexOf('export function NutritionArrival'));
+ assert.match(art,/nutrition-chef-jacket/);
+ assert.doesNotMatch(art,/M176 140L202 145|M179 187Q189 205/);
+ assert.match(rig,/nutritionSkin!=='nutrition-bob'&&<rect className="planik-faceplate"/);
+ assert.match(rig,/nutritionSkin==='nutrition-chef' \|\|/);
+ assert.match(modal,/hasNutritionArrival\(displayed\)&&<button/);
+ assert.doesNotMatch(arrival,/nutrition-cloche|nutrition-kick|nutrition-lapel|nutrition-panda-stance|<Dumpling/);
+ assert.match(arrival,/nutrition-arrival-flame/);
+ assert.match(css,/animation:nutrition-ring-flicker/);
+ assert.match(arrival,/nutrition-dragon-scroll/);
+ assert.match(arrival,/nutrition-scroll-spark/);
+ assert.match(art,/nutrition-stick-a/);
+ assert.match(layout,/width:min\(740px,calc\(100vw - 28px\)\)/);
+ assert.match(layout,/\.wardrobe-mascot-switch\{flex-direction:column\}/);
+});

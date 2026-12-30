@@ -4,6 +4,7 @@ import ModuleRail from './components/ModuleRail';
 import { ModuleSwitcher } from './components/PlannerNavigation';
 import { SubscriptionWeeklyRing } from './components/SubscriptionLimitPanel';
 import { PlanikMascot } from './components/PlanikMascot';
+import { hasNutritionArrival } from './components/NutritionMascotSkins';
 import { useMascotWardrobe, MascotWardrobeTrigger, MascotWardrobeDialog } from './components/MascotWardrobe';
 import { PlanikReplySpeech } from './components/PlanikReplySpeech';
 import { TestPageChat } from './TestPageChat';
@@ -347,7 +348,7 @@ export default function NutritionApp(){
     </div>
     {createPortal(<div data-theme={theme} className={'tp-root tp-workspace tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
       <TestPageChat key={user.id+':nutrition'} nutritionDay={day} historyOwnerId={user.id} visible={assistant} theme={theme} guest={Boolean(user.isGuest)} onRegister={()=>{window.location.assign(plannerModuleHref);}} activeSubscription={!!user.subscriptionLimit} tasks={[]} spheres={[]} onOpenTask={()=>{}} onActivityChange={setActivity} onClose={()=>setAssistant(false)} onDataChanged={()=>{reload();refreshLimit();}}/>
-      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><PlanikReplySpeech simple active={activity.busy} text={activity.reply??''} chatVisible={assistant}/><button type="button" className="tp-mascot" aria-label="Открыть чат с Рационычем" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId={nutritionSkin} busy={activity.busy} progress={activity.progress} arrivalKey={nutritionSkin==='classic'?0:1}/></button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
+      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><PlanikReplySpeech simple active={activity.busy} text={activity.reply??''} chatVisible={assistant}/><button type="button" className="tp-mascot" aria-label="Открыть чат с Рационычем" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId={nutritionSkin} busy={activity.busy} progress={activity.progress} arrivalKey={hasNutritionArrival(nutritionSkin)?1:0}/></button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}
     {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="nutrition" theme={theme}/>}
     {metricDetail&&data&&!editor&&<MetricDetail metric={metricDetail} data={data} day={day} close={()=>setMetricDetail(null)} onEntry={entry=>open(entry.kind,entry)}/>}

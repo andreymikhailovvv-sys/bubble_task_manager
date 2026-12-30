@@ -39,16 +39,6 @@
 @keyframes nutrition-click{0%,35%,65%,100%{opacity:0}48%,55%{opacity:1}}
 .planik-mascot[data-arriving=true][data-skin^=nutrition-] .planik-svg{animation:none!important}
 .planik-mascot[data-arriving=true][data-skin^=nutrition-] .planik-character-rig{transform-box:view-box;transform-origin:215px 250px}
-.planik-mascot[data-arriving=true][data-skin=nutrition-chef] .planik-character-rig{animation:nutrition-chef-reveal 1.8s both}
-.planik-mascot[data-arriving=true][data-skin=nutrition-chef] .nutrition-chef-hat{animation:nutrition-hat-drop 1.8s both}
-.nutrition-cloche{animation:nutrition-cloche 1.8s both}
-.nutrition-cloche-steam{animation:nutrition-cloche-steam 1.8s both}
-.nutrition-crossed{animation:nutrition-crossed 1.8s both}
-@keyframes nutrition-chef-reveal{0%,22%{opacity:0}35%,100%{opacity:1}}
-@keyframes nutrition-cloche{0%{transform:translateY(50px);opacity:0}15%,27%{transform:none;opacity:1}57%,100%{transform:translateY(-190px);opacity:0}}
-@keyframes nutrition-cloche-steam{0%,25%,100%{opacity:0;transform:none}42%{opacity:.8}65%{opacity:0;transform:translateY(-100px)}}
-@keyframes nutrition-crossed{0%,25%,100%{opacity:0}40%,79%{opacity:1}}
-@keyframes nutrition-hat-drop{0%,58%{opacity:0;transform:translateY(-100px)}62%{opacity:1;transform:translateY(-100px)}80%{opacity:1;transform:translateY(5px)}90%,100%{opacity:1;transform:none}}
 .planik-mascot[data-arriving=true][data-skin=nutrition-bob] .planik-character-rig{animation:nutrition-bob-reveal 1.6s both}
 .nutrition-bubble-main{transform-box:view-box;transform-origin:215px 165px;animation:nutrition-bubble-main 1.6s both}
 .nutrition-bubble{animation:nutrition-bubble 1.6s both}
@@ -59,20 +49,24 @@
 @keyframes nutrition-spatula-arrive{0%,48%{opacity:0;transform:translateY(-90px)}65%,85%{opacity:1;transform:none}100%{opacity:0;transform:none}}
 .planik-mascot[data-arriving=true][data-skin=nutrition-sanji] .planik-character-rig{animation:nutrition-sanji-reveal 1.9s both}
 .nutrition-fire-ring{transform-box:view-box;transform-origin:215px 257px;animation:nutrition-fire-ring 1.9s both}
-.nutrition-kick{transform-box:view-box;transform-origin:238px 233px;animation:nutrition-kick 1.9s both}
-.nutrition-lapel{animation:nutrition-lapel 1.9s both}
-@keyframes nutrition-sanji-reveal{0%,12%{opacity:0;transform:scale(.7) rotate(-16deg)}40%{opacity:1;transform:none}55%{transform:rotate(-8deg) translateX(-8px)}75%,100%{transform:none;opacity:1}}
-@keyframes nutrition-fire-ring{0%{opacity:0;transform:scale(.2)}25%,50%{opacity:1;transform:scale(1)}78%,100%{opacity:0;transform:scale(1.18)}}
-@keyframes nutrition-kick{0%,33%{opacity:0;transform:rotate(50deg)}44%{opacity:1;transform:rotate(30deg)}55%,61%{opacity:1;transform:none}73%,100%{opacity:0;transform:rotate(50deg)}}
-@keyframes nutrition-lapel{0%,70%,100%{opacity:0}80%,91%{opacity:1}}
+@keyframes nutrition-sanji-reveal{0%,18%{opacity:0;transform:translateY(25px) scale(.92)}52%,100%{opacity:1;transform:none}}
+@keyframes nutrition-fire-ring{0%{opacity:0;transform:scale(.45)}22%,58%{opacity:1;transform:scale(1)}90%,100%{opacity:0;transform:scale(1.12)}}
 .planik-mascot[data-arriving=true][data-skin=nutrition-panda] .planik-character-rig{animation:nutrition-panda-reveal 2s both}
 .nutrition-dragon-scroll{transform-box:view-box;transform-origin:215px 165px;animation:nutrition-scroll 2s both}
 .nutrition-gold-flash{animation:nutrition-gold-flash 2s both}
-.nutrition-panda-stance{animation:nutrition-stance 2s both}
-.nutrition-catch{animation:nutrition-catch 2s both}
-@keyframes nutrition-panda-reveal{0%,22%{opacity:0;transform:translateY(14px)}48%,100%{opacity:1;transform:none}}
+@keyframes nutrition-panda-reveal{0%,27%{opacity:0;transform:scale(.92)}57%,100%{opacity:1;transform:none}}
 @keyframes nutrition-scroll{0%{transform:scaleY(.12);opacity:0}16%,29%{transform:none;opacity:1}48%,100%{transform:translateY(-85px) scale(.8);opacity:0}}
 @keyframes nutrition-gold-flash{0%,25%,100%{opacity:0}35%{opacity:.9}52%{opacity:0}}
-@keyframes nutrition-stance{0%,40%,100%{opacity:0}53%,91%{opacity:1}}
-@keyframes nutrition-catch{0%,54%{opacity:0;transform:translateY(-95px)}60%{opacity:1;transform:translateY(-95px)}78%,100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.planik-mascot[data-skin^=nutrition-] .planik-character-rig,.planik-mascot[data-skin^=nutrition-] .nutrition-outfit *,.nutrition-hover *{animation:none!important;transform:none}.nutrition-arrival,.nutrition-click-rays{display:none}}
+
+/* Entrance-only effects. Each flame flickers independently inside the fading ring. */
+.nutrition-arrival-flame{transform-box:fill-box;transform-origin:center bottom;animation:nutrition-ring-flicker .42s ease-in-out infinite alternate}
+.nutrition-fire-core{animation:nutrition-ring-pulse .48s ease-in-out infinite alternate}
+.nutrition-fire-ember{animation:nutrition-ember-rise 1.05s ease-out infinite}
+@keyframes nutrition-ring-flicker{0%{transform:scale(.85,.65) skewX(-9deg);opacity:.85}100%{transform:scale(1.08,1.22) skewX(8deg);opacity:1}}
+@keyframes nutrition-ring-pulse{from{stroke-opacity:.55}to{stroke-opacity:1}}
+@keyframes nutrition-ember-rise{0%{opacity:0;transform:translateY(0)}25%{opacity:1}100%{opacity:0;transform:translate(8px,-78px)}}
+.nutrition-scroll-aura{transform-box:view-box;transform-origin:215px 165px;animation:nutrition-aura-reveal 2s both}
+.nutrition-scroll-spark{animation:nutrition-scroll-spark 1.4s .15s both}
+@keyframes nutrition-aura-reveal{0%,24%{opacity:0;transform:scale(.65)}43%{opacity:.9}85%,100%{opacity:0;transform:scale(1.15)}}
+@keyframes nutrition-scroll-spark{0%,15%{opacity:0;transform:scale(.3)}45%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:scale(.6)}}
