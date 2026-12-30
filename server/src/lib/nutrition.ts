@@ -50,7 +50,7 @@ export function scaleNutritionPortion(reference: Omit<NutritionPosition,'name'>&
 export function parseNutritionEntry(body:Record<string,unknown>) {
   if(!isNutritionDay(body.day)) throw new Error('Некорректная дата');
   const day=body.day;
-  if(body.kind==='water') return {day,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
+  if(body.kind==='water') return {day,mealTime:null,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
   if(body.kind!=='food'||!meals.some(m=>m===body.meal)||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>150) throw new Error('Укажите название и приём пищи');
   const optional=(key:string,max:number,min=0)=>body[key]===null||body[key]===undefined ? null : numeric(body[key],max,min);
   const positions=parseNutritionPositions(body.positions);
@@ -58,10 +58,11 @@ export function parseNutritionEntry(body:Record<string,unknown>) {
   for(const [key,max] of Object.entries({grams:20000,calories:20000,protein:2000,fat:2000,carbs:3000}))if(values[key as keyof typeof values]!==null)numeric(values[key as keyof typeof values],max);
   return {day,mealTime:parseNutritionMealTime(body.mealTime),kind:'food',meal:body.meal as string,name:body.name.trim(),...values,positions,waterMl:null};
 }
-export function summarizeNutrition(entries: Array<{calories:number|null;protein:number|null;fat:number|null;carbs:number|null;waterMl:number|null;kind:string}>) {
+export function summarizeNutrition(entries: Array<{calories:number|null;protein:number|null;fat:number|null;carbs:number|null;waterMl:number|null;kind:string;plannedAt?:Date|string|null}>) {
   const total={calories:0,protein:0,fat:0,carbs:0,waterMl:0};
   const missing={calories:0,protein:0,fat:0,carbs:0};
   for(const entry of entries){
+    if(entry.plannedAt)continue;
     if(entry.kind==='water'){total.waterMl+=entry.waterMl??0;continue;}
     for(const key of ['calories','protein','fat','carbs'] as const){if(entry[key]===null)missing[key]++;else total[key]+=entry[key]!;}
   }
@@ -80,12 +81,31 @@ export function nutritionRememberedPositions(data:ReturnType<typeof parseNutriti
  return [...groups.values()].map(rows=>({name:rows[0].name,...sumNutritionPositions(rows),positions:[]}));
 }
 /** Aggregate food and drinking water for each local diary day independently. */
-export function nutritionCalendarTotals(entries:Array<{day:string;kind:string;calories:number|null;waterMl:number|null}>){
+export function nutritionCalendarTotals(entries:Array<{day:string;kind:string;calories:number|null;waterMl:number|null;plannedAt?:Date|string|null}>){
  const totals:Record<string,{calories:number;waterMl:number}>={};
  for(const entry of entries){
+  if(entry.plannedAt)continue;
   const total=totals[entry.day]??(totals[entry.day]={calories:0,waterMl:0});
   if(entry.kind==='water')total.waterMl+=entry.waterMl??0;
   else if(entry.kind==='food')total.calories+=entry.calories??0;
  }
  return totals;
+}
+
+/** Convert an explicitly selected civil time to an instant in the account's zone.
+ * Reject missing/nonexistent times (DST gaps); for an overlap choose the first future occurrence.
+ */
+export function nutritionPlannedAt(day:unknown,time:unknown,zone:string|null|undefined,now=new Date()):Date{
+ if(!isNutritionDay(day)||typeof time!=='string'||!parseNutritionMealTime(time))throw new Error('Укажите дату и время приёма пищи');
+ let formatter:Intl.DateTimeFormat;
+ const options:Intl.DateTimeFormatOptions={year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
+ try{formatter=new Intl.DateTimeFormat('en-CA',{...options,timeZone:zone||'UTC'});}catch{formatter=new Intl.DateTimeFormat('en-CA',{...options,timeZone:'UTC'});}
+ const local=(at:number)=>{const parts=formatter.formatToParts(new Date(at));const get=(type:string)=>parts.find(p=>p.type===type)?.value;return get('year')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute');};
+ const wanted=day+'T'+time, wall=Date.parse(wanted+':00Z');
+ const offsets=new Set([-86400000,0,86400000].map(delta=>{const sample=wall+delta;return Date.parse(local(sample)+':00Z')-sample;}));
+ const matches=[...offsets].map(offset=>wall-offset).filter(at=>local(at)===wanted).sort((a,b)=>a-b);
+ if(!matches.length)throw new Error('Такого местного времени нет из-за перевода часов');
+ const future=matches.find(at=>at>now.getTime());
+ if(future===undefined)throw new Error('Нельзя запланировать еду в прошлом');
+ return new Date(future);
 }

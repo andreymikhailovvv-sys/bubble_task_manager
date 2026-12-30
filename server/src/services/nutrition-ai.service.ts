@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
-import { parseNutritionEntry, scaleNutritionPortion, nutritionNameKey, parseNutritionGoals, goalLimits, isNutritionDay, summarizeNutrition, roundNutrition, nutritionLocalTime } from '../lib/nutrition.js';
+import { parseNutritionEntry, scaleNutritionPortion, nutritionNameKey, parseNutritionGoals, goalLimits, isNutritionDay, summarizeNutrition, roundNutrition, nutritionLocalTime, nutritionPlannedAt } from '../lib/nutrition.js';
 import { getNutritionCatalogProduct,catalogPortion } from './nutrition-catalog.service.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
@@ -12,15 +12,16 @@ export const NUTRITION_AI_TOOLS=[
   {type:'function',name:'find_nutrition_catalog_batch',strict:true,description:'Поиск нескольких продуктов одним вызовом. Передай отдельные короткие названия продуктов (до 10); результаты сгруппированы по запросу, КБЖУ на 100 г.',parameters:{type:'object',properties:{queries:{type:'array',items:{type:'string'}}},required:['queries'],additionalProperties:false}},
   {type:'function',name:'propose_nutrition_food',strict:true,description:'Подготовить чипы добавления съеденной еды, не записывать до принятия. entries_json: JSON-массив до 10 объектов с day (YYYY-MM-DD или null для выбранного дня), mealTime (HH:MM или null для текущего локального времени), meal (breakfast/lunch/dinner/snack), name, grams (вес всей порции в граммах), calories,protein,fat,carbs (значения всей порции, не на 100 г; неизвестные null), positions (массив объектов name,grams,calories,protein,fat,carbs или []), savedDishId (реальный ID из поиска или null). При savedDishId и grams сервер сам пересчитает эталон, прочие числа не нужны. Для продукта из find_nutrition_catalog передай catalogFdcId (числовой fdcId) и grams; сервер рассчитает КБЖУ. В составном блюде можно передавать catalogFdcId и grams для отдельных positions. Не записывай планы питания как съеденное.',parameters:{type:'object',properties:{entries_json:{type:'string'}},required:['entries_json'],additionalProperties:false}}
 ,
+  {type:'function',name:'propose_nutrition_plan',strict:true,description:'Запланировать будущие приёмы пищи (1–10 за запрос), не записывая их как съеденные. entries_json: тот же массив, что propose_nutrition_food, но обязательны явные будущие day YYYY-MM-DD и mealTime HH:MM в локальной зоне, meal, name или savedDishId/catalogFdcId, вес и состав. При планировании по цели сначала read_nutrition_goals; учитывай предпочтения, не назначай опасные ограничения. План вступает в силу после подтверждения чипа. Время наступит — придёт отдельный чип для ручной записи факта.',parameters:{type:'object',properties:{entries_json:{type:'string'}},required:['entries_json'],additionalProperties:false}},
   {type:'function',name:'propose_nutrition_water',strict:true,description:'Подготовить запись фактически выпитой воды в дневник. entries_json: JSON-массив от 1 до 10 объектов с day (YYYY-MM-DD) и waterMl (объём в миллилитрах, целое положительное число). 1 л = 1000 мл. Если объём неизвестен, уточни; не путай воду с дневной целью и не записывай планы. Требуется принятие чипа либо включённое пользователем автоприменение.',parameters:{type:'object',properties:{entries_json:{type:'string'}},required:['entries_json'],additionalProperties:false}},
   {type:'function',name:'read_nutrition_progress',strict:true,description:'Прочитать фактически записанные калории, БЖУ и воду, цели, проценты выполнения, остатки и неполные данные за конкретный день пользователя. day: YYYY-MM-DD либо null для выбранного дня дневника. Вызывай перед ответом о выполнении целей, съеденном, выпитом или оставшихся калориях; только чтение, не создаёт запись.',parameters:{type:'object',properties:{day:{type:['string','null']}},required:['day'],additionalProperties:false}},
   {type:'function',name:'read_nutrition_goals',strict:true,description:'Прочитать текущие ежедневные ориентиры пользователя по калориям, белкам, жирам, углеводам и воде.',parameters:{type:'object',properties:{},required:[],additionalProperties:false}},
   {type:'function',name:'propose_nutrition_goals',strict:true,description:'Подготовить предложение изменения ежедневных целей питания. goals_json — JSON-объект только изменяемых полей: calories (ккал), protein,fat,carbs (г), waterMl (мл), положительные целые числа. null только при явной просьбе сбросить цель. Неуказанные поля сохраняются. Сначала прочитай текущие цели. Требуется принятие чипа.',parameters:{type:'object',properties:{goals_json:{type:'string'}},required:['goals_json'],additionalProperties:false}}
 ] as const;
-export const NUTRITION_INSTRUCTION='Для явного запроса записать съеденное, например «съел 250 г овсянки», сначала find_nutrition_dishes, затем propose_nutrition_food. При совпадении блюда используй savedDishId и новый вес: сервер пересчитает пищевую ценность. Если сохранённого блюда нет, используй find_nutrition_catalog по названию; для нескольких продуктов используй find_nutrition_catalog_batch одним вызовом, при необходимости на английском. Не расходуй все раунды на поиск: оставь вызов на propose_nutrition_food и исправление ошибок. Затем выбери подходящую форму приготовления; передай catalogFdcId и вес, сервер сам пересчитает. При неоднозначном совпадении уточни, не подменяй сухой продукт готовым. Если подходящего продукта нет, рассчитай значения на всю порцию из известных данных; при необходимости используй веб-поиск, если доступен. Не выдумывай точность и источники, обозначай оценку, неизвестное оставляй null. Для составного блюда передавай позиции с весом и КБЖУ каждой; сервер суммирует. Учитывай локальную дату и указанную пользователем дату; для указанного времени передавай mealTime в формате HH:MM, иначе сервер подставит текущее локальное время, при отсутствии приёма пищи выбери разумный или уточни. Если человек просто спрашивает про калории или планирует еду, запись не создавай. Чип — предложение, до принятия ничего не внесено. Не меняй питание без явной просьбы или в отдельном чате без сообщения о съеденной еде. Не давай лечебных рекомендаций, не стимулируй ограничения питания. При фото еды в Рационыче распознай видимые блюда и предложи запись, если пользователь хочет её внести. Вес и скрытые ингредиенты по фото приблизительны; при неразборчивом фото уточни. Если просят только проанализировать фото, ответь текстом. Для записи фактически выпитой воды (например «выпил пол-литра воды», «запиши 300 мл воды») вызови propose_nutrition_water: переведи известный объём в мл, не угадывай размер стакана, не записывай будущие планы. Не записывай воду как еду с нулевым КБЖУ и не меняй цель по воде вместо записи. В Рационыче для вопросов о фактическом питании, прогрессе, остатке или превышении цели сначала read_nutrition_progress за нужный день; при «сегодня» укажи сегодняшнюю локальную дату, без явной даты используй выбранный день. Используй реальные итоги и цели; при неизвестных КБЖУ явно поясняй неполноту, при отсутствующей цели не выдумывай процент или остаток. Непринятые предложения не входят в фактические итоги. Для установки ежедневных целей вызови read_nutrition_goals, затем propose_nutrition_goals; сохраняй неуказанные поля, воду передавай в мл. Если просят подобрать персональные нормы, а не задают числа сами, уточни возраст, рост, вес, активность и цель, не угадывай их; учитывай возраст до 18 лет и медицинские обстоятельства, не назначай опасные ограничения. Цели повторяются ежедневно, не создают запись съеденной еды и вступают в силу только после подтверждения.';
+export const NUTRITION_INSTRUCTION='Для явного запроса записать съеденное, например «съел 250 г овсянки», сначала find_nutrition_dishes, затем propose_nutrition_food. При совпадении блюда используй savedDishId и новый вес: сервер пересчитает пищевую ценность. Если сохранённого блюда нет, используй find_nutrition_catalog по названию; для нескольких продуктов используй find_nutrition_catalog_batch одним вызовом, при необходимости на английском. Не расходуй все раунды на поиск: оставь вызов на propose_nutrition_food и исправление ошибок. Затем выбери подходящую форму приготовления; передай catalogFdcId и вес, сервер сам пересчитает. При неоднозначном совпадении уточни, не подменяй сухой продукт готовым. Если подходящего продукта нет, рассчитай значения на всю порцию из известных данных; при необходимости используй веб-поиск, если доступен. Не выдумывай точность и источники, обозначай оценку, неизвестное оставляй null. Для составного блюда передавай позиции с весом и КБЖУ каждой; сервер суммирует. Учитывай локальную дату и указанную пользователем дату; для указанного времени передавай mealTime в формате HH:MM, иначе сервер подставит текущее локальное время, при отсутствии приёма пищи выбери разумный или уточни. Если человек просто спрашивает про калории или просит только идеи, запись не создавай. Если явно просит запланировать приём пищи или расписание питания по цели, вызови propose_nutrition_plan (для цели сначала read_nutrition_goals), передай будущие дату и время каждого приёма в локальной зоне; не используй propose_nutrition_food для плана. При неуказанном времени предложи разумное будущее время. План не входит в фактические итоги; после наступления времени отдельный чип подтверждается вручную. Не создавай планы без просьбы пользователя. Чип — предложение, до принятия ничего не внесено. Не меняй питание без явной просьбы или в отдельном чате без сообщения о съеденной еде. Не давай лечебных рекомендаций, не стимулируй ограничения питания. При фото еды в Рационыче распознай видимые блюда и предложи запись, если пользователь хочет её внести. Вес и скрытые ингредиенты по фото приблизительны; при неразборчивом фото уточни. Если просят только проанализировать фото, ответь текстом. Для записи фактически выпитой воды (например «выпил пол-литра воды», «запиши 300 мл воды») вызови propose_nutrition_water: переведи известный объём в мл, не угадывай размер стакана, не записывай будущие планы. Не записывай воду как еду с нулевым КБЖУ и не меняй цель по воде вместо записи. В Рационыче для вопросов о фактическом питании, прогрессе, остатке или превышении цели сначала read_nutrition_progress за нужный день; при «сегодня» укажи сегодняшнюю локальную дату, без явной даты используй выбранный день. Используй реальные итоги и цели; при неизвестных КБЖУ явно поясняй неполноту, при отсутствующей цели не выдумывай процент или остаток. Непринятые предложения не входят в фактические итоги. Для установки ежедневных целей вызови read_nutrition_goals, затем propose_nutrition_goals; сохраняй неуказанные поля, воду передавай в мл. Если просят подобрать персональные нормы, а не задают числа сами, уточни возраст, рост, вес, активность и цель, не угадывай их; учитывай возраст до 18 лет и медицинские обстоятельства, не назначай опасные ограничения. Цели повторяются ежедневно, не создают запись съеденной еды и вступают в силу только после подтверждения.';
 export const isNutritionTool=(name:string)=>NUTRITION_AI_TOOLS.some(tool=>tool.name===name);
 import {recordNutritionStrike} from './nutrition-strike.service.js';
-export type NutritionPayload=ReturnType<typeof parseNutritionEntry>&{source:'saved'|'estimate'|'manual'|'catalog'};
+export type NutritionPayload=ReturnType<typeof parseNutritionEntry>&{source:'saved'|'estimate'|'manual'|'catalog';planned?:boolean;planEntryId?:string};
 type GoalValues=ReturnType<typeof parseNutritionGoals>;
 export type NutritionGoalPayload=GoalValues&{kind:'goals';before:GoalValues;beforeVersion:string|null};
 export type NutritionChangePayload=NutritionPayload|NutritionGoalPayload;
@@ -34,7 +35,7 @@ export async function readNutritionProgress(userId:string,day:unknown){
  if(!isNutritionDay(day))throw new Error('Некорректная дата дневника');
  const [profile,entries]=await prisma.$transaction([
   prisma.nutritionProfile.findUnique({where:{userId},select:{calories:true,protein:true,fat:true,carbs:true,waterMl:true}}),
-  prisma.nutritionEntry.findMany({where:{userId,day},select:{kind:true,calories:true,protein:true,fat:true,carbs:true,waterMl:true}})
+  prisma.nutritionEntry.findMany({where:{userId,day,plannedAt:null},select:{kind:true,calories:true,protein:true,fat:true,carbs:true,waterMl:true}})
  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
  const goals=goalValues(profile);
  const {total,missing}=summarizeNutrition(entries);
@@ -108,12 +109,21 @@ export async function prepareNutritionFood(userId:string,raw:unknown,defaults?:{
     return {...data,source:'estimate' as const};
   }));
 }
+export async function prepareNutritionPlan(userId:string,raw:unknown,defaults?:{day:string;now:Date}):Promise<NutritionPayload[]>{
+ if(typeof raw!=='string'||raw.length>45000)throw new Error('Некорректный план');
+ const rows:unknown=JSON.parse(raw);
+ if(!Array.isArray(rows)||!rows.length||rows.length>10)throw new Error('От 1 до 10 планов за запрос');
+ const user=await prisma.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true}});
+ for(const row of rows){if(!row||typeof row!=='object')throw new Error('Некорректный план');nutritionPlannedAt(row.day,row.mealTime,user.timeZone,defaults?.now);}
+ return (await prepareNutritionFood(userId,raw,defaults)).map(payload=>({...payload,planned:true}));
+}
 export async function saveNutritionProposals(userId:string,items:NutritionChangePayload[],autoApply=false){
   if(!items.length)return [];
   const rows=await prisma.$transaction(items.map(payload=>prisma.nutritionAiProposal.create({data:{userId,payload}})));
   if(!autoApply)return rows.map(nutritionProposalView);
   const result:NutritionProposalView[]=[];
   for(const row of rows){
+    if((row.payload as unknown as NutritionPayload).planned||(row.payload as unknown as NutritionPayload).planEntryId){result.push(nutritionProposalView(row));continue;}
     try{result.push(await mutateNutritionProposal(userId,row.id,'apply'));}
     catch(e){console.warn('[Nutrition AI] autoapply failed',{proposalId:row.id,errorType:e instanceof Error?e.name:'unknown'});result.push(nutritionProposalView(row));}
   }
@@ -154,7 +164,13 @@ export async function mutateNutritionProposal(userId:string,id:string,action:'ed
       if(!body||typeof body!=='object'||Array.isArray(body))throw new NutritionProposalError('Некорректные данные',400);
       const original=row.payload as unknown as NutritionChangePayload;
       let payload:NutritionChangePayload;
-      try{if(original.kind==='goals'){const goal=original as NutritionGoalPayload;const values=Object.fromEntries(goalKeys.map(k=>[k,(body as Record<string,unknown>)[k]]));payload={...goal,...parseNutritionGoals(values)};}else payload={...parseNutritionEntry({...body,kind:original.kind==='water'?'water':'food'}),source:'manual'};}catch(e){throw new NutritionProposalError((e as Error).message,400);}
+      try{if(original.kind==='goals'){const goal=original as NutritionGoalPayload;const values=Object.fromEntries(goalKeys.map(k=>[k,(body as Record<string,unknown>)[k]]));payload={...goal,...parseNutritionGoals(values)};}else{
+        const food=original as NutritionPayload;
+        const parsed=parseNutritionEntry({...body,...(food.planEntryId?{day:food.day,mealTime:food.mealTime}:{}),kind:food.kind==='water'?'water':'food'});
+        const edited:NutritionPayload={...parsed,source:'manual',...(food.planned?{planned:true}:{}),...(food.planEntryId?{planEntryId:food.planEntryId}:{})};
+        if(food.planned){const user=await tx.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true}});nutritionPlannedAt(edited.day,edited.mealTime,user.timeZone);}
+        payload=edited;
+      }}catch(e){throw new NutritionProposalError((e as Error).message,400);}
       const changed=await tx.nutritionAiProposal.updateMany({where:{id,userId,status:expected,updatedAt:row.updatedAt},data:{payload}});
       if(!changed.count)throw new NutritionProposalError('Предложение уже изменено');
     }else{
@@ -188,8 +204,20 @@ export async function mutateNutritionProposal(userId:string,id:string,action:'ed
       if(action==='apply'){
         const payload=rawPayload as NutritionPayload;
         const data=parseNutritionEntry(payload);
-        const entry=await tx.nutritionEntry.create({data:{userId,...data,source:payload.source}});
-         if(data.kind==='food')await recordNutritionStrike(tx,userId,data.day);
+        let plannedAt:Date|null=null;
+        if(payload.planned){const user=await tx.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true}});try{plannedAt=nutritionPlannedAt(data.day,data.mealTime,user.timeZone);}catch(e){throw new NutritionProposalError((e as Error).message,400);}}
+        if(payload.planEntryId){
+          const original=await tx.nutritionEntry.findFirst({where:{id:payload.planEntryId,userId,reminderProposalId:id,plannedAt:{lte:new Date()}}});
+          if(!original)throw new NutritionProposalError('План уже изменён, подтверждён или удалён');
+          const updated=await tx.nutritionEntry.updateMany({where:{id:original.id,userId,plannedAt:original.plannedAt,updatedAt:original.updatedAt},data:{...data,source:payload.source,plannedAt:null}});
+          if(!updated.count)throw new NutritionProposalError('План изменился');
+          const entry=await tx.nutritionEntry.findUniqueOrThrow({where:{id:original.id}});
+          await recordNutritionStrike(tx,userId,entry.day);
+          await tx.nutritionAiProposal.update({where:{id},data:{entryId:entry.id,entryUpdatedAt:entry.updatedAt}});
+          return tx.nutritionAiProposal.findUniqueOrThrow({where:{id}});
+        }
+        const entry=await tx.nutritionEntry.create({data:{userId,...data,source:payload.source,plannedAt}});
+         if(data.kind==='food'&&!plannedAt)await recordNutritionStrike(tx,userId,data.day);
         await tx.nutritionAiProposal.update({where:{id},data:{entryId:entry.id,entryUpdatedAt:entry.updatedAt}});
       }
       if(action==='undo'){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals} from '../src/lib/nutrition.js';
+import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals,nutritionPlannedAt} from '../src/lib/nutrition.js';
 test('valid calendar dates, including leap day',()=>{
   assert.equal(isNutritionDay('2028-02-29'),true);assert.equal(isNutritionDay('2026-02-29'),false);assert.equal(isNutritionDay('2026-12-32'),false);
 });
@@ -8,6 +8,7 @@ test('manual portion values are preserved and unknown is not zero',()=>{
   const entry=parseNutritionEntry({day:'2026-12-28',kind:'food',name:' Тост ',meal:'breakfast',grams:60,calories:150,protein:5.1,fat:0});
   assert.equal(entry.name,'Тост');assert.equal(entry.carbs,null);
   const water=parseNutritionEntry({day:'2026-12-28',kind:'water',waterMl:250});
+  assert.equal(water.mealTime,null);assert.equal(parseNutritionEntry({day:'2026-12-28',kind:'water',waterMl:250,mealTime:'12:00'}).mealTime,null);
   const result=summarizeNutrition([entry,water]);
   assert.deepEqual(result.total,{calories:150,protein:5.1,fat:0,carbs:0,waterMl:250});assert.equal(result.missing.carbs,1);assert.equal(result.missing.fat,0);
 });
@@ -80,4 +81,15 @@ test('calendar totals include water, preserve local day separation and skip unkn
  const water=parseNutritionEntry({day:'2026-12-29',kind:'water',waterMl:250});
  const b=parseNutritionEntry({day:'2026-12-30',kind:'water',waterMl:1000});
  assert.deepEqual(nutritionCalendarTotals([a,water,b,{...a,calories:null}]),{'2026-12-29':{calories:130,waterMl:250},'2026-12-30':{calories:0,waterMl:1000}});
+});
+
+test('planned meals validate account time zone and never enter actual nutrition totals',()=>{
+ const now=new Date('2026-12-30T15:00:00Z');
+ assert.equal(nutritionPlannedAt('2026-12-30','18:00','Europe/Warsaw',now).toISOString(),'2026-12-30T17:00:00.000Z');
+ assert.throws(()=>nutritionPlannedAt('2026-12-30','15:00','Europe/Warsaw',now),/прошлом/);
+ assert.throws(()=>nutritionPlannedAt('2027-03-28','02:30','Europe/Warsaw',now),/перевода часов/);
+ const meal=parseNutritionEntry({day:'2026-12-30',kind:'food',meal:'dinner',name:'Суп',calories:250});
+ const planned={...meal,plannedAt:new Date('2026-12-30T17:00:00Z')};
+ assert.equal(summarizeNutrition([planned,meal]).total.calories,250);
+ assert.deepEqual(nutritionCalendarTotals([planned,meal]),{'2026-12-30':{calories:250,waterMl:0}});
 });

@@ -84,7 +84,7 @@ export function shouldShowBrowserNotification(
   input: { enabled: boolean; pageHidden: boolean; permission: NotificationPermission | 'unsupported'; anotherWorkspaceVisible?: boolean }
 ): boolean {
   return input.enabled && input.pageHidden && !input.anotherWorkspaceVisible && input.permission === 'granted'
-    && isWebSystemNotification(notification) && notification.readAt == null && Boolean(notification.id?.trim()) && Boolean(notification.content?.trim());
+    && !notification.eventKey?.startsWith('nutrition-meal:') && isWebSystemNotification(notification) && notification.readAt == null && Boolean(notification.id?.trim()) && Boolean(notification.content?.trim());
 }
 
 const storageKey = (userId: string) => 'btm:browser-system-notifications:seen:' + userId;

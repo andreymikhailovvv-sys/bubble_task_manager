@@ -1,3 +1,4 @@
+import {NutritionMealReminder,mealReminderId} from './components/NutritionMealReminder';
 import { connectWorkspaceChanges, listenWorkspaceChanges } from './lib/workspaceChanges';
 import { loadTelegramFeature, useTelegramIntegrationsEnabled } from './lib/telegramFeature';
 import { timeZoneLabel } from './lib/timeZoneLabel';
@@ -445,6 +446,7 @@ type AiChatContextMenu = { type: 'project' | 'chat'; id: string; x: number; y: n
 type TaskAiMessage = ChatMessage & { id: string };
 
 function SystemNotificationContent({ notification, tasks, onOpenTask, onOpenTaskAi }: { notification: SystemNotification; tasks: Task[]; onOpenTask: (task: Task) => void; onOpenTaskAi: (task: Task) => void }) {
+  if(mealReminderId(notification.eventKey))return <><span>{notification.content}</span><NutritionMealReminder eventKey={notification.eventKey}/></>;
   const task = notification.taskId ? tasks.find((item) => item.id === notification.taskId) : undefined;
   if (notification.eventKey?.startsWith('monitoring:') && task) {
     return <><span className="whitespace-pre-line">{notification.content.split(/\r?\n/).slice(0, 2).join('\n')}</span>{' '}
@@ -3497,6 +3499,7 @@ export default function App({timelineOnly=false}:{timelineOnly?:boolean}={}) {
 
   const openSystemNotification = (notification: SystemNotification) => {
     const eventKey = notification.eventKey ?? '';
+    if(mealReminderId(eventKey)){window.location.assign('/nutrition');return;}
     if (eventKey.startsWith('monitoring:') && notification.taskId) {
       const target = tasks.find(task => task.id === notification.taskId);
       if (target) {

@@ -42,6 +42,7 @@ import { mailAssistantWorker } from './services/mail-assistant.service.js';
 import { deliverMailAiBotNotifications } from './services/mail-assistant-inbox.service.js';
 import { deliverTelegramAiBotNotifications } from './services/telegram-ai-inbox.service.js';
 import { createPublicSeoPagesMiddleware } from './lib/public-seo-pages.js';
+import { startNutritionPlanWorker } from './services/nutrition-plan-worker.service.js';
 import { startTaskMonitoringWorker } from './services/task-monitoring-worker.service.js';
 import { startAndroidPushWorker } from './services/android-push-worker.service.js';
 import { startIosPushWorker } from './services/ios-push-worker.service.js';
@@ -248,6 +249,7 @@ setInterval(() => {
 // Event-driven queue: each monitored task owns an absolute persisted deadline.
 // A lightweight safety tick watches the queue, never scans all overdue tasks.
 startTaskMonitoringWorker();
+startNutritionPlanWorker();
 startAndroidPushWorker();
 startIosPushWorker();
 startSubscriptionWelcomeWorker();

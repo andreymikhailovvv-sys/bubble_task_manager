@@ -196,3 +196,10 @@ test('nutrition diary and calendar use scoped record styling, day rings and comp
  assert.match(calendar,/MONTH_LIMIT=3/);assert.match(calendar,/rows\.slice\(0,limit\)/);assert.match(calendar,/nu-calendar-modes/);assert.match(calendar,/current\.totals\[day\]/);
  assert.match(ring,/ratio!==null&&ratio>=1/);assert.match(css,/\.nu-calendar-food\{height:24px/);
 });
+
+test('meal planning uses existing entry editor and manual system notification chips',()=>{
+ const app=read('../src/NutritionApp.tsx'),calendar=read('../src/components/NutritionCalendar.tsx'),css=read('../src/NutritionApp.css'),reminder=read('../src/components/NutritionMealReminder.tsx'),card=read('../src/components/NutritionProposalCard.tsx');
+ assert.match(calendar,/nu-calendar-day-plus/);assert.match(calendar,/Запланировать еду/);assert.match(calendar,/menu.day<currentDay/);
+ assert.match(app,/planned,name:values.name/);assert.match(app,/actual=items.filter\(e=>!e.plannedAt\)/);assert.match(app,/NutritionMealReminders/);
+ assert.match(css,/data-planned=true/);assert.match(css,/border:1px dashed/);assert.match(reminder,/NutritionProposalCard/);assert.match(card,/!payload.planned&&!payload.planEntryId/);
+});

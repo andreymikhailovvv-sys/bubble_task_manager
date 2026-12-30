@@ -38,7 +38,7 @@ import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type Telegram
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { SEARCH_MAIL_TOOL, PREPARE_MAIL_TOOL, searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
 import { searchNutritionCatalog } from './nutrition-catalog.service.js';
-import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, saveNutritionProposals, readNutritionGoals, prepareNutritionGoals, readNutritionProgress, prepareNutritionWater, type NutritionChangePayload } from './nutrition-ai.service.js';
+import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, prepareNutritionPlan, saveNutritionProposals, readNutritionGoals, prepareNutritionGoals, readNutritionProgress, prepareNutritionWater, type NutritionChangePayload } from './nutrition-ai.service.js';
 import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.js';
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
 import { findEconomicRecordsPage } from './economic-ai-record-search.service.js';
@@ -636,7 +636,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           : explicitWebSearch && includeWebSearch && providerCallIndex===1
           ? { type: 'web_search' as const }
           : 'auto' as const;
-        if(nutritionOnly&&!isForcedFinalRound&&providerCallIndex===maxToolCalls-1)requestInput=[...requestInput,{role:'system',content:'Осталось два вызова инструментов. Если пользователь просит внести фактически съеденное, прекрати поиск и подготовь чип propose_nutrition_food по уже известным данным. Неизвестные значения оставь null, оценки пометь как приблизительные. Если последний вызов вернул ошибку, исправь аргументы и повтори только неуспешный вызов. Не создавай запись о планах или при неясном намерении.'}];
+        if(nutritionOnly&&!isForcedFinalRound&&providerCallIndex===maxToolCalls-1)requestInput=[...requestInput,{role:'system',content:'Осталось два вызова инструментов. Если пользователь просит внести фактически съеденное, прекрати поиск и подготовь чип propose_nutrition_food по уже известным данным. Неизвестные значения оставь null, оценки пометь как приблизительные. Если последний вызов вернул ошибку, исправь аргументы и повтори только неуспешный вызов. Для явной просьбы запланировать еду оставь вызов propose_nutrition_plan; не создавай запись о съеденном из планов или при неясном намерении.'}];
         const finalInput = isForcedFinalRound ? [...requestInput, { role: 'system', content: 'Заверши запрос содержательным текстом для пользователя на основе собранных данных. Инструменты больше недоступны в этом раунде. Если изменения только подготовлены в карточке, скажи, что требуется подтверждение; если не подготовлены, честно скажи об этом, но не заявляй, что сервисный инструмент недоступен без фактической ошибки. Не обещай выполнить действия позже и не выдумывай результаты.' }] : requestInput;
         const providerPayload = { model: input.model, input: input.ecoMode ? [...finalInput, {role:'system', content:'Отвечай кратко и по существу, но не теряй важные детали и полностью выполняй задачу пользователя.'}] : finalInput, ...(input.model === 'gpt-6-luna' ? { reasoning: { effort: input.ecoMode ? 'none' as const : 'medium' as const } } : input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
         if (input.lab) {
@@ -716,11 +716,11 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
               const goal=await prepareNutritionGoals(input.userId,args.goals_json);preparedNutrition.push(goal);
               return {ok:true,status:'prepared',goals:goal,message:'Цели подготовлены, требуется подтверждение.'};
             }
-            const batch=name==='propose_nutrition_water'?prepareNutritionWater(args.entries_json):await prepareNutritionFood(input.userId,args.entries_json,{day:input.nutritionDay??aiHabitDateKey(dateResolutionNow,input.userTimeZone),now:dateResolutionNow});
+            const batch=name==='propose_nutrition_water'?prepareNutritionWater(args.entries_json):await (name==='propose_nutrition_plan'?prepareNutritionPlan:prepareNutritionFood)(input.userId,args.entries_json,{day:input.nutritionDay??aiHabitDateKey(dateResolutionNow,input.userTimeZone),now:dateResolutionNow});
             if(preparedNutrition.length+batch.length>10)return {ok:false,code:'TOO_MANY_ENTRIES'};
             preparedNutrition.push(...batch);
             nutritionProposalFailed=false;
-            return {ok:true,status:'prepared',count:batch.length,entries:batch,message:'Предложения подготовлены, требуется подтверждение.'};
+            return {ok:true,status:'prepared',count:batch.length,entries:batch,message:name==='propose_nutrition_plan'?'Планы подготовлены, требуется подтверждение. Это не запись съеденной еды.':'Предложения подготовлены, требуется подтверждение.'};
           }catch(e){
             if(name.startsWith('propose_nutrition_'))nutritionProposalFailed=true;
             const message=e instanceof Error?e.message:'Некорректные данные';

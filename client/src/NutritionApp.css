@@ -347,3 +347,33 @@ body[data-theme] .nutrition-root main.nu-main,body[data-theme] .nutrition-root m
 .nutrition-root .nu-daily-grid .nu-goal-link{grid-column:2;grid-row:2;align-self:center;justify-self:end;margin:0;padding:2px 5px}
 .nutrition-root .nu-daily-grid .nu-ring{grid-column:3;grid-row:1/4}
 @media(max-width:1350px) and (min-width:701px),(max-width:540px){.nutrition-root .nu-daily-grid .nu-energy{grid-template-columns:minmax(0,1fr) 92px;column-gap:8px}.nutrition-root .nu-daily-grid .nu-energy>.nu-metric-title{grid-column:1}.nutrition-root .nu-daily-grid .nu-energy>p{grid-column:1;grid-row:3;padding-bottom:24px;align-self:start}.nutrition-root .nu-daily-grid .nu-goal-link{grid-column:1;grid-row:3;justify-self:end;align-self:end}.nutrition-root .nu-daily-grid .nu-ring{grid-column:2;grid-row:1/4;width:92px;height:92px}.nutrition-root .nu-daily-grid .nu-ring>div{width:75px;height:75px}}
+
+/* Nutrition calendar fills the visible workspace; monthly rows keep compact records. */
+.nutrition-root .nu-main[data-section=calendar]{height:100dvh;min-height:0;display:flex;flex-direction:column;padding-bottom:16px}
+.nutrition-root .nu-main[data-section=calendar]>.nu-top{flex:none}
+.nutrition-root .nu-main[data-section=calendar]>.nu-calendar{display:flex;flex:1;flex-direction:column;min-height:0;margin-bottom:0}
+.nu-calendar-toolbar{flex:none}
+.nu-calendar-scroll{flex:1;min-height:0;max-height:none}
+.nu-calendar-grid[data-mode=month]{min-height:100%;grid-auto-rows:minmax(124px,1fr);grid-template-rows:auto}
+.nu-calendar-cell{height:auto;min-height:124px}
+.nu-calendar-more{border:0;background:transparent;color:var(--nu-muted);font-size:9px;padding:0 2px;box-shadow:none}
+.nu-calendar-more:hover{background:transparent;color:var(--nu-pink);text-decoration:underline}
+.nu-calendar-day-actions{display:flex;align-items:center;gap:3px;flex:none}
+.nutrition-root .nu-calendar-day-plus{display:grid;place-items:center;width:16px;height:20px;padding:0;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--nu-muted)}
+.nutrition-root .nu-calendar-day-plus:hover{color:var(--nu-pink);background:var(--nu-panel2)}
+.nu-calendar-grid[data-mode=month]{min-width:770px;grid-template-columns:repeat(7,minmax(110px,1fr))}
+.nu-calendar-grid[data-mode=week]{min-width:950px;grid-template-columns:54px repeat(7,minmax(128px,1fr))}
+.nu-calendar-add-menu{position:fixed;z-index:2147483645;width:188px;padding:4px;border:1px solid #dfe3e9;border-radius:10px;background:#fff;color:#232229;box-shadow:0 8px 25px #0003;font:13px/1.4 Inter,system-ui,sans-serif}
+.nu-calendar-add-menu[data-theme=dark]{background:#2c2c30;color:#f2f2f4;border-color:#48484e}
+.nu-calendar-add-menu button{display:block;width:100%;padding:8px 9px;border:0;border-radius:7px;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.nu-calendar-add-menu button:hover:not(:disabled){background:#8882}
+.nu-calendar-add-menu button:disabled{opacity:.42;cursor:not-allowed}
+.nutrition-root .nu-entry.nu-record-card[data-planned=true],.nutrition-root .nu-calendar-food[data-planned=true]{background:var(--nu-panel2);border:1px dashed var(--nu-muted);box-shadow:none;color:var(--nu-muted)}
+.nutrition-root .nu-entry.nu-record-card[data-planned=true]:hover,.nutrition-root .nu-calendar-food[data-planned=true]:hover{border-color:var(--nu-pink);background:var(--nu-panel2)}
+.nu-meal-reminders{flex:none;display:grid;gap:8px;margin-bottom:12px;max-height:34dvh;overflow:auto}
+.nu-meal-reminders p{font-size:12px;color:var(--nu-muted);margin:4px 0}
+@media(max-width:700px){.nutrition-root .nu-main[data-section=calendar]{padding-bottom:84px}}
+
+.nu-calendar-grid[data-mode=month]{grid-auto-rows:minmax(142px,1fr)}
+.nu-calendar-cell{min-height:142px}
+.nu-meal-reminders{--tp-panel:var(--nu-panel);--tp-panel2:var(--nu-panel2);--tp-input:var(--nu-input);--tp-muted:var(--nu-muted);--tp-text:var(--nu-text);--tp-border:var(--nu-border);--tp-accent:var(--nu-pink)}
