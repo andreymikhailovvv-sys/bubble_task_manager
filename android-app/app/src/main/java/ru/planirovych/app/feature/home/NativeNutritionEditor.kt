@@ -125,6 +125,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
     var search by remember(request){mutableStateOf<JsonObject?>(null)}
     var searchError by remember(request){mutableStateOf("")}
     var localError by remember(request){mutableStateOf("")}
+    var templateOpen by remember(request){mutableStateOf(false)}
     var deleteConfirm by remember(request){mutableStateOf(false)}
     LaunchedEffect(query,searchTarget){
         search=null;searchError=""
@@ -180,7 +181,10 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
             if(planned)Text("План не влияет на дневной итог до подтверждения.",fontSize=12.sp,color=colors.muted)
             Spacer(Modifier.height(8.dp));HorizontalDivider(color=colors.outline)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-                if(isGoal){nutritionGoals.forEach{(key,label)->NuField(label,fields[key].orEmpty(),colors,number=true,enabled=!saving){fields[key]=it}}}
+                if(isGoal){
+                    TextButton(enabled=!saving,onClick={templateOpen=true}){Text("Рассчитать цели по шаблону",color=colors.gold)}
+                    nutritionGoals.forEach{(key,label)->NuField(label,fields[key].orEmpty(),colors,number=true,enabled=!saving){fields[key]=it}}
+                }
                 else if(water){
                     NuDate(date,colors,!saving){date=it}
                     NuField("Вода, мл",fields["waterMl"].orEmpty(),colors,number=true,enabled=!saving){fields["waterMl"]=it}
@@ -230,6 +234,9 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
             }
         }
     }
+    if(templateOpen)NuGoalTemplateDialog(colors,dark,onDismiss={templateOpen=false},onApply={result->
+        result.forEach{(key,value)->fields[key]=value.toString()};templateOpen=false
+    })
     if(deleteConfirm&&onDelete!=null)AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("Удалить запись?")},text={Text("Это действие нельзя отменить.")},
         confirmButton={TextButton(onClick={deleteConfirm=false;onDelete()}){Text("Удалить")}},dismissButton={TextButton(onClick={deleteConfirm=false}){Text("Отмена")}})
     if(searchTarget!=-2){
@@ -250,4 +257,40 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
             }
         },confirmButton={TextButton(onClick={searchTarget=-2;query=""}){Text("Закрыть")}},containerColor=colors.panel,textContentColor=colors.text,titleContentColor=colors.text)
     }
+}
+
+@Composable
+private fun NuGoalTemplateDialog(colors:EcoColors,dark:Boolean,onDismiss:()->Unit,onApply:(Map<String,Int>)->Unit){
+    var template by remember{mutableStateOf("maintain")}
+    var sex by remember{mutableStateOf("male")}
+    var age by remember{mutableStateOf("")}
+    var height by remember{mutableStateOf("")}
+    var weight by remember{mutableStateOf("")}
+    var activity by remember{mutableStateOf("1.6")}
+    var eligible by remember{mutableStateOf(false)}
+    var strength by remember{mutableStateOf(false)}
+    var calculated by remember{mutableStateOf<Map<String,Int>?>(null)}
+    var problem by remember{mutableStateOf("")}
+    fun reset(){calculated=null;problem=""}
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Шаблоны целей")},text={
+        Column(Modifier.heightIn(max=450.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Text("Ориентировочный расчёт для здоровых взрослых, не медицинская диета.",fontSize=12.sp,color=colors.muted)
+            EcoSelect("Цель",template,listOf("maintain" to "Здоровое питание","loss" to "Снижение веса","gain" to "Набор мышечной массы"),colors){template=it;reset()}
+            EcoSelect("Пол",sex,listOf("male" to "Мужской","female" to "Женский"),colors){sex=it;reset()}
+            NuField("Возраст, лет",age,colors,number=true){age=it;reset()}
+            NuField("Рост, см",height,colors,number=true){height=it;reset()}
+            NuField("Вес, кг",weight,colors,number=true){weight=it;reset()}
+            EcoSelect("Активность",activity,listOf("1.4" to "Низкая","1.6" to "Умеренная","1.8" to "Высокая","2.0" to "Очень высокая"),colors){activity=it;reset()}
+            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(eligible,{eligible=it;reset()});Text("Мне 19–78 лет, нет беременности, кормления, расстройства пищевого поведения или состояния, требующего индивидуального рациона.",fontSize=11.sp)}
+            if(template=="gain")Row(verticalAlignment=Alignment.CenterVertically){Checkbox(strength,{strength=it;reset()});Text("Регулярно выполняю силовые тренировки",fontSize=12.sp)}
+            if(problem.isNotBlank())Text(problem,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+            calculated?.let{result->nutritionGoals.forEach{(key,label)->Text(label+": "+result[key],fontSize=12.sp,color=colors.text)}}
+        }
+    },confirmButton={
+        NuButton(if(calculated==null)"Рассчитать" else "Использовать",dark){
+            calculated?.let{onApply(it);return@NuButton}
+            try{calculated=nuGoalTemplate(template,sex,age.toInt(),height.replace(',','.').toDouble(),weight.replace(',','.').toDouble(),activity.toDouble(),eligible,strength);problem=""}
+            catch(c:Exception){problem=if(c is NumberFormatException)"Заполните возраст, рост и вес." else nuError(c)}
+        }
+    },dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}},containerColor=colors.panel,textContentColor=colors.text,titleContentColor=colors.text)
 }

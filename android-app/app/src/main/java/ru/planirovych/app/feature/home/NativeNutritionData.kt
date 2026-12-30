@@ -59,3 +59,26 @@ internal fun nuScaled(row:JsonObject,grams:Double,base:Double):JsonObject=buildJ
     row["fdcId"]?.let{put("catalogFdcId",it)}
     row["catalogFdcId"]?.let{put("catalogFdcId",it)}
 }
+
+/** Mirror the website's guarded adult goal templates, not a medical prescription. */
+internal fun nuGoalTemplate(template:String,sex:String,age:Int,height:Double,weight:Double,activity:Double,eligible:Boolean,strength:Boolean):Map<String,Int>{
+    require(template in listOf("maintain","loss","gain")&&sex in listOf("male","female")&&age in 19..78&&height in 120.0..230.0&&weight in 35.0..250.0&&activity in listOf(1.4,1.6,1.8,2.0)){"Проверьте данные: расчёт доступен взрослым 19–78 лет в указанном диапазоне."}
+    require(eligible){"Подтвердите, что вам подходит общий расчёт для здоровых взрослых."}
+    val bmi=weight/((height/100)*(height/100))
+    require(bmi>=18.5&&bmi<40){"Для этих параметров лучше определить цели вместе со специалистом."}
+    require(template!="loss"||bmi>=25){"Шаблон снижения веса предназначен для взрослых с ИМТ от 25."}
+    require(template!="gain"||strength){"Набор мышечной массы предполагает регулярные силовые тренировки."}
+    fun rounded(value:Double)=kotlin.math.floor(value+.5).toInt()
+    val resting=10*weight+6.25*height-5*age+if(sex=="male")5 else -161
+    val maintenance=rounded(resting*activity)
+    val energy=when(template){"loss"->maintenance-kotlin.math.min(500.0,maintenance*.15);"gain"->maintenance*1.05;else->maintenance.toDouble()}
+    val calories=rounded(energy/10)*10
+    require(calories>=kotlin.math.max(resting,if(sex=="male")1500.0 else 1200.0)&&calories<=6000){"Расчёт вне безопасного диапазона. Нужна индивидуальная оценка специалиста."}
+    val minProtein=(if(template=="gain")1.6 else .8)*weight
+    val protein=kotlin.math.ceil(kotlin.math.max(minProtein,calories*(if(template=="gain").1 else if(template=="loss").25 else .2)/4)).toInt()
+    val fat=rounded(calories*(.55-protein*4.0/calories).coerceIn(.2,.3)/9)
+    val carbs=rounded((calories-protein*4-fat*9)/4.0)
+    val p=protein*400.0/calories;val f=fat*900.0/calories;val c=carbs*400.0/calories
+    require(p in 9.5..35.5&&f in 19.5..35.5&&c in 44.5..65.5&&carbs>=130&&(template!="gain"||protein/weight<=2.05)){"Не удалось подобрать сбалансированное БЖУ. Обсудите индивидуальные цели со специалистом."}
+    return mapOf("calories" to calories,"protein" to protein,"fat" to fat,"carbs" to carbs,"waterMl" to if(sex=="male")3000 else 2200)
+}

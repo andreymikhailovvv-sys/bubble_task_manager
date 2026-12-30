@@ -39,7 +39,7 @@ private val nuTabs=listOf("overview" to "Обзор","diary" to "Дневник 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,active:Boolean,offline:Boolean){
+internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,active:Boolean,offline:Boolean,workspaceRevision:Long=0){
     val context=LocalContext.current
     val api=remember(context){NetworkModule.api(context)}
     val scope=rememberCoroutineScope()
@@ -55,7 +55,9 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
     var snapshotDay by remember(userId){mutableStateOf<LocalDate?>(null)}
     var calendar by remember(userId){mutableStateOf<JsonObject?>(null)}
     var calendarKey by remember(userId){mutableStateOf("")}
-    var strike by remember(userId){mutableStateOf<JsonObject?>(null)}
+    val noticePrefs=remember(context){context.getSharedPreferences("nutrition_goal_notices",android.content.Context.MODE_PRIVATE)}
+    var notice by remember(userId){mutableStateOf<Pair<String,String>?>(null)}
+    var waterBaseline by remember(userId){mutableStateOf<Triple<LocalDate,Double?,Double>?>(null)}
     var reminders by remember(userId){mutableStateOf<List<JsonObject>>(emptyList())}
     var loading by remember(userId){mutableStateOf(true)}
     var calendarLoading by remember(userId){mutableStateOf(false)}
@@ -92,7 +94,8 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         if(!active||userId.isNullOrBlank())return@LaunchedEffect
         while(true){today=LocalDate.now(zone);delay(30_000)}
     }
-    LaunchedEffect(active,userId,day,revision,offline){
+    LaunchedEffect(today,section){if(section=="overview")day=today}
+    LaunchedEffect(active,userId,day,revision,workspaceRevision,offline){
         if(!active)return@LaunchedEffect
         if(userId.isNullOrBlank()){snapshot=null;loading=false;error="Войдите в аккаунт Планировыча.";return@LaunchedEffect}
         if(offline){loading=false;pulling=false;error="Нет подключения. Изменения недоступны.";return@LaunchedEffect}
@@ -101,10 +104,21 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
             check(api.me().user.id==userId){"Аккаунт изменился. Откройте приложение заново."}
             val data=api.nutritionDay(day.toString())
             snapshot=data;snapshotDay=day
+            if(day==today){
+                val goal=data.ecoObject("goals").nuNumber("waterMl")
+                val total=data.ecoObject("total").nuNumber("waterMl")?:0.0
+                val before=waterBaseline
+                val key=userId+":"+day+":water"
+                if(before!=null&&before.first==day&&goal!=null&&goal>0&&before.second==goal&&before.third<goal&&total>=goal&&!noticePrefs.getBoolean(key,false)){
+                    noticePrefs.edit().putBoolean(key,true).apply()
+                    notice="Цель по воде выполнена!" to "Вода: "+nuFmt(total)+" мл"
+                }
+                waterBaseline=Triple(day,goal,total)
+            }
         }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c)}
         finally{loading=false;pulling=false}
     }
-    LaunchedEffect(active,userId,section,period,revision,offline){
+    LaunchedEffect(active,userId,section,period,revision,workspaceRevision,offline){
         if(!active||section!="calendar"||offline||userId.isNullOrBlank())return@LaunchedEffect
         calendarLoading=true
         try{
@@ -113,13 +127,20 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c)}
         finally{calendarLoading=false}
     }
-    LaunchedEffect(active,userId,revision,offline){
+    LaunchedEffect(active,userId,revision,workspaceRevision,offline){
         if(!active||offline||userId.isNullOrBlank())return@LaunchedEffect
-        try{check(api.me().user.id==userId);strike=api.nutritionStrike()}
-        catch(c:CancellationException){throw c}catch(_:Exception){}
+        try{
+            check(api.me().user.id==userId)
+            val strike=api.nutritionStrike()
+            val key=userId+":"+strike.ecoText("today")+":strike"
+            if(strike.ecoText("userId")==userId&&strike.ecoBool("qualified")&&!noticePrefs.getBoolean(key,false)){
+                noticePrefs.edit().putBoolean(key,true).apply()
+                notice="Ударный режим" to "Дневная цель по калориям выполнена."
+            }
+        }catch(c:CancellationException){throw c}catch(_:Exception){}
     }
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(active,userId,revision,offline,lifecycle){
+    LaunchedEffect(active,userId,revision,workspaceRevision,offline,lifecycle){
         if(!active||offline||userId.isNullOrBlank())return@LaunchedEffect
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
@@ -204,7 +225,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                             val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
                             while(true){val n=input.read(buffer);if(n<0)break;require(output.size()+n<=8*1024*1024){"Фото должно быть не больше 8 МБ"};output.write(buffer,0,n)}
                             output.toByteArray()
-                        }?:error("Не удалось открыть фото")
+                        }?:throw IllegalStateException("Не удалось открыть фото")
                         require(bytes.isNotEmpty()){"Фото пустое"}
                         buildJsonObject{put("name","food."+when(mime){"image/png"->"png";"image/webp"->"webp";else->"jpg"});put("mimeType",mime);put("size",bytes.size);put("contentBase64",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP))}
                     }
@@ -367,9 +388,6 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                                     OutlinedButton(onClick={open(NutritionEditorRequest("water",day))},enabled=canWrite,modifier=Modifier.weight(1f),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,colors.outline)){Text("+ Добавить воду",fontSize=12.sp,color=colors.gold)}
                                 }
                             }
-                            if(section=="overview"&&strike!=null)item{
-                                EcoPanel(colors){Text("Ударный режим",color=colors.text,fontWeight=FontWeight.Bold);Text("Текущая серия: "+strike.ecoNumber("streak")+" · Рекорд: "+strike.ecoNumber("best"),color=colors.muted,fontSize=12.sp)}
-                            }
                             nutritionMeals.forEach{(key,title)->
                                 val rows=entries.filter{it.ecoText("kind")=="food"&&it.ecoText("meal")==key&&(section=="diary"||!nuPlanned(it))}
                                 item{
@@ -421,6 +439,38 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
             onDismiss=::closeEditor,onSubmit=::submit,
             onDelete=request.record?.let{record->{entryAction(record,false)}},
             onConfirm=request.record?.takeIf{nuPlanned(it)&&nuDue(it)}?.let{record->{entryAction(record,true)}})
+    }
+    if(notice!=null&&editor==null&&metric==null&&!chatBusy){
+        val celebration=notice!!
+        key(celebration){
+            val animation=remember{androidx.compose.animation.core.Animatable(0f)}
+            LaunchedEffect(celebration){
+                animation.animateTo(1f,androidx.compose.animation.core.tween(750))
+                delay(2700);notice=null
+            }
+            androidx.compose.ui.window.Dialog(onDismissRequest={notice=null}){
+                Surface(shape=RoundedCornerShape(24.dp),color=colors.panel,shadowElevation=10.dp){
+                    Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)){
+                        Box(Modifier.fillMaxWidth().height(80.dp),contentAlignment=Alignment.Center){
+                            Canvas(Modifier.fillMaxSize()){
+                                val progress=animation.value
+                                repeat(28){i->
+                                    val angle=i*Math.PI/14
+                                    val radius=size.minDimension*progress*(.38f+i%3*.09f)
+                                    drawCircle(if(i%2==0)colors.gold else nutritionPrimary(dark),3.dp.toPx()*(1-progress),
+                                        center+androidx.compose.ui.geometry.Offset(kotlin.math.cos(angle).toFloat()*radius,kotlin.math.sin(angle).toFloat()*radius))
+                                }
+                            }
+                            Icon(if(celebration.first=="Ударный режим")Icons.Default.LocalFireDepartment else Icons.Default.WaterDrop,null,
+                                Modifier.size((30+35*animation.value).dp),tint=colors.gold)
+                        }
+                        Text(celebration.first,fontSize=20.sp,fontWeight=FontWeight.Bold,color=colors.text)
+                        Text(celebration.second,fontSize=13.sp,color=colors.muted)
+                        NuButton("Готово",dark){notice=null}
+                    }
+                }
+            }
+        }
     }
     if(metric!=null&&displayed!=null)NuMetricSheet(metric!!,displayed,colors,dark,{metric=null},{row->metric=null;openRecord(row)})
     removeDish?.let{dish->AlertDialog(onDismissRequest={if(!saving)removeDish=null},title={Text("Удалить сохранённое блюдо?")},text={Text("Записи дневника сохранятся.")},

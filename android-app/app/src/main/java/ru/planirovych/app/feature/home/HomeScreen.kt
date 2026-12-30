@@ -160,6 +160,11 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
             .filter{it in 0..6}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
             .let{stored->if(!navPrefs.getBoolean(navKey+"_nutrition_seen",false)&&6 !in stored)stored+6 else stored}
     )}
+    LaunchedEffect(navKey){
+        if(state.user?.id!=null&&!navPrefs.getBoolean(navKey+"_nutrition_seen",false)){
+            navPrefs.edit().putString(navKey,tabOrder.joinToString(",")).putBoolean(navKey+"_nutrition_seen",true).apply()
+        }
+    }
     val pagerState = rememberPagerState(initialPage=0,pageCount={7})
     val plannerScrimAlpha by animateFloatAsState(
         targetValue=if(plannerMenuOpen&&pagerState.currentPage in 0..1)
@@ -452,10 +457,10 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                             label={Text(tab.first,fontSize=10.sp,maxLines=1)},
                             alwaysShowLabel=true,
                             colors=NavigationBarItemDefaults.colors(
-                                selectedIconColor=if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
-                                selectedTextColor=if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(index==3)(if(dark)Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
-                                indicatorColor=if(index==6) (if(dark)Color(0xFF472537) else Color(0xFFF9D7E5)) else if(index==3) (if(dark)Color(0xFF56371F) else Color(0xFFFFE4BF)) else if(dark)Color(0xFF164534) else Color(0xFFD7F5E5),
-                                unselectedIconColor=if(index==6) (if(dark)Color(0xFFD59AB4) else Color(0xFFA52D60)) else if(index==3) (if(dark)Color(0xFFD6A05B) else Color(0xFFB16D22)) else if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E),
+                                selectedIconColor=if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
+                                selectedTextColor=if(index==3)(if(dark)Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
+                                indicatorColor=if(index==3) (if(dark)Color(0xFF56371F) else Color(0xFFFFE4BF)) else if(index==6) (if(dark)Color(0xFF472537) else Color(0xFFF9D7E5)) else if(dark)Color(0xFF164534) else Color(0xFFD7F5E5),
+                                unselectedIconColor=if(index==3) (if(dark)Color(0xFFD6A05B) else Color(0xFFB16D22)) else if(index==6) (if(dark)Color(0xFFD59AB4) else Color(0xFFA52D60)) else if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E),
                                 unselectedTextColor=if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E)
                             ),
                         )
