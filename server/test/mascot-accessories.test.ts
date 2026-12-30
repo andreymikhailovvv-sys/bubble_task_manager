@@ -14,7 +14,7 @@ test('ten permanent achievement rewards and independent categories',()=>{
 });
 test('completed level rewards persist after subscription expiry and native skin contract is unchanged',()=>{
  const state=wardrobeState({id:'u',subscriptionPlan:'max',subscriptionExpiresAt:new Date('2025-01-01'),plannerMascotSkin:'classic',economicMascotSkin:'classic',plannerMascotAccessories:['p-cap','p-vest'],economicMascotAccessories:['e-gold']},new Date('2026-12-11'),new Set([1,3,7]));
- assert.equal(state.rank,0);assert.deepEqual(state.selected,{planner:'classic',economic:'classic'});
+ assert.equal(state.rank,0);assert.deepEqual(state.selected,{planner:'classic',economic:'classic',nutrition:'classic'});
  assert.deepEqual(state.selectedAccessories,{planner:['p-cap','p-vest'],economic:['e-gold']});
  assert.equal(state.accessories.find(a=>a.id==='p-glasses')?.unlocked,false);
 });

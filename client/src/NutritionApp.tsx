@@ -4,6 +4,7 @@ import ModuleRail from './components/ModuleRail';
 import { ModuleSwitcher } from './components/PlannerNavigation';
 import { SubscriptionWeeklyRing } from './components/SubscriptionLimitPanel';
 import { PlanikMascot } from './components/PlanikMascot';
+import { useMascotWardrobe, MascotWardrobeTrigger, MascotWardrobeDialog } from './components/MascotWardrobe';
 import { PlanikReplySpeech } from './components/PlanikReplySpeech';
 import { TestPageChat } from './TestPageChat';
 import { createPortal } from 'react-dom';
@@ -267,6 +268,8 @@ export default function NutritionApp(){
   const [snapshot,setSnapshot]=useState<{day:string;data:Snapshot}|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
   const [editor,setEditor]=useState<Editor|null>(null),[assistant,setAssistant]=useState(false),[metricDetail,setMetricDetail]=useState<Measure|null>(null);
   const userId=user?.id;
+  const wardrobe=useMascotWardrobe(userId,user?.subscriptionPlan,user?.subscriptionExpiresAt);
+  const nutritionSkin=wardrobe.selected('nutrition');
   const switchTheme=()=>{const next=theme==='light'?'dark':'light';setTheme(next);try{if(userId)localStorage.setItem('btm:'+userId+':theme-mode',next);}catch{}};
   const [activity,setActivity]=useState<{busy:boolean;progress:string|null;reply?:string}>({busy:false,progress:null});
   useEffect(()=>{let alive=true;void api.getMe().then(({user})=>{if(!alive)return;setUser(user);setDay(today(user.timeZone));setAuthState('ready');}).catch(()=>{if(alive)setAuthState('error');});return()=>{alive=false;};},[]);
@@ -274,7 +277,7 @@ export default function NutritionApp(){
   useEffect(()=>{document.body.dataset.theme=theme;document.documentElement.style.colorScheme=theme;document.documentElement.style.background=theme==='light'?'#eef2f7':'#171719';},[theme]);
   const loadCalendar=useCallback((start:string,end:string,signal:AbortSignal)=>request<{entries:Entry[]}>('/calendar?start='+start+'&end='+end,'GET',undefined,signal),[]);
   const reload=useCallback(()=>setRevision(v=>v+1),[]);
-  const refreshLimit=useCallback(()=>{if(!userId)return;void api.getMe().then(({user:next})=>setUser(old=>old?.id===userId&&next.id===userId?{...old,subscriptionLimit:next.subscriptionLimit,aiCredits:next.aiCredits,aiCreditsMilli:next.aiCreditsMilli}:old)).catch(()=>undefined);},[userId]);
+  const refreshLimit=useCallback(()=>{if(!userId)return;void api.getMe().then(({user:next})=>setUser(old=>old?.id===userId&&next.id===userId?{...old,subscriptionPlan:next.subscriptionPlan,subscriptionExpiresAt:next.subscriptionExpiresAt,subscriptionLimit:next.subscriptionLimit,aiCredits:next.aiCredits,aiCreditsMilli:next.aiCreditsMilli}:old)).catch(()=>undefined);},[userId]);
   useEffect(()=>{window.addEventListener('focus',refreshLimit);return()=>window.removeEventListener('focus',refreshLimit);},[refreshLimit]);
   useEffect(()=>{if(!user)return;const disconnect=connectWorkspaceChanges(user.id);const unlisten=listenWorkspaceChanges(()=>{reload();refreshLimit();});return()=>{disconnect();unlisten();};},[userId,reload,refreshLimit]);
   useEffect(()=>{if(!user)return;const controller=new AbortController();setError('');void request<Snapshot>('/day?day='+encodeURIComponent(day),'GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setSnapshot({day,data});}).catch(cause=>{if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'Не удалось загрузить дневник');});return()=>controller.abort();},[userId,day,revision]);
@@ -344,8 +347,9 @@ export default function NutritionApp(){
     </div>
     {createPortal(<div data-theme={theme} className={'tp-root tp-workspace tp-floating-layer '+(theme==='light'?'tp-light':'tp-dark')}>
       <TestPageChat key={user.id+':nutrition'} nutritionDay={day} historyOwnerId={user.id} visible={assistant} theme={theme} guest={Boolean(user.isGuest)} onRegister={()=>{window.location.assign(plannerModuleHref);}} activeSubscription={!!user.subscriptionLimit} tasks={[]} spheres={[]} onOpenTask={()=>{}} onActivityChange={setActivity} onClose={()=>setAssistant(false)} onDataChanged={()=>{reload();refreshLimit();}}/>
-      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><PlanikReplySpeech simple active={activity.busy} text={activity.reply??''} chatVisible={assistant}/><button type="button" className="tp-mascot" aria-label="Открыть чат с Плаником" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId="classic" busy={activity.busy} progress={activity.progress}/></button></div>
+      <div className="mascot-wardrobe-anchor tp-mascot-dressing"><PlanikReplySpeech simple active={activity.busy} text={activity.reply??''} chatVisible={assistant}/><button type="button" className="tp-mascot" aria-label="Открыть чат с Рационычем" aria-expanded={assistant} onClick={()=>setAssistant(v=>!v)}><PlanikMascot size="launcher" variant="planner" skinId={nutritionSkin} busy={activity.busy} progress={activity.progress} arrivalKey={nutritionSkin==='classic'?0:1}/></button><MascotWardrobeTrigger onClick={wardrobe.show}/></div>
     </div>,document.body)}
+    {wardrobe.open&&<MascotWardrobeDialog wardrobe={wardrobe} variant="nutrition" theme={theme}/>}
     {metricDetail&&data&&!editor&&<MetricDetail metric={metricDetail} data={data} day={day} close={()=>setMetricDetail(null)} onEntry={entry=>open(entry.kind,entry)}/>}
     {editor&&data&&<EntryEditor editor={editor} day={day} timeZone={user.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone} goals={data.goals} dishes={data.dishes} close={closeEditor} saved={saved}/>}
   </div>;
