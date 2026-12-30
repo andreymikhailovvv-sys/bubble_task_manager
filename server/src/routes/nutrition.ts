@@ -4,7 +4,7 @@ import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
-import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey, nutritionLocalTime } from '../lib/nutrition.js';
+import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey, nutritionLocalTime, nutritionCalendarTotals, nutritionRememberedPositions } from '../lib/nutrition.js';
 import { nutritionHistory, nutritionProposalsById, mutateNutritionProposal, NutritionProposalError } from '../services/nutrition-ai.service.js';
 import { searchNutritionCatalogPage,getNutritionCatalogProduct,catalogPortion } from '../services/nutrition-catalog.service.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
@@ -44,8 +44,12 @@ nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
 nutritionRouter.get('/calendar',asyncHandler(async(req,res)=>{
   const {start,end}=req.query;
   if(!isNutritionDay(start)||!isNutritionDay(end)||end<start||Date.parse(end)-Date.parse(start)>41*86400000){res.status(400).json({error:'Некорректный период календаря'});return;}
-  const entries=await prisma.nutritionEntry.findMany({where:{userId:req.user!.id,kind:'food',day:{gte:start,lte:end}},orderBy:[{day:'asc'},{mealTime:'asc'},{createdAt:'asc'},{id:'asc'}]});
-  res.json({entries});
+  const userId=req.user!.id;
+  const [entries,profile]=await Promise.all([
+    prisma.nutritionEntry.findMany({where:{userId,day:{gte:start,lte:end}},orderBy:[{day:'asc'},{mealTime:'asc'},{createdAt:'asc'},{id:'asc'}]}),
+    prisma.nutritionProfile.findUnique({where:{userId},select:{calories:true,waterMl:true}})
+  ]);
+  res.json({entries:entries.filter(e=>e.kind==='food'),goals:profile??{calories:null,waterMl:null},totals:nutritionCalendarTotals(entries)});
 }));
 nutritionRouter.get('/strike',asyncHandler(async(req,res)=>{res.json(await getNutritionStrike(req.user!.id));}));
 nutritionRouter.get('/entries/:id',asyncHandler(async(req,res)=>{
@@ -78,9 +82,10 @@ async function parseFoodBody(body:Record<string,unknown>){
 }
 async function rememberDish(tx:Prisma.TransactionClient,userId:string,data:ReturnType<typeof parseNutritionEntry>,remember:boolean){
   if(!remember||data.kind!=='food'||!data.name||!data.grams)return;
-  const nameKey=nutritionNameKey(data.name);
-  const dish={name:data.name,grams:data.grams,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:data.positions};
-  await tx.nutritionDish.upsert({where:{userId_nameKey:{userId,nameKey}},create:{userId,nameKey,...dish},update:dish});
+  for(const dish of nutritionRememberedPositions(data)){
+    const nameKey=nutritionNameKey(dish.name);
+    await tx.nutritionDish.upsert({where:{userId_nameKey:{userId,nameKey}},create:{userId,nameKey,...dish},update:dish});
+  }
 }
 nutritionRouter.post('/dishes',asyncHandler(async(req,res)=>{
   let parsed;

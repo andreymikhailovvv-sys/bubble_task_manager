@@ -67,3 +67,25 @@ export function summarizeNutrition(entries: Array<{calories:number|null;protein:
   }
   return {total,missing};
 }
+
+/** A diary entry stays intact; remembering it creates separate reusable portions.
+ * Repeated equivalent names within one meal are combined, not overwritten.
+ * Missing nutrient values stay unknown.
+ */
+export function nutritionRememberedPositions(data:ReturnType<typeof parseNutritionEntry>):Array<NutritionPosition&{positions:NutritionPosition[]}>{
+ if(data.kind!=='food'||!data.name||!data.grams)return [];
+ if(!data.positions.length)return [{name:data.name,grams:data.grams,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:[]}];
+ const groups=new Map<string,NutritionPosition[]>();
+ for(const position of data.positions){const key=nutritionNameKey(position.name);const rows=groups.get(key)??[];rows.push(position);groups.set(key,rows);}
+ return [...groups.values()].map(rows=>({name:rows[0].name,...sumNutritionPositions(rows),positions:[]}));
+}
+/** Aggregate food and drinking water for each local diary day independently. */
+export function nutritionCalendarTotals(entries:Array<{day:string;kind:string;calories:number|null;waterMl:number|null}>){
+ const totals:Record<string,{calories:number;waterMl:number}>={};
+ for(const entry of entries){
+  const total=totals[entry.day]??(totals[entry.day]={calories:0,waterMl:0});
+  if(entry.kind==='water')total.waterMl+=entry.waterMl??0;
+  else if(entry.kind==='food')total.calories+=entry.calories??0;
+ }
+ return totals;
+}

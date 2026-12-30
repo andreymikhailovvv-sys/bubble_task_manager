@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion} from '../src/lib/nutrition.js';
+import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals} from '../src/lib/nutrition.js';
 test('valid calendar dates, including leap day',()=>{
   assert.equal(isNutritionDay('2028-02-29'),true);assert.equal(isNutritionDay('2026-02-29'),false);assert.equal(isNutritionDay('2026-12-32'),false);
 });
@@ -64,4 +64,20 @@ test('nutrition meal time validation and legacy entries',()=>{
  assert.equal(parseNutritionEntry(body).mealTime,null);
  assert.throws(()=>parseNutritionEntry({...body,mealTime:'24:00'}));
  assert.throws(()=>parseNutritionEntry({...body,mealTime:'12:60'}));
+});
+
+test('remembering a composite saves independently reusable positions, without altering the diary entry',()=>{
+ const entry=parseNutritionEntry({day:'2026-12-29',kind:'food',meal:'lunch',name:'Обед',positions:[{name:'Рис',grams:100,calories:130,protein:3},{name:' Курица ',grams:150,calories:240,protein:35},{name:'рис',grams:50,calories:65,protein:null}]});
+ assert.deepEqual(nutritionRememberedPositions(entry),[
+  {name:'Рис',grams:150,calories:195,protein:null,fat:null,carbs:null,positions:[]},
+  {name:'Курица',grams:150,calories:240,protein:35,fat:null,carbs:null,positions:[]}
+ ]);
+ assert.equal(entry.name,'Обед');assert.equal(entry.positions.length,3);assert.equal(entry.calories,435);
+ assert.equal(nutritionRememberedPositions(parseNutritionEntry({day:'2026-12-29',kind:'food',meal:'lunch',name:'Суп',grams:300,calories:160}))[0].name,'Суп');
+});
+test('calendar totals include water, preserve local day separation and skip unknown calories',()=>{
+ const a=parseNutritionEntry({day:'2026-12-29',kind:'food',meal:'lunch',name:'Рис',grams:100,calories:130});
+ const water=parseNutritionEntry({day:'2026-12-29',kind:'water',waterMl:250});
+ const b=parseNutritionEntry({day:'2026-12-30',kind:'water',waterMl:1000});
+ assert.deepEqual(nutritionCalendarTotals([a,water,b,{...a,calories:null}]),{'2026-12-29':{calories:130,waterMl:250},'2026-12-30':{calories:0,waterMl:1000}});
 });
