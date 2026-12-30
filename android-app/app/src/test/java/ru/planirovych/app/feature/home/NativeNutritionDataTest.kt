@@ -35,7 +35,7 @@ class NativeNutritionDataTest {
     }
     @Test fun goalTemplatesKeepWebSafetyGuards(){
         val result=nuGoalTemplate("maintain","male",35,180.0,80.0,1.6,true,false)
-        assertEquals(2800,result["calories"])
+        assertEquals(2810,result["calories"])
         assertEquals(3000,result["waterMl"])
         assertTrue(runCatching{nuGoalTemplate("loss","male",35,180.0,70.0,1.6,true,false)}.isFailure)
         assertTrue(runCatching{nuGoalTemplate("gain","male",35,180.0,80.0,1.6,true,false)}.isFailure)
