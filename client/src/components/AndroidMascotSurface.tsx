@@ -3,7 +3,8 @@ import { cinemaSkin } from './AchievementCinemaSkins';
 import { PlanikMascot, type PlanikMode } from './PlanikMascot';
 
 const modes = ['idle','hover','thinking','typing','searching','painting','celebrating','clearing','income','expense','telegram-send','mail-send'] as const;
-type Mode = Exclude<PlanikMode,'showcase'>;
+// The Android bridge exposes only its supported Planner/Economic gestures.
+type Mode = Exclude<PlanikMode,'showcase'|'meal-recorded'>;
 const normalizeMode = (value: unknown): Mode => modes.includes(value as Mode) ? value as Mode : 'idle';
 const skins = ['classic','cat','northern','maestro','zoomer','pirate','wizard','ninja','space','banker','king'];
 
