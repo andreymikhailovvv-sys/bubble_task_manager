@@ -1225,7 +1225,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           const listInput = value as PlannerListInput;
           console.info('[AI tools] list complete', { requestId, itemType: listInput.itemType, statusScope: listInput.statusScope, dueFromUsed: Boolean(listInput.dueFrom), dueToUsed: Boolean(listInput.dueTo), sphereFilterUsed: Boolean(listInput.sphereId), offset: result.offset, limit: listInput.limit, total: result.total, count: result.count, hasMore: result.hasMore, nextOffset: result.nextOffset });
           emitProgress('analyzing_retrieved_context');
-          return { ...result, items: result.items.map(item => exposeActionReference(item,nested)) };
+          return { ...result, items: result.items.map((item: { id: string; title: string }) => exposeActionReference(item,nested)) };
         }
         if (name === 'get_task') {
           const id = (value as { id?: unknown }).id;
