@@ -8,6 +8,7 @@ test('manual portion values are preserved and unknown is not zero',()=>{
   const entry=parseNutritionEntry({day:'2026-12-28',kind:'food',name:' Тост ',meal:'breakfast',grams:60,calories:150,protein:5.1,fat:0});
   assert.equal(entry.name,'Тост');assert.equal(entry.carbs,null);
   const water=parseNutritionEntry({day:'2026-12-28',kind:'water',waterMl:250});
+  assert.equal(water.mealTime,null);assert.equal(parseNutritionEntry({day:'2026-12-28',kind:'water',waterMl:250,mealTime:'12:00'}).mealTime,null);
   const result=summarizeNutrition([entry,water]);
   assert.deepEqual(result.total,{calories:150,protein:5.1,fat:0,carbs:0,waterMl:250});assert.equal(result.missing.carbs,1);assert.equal(result.missing.fat,0);
 });

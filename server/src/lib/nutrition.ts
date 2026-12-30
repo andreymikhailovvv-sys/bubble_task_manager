@@ -50,7 +50,7 @@ export function scaleNutritionPortion(reference: Omit<NutritionPosition,'name'>&
 export function parseNutritionEntry(body:Record<string,unknown>) {
   if(!isNutritionDay(body.day)) throw new Error('Некорректная дата');
   const day=body.day;
-  if(body.kind==='water') return {day,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
+  if(body.kind==='water') return {day,mealTime:null,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
   if(body.kind!=='food'||!meals.some(m=>m===body.meal)||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>150) throw new Error('Укажите название и приём пищи');
   const optional=(key:string,max:number,min=0)=>body[key]===null||body[key]===undefined ? null : numeric(body[key],max,min);
   const positions=parseNutritionPositions(body.positions);
