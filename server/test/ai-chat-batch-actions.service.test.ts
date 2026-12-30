@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AI_CHAT_OPENAI_TOOLS, executePlannerBatchActions, formatPlannerActionReport, MAX_BATCH_TASK_ACTIONS, MAX_PROVIDER_CALLS, MAX_TOOL_CALLS } from '../src/services/ai-chat-tools.service.js';
+import { AI_CHAT_OPENAI_TOOLS, createPlannerActionReferences, runAiChatToolLoop, executePlannerBatchActions, formatPlannerActionReport, MAX_BATCH_TASK_ACTIONS, MAX_PROVIDER_CALLS, MAX_TOOL_CALLS } from '../src/services/ai-chat-tools.service.js';
 import type { PlannerActionInput } from '../src/services/planner-tools.service.js';
 
 const batchAction = (itemId: string, dueDate = '2026-10-05T10:00:00Z') => ({ operation: 'reschedule' as const, itemId, dueDate, importance: null, urgency: null, notifyBeforeMinutes: null, sphereId: null });
@@ -51,4 +51,69 @@ test('creation reports expose real object references only', () => {
   assert.equal(formatPlannerActionReport({ operation: 'create_subtask', itemId: 'S-3', report: 'Добавлена подзадача.' }), 'Добавлена подзадача. [[task_ref=S-3]]');
   assert.equal(formatPlannerActionReport({ operation: 'reschedule', itemId: 'T-1', report: 'Перенесена задача.' }), 'Перенесена задача.');
   assert.equal(formatPlannerActionReport({ operation: 'create_task', report: 'Создана задача.' }), 'Создана задача.');
+});
+
+test('task and subtask references stay stable across searches and lists without confusing equal titles', () => {
+  const refs = createPlannerActionReferences('test');
+  const task = { id: 'real-task-id', title: 'Одинаковое название', kind: 'task' };
+  const subtask = { id: 'real-subtask-id', title: 'Одинаковое название', kind: 'subtask' };
+  const first = refs.expose(task);
+  const second = refs.expose(subtask);
+  assert.notEqual(first.actionRef, second.actionRef);
+  assert.equal(refs.expose(task).actionRef, first.actionRef);
+  assert.equal(refs.resolve(first.actionRef), task.id);
+  assert.equal(refs.resolve(second.actionRef), subtask.id);
+  assert.equal(refs.resolve(task.id), task.id);
+  assert.equal(refs.resolve(null), null);
+  const anotherRequest = createPlannerActionReferences('another');
+  anotherRequest.expose(task);
+  assert.equal(anotherRequest.resolve(first.actionRef), first.actionRef);
+  assert.equal(refs.resolve('unknown'), 'unknown');
+  assert.equal(refs.recent().length, 2);
+});
+
+test('a rejected fifth tool call can perform one corrective lookup and retry before final response', async () => {
+  const script = ['search_tasks', 'search_tasks', 'list_tasks', 'search_tasks', 'task_actions', 'search_tasks', 'task_actions'];
+  let round = 0;
+  let allowance = 0;
+  let staged = 0;
+  const calls: string[] = [];
+  const result = await runAiChatToolLoop({
+    initialInput: [],
+    extraToolCalls: () => allowance,
+    request: async input => {
+      if (round === script.length) {
+        const last = input.at(-1) as { output: string };
+        assert.equal(JSON.parse(last.output).preparedCount, 2);
+        return { output_text: 'Подготовлено два изменения' };
+      }
+      const name = script[round++];
+      return { output: [{ type: 'function_call', name, arguments: '{}', call_id: String(round) }] };
+    },
+    executeTool: async name => {
+      calls.push(name);
+      if (name !== 'task_actions') return { ok: true };
+      if (calls.length === 5) {
+        allowance = 2;
+        return { ok: false, code: 'ITEM_NOT_RESOLVED', preparedCount: 0 };
+      }
+      staged += 2;
+      return { ok: true, preparedCount: 2 };
+    }
+  });
+  assert.equal(staged, 2);
+  assert.deepEqual(calls, script);
+  assert.equal(result.toolCalls, 7);
+  assert.equal(result.providerCalls, 8);
+});
+
+test('without an explicit recovery allowance the ordinary five-tool limit is still enforced', async () => {
+  let round = 0;
+  let executed = 0;
+  await assert.rejects(runAiChatToolLoop({
+    initialInput: [],
+    request: async () => ({ output: [{ type: 'function_call', name: 'search_tasks', arguments: '{}', call_id: String(++round) }] }),
+    executeTool: async () => { executed++; return { ok: true }; }
+  }), /безопасный лимит/);
+  assert.equal(executed, 5);
 });
