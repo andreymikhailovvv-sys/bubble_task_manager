@@ -140,3 +140,17 @@ test('AI water proposals edit, apply once, autoapply and undo with owner-only li
   assert.equal((await readNutritionProgress(a.id,day)).progress.waterMl.consumed,900);
  }finally{await prisma.user.deleteMany({where:{id:{in:[a.id,b.id]}}});await prisma.$disconnect();}
 });
+
+test('nutrition proposal defaults to selected day and account-local meal time',async()=>{
+ const a=await prisma.user.create({data:{email:'nutrition-default-'+randomUUID()+'@example.test',timeZone:'Europe/Tallinn'}});
+ try{
+  const defaults={day:'2026-12-29',now:new Date('2026-12-30T10:47:00Z')};
+  const [food]=await prepareNutritionFood(a.id,JSON.stringify([{day:null,mealTime:null,meal:'lunch',name:'Суп',grams:250,calories:150}]),defaults);
+  assert.equal(food.day,defaults.day);assert.equal(food.mealTime,'12:47');
+  const [proposal]=await saveNutritionProposals(a.id,[food],true);
+  assert.equal(proposal.status,'APPLIED');
+  const stored=await prisma.nutritionEntry.findUniqueOrThrow({where:{id:proposal.entryId!}});
+  assert.equal(stored.mealTime,'12:47');assert.equal(stored.day,defaults.day);
+  await assert.rejects(()=>prepareNutritionFood(a.id,JSON.stringify([{day:'2026-02-31',mealTime:'12:00',meal:'lunch',name:'Суп'}]),defaults),/дата/);
+ }finally{await prisma.user.delete({where:{id:a.id}});await prisma.$disconnect();}
+});

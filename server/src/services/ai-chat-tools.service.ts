@@ -273,6 +273,8 @@ type ToolLoopOptions = {
   reviewAnswer?: (answer:string, providerCalls:number, toolCalls:number)=>string|null;
   /** One schema-only expansion may add a round without using a business-tool slot. */
   discoveryToolName?: string;
+  /** Bounded extra business-tool rounds for a nutrition-only conversation. */
+  maxToolCalls?: number;
 };
 
 const outputText = (response: ToolResponse) => {
@@ -340,7 +342,8 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
   let providerCalls = 0;
   let toolCalls = 0;
   let discoveryAllowanceUsed = 0;
-  const providerLimit=()=>MAX_PROVIDER_CALLS+discoveryAllowanceUsed;
+  const maxToolCalls=options.maxToolCalls??MAX_TOOL_CALLS;
+  const providerLimit=()=>maxToolCalls+1+discoveryAllowanceUsed;
   let emptyResponses = 0;
   let finalRecoveryPending = false;
   while (providerCalls < providerLimit() || finalRecoveryPending) {
@@ -371,7 +374,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
         }
         throw new Error('Модель не вернула содержательный ответ. Повторите запрос.');
       }
-      const review=providerCalls<providerLimit()-1&&toolCalls-discoveryAllowanceUsed<MAX_TOOL_CALLS
+      const review=providerCalls<providerLimit()-1&&toolCalls-discoveryAllowanceUsed<maxToolCalls
         ? options.reviewAnswer?.(answer,providerCalls,toolCalls):null;
       if(review){
         input.push(...output,{role:'system',content:review});
@@ -384,7 +387,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
     for (const call of calls) {
       const name = typeof call.name === 'string' ? call.name : '';
       const schemaOnly=!!options.discoveryToolName&&name===options.discoveryToolName&&discoveryAllowanceUsed===0;
-      if (!schemaOnly&&toolCalls-discoveryAllowanceUsed>=MAX_TOOL_CALLS) throw new Error(`Превышен безопасный лимит вызовов инструментов (${MAX_TOOL_CALLS}).`);
+      if (!schemaOnly&&toolCalls-discoveryAllowanceUsed>=maxToolCalls) throw new Error(`Превышен безопасный лимит вызовов инструментов (${maxToolCalls}).`);
       if(schemaOnly)discoveryAllowanceUsed=1;
       toolCalls += 1;
       const callId = typeof call.call_id === 'string' ? call.call_id : '';
@@ -431,6 +434,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
   const assistantReplyTools = input.assistantReplyContext ? [PREPARE_ASSISTANT_REPLY_TOOL, READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL] : [];
   const nutritionEnabled=!!input.nutritionEnabled&&!input.lab&&!input.device;
   const nutritionOnly=nutritionEnabled&&!!input.nutritionOnly;
+  const maxToolCalls=nutritionOnly?MAX_TOOL_CALLS+2:MAX_TOOL_CALLS;
   const pilotSelected=!nutritionOnly&&optimizedChatEnabled(input.userId,{lab:!!input.lab})?(selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
     recentText:input.pilotRecentText,assistantKind:input.assistantReplyContext?.kind,hasUploads:!!input.fileTools?.uploads?.length,
     hasReferencedFiles:!!input.fileTools?.catalog.items.length&&/файл|вложени|документ|картин|изображени|скриншот|(?:этот|эту|его|её|ее)\s+(?:измени|исправь)|\[\[file/i.test(input.pilotQuestion??'')
@@ -470,6 +474,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
   let readFinancialContext = false;
   let preparedFinancialActions: PreparedEconomicProposal[] = [];
   const preparedNutrition: NutritionChangePayload[]=[];
+  let nutritionProposalFailed=false;
   const readNoteIds = new Set<string>();
   const readNoteVersions = new Map<string, string>();
   const updatedNoteIds = new Set<string>();
@@ -563,6 +568,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
       loop = await runAiChatToolLoop({
       initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. При переносе нескольких названных задач найди все названия одним search_tasks с queries и подготовь один task_actions; не трать раунды на get_task_summary каждой задачи. Статус prepared означает карточку ожидающего подтверждения действия, а не сохранённые изменения. Не утверждай, что инструмент недоступен без полученной ошибки инструмента. Для внешних фотографий и сведений используй встроенный web_search при доступности; внутренний поиск задач не заменяет поиск в интернете. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками, финансами, почтой и документами и для вычислений над списками. Для Telegram/почтовых черновиков/документов код может отложить только один финальный штатный вызов; сам код не отправляет сообщения. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия. Если требуется создать заметку по задачам или привычкам, сначала получи фактические данные, затем подготовь заметку с их содержимым; не создавай пустой шаблон и не заменяй создание обещанием.'}]:input.messages,
       discoveryToolName:pilot?'expand_tools':undefined,
+      maxToolCalls,
       onToolResult: input.lab?.onToolResult,
       reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
       consumeAdditionalInput: () => extraProviderInput.splice(0),
@@ -573,7 +579,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
       request: async (requestInput) => {
         if (hasPreviewText) { input.onTextReset?.(); hasPreviewText = false; }
         const providerCallIndex = providerCallCount + 1;
-        const isForcedFinalRound = providerCallIndex >= MAX_PROVIDER_CALLS+(pilotDiscoveryCalls>0?1:0);
+        const isForcedFinalRound = providerCallIndex >= maxToolCalls+1+(pilotDiscoveryCalls>0?1:0);
         if (isForcedFinalRound) emitProgress('forming_answer');
         // An explicit personal-data retrieval request must not be answered from
         // chat history without even checking the database. Require exactly one
@@ -597,6 +603,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           : explicitWebSearch && includeWebSearch && providerCallIndex===1
           ? { type: 'web_search' as const }
           : 'auto' as const;
+        if(nutritionOnly&&!isForcedFinalRound&&providerCallIndex===maxToolCalls-1)requestInput=[...requestInput,{role:'system',content:'Осталось два вызова инструментов. Если пользователь просит внести фактически съеденное, прекрати поиск и подготовь чип propose_nutrition_food по уже известным данным. Неизвестные значения оставь null, оценки пометь как приблизительные. Если последний вызов вернул ошибку, исправь аргументы и повтори только неуспешный вызов. Не создавай запись о планах или при неясном намерении.'}];
         const finalInput = isForcedFinalRound ? [...requestInput, { role: 'system', content: 'Заверши запрос содержательным текстом для пользователя на основе собранных данных. Инструменты больше недоступны в этом раунде. Если изменения только подготовлены в карточке, скажи, что требуется подтверждение; если не подготовлены, честно скажи об этом, но не заявляй, что сервисный инструмент недоступен без фактической ошибки. Не обещай выполнить действия позже и не выдумывай результаты.' }] : requestInput;
         const providerPayload = { model: input.model, input: input.ecoMode ? [...finalInput, {role:'system', content:'Отвечай кратко и по существу, но не теряй важные детали и полностью выполняй задачу пользователя.'}] : finalInput, ...(input.model === 'gpt-6-luna' ? { reasoning: { effort: input.ecoMode ? 'none' as const : 'medium' as const } } : input.model === 'gpt-6.1-terra' ? { reasoning: { effort: 'low' as const } } : {}), ...(isForcedFinalRound ? { tool_choice: 'none' } : { tools, tool_choice: toolChoice, parallel_tool_calls: false, ...(includeWebSearch ? { max_tool_calls: 1, include: ['web_search_call.action.sources'] } : {}) }) };
         if (input.lab) {
@@ -658,7 +665,14 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           if(!nutritionEnabled||nested||(!nutritionOnly&&(name==='read_nutrition_goals'||name==='propose_nutrition_goals'||name==='read_nutrition_progress')))return {ok:false,code:'NUTRITION_TOOL_DISABLED'};
           if(!value||typeof value!=='object'||Array.isArray(value))return {ok:false,code:'INVALID_ARGUMENTS'};
           const args=value as Record<string,unknown>;
+          toolOperations.push(name);
           try{
+            if(name==='find_nutrition_catalog_batch'){
+              emitProgress('analyzing_retrieved_context');
+              const queries=args.queries;
+              if(!Array.isArray(queries)||queries.length<1||queries.length>10||queries.some(q=>typeof q!=='string'||q.length>150||!q.trim()))throw new Error('Некорректный запрос каталога');
+              return {ok:true,basisGrams:100,results:await Promise.all([...new Set<string>(queries)].map(async query=>({query,products:(await searchNutritionCatalog(query)).slice(0,8)})))};
+            }
             if(name==='find_nutrition_catalog'){emitProgress('analyzing_retrieved_context');return {ok:true,products:await searchNutritionCatalog(args.query),basisGrams:100};}
             if(name==='find_nutrition_dishes'){emitProgress('analyzing_retrieved_context');return {ok:true,dishes:await searchNutritionDishes(input.userId,args.query)};}
             if(name==='read_nutrition_progress'){emitProgress('analyzing_retrieved_context');return {ok:true,...await readNutritionProgress(input.userId,args.day??input.nutritionDay??aiHabitDateKey(dateResolutionNow,input.userTimeZone))};}
@@ -669,11 +683,19 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
               const goal=await prepareNutritionGoals(input.userId,args.goals_json);preparedNutrition.push(goal);
               return {ok:true,status:'prepared',goals:goal,message:'Цели подготовлены, требуется подтверждение.'};
             }
-            const batch=name==='propose_nutrition_water'?prepareNutritionWater(args.entries_json):await prepareNutritionFood(input.userId,args.entries_json);
+            const batch=name==='propose_nutrition_water'?prepareNutritionWater(args.entries_json):await prepareNutritionFood(input.userId,args.entries_json,{day:input.nutritionDay??aiHabitDateKey(dateResolutionNow,input.userTimeZone),now:dateResolutionNow});
             if(preparedNutrition.length+batch.length>10)return {ok:false,code:'TOO_MANY_ENTRIES'};
             preparedNutrition.push(...batch);
+            nutritionProposalFailed=false;
             return {ok:true,status:'prepared',count:batch.length,entries:batch,message:'Предложения подготовлены, требуется подтверждение.'};
-          }catch(e){return {ok:false,code:'INVALID_NUTRITION_DATA',message:e instanceof Error?e.message:'Некорректные данные'};}
+          }catch(e){
+            if(name.startsWith('propose_nutrition_'))nutritionProposalFailed=true;
+            const message=e instanceof Error?e.message:'Некорректные данные';
+            // No food payload, credentials, or raw database query in logs.
+            const reason=/^(Некорректн|Укажите|Проверьте|Не более|От 1 до 10|Продукт не найден|Сохранённое блюдо не найдено|Вес эталонной)/.test(message)?message.slice(0,180):'Ошибка обработки данных питания';
+            console.warn('[Nutrition AI] tool failed',{requestId,tool:name,round,reason});
+            return {ok:false,code:'INVALID_NUTRITION_DATA',message:reason,retry:'Исправь аргументы по сообщению об ошибке и повтори неуспешный вызов. Не повторяй уже подготовленные записи.'};
+          }
         }
         if(name==='android_device' && input.device && !nested)return input.device.execute(value,summarizeArchive);
         if(input.device?.privateRead && !afterDeviceRead.has(name))
@@ -1378,7 +1400,8 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
       : null;
     const nutritionAutoApply=preparedNutrition.length>0&&(await prisma.user.findUnique({where:{id:input.userId},select:{nutritionAiAutoApply:true}}))?.nutritionAiAutoApply===true;
     const nutritionProposals=await saveNutritionProposals(input.userId,preparedNutrition,nutritionAutoApply);
-    const nutritionResult=nutritionAutoApply&&nutritionProposals.length?'Изменения питания: автоматически применено '+nutritionProposals.filter(p=>p.status==='APPLIED').length+' из '+nutritionProposals.length+'. Неприменённые предложения можно проверить в карточках.':'';
+    const nutritionResult=nutritionProposals.length?(nutritionAutoApply?'Изменения питания: автоматически применено '+nutritionProposals.filter(p=>p.status==='APPLIED').length+' из '+nutritionProposals.length+'. Неприменённые предложения можно проверить в карточках.':'Подготовлено карточек питания: '+nutritionProposals.length+'. Для внесения в дневник подтвердите их.')+(nutritionProposalFailed?' Часть предложений не удалось подготовить.':''):nutritionProposalFailed?'Запись питания не создана: инструмент отклонил данные. Уточните данные или повторите запрос.':'';
+    if(nutritionEnabled&&toolOperations.some(isNutritionTool))console.info('[Nutrition AI] completed',{requestId,prepared:preparedNutrition.length,proposals:nutritionProposals.length,applied:nutritionProposals.filter(p=>p.status==='APPLIED').length,failed:nutritionProposalFailed});
     return { answer: (taskProposal
       ? (taskProposal.status === 'APPLIED'
         ? 'Изменения применены автоматически. Подробности в карточке.'
