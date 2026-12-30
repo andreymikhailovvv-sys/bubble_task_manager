@@ -41,7 +41,7 @@ export function NutritionOutfit({skin,suffix,layer}:{skin:NutritionSkin;suffix:s
  <g stroke="#a8afc2" strokeWidth="2"><path d="M173 94L180 50Q215 35 250 50L257 94Z" fill={u('white')}/><path d="M168 86Q215 96 262 86L260 99Q215 109 170 99Z" fill="#fcfcff"/><path d="M185 54Q215 44 245 54" fill="none" stroke="#fff" strokeWidth="3"/></g>
  <g fill="none" stroke="#4382b3" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="215" cy="60" r="4"/><path d="M215 64V82M208 68H222M202 75Q215 88 228 75M202 75V81M228 75V81"/></g>
  </>:skin==='nutrition-sanji'?<>
- <path d="M230 143Q246 135 253 143Q257 150 249 150Q243 148 248 144" stroke="#e8c869" strokeWidth="3.4" strokeLinecap="round" fill="none"/>
+ <g className="nutrition-sanji-brow" fill="none" strokeLinecap="round" strokeLinejoin="round"><path d="M258 139Q249 136 240 139C230 141 229 152 239 153C247 154 250 145 242 144C238 143 236 146 239 148" stroke="#d3ba8e" strokeWidth="4.6" opacity=".8"/><path d="M258 139Q249 136 240 139C230 141 229 152 239 153C247 154 250 145 242 144C238 143 236 146 239 148" stroke="#151419" strokeWidth="3.2"/></g>
  <path d="M210 186Q224 194 236 181" fill="none" stroke="#aeb6d1" strokeWidth="2.7" strokeLinecap="round"/><path d="M211 198L216 204 221 198" fill="#c1a05b"/>
  <g stroke="#b38b3b" strokeWidth="2" strokeLinejoin="round"><path d="M129 119Q119 90 140 64L131 61Q167 34 209 43Q254 31 283 58L275 64Q302 84 299 121L286 111Q281 85 263 77Q270 118 250 134L245 105Q230 126 211 135L202 165L185 154L173 183Q145 166 145 143L135 154Z" fill={u('hair')}/><path d="M142 73Q182 48 229 57M152 89Q189 63 241 65M155 108Q181 82 221 78M158 130Q180 105 205 94M169 149Q186 117 198 110M250 59Q274 66 284 92" fill="none" stroke="#fff3ba" strokeOpacity=".6" strokeWidth="2.6" strokeLinecap="round"/><path d="M183 154Q208 121 213 99" fill="none" stroke="#b78c3a" strokeWidth="2.5"/></g>
  <Lower fill={u('suit')} edge="#121620"/><path d="M188 211L215 222 242 211 215 250Z" fill={u('shirt')} stroke="#34547b" strokeWidth="1.4"/>
@@ -104,4 +104,56 @@ export function NutritionArrival({skin,suffix}:{skin:NutritionSkin;suffix:string
  {Array.from({length:18},(_,i)=>{const a=i*Math.PI*2/18;return <g key={i} transform={'translate('+(215+Math.cos(a)*110)+' '+(165+Math.sin(a)*110)+')'}><path className="nutrition-scroll-spark" d="M0 -5L1.7 -1.7L5 0L1.7 1.7L0 5L-1.7 1.7L-5 0L-1.7 -1.7Z" fill={i%2?'#fff1c1':'#e5b54f'} style={{animationDelay:(i%6)*.055+'s'}}/></g>;})}
 
  </>}</g>;
+}
+
+// Nami's miniature uses the shared rounded Planik body and faceplate rather
+// than embedding a raster screenshot. Her outfit is based on the supplied reference.
+export function NutritionSanjiDream({suffix}:{suffix:string}){
+ const hair='nutrition-nami-hair-'+suffix,body='nutrition-nami-body-'+suffix;
+ return <g className="nutrition-sanji-dream" pointerEvents="none" aria-hidden="true">
+  <defs><linearGradient id={hair} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffba58"/><stop offset=".48" stopColor="#ee812e"/><stop offset="1" stopColor="#b6471c"/></linearGradient><linearGradient id={body} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#9286d3"/><stop offset="1" stopColor="#48446f"/></linearGradient></defs>
+  <g className="nutrition-dream-dots" fill="#fff5fb" stroke="#d9a8d0" strokeWidth="1.6"><circle cx="244" cy="111" r="4.2"/><circle cx="254" cy="99" r="6.3"/></g>
+  <g transform="translate(253 35)">
+   <g className="nutrition-dream-cloud">
+    <path d="M19 94C3 91-4 74 7 60C-2 44 6 29 21 26C21 9 42 1 57 10C70-1 89 6 95 19C111 16 123 32 118 47C130 59 127 77 115 84C113 100 94 109 79 102C64 113 45 108 38 101C29 103 22 100 19 94Z" fill="#fff7fc" stroke="#d9a8d0" strokeWidth="2.1" strokeLinejoin="round"/>
+    <path d="M17 57L104 13" stroke="#b87729" strokeWidth="4" strokeLinecap="round"/><path d="M17 56L104 12" stroke="#ffd679" strokeWidth="2" strokeLinecap="round"/>
+    <g className="nutrition-nami-mini">
+     <path d="M34 41Q25 23 43 17Q59 7 78 17Q100 19 100 44L95 73Q101 88 88 93Q78 87 70 95Q57 88 47 94Q29 89 33 73Z" fill={'url(#'+hair+')'} stroke="#a95427" strokeWidth="1.8"/>
+     <rect x="37" y="31" width="57" height="58" rx="22" fill={'url(#'+body+')'} stroke="#b6a2e3" strokeWidth="1.5"/>
+     <rect x="43" y="43" width="45" height="32" rx="16" fill="#2c304f" stroke="#c5a4d8" strokeWidth=".8"/>
+     <ellipse cx="55" cy="58" rx="4" ry="6" fill="#fff5fa"/><ellipse cx="77" cy="58" rx="4" ry="6" fill="#fff5fa"/>
+     <g fill="#a96c44"><ellipse cx="56" cy="59" rx="2" ry="3.5"/><ellipse cx="76" cy="59" rx="2" ry="3.5"/></g>
+     <path d="M51 52l-2-2m6 1v-3m18 3v-3m4 4 2-2" stroke="#5b3e39" strokeWidth="1.1" strokeLinecap="round"/>
+     <path d="M61 67Q66 71 71 67" stroke="#f4b7c5" strokeWidth="1.3" strokeLinecap="round" fill="none"/>
+     <path d="M38 40Q30 25 43 20Q60 11 76 17Q91 18 98 37L89 49Q88 34 79 27Q77 39 66 44L68 32Q59 43 48 46L49 37L39 49Z" fill={'url(#'+hair+')'} stroke="#b75926" strokeWidth="1.2" strokeLinejoin="round"/>
+     <path d="M45 25Q60 17 74 22M50 35Q63 22 69 23M88 30Q96 44 89 61T91 79M40 43Q34 61 39 76" fill="none" stroke="#ffd28a" strokeOpacity=".8" strokeWidth="1.2" strokeLinecap="round"/>
+     <path d="M38 70Q49 79 66 80Q83 77 93 70V78Q91 92 77 94H54Q40 92 38 80Z" fill="#d94b55" stroke="#9e3f50" strokeWidth="1.3"/>
+     <path d="M53 76L66 82 79 76 62 93" fill="none" stroke="#f6a0ad" strokeWidth="1.2"/>
+     {[[48,83],[71,85],[84,79],[57,91]].map(([x,y])=><g key={x} transform={'translate('+x+' '+y+')'} fill="#f8c9dc"><circle cx="-1.7" cy="0" r="2"/><circle cx="1.7" cy="0" r="2"/><circle cy="-1.7" r="2"/><circle cy="1.7" r="2"/></g>)}
+     <path d="M45 75L50 90M86 75L82 90" stroke="#6b4d86" strokeWidth="2.7" strokeLinecap="round"/>
+     <g transform="translate(40 31)" fill="#ffe781" stroke="#b59a43" strokeWidth=".8">{[0,72,144,216,288].map(a=><ellipse key={a} cx="0" cy="-4.8" rx="3" ry="5" transform={'rotate('+a+')'}/>)}<circle r="2.7" fill="#a8bd59"/></g>
+     <path d="M39 39l-3 6 4 5 3-5-3-6M39 51l-3 6 4 5 3-5-3-6" fill="#8bd3f4" stroke="#6696c1" strokeWidth=".7"/>
+    </g>
+    <g className="nutrition-dream-heart" fill="#e874a2"><path d="M19 39C9 31 4 43 19 51C34 43 29 31 19 39Z"/><path d="M102 57C96 51 92 60 102 66C112 60 108 51 102 57Z" opacity=".8"/></g>
+   </g>
+  </g>
+ </g>;
+}
+export function NutritionSanjiServing(){
+ return <g className="nutrition-sanji-serving" pointerEvents="none" aria-hidden="true">
+  <Arm d="M130 192Q118 222 165 248" color="#383a48" x={165} y={248}/>
+  <Arm d="M300 192Q312 222 265 248" color="#383a48" x={265} y={248}/>
+  <g className="nutrition-sanji-dish">
+   <ellipse cx="215" cy="252" rx="76" ry="14" fill="#969eae" stroke="#555b6d" strokeWidth="2"/>
+   <path d="M139 245Q146 263 215 266Q284 263 291 245Z" fill="#cfd6e2" stroke="#747e91" strokeWidth="2"/>
+   <ellipse cx="215" cy="244" rx="76" ry="16" fill="#f6f7fa" stroke="#b5bfce" strokeWidth="2.3"/>
+   <ellipse cx="215" cy="244" rx="63" ry="10" fill="#e0e5ec"/>
+   <path d="M166 243Q166 232 178 228Q190 218 203 226Q215 230 216 242Q190 254 166 243Z" fill="#f2e7c8" stroke="#cbb98e" strokeWidth="1.4"/>
+   <path d="M184 230l-3 2m12-5l-3 2m11 5l-3 2m-11 5l-3 2m16-2l-3 2" stroke="#d0bc93" strokeWidth="1.4" strokeLinecap="round"/>
+   <path d="M208 239Q213 225 233 225Q251 225 259 237Q251 251 227 250Q214 249 208 239Z" fill="#b77443" stroke="#754129" strokeWidth="2"/>
+   <path d="M221 229l-4 12m14-14-4 15m15-13-4 13m13-9-3 7" stroke="#70402a" strokeWidth="2.3" strokeLinecap="round"/>
+   <g fill="#74ad58" stroke="#47763f" strokeWidth="1.1"><path d="M253 242q-10-12-3-13q5-4 9 7q9-10 14-4q5 6-7 12Z"/><path d="M261 247q-4-10 5-11q8-1 10 5q-5 5-15 6Z"/></g><circle cx="272" cy="239" r="4" fill="#e76c4c"/>
+   <path className="nutrition-serving-steam" d="M184 221Q176 211 184 203T184 184M218 217Q210 207 218 199T218 180M249 221Q241 211 249 203T249 184" stroke="#f3f0e9" strokeWidth="2.4" strokeLinecap="round" fill="none"/>
+  </g>
+ </g>;
 }

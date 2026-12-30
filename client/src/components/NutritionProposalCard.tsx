@@ -1,3 +1,4 @@
+import { isAppliedNutritionFood,signalNutritionFoodRecorded } from '../lib/nutritionMascotEvents';
 import { useEffect,useState,type FormEvent } from 'react';
 import { Utensils,Droplets,Target,ChevronDown,ChevronRight,Check,CheckCircle2,X,Pencil,Undo2,Plus } from 'lucide-react';
 import './NutritionProposalCard.css';
@@ -53,7 +54,7 @@ function NutritionFoodCard({initial,onApplied}:{initial:FoodProposal;onApplied?:
   e?.preventDefault();if(busy)return;setBusy(true);setError('');
   try{
    const next=await proposalRequest(item.id,action==='edit'?'PUT':'POST',action==='edit'?'':'/'+action,action==='edit'?{...draft,expectedUpdatedAt:item.updatedAt}:{expectedUpdatedAt:item.updatedAt});
-   if(isGoal(next)||isWater(next))throw new Error('Некорректный тип предложения');setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
+   if(isGoal(next)||isWater(next))throw new Error('Некорректный тип предложения');if(action==='apply'&&item.status==='PENDING'&&isAppliedNutritionFood(next))signalNutritionFoodRecorded();setItem(next);setEditing(false);if(action==='apply'||action==='undo')onApplied?.();
   }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось выполнить действие');}finally{setBusy(false);}
  }
  const field=(k:Nutrient,value:number|null,onChange:(n:number|null)=>void)=><label key={k}>{labels[k]}<input type="number" step="any" min="0" max={k==='calories'?20000:k==='carbs'?3000:2000} value={value??''} onChange={e=>onChange(number(e.target.value))}/></label>;

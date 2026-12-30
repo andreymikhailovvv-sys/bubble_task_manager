@@ -70,3 +70,18 @@
 .nutrition-scroll-spark{animation:nutrition-scroll-spark 1.4s .15s both}
 @keyframes nutrition-aura-reveal{0%,24%{opacity:0;transform:scale(.65)}43%{opacity:.9}85%,100%{opacity:0;transform:scale(1.15)}}
 @keyframes nutrition-scroll-spark{0%,15%{opacity:0;transform:scale(.3)}45%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:scale(.6)}}
+
+/* Sanji only: a daydream above the right shoulder and a one-shot service gesture. */
+.planik-mascot[data-skin=nutrition-sanji][data-mode=thinking]:not([data-arriving=true]) .planik-character-rig{transform:translate(-29px,11px);transition:transform .28s ease-out}
+.nutrition-sanji-dream,.nutrition-sanji-serving{pointer-events:none}
+.nutrition-dream-cloud{transform-box:fill-box;transform-origin:20% 85%;animation:nutrition-dream-in .45s cubic-bezier(.2,.8,.25,1.15) both,nutrition-dream-float 2.8s .45s ease-in-out infinite}
+.nutrition-dream-dots{animation:nutrition-dream-dots .4s ease-out both}
+.nutrition-dream-heart{transform-box:fill-box;transform-origin:center;animation:nutrition-dream-heart 1.65s ease-in-out infinite}
+.nutrition-sanji-serving{transform-box:view-box;transform-origin:215px 195px;animation:nutrition-sanji-serve 2.6s ease-in-out both}
+.nutrition-serving-steam{animation:nutrition-steam 1.25s ease-out infinite}
+@keyframes nutrition-dream-in{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+@keyframes nutrition-dream-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes nutrition-dream-dots{from{opacity:0}to{opacity:1}}
+@keyframes nutrition-dream-heart{0%,100%{transform:scale(.92);opacity:.8}50%{transform:scale(1.09);opacity:1}}
+@keyframes nutrition-sanji-serve{0%{opacity:0;transform:translateY(14px) scale(.96)}22%,40%{opacity:1;transform:none}55%,77%{opacity:1;transform:translateY(-3px) scale(1.025)}100%{opacity:0;transform:translateY(8px) scale(.98)}}
+@media(prefers-reduced-motion:reduce){.planik-mascot[data-skin=nutrition-sanji][data-mode=thinking] .planik-character-rig{transition:none}.nutrition-dream-cloud,.nutrition-dream-dots,.nutrition-dream-heart,.nutrition-sanji-serving,.nutrition-serving-steam{animation:none!important}}

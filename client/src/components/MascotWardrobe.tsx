@@ -205,7 +205,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
       : ['idle','thinking','telegram-send','mail-send'];
   if (variant === 'planner' && selected === 'ninja') specialModes.push('clearing');
   const isEquipped=selected===wardrobe.selected(variant)&&(selected!=='classic'||[...draft].sort().join(',')===[...wardrobe.accessories(variant)].sort().join(','));
-  const modes=variant==='nutrition'?(['idle','hover','thinking'] as const):section==='accessories'||skin?.achievementLevel!==undefined?Array.from(new Set<Exclude<PlanikMode,'showcase'>>(['idle','hover','thinking',...specialModes])):specialModes;
+  const modes=variant==='nutrition'?(['idle','hover','thinking',...(selected==='nutrition-sanji'?['meal-recorded' as const]:[])] as const):section==='accessories'||skin?.achievementLevel!==undefined?Array.from(new Set<Exclude<PlanikMode,'showcase'>>(['idle','hover','thinking',...specialModes])):specialModes;
   const equip=async()=>{
     if(training||!allowed||isEquipped||saving)return;
     setSaving(true);setSaveError('');
@@ -242,7 +242,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
           {modes.length>0&&<div className="mascot-wardrobe-animations" aria-label="Особые анимации">
             <span>Особые анимации:</span>
             <div>{variant==='nutrition'&&hasNutritionArrival(displayed)&&<button type="button" disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode('idle');setReplay(v=>v+1);setPhase('entering');timers.current.push(window.setTimeout(()=>setPhase('idle'),2000));}}>Появление</button>}{modes.map(mode=>{
-              return <button key={mode} type="button" aria-pressed={previewMode===mode} disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode(mode);setReplay(v=>v+1);training?.onAnimation();}}>{mode==='idle'?'Ожидание':mode==='hover'?'Наведение курсора':mode==='typing'?'Формирует ответ':mode==='income'?'Запись дохода':mode==='expense'?'Запись расхода':mode==='telegram-send'?'Отправка в Telegram':mode==='mail-send'?'Отправка письма':mode==='clearing'?'Прочтение уведомления':'Думает'}</button>;
+              return <button key={mode} type="button" aria-pressed={previewMode===mode} disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode(mode);setReplay(v=>v+1);training?.onAnimation();}}>{mode==='idle'?'Ожидание':mode==='hover'?'Наведение курсора':mode==='typing'?'Формирует ответ':mode==='meal-recorded'?'Запись приёма пищи':mode==='income'?'Запись дохода':mode==='expense'?'Запись расхода':mode==='telegram-send'?'Отправка в Telegram':mode==='mail-send'?'Отправка письма':mode==='clearing'?'Прочтение уведомления':'Думает'}</button>;
             })}</div>
           </div>}
           <div className="mascot-wardrobe-actions">

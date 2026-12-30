@@ -1,3 +1,4 @@
+import { isAppliedNutritionFood,signalNutritionFoodRecorded } from './lib/nutritionMascotEvents';
 import {NutritionMealReminder,mealReminderId} from './components/NutritionMealReminder';
 import { TestPageWindowPresence, useTestPageVisibility } from './TestPageWindowPresence';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -308,6 +309,7 @@ export function TestPageChat({task,theme,onOpenCheckups,tasks,spheres,onClose,on
           return latest?reconcileSimpleQuickHistory(next,latest.messages,optimisticIds.current):next;
         });
         if(latest)historyReady.current=true;
+        if(answer.nutritionProposals?.some(isAppliedNutritionFood))signalNutritionFoodRecorded();
         onDataChanged();
       }
       setPendingFiles([]);
