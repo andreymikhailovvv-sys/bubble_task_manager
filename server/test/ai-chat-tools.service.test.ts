@@ -44,3 +44,14 @@ test('task chats expose the same description editor and require a fresh read bef
   assert.deepEqual(denied,{ok:false,code:'DESCRIPTION_NOT_READ',message:'Сначала прочитай описание через get_task.'});
   assert.equal(workspace.actions.length,0);
 });
+
+// The dedicated nutrition chat may finish a rejected proposal after catalog lookups.
+test('nutrition tool budget allows a correction after the fifth tool call',async()=>{
+ let calls=0;let requests=0;
+ const result=await runAiChatToolLoop({initialInput:[],maxToolCalls:7,request:async(input)=>{
+  requests++;if(requests===7)return {output_text:'Карточка готова',output:[]};
+  if(requests===6)assert.ok(input.some(item=>JSON.stringify(item).includes('INVALID_NUTRITION_DATA')));
+  return {output:[{type:'function_call',name:requests<5?'find_nutrition_catalog':'propose_nutrition_food',call_id:'call-'+requests,arguments:'{}'}]};
+ },executeTool:async()=>{calls++;return calls===5?{ok:false,code:'INVALID_NUTRITION_DATA'}:{ok:true};}});
+ assert.equal(result.toolCalls,6);assert.equal(result.providerCalls,7);
+});
