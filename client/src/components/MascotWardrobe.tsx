@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, LockKeyhole, Shirt, X } from 'lucide-react';
 import { api, type WardrobeVariant, type MascotAccessory, type MascotWardrobeState } from '../lib/api';
 import { PlanikMascot, type PlanikMode } from './PlanikMascot';
+import { hasNutritionArrival } from './NutritionMascotSkins';
 import type {AchievementReward} from '../lib/achievementChanges';
 import { accessorySkin, MascotAccessoryThumbnail } from './MascotAccessories';
 import './MascotWardrobe.css';
@@ -137,11 +138,11 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
     timers.current.forEach(timer=>window.clearTimeout(timer));timers.current=[];
     setSelected(id);setSaveError('');setPreviewMode('idle');
     training?.onSkin();
-    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setDisplayed(id);setPhase('idle');return;}
+    if(id==='nutrition-chef'||window.matchMedia('(prefers-reduced-motion: reduce)').matches){setDisplayed(id);setPhase('idle');return;}
     setPhase('leaving');
     timers.current.push(window.setTimeout(()=>{
       setDisplayed(id);setPhase('entering');
-      timers.current.push(window.setTimeout(()=>setPhase('idle'),id.startsWith('nutrition-')?2000:id==='pirate'||id==='banker'||id==='king'||id==='doctor-finance'?1600:560));
+      timers.current.push(window.setTimeout(()=>setPhase('idle'),hasNutritionArrival(id)?2000:id==='pirate'||id==='banker'||id==='king'||id==='doctor-finance'?1600:560));
     },220));
   };
   useEffect(()=>{ if(training?.skin) select(training.skin); },[training?.skin]);
@@ -220,7 +221,7 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
         <div className="mascot-wardrobe-list-wrap" data-more-below={moreBelow}>
         <nav ref={list} onScroll={updateListFade} className="mascot-wardrobe-list" aria-label="Скины">
           <span className="mascot-wardrobe-list-label">СКИНЫ</span>
-          <div className="mascot-wardrobe-module-switch" role="group" aria-label="Маскот"><button type="button" aria-pressed={variant==='planner'} disabled={saving} onClick={()=>switchVariant('planner')}>Планик</button><button type="button" aria-pressed={variant==='economic'} disabled={saving} onClick={()=>switchVariant('economic')}>Экономыч</button>{!training&&<button type="button" aria-pressed={variant==='nutrition'} disabled={saving} onClick={()=>switchVariant('nutrition')}>Рационыч</button>}</div>
+          <div className="mascot-wardrobe-module-switch wardrobe-mascot-switch" role="group" aria-label="Маскот"><button type="button" aria-pressed={variant==='planner'} disabled={saving} onClick={()=>switchVariant('planner')}>Планик</button><button type="button" aria-pressed={variant==='economic'} disabled={saving} onClick={()=>switchVariant('economic')}>Экономыч</button>{!training&&<button type="button" aria-pressed={variant==='nutrition'} disabled={saving} onClick={()=>switchVariant('nutrition')}>Рационыч</button>}</div>
           {!training&&variant!=='nutrition'&&<div className="mascot-wardrobe-module-switch wardrobe-section-switch" role="group" aria-label="Коллекция"><button type="button" aria-pressed={section==='skins'} onClick={()=>{setSection('skins');setActiveAccessory(null);}}>Скины</button><button type="button" aria-pressed={section==='accessories'} onClick={openAccessories}>Аксессуары</button></div>}
           {section==='accessories'&&<><span className="mascot-wardrobe-list-label">НАГРАДЫ ЗА УРОВНИ</span>{accessoryCatalog.map(a=><button type="button" key={a.id} data-reward-id={a.id} aria-pressed={draft.includes(a.id)} className={'mascot-wardrobe-option wardrobe-accessory-option'+(draft.includes(a.id)?' is-selected':'')} disabled={saving} onClick={()=>toggleAccessory(a)}><MascotAccessoryThumbnail id={a.id}/><span><span className="mascot-wardrobe-option-title">{a.name}{draft.includes(a.id)&&<Check size={14}/>}</span><span className="mascot-wardrobe-tier">{!a.unlocked&&<LockKeyhole size={10}/>}Уровень {a.level}</span></span></button>)}<button type="button" className="wardrobe-clear" disabled={saving} onClick={()=>{setDraft([]);setActiveAccessory(null);}}>Снять все аксессуары</button></>}
           {section==='skins'&&catalog.map(item=><button type="button" key={item.id} data-reward-id={item.id} aria-pressed={item.id===selected} className={'mascot-wardrobe-option'+(item.id===selected?' is-selected':'')} onClick={()=>select(item.id)} disabled={saving}>
@@ -234,13 +235,13 @@ export function MascotWardrobeDialog({wardrobe,variant:initialVariant,theme,trai
         <div className="mascot-wardrobe-preview">
           <div className="mascot-wardrobe-stage" aria-label={'Примерка: '+(skin?.name??'Классический')}>
             <div key={variant+':'+displayed} className={'mascot-wardrobe-character phase-'+phase} data-arrival-outfit={displayed}>
-              <PlanikMascot key={variant+':'+replay} variant={variant==='nutrition'?'planner':variant} skinId={accessorySkin(displayed,draft)} previewMode={previewMode} arrivalKey={phase==='entering' && (displayed.startsWith('nutrition-')||['northern','zoomer','pirate','wizard','ninja','space','banker','king','doctor-finance'].includes(displayed))?1:0}/>
+              <PlanikMascot key={variant+':'+replay} variant={variant==='nutrition'?'planner':variant} skinId={accessorySkin(displayed,draft)} previewMode={previewMode} arrivalKey={phase==='entering' && (hasNutritionArrival(displayed)||['northern','zoomer','pirate','wizard','ninja','space','banker','king','doctor-finance'].includes(displayed))?1:0}/>
             </div>
           </div>
           <div className="mascot-wardrobe-details"><span className={'mascot-wardrobe-tier tier-'+(skin?.rank??0)}>{section==='accessories'?'Награды за достижения':comingSoon?'Скоро появится':skin?.achievementLevel!==undefined?'Уровень '+skin.achievementLevel:tier(skin?.rank??0)}</span><h3>{section==='accessories'?(activeAccessory?.name??'Ваш комплект'):(skin?.name??'Классический')}</h3><p>{section==='accessories'?(activeAccessory?.description??'Нажимайте на предметы, чтобы надевать и снимать их. Один предмет каждой категории.'):(skin?.description??'Выберите образ из коллекции.')}</p></div>
           {modes.length>0&&<div className="mascot-wardrobe-animations" aria-label="Особые анимации">
             <span>Особые анимации:</span>
-            <div>{variant==='nutrition'&&displayed.startsWith('nutrition-')&&<button type="button" disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode('idle');setReplay(v=>v+1);setPhase('entering');timers.current.push(window.setTimeout(()=>setPhase('idle'),2000));}}>Появление</button>}{modes.map(mode=>{
+            <div>{variant==='nutrition'&&hasNutritionArrival(displayed)&&<button type="button" disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode('idle');setReplay(v=>v+1);setPhase('entering');timers.current.push(window.setTimeout(()=>setPhase('idle'),2000));}}>Появление</button>}{modes.map(mode=>{
               return <button key={mode} type="button" aria-pressed={previewMode===mode} disabled={phase==='leaving'||phase==='entering'} onClick={()=>{setPreviewMode(mode);setReplay(v=>v+1);training?.onAnimation();}}>{mode==='idle'?'Ожидание':mode==='hover'?'Наведение курсора':mode==='typing'?'Формирует ответ':mode==='income'?'Запись дохода':mode==='expense'?'Запись расхода':mode==='telegram-send'?'Отправка в Telegram':mode==='mail-send'?'Отправка письма':mode==='clearing'?'Прочтение уведомления':'Думает'}</button>;
             })}</div>
           </div>}

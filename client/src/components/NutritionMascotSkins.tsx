@@ -3,6 +3,10 @@ export type NutritionSkin='nutrition-chef'|'nutrition-bob'|'nutrition-sanji'|'nu
 export function nutritionSkinId(id:string):NutritionSkin|null{
  return id==='nutrition-chef'||id==='nutrition-bob'||id==='nutrition-sanji'||id==='nutrition-panda'?id:null;
 }
+// Chef has no entrance scene, including wardrobe replay and launcher mount.
+export function hasNutritionArrival(id:string):boolean{
+ return id==='nutrition-bob'||id==='nutrition-sanji'||id==='nutrition-panda';
+}
 const pal={white:['#fffefa','#ede8ed','#b0a7b9'],red:['#f15a69','#bf293f','#7e2037'],hair:['#fff0ae','#edcc64','#b5832f'],suit:['#4c4a59','#252531','#10121b'],shirt:['#84cef2','#558ec2','#3a679f'],black:['#55545d','#252730','#12141c'],straw:['#e9cf8a','#c5a160','#96703b'],shorts:['#d7bb79','#af884c','#816035'],metal:['#f1f5fa','#a7adb9','#515967'],fire:['#fff0a0','#ffab31','#e34a28'],patty:['#c5854f','#98613b','#57301d'],bowl:['#b75140','#913b30','#572927']};
 type Color=keyof typeof pal;
 function Palette({prefix}:{prefix:string}){
@@ -20,16 +24,18 @@ export function NutritionOutfit({skin,suffix,layer}:{skin:NutritionSkin;suffix:s
  if(layer==='rear')return skin==='nutrition-panda'?<g><Palette prefix={p}/><circle cx="153" cy="83" r="27" fill={u('black')} stroke="#181b24" strokeWidth="2.5"/><circle cx="277" cy="83" r="27" fill={u('black')} stroke="#181b24" strokeWidth="2.5"/><circle cx="151" cy="81" r="14" fill="#717079" opacity=".6"/><circle cx="279" cy="81" r="14" fill="#717079" opacity=".6"/></g>:null;
  return <g className="nutrition-outfit"><Palette prefix={p}/>
  {skin==='nutrition-chef'?<>
- <path d="M176 140L202 145M228 145L254 140" stroke="#bdb0b0" strokeWidth="5" strokeLinecap="round" fill="none"/>
- <path d="M198 185Q215 190 232 185" stroke="#b1aab8" strokeWidth="2.5" strokeLinecap="round" fill="none"/>
- <path d="M179 187Q189 205 215 210Q241 205 251 187Q233 197 215 194Q197 197 179 187Z" fill="#89899a" opacity=".7"/>
- <Lower fill={u('white')} edge="#b3a9b9"/><path d="M184 210L215 221 247 209 230 238 215 229 200 237Z" fill="#302b37" stroke="#3b3544" strokeWidth="2"/><path d="M174 216L202 234V250M254 216L230 234V250" stroke="#a9a0b1" strokeWidth="2" fill="none"/>
+ <path d="M202 185Q215 195 228 185" stroke="#c3bbdc" strokeWidth="2.5" strokeLinecap="round" fill="none"/>
+ <g className="nutrition-chef-jacket" stroke="#b3a9b9" strokeWidth="2" strokeLinejoin="round">
+ <path d="M123 168Q132 163 144 177Q161 201 185 210L215 224L245 210Q269 201 286 177Q298 163 307 168V201Q307 232 283 244Q271 250 255 250H175Q159 250 147 244Q123 232 123 201Z" fill={u('white')}/>
+ <path d="M125 173Q139 173 148 193L154 211M305 173Q291 173 282 193L276 211" fill="none" stroke="#c7bfca" strokeWidth="1.8" strokeLinecap="round"/>
+ <path d="M127 185Q135 192 137 206M303 185Q295 192 293 206" fill="none" stroke="#a9a0b1" strokeWidth="1.5" strokeLinecap="round"/>
+ </g><path d="M184 210L215 221 247 209 230 238 215 229 200 237Z" fill="#302b37" stroke="#3b3544" strokeWidth="2"/><path d="M174 216L202 234V250M254 216L230 234V250" stroke="#a9a0b1" strokeWidth="2" fill="none"/>
  <path d="M211 223H218L222 243 215 248 208 242Z" fill={u('red')}/><g fill="#4e485b">{[185,246].map(x=><g key={x}><circle cx={x} cy="233" r="3.1"/><circle cx={x} cy="244" r="3.1"/></g>)}</g>
  <rect x="257" y="217" width="23" height="10" rx="2" fill="#5b515b"/><text x="268.5" y="224.5" fontSize="5.6" fontWeight="800" textAnchor="middle" fill="#f7e5df">ШЕФ</text><Hat p={p}/>
  </>:skin==='nutrition-bob'?<>
  <g fill="#a88e27" opacity=".38"><ellipse cx="145" cy="128" rx="9" ry="13" transform="rotate(-25 145 128)"/><ellipse cx="283" cy="115" rx="8" ry="10"/><ellipse cx="132" cy="174" rx="6" ry="9"/><ellipse cx="294" cy="166" rx="7" ry="11"/><circle cx="168" cy="101" r="5"/><circle cx="261" cy="102" r="5"/></g>
- <path d="M181 144L177 136M190 142V133M199 144L203 136M231 144L227 136M240 142V133M249 144L253 136" stroke="#f5f1db" strokeWidth="2.5" strokeLinecap="round" fill="none"/>
- <path d="M194 184Q215 201 236 184" stroke="#f7d983" strokeWidth="2.5" fill="none" strokeLinecap="round"/><rect x="207" y="188" width="7" height="8" rx="1" fill="#fff"/><rect x="216" y="188" width="7" height="8" rx="1" fill="#fff"/>
+ <path d="M181 144L177 136M190 142V133M199 144L203 136M231 144L227 136M240 142V133M249 144L253 136" stroke="#745323" strokeWidth="2.5" strokeLinecap="round" fill="none"/>
+ <g className="nutrition-bob-smile"><path d="M190 184Q215 211 240 184Q215 194 190 184Z" fill="#68412d" stroke="#91612c" strokeWidth="1.5"/><rect x="207" y="190" width="7" height="8" rx="1" fill="#fff" stroke="#bca776" strokeWidth=".7"/><rect x="216" y="190" width="7" height="8" rx="1" fill="#fff" stroke="#bca776" strokeWidth=".7"/><path d="M210 181Q218 175 223 181" fill="none" stroke="#b78630" strokeWidth="1.7" strokeLinecap="round"/><g fill="#c17d32" opacity=".75"><circle cx="164" cy="177" r="2"/><circle cx="171" cy="181" r="2"/><circle cx="178" cy="175" r="2"/><circle cx="252" cy="175" r="2"/><circle cx="259" cy="181" r="2"/><circle cx="266" cy="177" r="2"/></g></g>
  <Lower fill={u('white')} edge="#b39a69"/><path d="M132 225Q215 246 298 225Q287 247 269 251H161Q143 247 132 225Z" fill="#79502e"/><path d="M139 232L168 238M184 242L206 244M224 244L247 242M262 238L291 232" stroke="#33271e" strokeWidth="5"/><path d="M184 211L215 218 200 234ZM246 211L215 218 230 234Z" fill="#fff" stroke="#c1bfc5" strokeWidth="2"/>
  <path d="M209 218H221L218 227 223 243 215 250 207 243 212 227Z" fill="#df3a3f" stroke="#8a242d" strokeWidth="1.5"/>
  <g stroke="#a8afc2" strokeWidth="2"><path d="M173 94L180 50Q215 35 250 50L257 94Z" fill={u('white')}/><path d="M168 86Q215 96 262 86L260 99Q215 109 170 99Z" fill="#fcfcff"/><path d="M185 54Q215 44 245 54" fill="none" stroke="#fff" strokeWidth="3"/></g>
@@ -77,23 +83,25 @@ export function NutritionHover({skin,suffix}:{skin:NutritionSkin;suffix:string})
  </>}</g>;
 }
 export function NutritionArrival({skin,suffix}:{skin:NutritionSkin;suffix:string}){
+ if(!hasNutritionArrival(skin))return null;
  const p='nutrition-'+suffix+'-arrival-',u=(c:Color)=>url(p,c);
  return <g className="nutrition-arrival" pointerEvents="none" aria-hidden="true"><Palette prefix={p}/>
- {skin==='nutrition-chef'?<>
- <g className="nutrition-crossed"><Arm d="M135 192Q146 227 243 225" color="#e9e5e9" x={243} y={225}/><Arm d="M295 192Q284 226 187 225" color="#e9e5e9" x={187} y={225}/></g>
- <g className="nutrition-cloche-steam" fill="#eee7f5" opacity=".8">{Array.from({length:8},(_,i)=><circle key={i} cx={100+i*32} cy={220-(i%3)*16} r={25+(i%3)*5}/>)}</g>
- <g className="nutrition-cloche"><path d="M87 244Q87 64 215 64Q343 64 343 244Z" fill={u('metal')} stroke="#8b929e" strokeWidth="3"/><path d="M115 205Q121 104 182 87" stroke="#f6f7fa" strokeWidth="10" strokeLinecap="round" fill="none" opacity=".8"/><rect x="202" y="48" width="26" height="20" rx="7" fill={u('metal')} stroke="#767d8b" strokeWidth="2"/><rect x="73" y="241" width="284" height="12" rx="6" fill={u('metal')} stroke="#858a96" strokeWidth="2"/></g>
- </>:skin==='nutrition-bob'?<>
+ {skin==='nutrition-bob'?<>
  <g className="nutrition-bubble-main"><circle cx="215" cy="165" r="118" fill="#8bd8ef" fillOpacity=".16" stroke="#9de7f5" strokeWidth="3"/><path d="M115 150Q120 97 164 72" stroke="#effcff" strokeWidth="7" strokeLinecap="round" opacity=".8" fill="none"/></g>
  {Array.from({length:10},(_,i)=><circle className="nutrition-bubble" key={i} cx={68+(i*59)%285} cy={250-(i%3)*52} r={7+i%4*4} fill="#b1e6f4" fillOpacity=".24" stroke="#b4edf8" strokeWidth="1.6" style={{animationDelay:(i%4)*.07+'s'}}/>)}
  <g className="nutrition-arrival-spatula"><Arm d="M298 191Q326 181 309 139" color="#f0cc61" hand="#f9df84" x={309} y={139}/><g transform="translate(309 139) rotate(112) translate(-309 -219)"><Spatula p={p}/></g></g>
  </>:skin==='nutrition-sanji'?<>
- <g className="nutrition-fire-ring"><ellipse cx="215" cy="257" rx="133" ry="24" stroke="#f4813e" strokeWidth="8" fill="none"/>{Array.from({length:9},(_,i)=><path key={i} d={'M'+(89+i*30)+' 260q-13 -21 3 -'+(31+(i%3)*10)+'q0 17 10 29q12 18 -13 23Z'} fill={u('fire')}/>)}</g>
- <g className="nutrition-kick"><path d="M238 233L270 247 322 203" fill="none" stroke="#1b1b25" strokeWidth="25" strokeLinecap="round" strokeLinejoin="round"/><path d="M238 233L270 247 322 203" fill="none" stroke="#444653" strokeWidth="17" strokeLinecap="round" strokeLinejoin="round"/><path d="M311 216L332 193" stroke="#191a24" strokeWidth="23" strokeLinecap="round"/><path d="M315 219Q337 212 347 185Q350 206 330 231Q322 238 315 219Z" fill={u('fire')}/></g>
- <g className="nutrition-lapel"><Arm d="M134 192Q145 218 188 221" color="#383a48" x={188} y={221}/><Arm d="M296 192Q285 218 242 221" color="#383a48" x={242} y={221}/></g>
+ <g className="nutrition-fire-ring">
+ <ellipse cx="215" cy="257" rx="133" ry="24" stroke="#ed5c26" strokeWidth="12" opacity=".65" fill="none"/>
+ <ellipse className="nutrition-fire-core" cx="215" cy="257" rx="130" ry="22" stroke="#ffd17a" strokeWidth="4" fill="none"/>
+ {Array.from({length:11},(_,i)=><g key={i} transform={'translate('+(78+i*27)+' '+(253+Math.sin(i*Math.PI/10)*18)+')'}><g className="nutrition-arrival-flame" style={{animationDelay:-i*.087+'s',animationDuration:(.32+(i%4)*.085)+'s'}}><path d={'M-13 0Q-22 -19 0 -'+(35+(i%3)*12)+'Q-4 -17 10 -12Q21 -1 9 10Q0 15 -13 0Z'} fill={u('fire')}/><path d="M-5 4Q-10 -5 1 -18Q-1 -8 6 -5Q12 3 4 8Z" fill="#fff0a0"/></g></g>)}
+ {Array.from({length:20},(_,i)=><g key={i} transform={'translate('+(87+(i*53)%256)+' '+(252-i%4*9)+')'}><circle className="nutrition-fire-ember" cx="0" cy="0" r={1.5+i%3*.65} fill={i%2?'#ffd27a':'#ff793d'} style={{animationDelay:(i%7)*.09+'s'}}/></g>)}
+ </g>
  </>:<>
  <g className="nutrition-dragon-scroll"><rect x="119" y="73" width="192" height="169" rx="7" fill="#e8cc8d" stroke="#a98143" strokeWidth="3"/><rect x="108" y="64" width="214" height="20" rx="9" fill="#bb914c" stroke="#e6c46e" strokeWidth="2"/><rect x="108" y="232" width="214" height="20" rx="9" fill="#bb914c" stroke="#e6c46e" strokeWidth="2"/><path d="M219 111Q155 116 181 147T247 164Q271 205 206 220L183 197Q245 187 215 165Q150 151 174 118Z" fill="none" stroke="#a37b35" strokeWidth="6" strokeLinecap="round"/><path d="M219 111L233 91L247 118L219 126Z" fill="#a37b35"/></g>
  <g className="nutrition-gold-flash" fill="#ffe4a0">{Array.from({length:12},(_,i)=><path key={i} d="M213 40H217L220 84H210Z" transform={'rotate('+(i*30)+' 215 165)'}/>)}</g>
- <g className="nutrition-panda-stance"><Arm d="M130 194Q107 173 121 153" color="#2a2a33" hand="#41414a" x={121} y={153}/><Arm d="M300 194Q329 176 305 157" color="#2a2a33" hand="#41414a" x={305} y={157}/><path d="M313 164L232 120M313 164L231 126" fill="none" stroke="#dfb17a" strokeWidth="5" strokeLinecap="round"/><g className="nutrition-catch"><Dumpling x={231} y={126}/></g></g>
+ <g className="nutrition-scroll-aura" fill="none" stroke="#e9c16a"><ellipse cx="215" cy="165" rx="106" ry="109" strokeWidth="1.8"/><ellipse cx="215" cy="165" rx="120" ry="119" strokeWidth="1" strokeDasharray="3 8"/></g>
+ {Array.from({length:18},(_,i)=>{const a=i*Math.PI*2/18;return <g key={i} transform={'translate('+(215+Math.cos(a)*110)+' '+(165+Math.sin(a)*110)+')'}><path className="nutrition-scroll-spark" d="M0 -5L1.7 -1.7L5 0L1.7 1.7L0 5L-1.7 1.7L-5 0L-1.7 -1.7Z" fill={i%2?'#fff1c1':'#e5b54f'} style={{animationDelay:(i%6)*.055+'s'}}/></g>;})}
+
  </>}</g>;
 }
