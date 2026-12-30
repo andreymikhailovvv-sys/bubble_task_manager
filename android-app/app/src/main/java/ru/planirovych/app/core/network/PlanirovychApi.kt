@@ -233,6 +233,38 @@ interface PlanirovychApi {
 
     // First-party finance endpoints. The native UI shares the server ledger,
     // authentication cookie jar, and validation with the website and Mini App.
+    // Native nutrition uses the same authenticated account and server validation.
+    @GET("api/nutrition/day") suspend fun nutritionDay(@Query("day") day:String):JsonObject
+    @GET("api/nutrition/calendar") suspend fun nutritionCalendar(@Query("start") start:String,@Query("end") end:String):JsonObject
+    @GET("api/nutrition/catalog") suspend fun nutritionCatalog(@Query("q") query:String,@Query("offset") offset:Int=0,@Query("saved") saved:Int=1):JsonObject
+    @GET("api/nutrition/reminders") suspend fun nutritionReminders():JsonObject
+    @GET("api/nutrition/strike") suspend fun nutritionStrike():JsonObject
+    @GET("api/nutrition/chat/history") suspend fun nutritionHistory():JsonObject
+    @GET("api/nutrition/preferences") suspend fun nutritionPreferences():JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @PUT("api/nutrition/preferences") suspend fun nutritionSetPreferences(@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/nutrition/entries") suspend fun nutritionCreate(@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @PUT("api/nutrition/entries/{id}") suspend fun nutritionUpdate(@Path("id") id:String,@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @DELETE("api/nutrition/entries/{id}") suspend fun nutritionDelete(@Path("id") id:String):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/nutrition/entries/{id}/confirm") suspend fun nutritionConfirm(@Path("id") id:String,@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @PUT("api/nutrition/goals") suspend fun nutritionGoals(@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/nutrition/dishes") suspend fun nutritionSaveDish(@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @DELETE("api/nutrition/dishes/{id}") suspend fun nutritionDeleteDish(@Path("id") id:String):JsonObject
+    @GET("api/nutrition/proposals/{id}") suspend fun nutritionProposal(@Path("id") id:String):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @PUT("api/nutrition/proposals/{id}") suspend fun nutritionEditProposal(@Path("id") id:String,@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/nutrition/proposals/{id}/{action}") suspend fun nutritionProposalAction(@Path("id") id:String,@Path("action") action:String,@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/ai-chat") suspend fun nutritionAsk(@Body body:JsonObject):JsonObject
+
     @GET("api/economic/session") suspend fun economicSession(): JsonObject
     @GET("api/economic/snapshot") suspend fun economicSnapshot(): JsonObject
     @GET("api/economic/report/operations")

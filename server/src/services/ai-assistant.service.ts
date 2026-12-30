@@ -376,7 +376,7 @@ type AskAiChatInput = AskGeneralAssistantInput & { device?:import('./android-dev
   chatTitle?: string;
   projectId?: string;
   chatId?: string;
-  clientSurface?: 'web' | 'miniapp';
+  clientSurface?: 'web' | 'miniapp' | 'android';
   simpleWorkspace?: boolean;
   nutritionDay?: string;
   requestId?: string;
@@ -1417,8 +1417,8 @@ export const aiAssistantService = {
     if (!apiKey) throw new Error('OPENAI_API_KEY is not configured');
     const rank = await getSubscriptionRank(input.userId);
     const assistantFeature = input.projectId === 'telegram-ai-assistant-project' ? 'telegram' : input.projectId === 'mail-ai-assistant-project' ? 'mail' : null;
-    const nutritionOnly=input.chatId===NUTRITION_CHAT_ID&&input.projectId===NUTRITION_PROJECT_ID&&input.clientSurface==='web';
-    const nutritionEnabled=input.clientSurface==='web'&&!assistantFeature&&!input.device;
+    const nutritionOnly=input.chatId===NUTRITION_CHAT_ID&&input.projectId===NUTRITION_PROJECT_ID&&(input.clientSurface==='web'||input.clientSurface==='android');
+    const nutritionEnabled=(input.clientSurface==='web'||nutritionOnly)&&!assistantFeature&&!input.device;
     const assistantError = assistantFeature ? featureAccessError(rank,assistantFeature) : null;
     if (assistantError) throw assistantError;
     const model = AI_CHAT_MODEL_NANO;

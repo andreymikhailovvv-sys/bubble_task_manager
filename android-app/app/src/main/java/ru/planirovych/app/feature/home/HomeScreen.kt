@@ -156,10 +156,11 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     val navPrefs=remember(context){context.getSharedPreferences("workspace_navigation",android.content.Context.MODE_PRIVATE)}
     val navKey="tabs_"+state.user?.id.orEmpty()
     var tabOrder by remember(navKey){mutableStateOf(
-        navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
-            .filter{it in 0..5}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
+        navPrefs.getString(navKey,"0,1,2,3,6").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
+            .filter{it in 0..6}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
+            .let{stored->if(!navPrefs.getBoolean(navKey+"_nutrition_seen",false)&&6 !in stored)stored+6 else stored}
     )}
-    val pagerState = rememberPagerState(initialPage=0,pageCount={6})
+    val pagerState = rememberPagerState(initialPage=0,pageCount={7})
     val plannerScrimAlpha by animateFloatAsState(
         targetValue=if(plannerMenuOpen&&pagerState.currentPage in 0..1)
             if(dark).26f else .19f else 0f,
@@ -424,7 +425,8 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     Triple("ИИ-чат",Icons.Default.Forum,"ИИ-чат"),
                     Triple("Экономыч",Icons.Default.MonetizationOn,"Экономыч AI, финансы"),
                     Triple("Заметки",Icons.Default.StickyNote2,"Заметки"),
-                    Triple("Цели",Icons.Default.TrackChanges,"Цели")
+                    Triple("Цели",Icons.Default.TrackChanges,"Цели"),
+                    Triple("Рационыч",Icons.Default.Restaurant,"Рационыч AI, питание")
                 )
                 // One uninterrupted surface behind the five tabs AND the Android
                 // gesture area. No extra border around the bottom system inset.
@@ -450,10 +452,10 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                             label={Text(tab.first,fontSize=10.sp,maxLines=1)},
                             alwaysShowLabel=true,
                             colors=NavigationBarItemDefaults.colors(
-                                selectedIconColor=if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
-                                selectedTextColor=if(index==3)(if(dark)Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
-                                indicatorColor=if(index==3) (if(dark)Color(0xFF56371F) else Color(0xFFFFE4BF)) else if(dark)Color(0xFF164534) else Color(0xFFD7F5E5),
-                                unselectedIconColor=if(index==3) (if(dark)Color(0xFFD6A05B) else Color(0xFFB16D22)) else if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E),
+                                selectedIconColor=if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
+                                selectedTextColor=if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(index==3)(if(dark)Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
+                                indicatorColor=if(index==6) (if(dark)Color(0xFF472537) else Color(0xFFF9D7E5)) else if(index==3) (if(dark)Color(0xFF56371F) else Color(0xFFFFE4BF)) else if(dark)Color(0xFF164534) else Color(0xFFD7F5E5),
+                                unselectedIconColor=if(index==6) (if(dark)Color(0xFFD59AB4) else Color(0xFFA52D60)) else if(index==3) (if(dark)Color(0xFFD6A05B) else Color(0xFFB16D22)) else if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E),
                                 unselectedTextColor=if(dark)Color(0xFF9CA3AF) else Color(0xFF55647E)
                             ),
                         )
@@ -542,7 +544,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         onOpenWardrobe={settings=false;wardrobeOpen=true;vm.refreshMascotWardrobe(state.user?.id)},
         planikWake=planikWake,tabOrder=tabOrder,onTabOrder={order->
             tabOrder=order
-            navPrefs.edit().putString(navKey,order.joinToString(",")).apply()
+            navPrefs.edit().putString(navKey,order.joinToString(",")).putBoolean(navKey+"_nutrition_seen",true).apply()
             if(pagerState.currentPage !in order)pagerScope.launch{pagerState.scrollToPage(0)}
         },
     )
@@ -1229,11 +1231,11 @@ private fun SettingsSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,close:()->Unit){
-    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки","Цели")
+    val names=listOf("Общая","Таймлайн","ИИ-чат","Экономыч","Заметки","Цели","Рационыч")
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Нижняя панель",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text("Меняйте порядок вкладок, скрывайте ненужные и добавляйте Заметки или Цели. Общая вкладка остаётся доступной.")
+            Text("Меняйте порядок вкладок, скрывайте ненужные и добавляйте Заметки, Цели или Рационыч. Общая вкладка остаётся доступной.")
             order.forEachIndexed{index,id->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(names[id],Modifier.weight(1f))
@@ -1246,12 +1248,12 @@ private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,c
                     if(id!=0)IconButton(onClick={onChange(order.filter{it!=id})}){Icon(Icons.Default.Close,"Убрать "+names[id])}
                 }
             }
-            (1..5).filter{it !in order}.forEach{id->
+            (1..6).filter{it !in order}.forEach{id->
                 OutlinedButton(onClick={onChange(order+id)},modifier=Modifier.fillMaxWidth()){
                     Icon(Icons.Default.Add,null);Text("Добавить "+names[id])
                 }
             }
-            TextButton(onClick={onChange(listOf(0,1,2,3))}){Text("Восстановить по умолчанию")}
+            TextButton(onClick={onChange(listOf(0,1,2,3,6))}){Text("Восстановить по умолчанию")}
             Button(onClick=close,modifier=Modifier.fillMaxWidth()){Text("Готово")}
         }
     }

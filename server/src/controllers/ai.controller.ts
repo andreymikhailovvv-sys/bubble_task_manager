@@ -93,7 +93,7 @@ export const aiController = {
       const question = typeof req.body?.question === 'string' ? req.body.question : '';
       const telegramContinuation = req.body?.telegramRead != null;
       const nutritionRequested=req.body?.chatId===NUTRITION_CHAT_ID||req.body?.projectId===NUTRITION_PROJECT_ID;
-      if(nutritionRequested&&(req.body?.chatId!==NUTRITION_CHAT_ID||req.body?.projectId!==NUTRITION_PROJECT_ID||req.body?.clientSurface!=='web'||telegramContinuation||req.body?.androidDevice!=null||!isNutritionDay(req.body?.nutritionDay)||!telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site')))){
+      if(nutritionRequested&&(req.body?.chatId!==NUTRITION_CHAT_ID||req.body?.projectId!==NUTRITION_PROJECT_ID||(req.body?.clientSurface!=='web'&&req.body?.clientSurface!=='android')||telegramContinuation||req.body?.androidDevice!=null||!isNutritionDay(req.body?.nutritionDay)||!telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site')))){
         const message='Некорректный контекст чата Рационыча';
         if(streaming){res.status(400).set({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});writeStreamEvent({type:'error',message});res.end();}else res.status(400).json({error:message});return;
       }
@@ -154,7 +154,7 @@ export const aiController = {
       const chatTitle = typeof req.body?.chatTitle === 'string' ? req.body.chatTitle : undefined;
       const projectId = typeof req.body?.projectId === 'string' ? req.body.projectId : undefined;
       const requestedChatId = typeof req.body?.chatId === 'string' ? req.body.chatId : undefined;
-      const nutritionOnly=requestedChatId===NUTRITION_CHAT_ID&&projectId===NUTRITION_PROJECT_ID&&req.body?.clientSurface==='web'&&!telegramContinuation;
+      const nutritionOnly=requestedChatId===NUTRITION_CHAT_ID&&projectId===NUTRITION_PROJECT_ID&&(req.body?.clientSurface==='web'||req.body?.clientSurface==='android')&&!telegramContinuation;
       const nutritionDay=nutritionOnly&&isNutritionDay(req.body?.nutritionDay)?req.body.nutritionDay:undefined;
       const nutritionMessages=nutritionOnly?await nutritionHistory(req.user!.id):[];
       const isQuickChat = requestedChatId === QUICK_AI_CHAT_ID ||
@@ -170,7 +170,7 @@ export const aiController = {
       const promptHistory = isQuickChat && serverQuickHistory.length > 0
         ? (simpleWorkspace ? serverQuickHistory : serverQuickHistory.slice(-20))
         : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : nutritionOnly ? nutritionMessages : history);
-      const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : undefined;
+      const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : nutritionOnly&&req.body?.clientSurface==='android' ? 'android' : undefined;
       // Persist uploads under the authenticated user and this message ID.
       // Model tools, not pre-model regex routes, decide read versus edit.
       const attachments: ChatAttachment[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
