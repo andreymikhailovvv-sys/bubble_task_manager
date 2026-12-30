@@ -224,7 +224,8 @@ export const PlanikMascot = memo(function PlanikMascot({
   const mode: PlanikMode = previewMode ?? financeMode ?? (baseVariant==='planner' && swap==='economic' ? 'idle' : showCompletion ? 'celebrating' : sendGesture ? sendGesture.mode : clearingCount !== null ? 'clearing'
     : celebrating&&!centralBusy ? 'celebrating'
     : mealGesture>0&&nutritionSkin==='nutrition-sanji'&&!centralBusy ? 'meal-recorded'
-    : busy ? (isPainting ? 'painting' : nutritionSkin==='nutrition-sanji'&&isThinking ? 'thinking' : isSearching ? 'searching' : isThinking ? 'thinking' : 'typing')
+    : busy && !isPainting && nutritionSkin==='nutrition-sanji' && isThinking ? 'thinking'
+    : busy ? (isPainting ? 'painting' : isSearching ? 'searching' : isThinking ? 'thinking' : 'typing')
     : showcase && skinId !== 'classic' ? 'showcase'
     : hovered ? 'hover' : 'idle');
   const badgeNumber = previewMode === 'clearing' ? 3 : clearingCount ?? count;
