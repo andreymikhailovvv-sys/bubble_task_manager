@@ -3,6 +3,7 @@ import { EconomicMoneyGesture, FINANCIAL_MASCOT_EVENT, FINANCIAL_CHAT_MASCOT_EVE
 import { PLANIK_SEND_EVENT, PlanikSendGesture, type PlanikSendMode } from './PlanikSendGesture';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import './PlanikMascot.css';
+import { nutritionSkinId, NutritionOutfit, NutritionFaceDetails, NutritionHover, NutritionArrival } from './NutritionMascotSkins';
 import { CalendarDays, Check, CheckCircle2, ListChecks } from 'lucide-react';
 import type { RatingCelebration } from '../hooks/useRatingCelebration';
 import type { CompletionProgress } from '../lib/completionStatistics';
@@ -85,6 +86,7 @@ export const PlanikMascot = memo(function PlanikMascot({
   const variant = baseVariant === 'planner' && swap==='economic' ? 'economic' : baseVariant;
   const selectedAppearance = baseVariant === 'planner' && swap==='economic' ? economicSkinId ?? 'classic' : baseSkinId;
   const {skinId,accessories}=decodeAccessorySkin(selectedAppearance);
+  const nutritionSkin=nutritionSkinId(skinId);
   const rewardPolo=skinId==='classic'&&hasRewardPolo(accessories,variant);
   const rewardGlasses=skinId==='classic'&&accessories.includes(variant==='economic'?'e-glasses':'p-glasses');
   const arrivalKey = surfaceArrivalKey + swapArrival;
@@ -141,9 +143,9 @@ export const PlanikMascot = memo(function PlanikMascot({
     previousArrivalSkin.current=skinId;
     if ((!arrivalKey&&!changedToDoctor) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setArriving(false); return; }
     setArriving(true);
-    const timer = window.setTimeout(() => setArriving(false), skinId==='pirate'||skinId==='banker'||skinId==='king'||skinId==='doctor-finance' ? 1600 : 560);
+    const timer = window.setTimeout(() => setArriving(false), nutritionSkin?2000:skinId==='pirate'||skinId==='banker'||skinId==='king'||skinId==='doctor-finance' ? 1600 : 560);
     return () => window.clearTimeout(timer);
-  }, [arrivalKey, skinId]);
+  }, [arrivalKey, skinId, nutritionSkin]);
   const gradientSuffix = useId().replace(/:/g, '');
   const [hovered, setHovered] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
@@ -332,18 +334,20 @@ export const PlanikMascot = memo(function PlanikMascot({
         <g className="planik-character-rig">
         {skinId==='classic'&&accessories.length>0&&<MascotAccessoryArtwork ids={accessories} suffix={gradientSuffix} variant={variant} layer="rear"/>}
         {cinema && <AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="rear"/>}
+        {nutritionSkin&&<NutritionOutfit skin={nutritionSkin} suffix={gradientSuffix} layer="rear"/>}
         {king && <KingThrone suffix={gradientSuffix}/> }
         {skinId === 'cat' && <CatMascotEars suffix={gradientSuffix} variant={variant}/> }
         {refined && <RefinedSkin skinId={skinId} suffix={gradientSuffix} layer="rear"/>}
-        {!refined && !zoomer && !king && cinema!=='potter' && !accessories.some(id=>id.endsWith('cap')) && <><path d="M215 77V58" stroke="#8c8ed3" strokeWidth="7" strokeLinecap="round" />
+        {!nutritionSkin && !refined && !zoomer && !king && cinema!=='potter' && !accessories.some(id=>id.endsWith('cap')) && <><path d="M215 77V58" stroke="#8c8ed3" strokeWidth="7" strokeLinecap="round" />
         <circle className="planik-antenna" cx="215" cy="52" r="9" fill="#88e0ed" /></>}
         <rect className="planik-body-surface" x="122" y="76" width="186" height="174" rx="65" fill={`url(#planik-body-${gradientSuffix})`} stroke={`url(#planik-rim-${gradientSuffix})`} strokeWidth="4" />
         <path d="M148 100Q163 83 192 83" fill="none" stroke="#d0eaff" strokeOpacity=".2" strokeLinecap="round" strokeWidth="4" />
         <rect className="planik-faceplate" x="153" y="118" width="124" height="92" rx="44" fill={`url(#planik-screen-${gradientSuffix})`} stroke="#7f81b1" strokeOpacity=".35" strokeWidth="1" />
-        <g ref={leftEye} className="planik-eye-left"><ellipse className="planik-eye" cx="190" cy="162" rx="10" ry="15" fill="#f1f3ff" />{squint&&<path className="ninja-squint" d="M179 153Q190 158 201 162Q200 174 190 174Q179 174 179 153Z" fill="#f3f4ff"/>}</g>
-        <g ref={rightEye} className="planik-eye-right"><ellipse className="planik-eye" cx="240" cy="162" rx="10" ry="15" fill="#f1f3ff" />{squint&&<path className="ninja-squint" d="M229 162Q240 158 251 153Q251 174 240 174Q230 174 229 162Z" fill="#f3f4ff"/>}</g>
+        {nutritionSkin&&<NutritionFaceDetails skin={nutritionSkin}/>}
+        <g ref={leftEye} className="planik-eye-left"><ellipse className="planik-eye" cx="190" cy="162" rx="10" ry="15" fill="#f1f3ff" />{nutritionSkin==='nutrition-bob'&&<><ellipse cx="192" cy="162" rx="5.5" ry="9" fill="#69b7ed"/><ellipse cx="193" cy="162" rx="2.7" ry="5.5" fill="#18283f"/><circle cx="195" cy="158" r="1.8" fill="#fff"/></>}{squint&&<path className="ninja-squint" d="M179 153Q190 158 201 162Q200 174 190 174Q179 174 179 153Z" fill="#f3f4ff"/>}</g>
+        <g ref={rightEye} className="planik-eye-right"><ellipse className="planik-eye" cx="240" cy="162" rx="10" ry="15" fill="#f1f3ff" />{nutritionSkin==='nutrition-bob'&&<><ellipse cx="238" cy="162" rx="5.5" ry="9" fill="#69b7ed"/><ellipse cx="237" cy="162" rx="2.7" ry="5.5" fill="#18283f"/><circle cx="239" cy="158" r="1.8" fill="#fff"/></>}{squint&&<path className="ninja-squint" d="M229 162Q240 158 251 153Q251 174 240 174Q230 174 229 162Z" fill="#f3f4ff"/>}</g>
 
-        {cinema ? <AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="front"/> : king ? <KingOutfit suffix={gradientSuffix}/> : refined ? <RefinedSkin skinId={skinId} suffix={gradientSuffix} layer="front"/> : shirtSkin ? <ShirtOutfit skin={shirtSkin} suffix={gradientSuffix}/> : adventure ? <AdventureOutfit skin={adventure} suffix={gradientSuffix}/> : skinId === 'cat' ? null : <MascotSkinArtwork skinId={skinId} suffix={gradientSuffix} />}
+        {nutritionSkin ? <NutritionOutfit skin={nutritionSkin} suffix={gradientSuffix} layer="front"/> : cinema ? <AchievementCinemaArtwork skin={cinema} suffix={gradientSuffix} layer="front"/> : king ? <KingOutfit suffix={gradientSuffix}/> : refined ? <RefinedSkin skinId={skinId} suffix={gradientSuffix} layer="front"/> : shirtSkin ? <ShirtOutfit skin={shirtSkin} suffix={gradientSuffix}/> : adventure ? <AdventureOutfit skin={adventure} suffix={gradientSuffix}/> : skinId === 'cat' ? null : <MascotSkinArtwork skinId={skinId} suffix={gradientSuffix} />}
         {skinId==='classic'&&accessories.length>0&&<MascotAccessoryArtwork ids={accessories} suffix={gradientSuffix} variant={variant}/>}
         {variant==='economic' && (mode==='income'||mode==='expense') && !(banker&&mode==='income') && <EconomicMoneyGesture mode={mode} skinId={skinId} suffix={gradientSuffix} rewardPolo={rewardPolo}/>}
         {king && (mode==='idle'||mode==='hover'||mode==='thinking'||mode==='showcase') && <KingGesture mode={mode} suffix={gradientSuffix}/>}
@@ -580,7 +584,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           <circle cx={isScarfSkin(skinId) ? 254 : 265} cy={isScarfSkin(skinId) ? 233 : 83} r="10" fill="#aaa6f0"/>
           <path d={isScarfSkin(skinId) ? 'M252 226l-6 2M251 233l-8 2' : 'M262 75l-4-7M270 76l1-8'} fill="none" stroke="#c4c0f4" strokeWidth="3.5" strokeLinecap="round"/>
         </g>}
-        {rewardGlasses&&mode==='hover' ? <RewardGlassesHover variant={variant} polo={rewardPolo}/> : cinema && mode==='hover' ? <AchievementCinemaHover skin={cinema} suffix={gradientSuffix}/> : king && mode==='hover' ? null : north && mode === 'hover' ? <NorthernHover suffix={gradientSuffix}/> : wizard && mode === 'hover' ? <WizardHover suffix={gradientSuffix}/> : adventure && mode==='hover' ? <AdventureHover skin={adventure}/> : banker && mode==='hover' ? null : <g className="planik-hover">
+        {nutritionSkin&&mode==='hover' ? (arriving?null:<NutritionHover skin={nutritionSkin} suffix={gradientSuffix}/>) : rewardGlasses&&mode==='hover' ? <RewardGlassesHover variant={variant} polo={rewardPolo}/> : cinema && mode==='hover' ? <AchievementCinemaHover skin={cinema} suffix={gradientSuffix}/> : king && mode==='hover' ? null : north && mode === 'hover' ? <NorthernHover suffix={gradientSuffix}/> : wizard && mode === 'hover' ? <WizardHover suffix={gradientSuffix}/> : adventure && mode==='hover' ? <AdventureHover skin={adventure}/> : banker && mode==='hover' ? null : <g className="planik-hover">
           <g className="planik-hover-left"><g>
             {rewardPolo ? <RewardPoloArm variant={variant} d="M129 194Q141 219 170 224" strokeWidth={17}/> : shirtSkin ? <ShirtArm skin={shirtSkin} suffix={gradientSuffix} d="M129 194Q141 219 170 224" strokeWidth="17"/> : adventure ? <AdventureArm skin={adventure} d="M129 194Q141 219 170 224" strokeWidth="17"/> : <path d="M129 194Q141 219 170 224" fill="none" stroke="#7777b8" strokeWidth="17" strokeLinecap="round" />}
             <circle cx="170" cy="224" r="10" fill="#b2aaff" />
@@ -591,6 +595,7 @@ export const PlanikMascot = memo(function PlanikMascot({
           </g></g>
         </g>}
         </g>
+      {nutritionSkin&&arriving&&<NutritionArrival skin={nutritionSkin} suffix={gradientSuffix}/>}
       {fileHover&&<g className="planik-file-briefcase" aria-hidden="true" pointerEvents="none"><path d="M174 248 L183 210 L247 210 L256 248" fill="#b9afff" stroke="#514785" strokeWidth="5"/><rect x="161" y="246" width="108" height="52" rx="9" fill="#56528c" stroke="#b9afff" strokeWidth="4"/><path d="M202 269h26M215 256v26" stroke="#fff" strokeWidth="5" strokeLinecap="round"/></g>}
       </svg>
       {fileHover&&<span className="planik-file-drop-label">Отпустите файлы</span>}

@@ -1,6 +1,6 @@
 
-export type MascotVariant = 'planner' | 'economic';
-export type MascotSkin = { id: string; variant: MascotVariant; name: string; description: string; rank: 0 | 2 | 3; achievementLevel?:number };
+export type MascotVariant = 'planner' | 'economic' | 'nutrition';
+export type MascotSkin = { id: string; variant: MascotVariant; name: string; description: string; rank: 0 | 2 | 3; achievementLevel?:number; comingSoon?:boolean };
 export const MASCOT_SKINS: readonly MascotSkin[] = [
   { id:'classic', variant:'planner', name:'Верный помощник', description:'Фирменный Планик без аксессуаров.', rank:0 },
   { id:'cat', variant:'planner', name:'Котик концентрации', description:'Кошачьи ушки в цвет корпуса. При размышлении двигаются независимо друг от друга.', rank:0, achievementLevel:5 },
@@ -19,12 +19,17 @@ export const MASCOT_SKINS: readonly MascotSkin[] = [
   { id:'king', variant:'economic', name:'Король', description:'Рубиновый скипетр, золотая корона, драгоценности и бархатный трон. Приветствует короной и опирается на скипетр при размышлении.', rank:3 },
   { id:'banker', variant:'economic', name:'Хранитель бюджета', description:'Белая рубашка, красный галстук и очки. Пересчитывает деньги и складывает их в портфель.', rank:2 },
   { id:'doctor-finance', variant:'economic', name:'Доктор финансов', description:'Алый плащ, синий костюм и золотой амулет. При наведении поднимает руки, заставляя зелёный камень левитировать.', rank:0, achievementLevel:10 },
+  { id:'classic', variant:'nutrition', name:'Верный помощник', description:'Фирменный Рационыч без аксессуаров.', rank:0 },
+  { id:'nutrition-chef', variant:'nutrition', name:'Шеф всея кухни', description:'Белый китель, красная отделка и поварской колпак. При наведении поправляет колпак.', rank:0, comingSoon:true },
+  { id:'nutrition-bob', variant:'nutrition', name:'Мастер крабсбургера', description:'Жёлтый корпус, морская шапочка и красный галстук. Жарит котлетки на гриле.', rank:0, comingSoon:true },
+  { id:'nutrition-sanji', variant:'nutrition', name:'Чёрная нога', description:'Золотистая чёлка, чёрный костюм и сковорода. Подбрасывает овощи в языках огня.', rank:2 },
+  { id:'nutrition-panda', variant:'nutrition', name:'Воин пельмешек', description:'Чёрно-белый костюм, соломенная шляпа и миска пельмешек. Щёлкает палочками.', rank:3 },
 ];
 export function findMascotSkin(variant: unknown, id: unknown): MascotSkin | undefined {
   return MASCOT_SKINS.find(skin => skin.variant === variant && skin.id === id);
 }
 export function mascotSkinUnlocked(skin:MascotSkin,rank:number,completed:ReadonlySet<number>=new Set()):boolean {
-  return skin.achievementLevel!==undefined?completed.has(skin.achievementLevel):rank>=skin.rank;
+  return !skin.comingSoon&&(skin.achievementLevel!==undefined?completed.has(skin.achievementLevel):rank>=skin.rank);
 }
 export function effectiveMascotSkin(variant: MascotVariant, id: unknown, rank: number,completed:ReadonlySet<number>=new Set()): string {
   const skin = findMascotSkin(variant, id);

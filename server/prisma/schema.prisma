@@ -457,6 +457,7 @@ model User {
   subscriptionDailyResetAt DateTime?
   plannerMascotSkin String @default("classic")
   economicMascotSkin String @default("classic")
+  nutritionMascotSkin String @default("classic")
   plannerMascotAccessories String[] @default([])
   economicMascotAccessories String[] @default([])
   subscriptionPurchases SubscriptionPurchase[]

@@ -6,7 +6,7 @@ import { MASCOT_SKINS, effectiveMascotSkin, findMascotSkin } from '../src/config
 import { wardrobeState } from '../src/services/mascot-wardrobe.service.js';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 test('only released skins are available; maestro requires level six and max inherits northern',()=>{
- assert.deepEqual(MASCOT_SKINS.map(s=>[s.variant,s.id,s.rank]),[['planner','classic',0],['planner','cat',0],['planner','northern',2],['planner','maestro',0],['planner','zoomer',2],['planner','pirate',2],['planner','wizard',3],['planner','ninja',3],['planner','space',3],['planner','gandalf',0],['planner','potter',0],['planner','jedi',0],['economic','classic',0],['economic','cat',0],['economic','king',3],['economic','banker',2],['economic','doctor-finance',0]]);
+ assert.deepEqual(MASCOT_SKINS.filter(s=>s.variant!=='nutrition').map(s=>[s.variant,s.id,s.rank]),[['planner','classic',0],['planner','cat',0],['planner','northern',2],['planner','maestro',0],['planner','zoomer',2],['planner','pirate',2],['planner','wizard',3],['planner','ninja',3],['planner','space',3],['planner','gandalf',0],['planner','potter',0],['planner','jedi',0],['economic','classic',0],['economic','cat',0],['economic','king',3],['economic','banker',2],['economic','doctor-finance',0]]);
  assert.equal(findMascotSkin('planner','aviator'),undefined);
  assert.equal(effectiveMascotSkin('planner','maestro',0),'classic');
  assert.equal(effectiveMascotSkin('planner','maestro',3),'classic');
@@ -27,10 +27,10 @@ test('only released skins are available; maestro requires level six and max inhe
 test('expired or downgraded user sees classic but stored preference remains untouched',()=>{
  const base={id:'u',subscriptionPlan:'max',subscriptionExpiresAt:new Date('2026-12-01'),plannerMascotSkin:'wizard',economicMascotSkin:'reserve'};
  const active=wardrobeState(base,new Date('2026-11-24'));
- assert.deepEqual(active.selected,{planner:'wizard',economic:'classic'});
+ assert.deepEqual(active.selected,{planner:'wizard',economic:'classic',nutrition:'classic'});
  const expired=wardrobeState(base,new Date('2026-12-01'));
- assert.deepEqual(expired.selected,{planner:'classic',economic:'classic'});
- assert.equal(expired.catalog.length,17);
+ assert.deepEqual(expired.selected,{planner:'classic',economic:'classic',nutrition:'classic'});
+ assert.equal(expired.catalog.length,22);
  assert.equal(base.plannerMascotSkin,'wizard');
  assert.equal(wardrobeState({...base,subscriptionPlan:'pro'},new Date('2026-11-24')).selected.economic,'classic');
 });
@@ -128,9 +128,9 @@ test('both cat outfits require level five, persist after expiry and preserve ind
   for(const rank of [0,1,2,3]){assert.equal(effectiveMascotSkin(variant,'cat',rank),'classic');assert.equal(effectiveMascotSkin(variant,'cat',rank,new Set([5])),'cat');}
  }
  const base={id:'u',subscriptionPlan:'pro',subscriptionExpiresAt:new Date('2026-11-01'),plannerMascotSkin:'cat',economicMascotSkin:'cat'};
- assert.deepEqual(wardrobeState(base,new Date('2026-11-24')).selected,{planner:'classic',economic:'classic'});
- assert.deepEqual(wardrobeState(base,new Date('2026-11-24'),new Set([5])).selected,{planner:'cat',economic:'cat'});
- assert.deepEqual(wardrobeState({...base,economicMascotSkin:'classic'},new Date('2026-11-24'),new Set([5])).selected,{planner:'cat',economic:'classic'});
+ assert.deepEqual(wardrobeState(base,new Date('2026-11-24')).selected,{planner:'classic',economic:'classic',nutrition:'classic'});
+ assert.deepEqual(wardrobeState(base,new Date('2026-11-24'),new Set([5])).selected,{planner:'cat',economic:'cat',nutrition:'classic'});
+ assert.deepEqual(wardrobeState({...base,economicMascotSkin:'classic'},new Date('2026-11-24'),new Set([5])).selected,{planner:'cat',economic:'classic',nutrition:'classic'});
  const rig=read('../../client/src/components/PlanikMascot.tsx');
  const art=read('../../client/src/components/CatMascotEars.tsx');
  const css=read('../../client/src/components/PlanikMascot.css');
@@ -329,4 +329,20 @@ test('reward polo covers the rounded shoulder and both chain variants wrap the b
  assert.match(art,/const chain=valid\.find\(id=>id\.endsWith\('silver'\)\|\|id\.endsWith\('gold'\)\)/);
  assert.match(art,/stroke=\{gold\?'#80501a':'#202631'\}/);
  assert.match(art,/size=\{18\} color="#252d3b" weight=\{2\.8\}/);
+});
+
+test('nutrition wardrobe has independent selections and enforces tiers and coming-soon locks',()=>{
+ const base={id:'u',subscriptionPlan:'max',subscriptionExpiresAt:new Date('2027-01-31'),plannerMascotSkin:'wizard',economicMascotSkin:'king',nutritionMascotSkin:'nutrition-panda'};
+ const now=new Date('2026-12-30');
+ assert.equal(wardrobeState(base,now).selected.nutrition,'nutrition-panda');
+ assert.equal(wardrobeState({...base,subscriptionPlan:'pro'},now).selected.nutrition,'classic');
+ assert.equal(wardrobeState({...base,nutritionMascotSkin:'nutrition-sanji',subscriptionPlan:'pro'},now).selected.nutrition,'nutrition-sanji');
+ assert.equal(wardrobeState(base,new Date('2027-02-01')).selected.nutrition,'classic');
+ assert.equal(effectiveMascotSkin('planner','nutrition-sanji',3),'classic');
+ for(const id of ['nutrition-chef','nutrition-bob']){
+  assert.equal(effectiveMascotSkin('nutrition',id,3,new Set([1,2,3,4,5,6,7,8,9,10])),'classic');
+  assert.equal(wardrobeState(base,now).catalog.find(s=>s.id===id)?.unlocked,false);
+ }
+ assert.equal(wardrobeState(base,now).selected.planner,'wizard');
+ assert.equal(wardrobeState(base,now).selected.economic,'king');
 });
