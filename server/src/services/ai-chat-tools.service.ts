@@ -203,7 +203,7 @@ export const AI_CHAT_OPENAI_TOOLS = [
   },
   {
     type: 'function', name: 'task_actions', strict: true,
-    description: 'Подготовить несколько изменений существующих задач для подтверждения пользователем. До подтверждения НЕ выполнено. Используй для массовых запросов: «все», «каждый», «остальные», «весь список» и при любом изменении нескольких объектов. Не используй для создания и удаления.',
+    description: 'Подготовить несколько изменений существующих задач для подтверждения пользователем. Передавай в itemId actionRef из текущих результатов поиска/списка, если доступен, иначе точный id. До подтверждения НЕ выполнено. Используй для массовых запросов: «все», «каждый», «остальные», «весь список» и при любом изменении нескольких объектов. Не используй для создания и удаления.',
     parameters: { type: 'object', additionalProperties: false, required: ['actions'], properties: {
       actions: { type: 'array', minItems: 1, maxItems: MAX_BATCH_TASK_ACTIONS, items: { type: 'object', additionalProperties: false, required: ['operation', 'itemId', 'dueDate', 'importance', 'urgency', 'notifyBeforeMinutes', 'sphereId'], properties: {
         operation: { type: 'string', enum: PLANNER_BATCH_OPERATIONS }, itemId: { type: 'string' }, dueDate: nullable('string'), importance: nullable('number'), urgency: nullable('number'), notifyBeforeMinutes: nullable('number'), sphereId: nullable('string')
@@ -263,6 +263,30 @@ type OpenAiOutputItem = Record<string, unknown>;
 type ToolResponse = { id?: unknown; usage?: OpenAiUsage; output?: OpenAiOutputItem[]; output_text?: string; status?: unknown; incomplete_details?: unknown };
 export type WebSource = { title: string; url: string };
 export type WebCitation = { startIndex: number; endIndex: number; sourceIndex: number };
+/** Short, request-scoped aliases avoid copying long database IDs across model rounds.
+ * Never guess an ID from a name, and never persist an alias in a proposal. */
+export function createPlannerActionReferences(prefix = 't_' + randomUUID().slice(0, 8)) {
+  const byId = new Map<string, { actionRef: string; id: string; title: string }>();
+  const byRef = new Map<string, string>();
+  return {
+    expose<T extends { id: string; title: string }>(item: T): T & { actionRef: string } {
+      let entry = byId.get(item.id);
+      if (!entry) {
+        entry = { actionRef: prefix + '_' + (byId.size + 1), id: item.id, title: item.title };
+        byId.set(item.id, entry);
+        byRef.set(entry.actionRef, item.id);
+      }
+      return { ...item, actionRef: entry.actionRef };
+    },
+    resolve(id: string | null): string | null {
+      return id === null ? null : byRef.get(id) ?? id;
+    },
+    recent() {
+      return [...byId.values()].slice(-100);
+    }
+  };
+}
+
 type ToolLoopOptions = {
   onToolResult?: (name: string, durationMs: number, result: unknown, failed: boolean, args?: unknown, nested?: boolean) => void;
   initialInput: unknown[];
@@ -275,6 +299,8 @@ type ToolLoopOptions = {
   discoveryToolName?: string;
   /** Bounded extra business-tool rounds for a nutrition-only conversation. */
   maxToolCalls?: number;
+  /** Bounded, request-local recovery slots granted only by the caller. */
+  extraToolCalls?: () => number;
 };
 
 const outputText = (response: ToolResponse) => {
@@ -342,8 +368,8 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
   let providerCalls = 0;
   let toolCalls = 0;
   let discoveryAllowanceUsed = 0;
-  const maxToolCalls=options.maxToolCalls??MAX_TOOL_CALLS;
-  const providerLimit=()=>maxToolCalls+1+discoveryAllowanceUsed;
+  const maxToolCalls=()=> (options.maxToolCalls??MAX_TOOL_CALLS) + (options.extraToolCalls?.()??0);
+  const providerLimit=()=>maxToolCalls()+1+discoveryAllowanceUsed;
   let emptyResponses = 0;
   let finalRecoveryPending = false;
   while (providerCalls < providerLimit() || finalRecoveryPending) {
@@ -374,7 +400,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
         }
         throw new Error('Модель не вернула содержательный ответ. Повторите запрос.');
       }
-      const review=providerCalls<providerLimit()-1&&toolCalls-discoveryAllowanceUsed<maxToolCalls
+      const review=providerCalls<providerLimit()-1&&toolCalls-discoveryAllowanceUsed<maxToolCalls()
         ? options.reviewAnswer?.(answer,providerCalls,toolCalls):null;
       if(review){
         input.push(...output,{role:'system',content:review});
@@ -387,7 +413,7 @@ export async function runAiChatToolLoop(options: ToolLoopOptions) {
     for (const call of calls) {
       const name = typeof call.name === 'string' ? call.name : '';
       const schemaOnly=!!options.discoveryToolName&&name===options.discoveryToolName&&discoveryAllowanceUsed===0;
-      if (!schemaOnly&&toolCalls-discoveryAllowanceUsed>=maxToolCalls) throw new Error(`Превышен безопасный лимит вызовов инструментов (${maxToolCalls}).`);
+      if (!schemaOnly&&toolCalls-discoveryAllowanceUsed>=maxToolCalls()) throw new Error(`Превышен безопасный лимит вызовов инструментов (${maxToolCalls()}).`);
       if(schemaOnly)discoveryAllowanceUsed=1;
       toolCalls += 1;
       const callId = typeof call.call_id === 'string' ? call.call_id : '';
@@ -463,6 +489,12 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
   // Freeze relative dates when the user's request starts, not on later approval.
   const dateResolutionNow = input.lab?.now ?? new Date(startedAt);
   const resolvedItemIds = new Set<string>(); const resolvedSphereIds = new Set<string>();
+  const actionReferences = createPlannerActionReferences();
+  let plannerRecoveryAllowance = 0;
+  const exposeActionReference = <T extends { id: string; title: string }>(item: T, nested: boolean) =>
+    input.lab || nested ? item : actionReferences.expose(item);
+  const resolveActionReference = (id: string | null, nested: boolean) =>
+    input.lab || nested ? id : actionReferences.resolve(id);
   const preparedTaskActions: Array<PlannerActionInput | NoteProposalAction | CreateNoteProposalAction | CreateHabitProposalAction | ExistingHabitProposalAction | GoalAction> = [];
   const readGoals=new Map<string,string>();
   const readDescriptions = new Map<string, { description: string | null; parentTaskId: string | null }>();
@@ -566,9 +598,10 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
     const hasGeneratedPng = () => generatedDocument !== null;
     try {
       loop = await runAiChatToolLoop({
-      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. При переносе нескольких названных задач найди все названия одним search_tasks с queries и подготовь один task_actions; не трать раунды на get_task_summary каждой задачи. Статус prepared означает карточку ожидающего подтверждения действия, а не сохранённые изменения. Не утверждай, что инструмент недоступен без полученной ошибки инструмента. Для внешних фотографий и сведений используй встроенный web_search при доступности; внутренний поиск задач не заменяет поиск в интернете. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками, финансами, почтой и документами и для вычислений над списками. Для Telegram/почтовых черновиков/документов код может отложить только один финальный штатный вызов; сам код не отправляет сообщения. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия. Если требуется создать заметку по задачам или привычкам, сначала получи фактические данные, затем подготовь заметку с их содержимым; не создавай пустой шаблон и не заменяй создание обещанием.'}]:input.messages,
+      initialInput: pilot?[...input.messages,{role:'system',content:'Оптимизированный режим: доступные инструменты являются начальным набором, а не ограничением возможностей. Если для полноценного ответа или действия нужен отсутствующий инструмент, вызови expand_tools и запроси сразу все недостающие. Не заменяй реальное действие советом и не выдумывай данные. Используй уже доступные инструменты напрямую. Учитывай весь контекст диалога, вложения и текущий управляемый чат. Для создания подзадачи достаточно найденного ID родителя, не загружай все описания. Если нужен полный текст, используй get_task/read_note. При массовом переносе всех просроченных обычных задач предпочитай bulk_reschedule_tasks. При переносе нескольких названных задач найди все названия одним search_tasks с queries и подготовь один task_actions; не трать раунды на get_task_summary каждой задачи. Для itemId и parentTaskId используй actionRef из текущих результатов, если он есть; это короткая ссылка на реальный ID. Для ссылок [[task_ref=ID]] в тексте используй только настоящий id. Не переписывай ID по памяти. Если пакет отклонён из-за ссылки, исправь указанные ссылки и повтори ВЕСЬ пакет, если объекты однозначно найдены; иначе уточни у пользователя. Статус prepared означает карточку ожидающего подтверждения действия, а не сохранённые изменения. Не утверждай, что инструмент недоступен без полученной ошибки инструмента. Для внешних фотографий и сведений используй встроенный web_search при доступности; внутренний поиск задач не заменяет поиск в интернете. Даты и количество бери из результата инструмента. Привычки и повторения считай отдельно. Все обычные правила, ссылки [[task_ref=ID]], подтверждения, права и веб-поиск сохранены. run_code — необязательный инструмент для нескольких связанных операций с задачами, заметками, привычками, финансами, почтой и документами и для вычислений над списками. Для Telegram/почтовых черновиков/документов код может отложить только один финальный штатный вызов; сам код не отправляет сообщения. Для одиночной операции или готового массового инструмента предпочитай обычный вызов. При ошибке кода продолжи обычными инструментами, не повторяй успешные действия. Если требуется создать заметку по задачам или привычкам, сначала получи фактические данные, затем подготовь заметку с их содержимым; не создавай пустой шаблон и не заменяй создание обещанием.'}]:input.messages,
       discoveryToolName:pilot?'expand_tools':undefined,
       maxToolCalls,
+      extraToolCalls: () => plannerRecoveryAllowance,
       onToolResult: input.lab?.onToolResult,
       reviewAnswer: input.lab?.reviewAnswer ? (answer)=>input.lab!.reviewAnswer!(answer,[...preparedTaskActions]):undefined,
       consumeAdditionalInput: () => extraProviderInput.splice(0),
@@ -579,7 +612,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
       request: async (requestInput) => {
         if (hasPreviewText) { input.onTextReset?.(); hasPreviewText = false; }
         const providerCallIndex = providerCallCount + 1;
-        const isForcedFinalRound = providerCallIndex >= maxToolCalls+1+(pilotDiscoveryCalls>0?1:0);
+        const isForcedFinalRound = providerCallIndex >= maxToolCalls+plannerRecoveryAllowance+1+(pilotDiscoveryCalls>0?1:0);
         if (isForcedFinalRound) emitProgress('forming_answer');
         // An explicit personal-data retrieval request must not be answered from
         // chat history without even checking the database. Require exactly one
@@ -791,9 +824,9 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           emitProgress('reading_task');toolOperations.push(name);
           const id=(value as {id?:unknown}|null)?.id;
           if(typeof id!=='string')return {ok:false,code:'INVALID_ID',message:'Укажи ID задачи.'};
-          const item=await plannerToolsService.getSummary(input.userId,id);
+          const item=await plannerToolsService.getSummary(input.userId,resolveActionReference(id,nested)!);
           if(!item)return {ok:false,code:'ITEM_NOT_FOUND',message:'Задача не найдена.'};
-          resolvedItemIds.add(item.id);emitProgress('analyzing_retrieved_context');return {ok:true,item};
+          resolvedItemIds.add(item.id);emitProgress('analyzing_retrieved_context');return {ok:true,item:exposeActionReference(item,nested)};
         }
         if(pilot&&name==='bulk_reschedule_tasks'&&isBroadPilotReschedule(input.pilotQuestion??'')){
           emitProgress('listing_tasks');toolOperations.push(name);
@@ -1182,7 +1215,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           try{result=await searchPlanner(value as PlannerSearchInput);}catch(error){if(!pilot)throw error;pilotExpanded=true;return {ok:false,code:'SEARCH_FAILED',message:error instanceof Error?error.message:'Уточни запрос поиска.'};}
           result.results.forEach((item) => resolvedItemIds.add(item.id));
           console.info('[AI tools] search complete', { requestId, candidateCount: result.totalCandidates, returnedCount: result.results.length, ambiguous: result.ambiguous });
-          return result;
+          return { ...result, results: result.results.map(item => exposeActionReference(item,nested)) };
         }
         if (name === 'list_tasks') {
           let result:Awaited<ReturnType<typeof plannerToolsService.list>>;
@@ -1192,16 +1225,16 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           const listInput = value as PlannerListInput;
           console.info('[AI tools] list complete', { requestId, itemType: listInput.itemType, statusScope: listInput.statusScope, dueFromUsed: Boolean(listInput.dueFrom), dueToUsed: Boolean(listInput.dueTo), sphereFilterUsed: Boolean(listInput.sphereId), offset: result.offset, limit: listInput.limit, total: result.total, count: result.count, hasMore: result.hasMore, nextOffset: result.nextOffset });
           emitProgress('analyzing_retrieved_context');
-          return result;
+          return { ...result, items: result.items.map(item => exposeActionReference(item,nested)) };
         }
         if (name === 'get_task') {
           const id = (value as { id?: unknown }).id;
           if (typeof id !== 'string') return { ok: false, code: 'INVALID_ID', message: 'id обязателен.' };
-          const item = await planner.getItem(input.userId, id);
+          const item = await planner.getItem(input.userId, resolveActionReference(id,nested)!);
           if (!item) return { ok: false, code: 'ITEM_NOT_FOUND', message: 'Объект не найден.' };
           resolvedItemIds.add(item.id);
           readDescriptions.set(item.id, { description: item.description ?? null, parentTaskId: item.parentTaskId ?? null });
-          emitProgress('analyzing_retrieved_context'); return { ok: true, item };
+          emitProgress('analyzing_retrieved_context'); return { ok: true, item: exposeActionReference(item,nested) };
         }
         if (name === 'list_sectors') {
           const spheres = await planner.listSpheres(input.userId); spheres.forEach((sphere: { id: string }) => resolvedSphereIds.add(sphere.id)); return spheres;
@@ -1209,6 +1242,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
         if (name === 'task_action') {
           const original = value as PlannerActionInput;
           const action: PlannerActionInput = { ...original,
+            itemId: resolveActionReference(original.itemId,nested), parentTaskId: resolveActionReference(original.parentTaskId,nested),
             dueDate: normalizePlannerDueDate(original.dueDate, input.userTimeZone, dateResolutionNow) };
           if (preparedTaskActions.length >= MAX_BATCH_TASK_ACTIONS) {
             return { ok: false, code: 'TOO_MANY_ACTIONS', message: 'Лимит предложений изменений исчерпан.' };
@@ -1231,14 +1265,28 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
             if (!PLANNER_BATCH_OPERATIONS.includes(action.operation)) return { ok: false, code: 'INVALID_BATCH_OPERATION' };
           }
           const actions = batch.map(action => ({
-            ...action, dueDate: normalizePlannerDueDate(action.dueDate, input.userTimeZone, dateResolutionNow),
+            ...action, itemId: resolveActionReference(action.itemId,nested), dueDate: normalizePlannerDueDate(action.dueDate, input.userTimeZone, dateResolutionNow),
             parentTaskId: null, title: null, description: null, location: null
           } as PlannerActionInput));
           // Validate the *whole* batch before staging any operation, otherwise
           // the user can receive a proposal with a guaranteed failure halfway.
-          for (const action of actions) {
+          for (const [index, action] of actions.entries()) {
             const invalid = await authorizePlannerActionReferences(input.userId, action, resolvedItemIds, resolvedSphereIds, pilot?plannerToolsService.getSummary:planner.getItem);
-            if (invalid) return invalid;
+            if (invalid) {
+              console.warn('[AI tools] task batch rejected', { requestId, code: invalid.code, failedIndex: index, requestedCount: actions.length, resolvedCount: resolvedItemIds.size });
+              if (!input.lab && !nested && (invalid.code === 'ITEM_NOT_RESOLVED' || invalid.code === 'SPHERE_NOT_RESOLVED')) {
+                // A failed batch has staged nothing. Allow one lookup + one retry
+                // even if the ordinary five-tool budget is already exhausted.
+                plannerRecoveryAllowance = 2;
+                return { ...invalid, failedIndex: index, failedItemId: batch[index].itemId,
+                  requestedCount: actions.length, preparedCount: 0,
+                  availableReferences: actionReferences.recent(),
+                  message: invalid.code === 'ITEM_NOT_RESOLVED'
+                    ? 'Пакет целиком отклонён. Скопируй actionRef или точный id нужного объекта из текущих результатов. При необходимости уточни поиск через search_tasks/get_task; если объект однозначен, повтори весь пакет task_actions. Не угадывай ID.'
+                    : 'Пакет целиком отклонён. Получи актуальные сектора через list_sectors и повтори весь пакет с точным sphereId.' };
+              }
+              return { ...invalid, failedIndex: index, requestedCount: actions.length, preparedCount: 0 };
+            }
           }
           const pending=pilot&&(codeInProgress||codeSucceeded>0)?actions.filter((action,index)=>![...preparedTaskActions,...actions.slice(0,index)].some(a=>samePreparedCodeAction(a,action))):actions;
           preparedTaskActions.push(...pending);
