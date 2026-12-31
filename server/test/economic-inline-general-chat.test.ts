@@ -40,7 +40,9 @@ test('desktop, Mini App, native Android and voice render actionable finance chip
   assert.match(mini,/AiEconomicProposalCards proposals=\{message\.economicProposals\}/);
   assert.match(wrapper,/EconomicAiProposalCard key=\{item\.id\}/);
   assert.match(wrapper,/readJson<EconomicAiProposal>\('\/proposals\/'/);
-  assert.match(android,/NativeEconomicAiProposalCard\(proposal,c,vm\)/);
+  assert.match(android,/NativeEconomicAiProposalCard\(proposal,c,vm,onChanged=onEconomicChanged,actionsEnabled=economicActionsEnabled&&!actionBusy\)/);
+  assert.match(androidUi,/if\(busy\|\|!actionsEnabled\)return/);
+  assert.match(androidUi,/onChanged\(\)/);
   for(const action of ['approve','reject','undo']){
     assert.match(androidUi,new RegExp('action\\("'+action+'"\\)'));
     assert.match(androidRepo,new RegExp('"'+action+'"->api\\.'));
