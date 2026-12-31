@@ -480,6 +480,7 @@ internal fun NativeGeneralAiChatPage(
                                 onReply={reply=GeneralReply(message.id.orEmpty(),
                                     message.role,message.content)},
                                 proposalVm=vm,
+                                nutritionActionsEnabled=!isBusy,economicActionsEnabled=!isBusy,
                                 onProposalAction={id,action,indices,finished->
                                     vm.applyGeneralAiProposal(id,action,indices,finished)
                                 },actionBusy=isBusy,

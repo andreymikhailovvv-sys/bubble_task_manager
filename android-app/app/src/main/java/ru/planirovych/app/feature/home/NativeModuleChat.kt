@@ -98,7 +98,10 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
         catch(e:CancellationException){throw e}catch(e:Exception){problem=nuError(e)}
         finally{loading=false}
     }
-    LaunchedEffect(messages.size,busy){if(messages.isNotEmpty())listState.scrollToItem(messages.lastIndex)}
+    LaunchedEffect(messages.size,busy){
+        if(busy)listState.scrollToItem(messages.size+(if(messages.isEmpty()&&!loading)1 else 0)+1)
+        else if(messages.isNotEmpty())listState.scrollToItem(messages.lastIndex)
+    }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(uris.isNotEmpty()&&!busy&&!offline){
             attaching=true;problem=""
@@ -156,7 +159,7 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
     val speech=rememberAiChatSpeechInput(dark,vm::transcribeVoice,
         onRecognized={spoken,immediate->draft=appendAiDictation(draft,spoken).take(2000);if(immediate)voiceSend++},
         onError={problem=it},quickLauncher=true)
-    LaunchedEffect(voiceSend){if(voiceSend>0)send()}
+    LaunchedEffect(voiceSend){if(voiceSend>0){voiceSend=0;send()}}
     BackHandler{if(!busy)onClose()}
     Column(Modifier.fillMaxSize().background(c.bg).padding(horizontal=14.dp)){
         Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -172,6 +175,10 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
             items(messages){raw->
                 val message=generalAiMessage(JsonObject(raw+("economicProposals" to JsonArray(raw.ecoItems("proposals")))))
                 TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,actionBusy=busy,
+                    economicActionsEnabled=!offline,onEconomicChanged={scope.launch{
+                        try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){problem=nuError(e)}
+                        try{vm.refreshWorkspaceMetrics(userId)}catch(e:CancellationException){throw e}catch(_:Exception){}
+                    }},
                     onReply={reply=ReplyTarget(message.id.orEmpty(),message.role,message.content)})
             }
             if(busy){item{TaskChatBubble(TaskAiChatMessage(role="user",content=draft.ifBlank{"Документы"}),c,context,onReply={},pending=true)};item{NativeTaskAiProgressChip("analyzing_request",c)}}

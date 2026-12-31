@@ -259,6 +259,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 // Successful write has already been committed on the server. Never retry
                 // a successful paid request simply because the history GET failed.
                 draft="";photo=null;reply=null;lastRequest=null;refresh()
+                try{if(userId!=null)vm?.refreshWorkspaceMetrics(userId)}catch(c:CancellationException){throw c}catch(_:Exception){}
                 try{reloadHistory()}
                 catch(c:CancellationException){throw c}catch(_:Exception){
                     chatMessages=chatMessages+listOf(buildJsonObject{put("id",requestId);put("role","user");put("content",text)},
@@ -269,8 +270,8 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
             finally{chatBusy=false}
         }
     }
-    LaunchedEffect(voiceSend){if(voiceSend>0)send()}
-    BackHandler(enabled=active&&chat&&editor==null){chat=false}
+    LaunchedEffect(voiceSend){if(voiceSend>0){voiceSend=0;send()}}
+    BackHandler(enabled=active&&chat&&editor==null){if(!chatBusy)chat=false}
     if(!active)return
     val chatPalette=chatColors(dark)
     Column(Modifier.fillMaxSize().background(if(chat)chatPalette.bg else colors.background).padding(horizontal=14.dp)){
@@ -279,12 +280,15 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 Text("РАЦИОНЫЧ AI",fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp,color=colors.gold)
                 Text(if(chat)"Помощник по питанию" else "Питание под контролем",fontSize=19.sp,fontWeight=FontWeight.Bold,color=colors.text)
             }
-            IconButton(onClick={chat=!chat},modifier=Modifier.size(42.dp)){Icon(if(chat)Icons.Default.Close else Icons.Default.Forum,if(chat)"Закрыть чат" else "Рационыч AI",tint=colors.gold)}
+            IconButton(enabled=!chatBusy,onClick={chat=!chat},modifier=Modifier.size(42.dp)){Icon(if(chat)Icons.Default.Close else Icons.Default.Forum,if(chat)"Закрыть чат" else "Рационыч AI",tint=colors.gold)}
             IconButton(onClick={refresh();if(chat&&canWrite)scope.launch{try{reloadHistory()}catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}}}){Icon(Icons.Default.Refresh,"Обновить",tint=colors.muted)}
         }
         if(chat){
             val listState=rememberLazyListState()
-            LaunchedEffect(chatMessages.size){if(chatMessages.isNotEmpty())listState.scrollToItem(chatMessages.lastIndex)}
+            LaunchedEffect(chatMessages.size,chatBusy){
+                val last=chatMessages.size+(if(chatBusy)2 else 0)-1
+                if(chatMessages.isNotEmpty()||chatBusy)listState.scrollToItem(last+(if(chatMessages.isEmpty())1 else 0))
+            }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Автоприменение записей",fontSize=12.sp,color=colors.muted,modifier=Modifier.weight(1f))
                 Switch(checked=autoApply,enabled=canWrite&&!preferenceBusy,onCheckedChange={enabled->
@@ -307,7 +311,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                     val message=generalAiMessage(raw)
                     TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,
                         nutritionOwner=userId,nutritionTimeZone=timeZone,nutritionActionsEnabled=canWrite,
-                        onNutritionChanged={refresh()},actionBusy=chatBusy,
+                        onNutritionChanged={refresh()},actionBusy=chatBusy||saving,
                         onReply={reply=ReplyTarget(message.id.orEmpty(),message.role,message.content)})
                 }
                 if(chatBusy){

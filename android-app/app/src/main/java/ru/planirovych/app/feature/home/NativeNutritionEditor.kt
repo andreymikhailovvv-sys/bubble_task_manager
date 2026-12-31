@@ -201,7 +201,11 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                     NuField("Название блюда",name,colors,enabled=!saving){name=it;whole=whole.change("name",it);searchTarget=-1;query=it;search=null}
                     if(searchTarget==-1&&query.trim().length>=2)NuCatalogSuggestions(query,search,searchError,colors,
                         onChoose=::selectFood,onClose={searchTarget=-2;query=""},
-                        onMore={offset->search=loadMoreNutritionProducts(api,query,offset,search)})
+                        onMore={offset->
+                            val expectedQuery=query;val expectedTarget=searchTarget
+                            val next=loadMoreNutritionProducts(api,expectedQuery,offset,search)
+                            if(query==expectedQuery&&searchTarget==expectedTarget)search=next
+                        })
                     if(positions.isEmpty()){
                         NuField("Вес порции, г",whole.values["grams"].orEmpty(),colors,number=true,enabled=!saving){whole=whole.change("grams",it)}
                         nutritionNutrients.forEach{(key,label)->NuField(label,whole.values[key].orEmpty(),colors,number=true,enabled=!saving){whole=whole.change(key,it)}}
@@ -215,7 +219,11 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                             NuField("Название",pos.values["name"].orEmpty(),colors,enabled=!saving){v->positions=positions.mapIndexed{i,p->if(i==index)p.change("name",v) else p};searchTarget=index;query=v;search=null}
                             if(searchTarget==index&&query.trim().length>=2)NuCatalogSuggestions(query,search,searchError,colors,
                                 onChoose=::selectFood,onClose={searchTarget=-2;query=""},
-                                onMore={offset->search=loadMoreNutritionProducts(api,query,offset,search)})
+                                onMore={offset->
+                                    val expectedQuery=query;val expectedTarget=searchTarget
+                                    val next=loadMoreNutritionProducts(api,expectedQuery,offset,search)
+                                    if(query==expectedQuery&&searchTarget==expectedTarget)search=next
+                                })
                             (listOf("grams" to "Вес, г")+nutritionNutrients).forEach{(key,label)->
                                 NuField(label,pos.values[key].orEmpty(),colors,number=true,enabled=!saving){v->positions=positions.mapIndexed{i,p->if(i==index)p.change(key,v) else p}}
                             }

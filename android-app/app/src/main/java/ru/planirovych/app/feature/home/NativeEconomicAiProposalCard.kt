@@ -163,7 +163,7 @@ private fun EconomicChipSelect(
 
 @Composable
 internal fun NativeEconomicAiProposalCard(
-    initial:JsonObject,c:TaskChatColors,vm:HomeViewModel
+    initial:JsonObject,c:TaskChatColors,vm:HomeViewModel,onChanged:()->Unit={},actionsEnabled:Boolean=true
 ){
     val id=(initial["id"] as? JsonPrimitive)?.contentOrNull?:return
     var proposal by remember(id){mutableStateOf(initial)}
@@ -261,7 +261,7 @@ internal fun NativeEconomicAiProposalCard(
     }
     fun openEditor(){draft.clear();draft.putAll(economicDraft(proposal));error=null;editOpen=true}
     fun action(action:String){
-        if(busy)return
+        if(busy||!actionsEnabled)return
         busy=true;error=null
         scope.launch{
             try{
@@ -275,6 +275,7 @@ internal fun NativeEconomicAiProposalCard(
                 if(action!="revise")proposal=vm.economicProposalAction(id,action)
                 draft.clear();draft.putAll(economicDraft(proposal))
                 if(action=="revise")editOpen=false
+                onChanged()
             }catch(t:Throwable){
                 val latest=runCatching{vm.economicProposalDetails(id)}.getOrNull()
                 if(latest!=null){proposal=latest;draft.clear();draft.putAll(economicDraft(latest))}
@@ -375,12 +376,12 @@ internal fun NativeEconomicAiProposalCard(
         val err=error?:(proposal["error"] as? JsonPrimitive)?.contentOrNull
         if(!err.isNullOrBlank())Text(err,color=Color(0xFFD65B47),fontSize=10.sp)
         if(status=="PENDING"){
-            TextButton(onClick={openEditor()},enabled=!busy,modifier=Modifier.fillMaxWidth()){
+            TextButton(onClick={openEditor()},enabled=!busy&&actionsEnabled,modifier=Modifier.fillMaxWidth()){
                 Icon(Icons.Default.Edit,null,modifier=Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp));Text("Изменить поля",fontSize=11.sp)
             }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(onClick={action("approve")},enabled=!busy,
+                Button(onClick={action("approve")},enabled=!busy&&actionsEnabled,
                     modifier=Modifier.weight(1f),shape=RoundedCornerShape(9.dp),
                     colors=ButtonDefaults.buttonColors(containerColor=amber,
                         contentColor=Color(0xFF2B1B08)),
@@ -389,7 +390,7 @@ internal fun NativeEconomicAiProposalCard(
                     Spacer(Modifier.width(3.dp))
                     Text("Применить",fontSize=11.sp)
                 }
-                OutlinedButton(onClick={action("reject")},enabled=!busy,
+                OutlinedButton(onClick={action("reject")},enabled=!busy&&actionsEnabled,
                     modifier=Modifier.weight(1f),shape=RoundedCornerShape(9.dp),
                     contentPadding=PaddingValues(horizontal=7.dp)){
                     Icon(Icons.Default.Close,null,modifier=Modifier.size(14.dp),tint=muted)
@@ -400,7 +401,7 @@ internal fun NativeEconomicAiProposalCard(
         }
         if(status=="APPLIED"){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(onClick={openEditor()},enabled=!busy,
+                Button(onClick={openEditor()},enabled=!busy&&actionsEnabled,
                     modifier=Modifier.weight(1f),shape=RoundedCornerShape(9.dp),
                     colors=ButtonDefaults.buttonColors(containerColor=amber,
                         contentColor=Color(0xFF2B1B08)),
@@ -409,7 +410,7 @@ internal fun NativeEconomicAiProposalCard(
                     Spacer(Modifier.width(3.dp))
                     Text("Изменить",fontSize=11.sp)
                 }
-                OutlinedButton(onClick={action("undo")},enabled=!busy,
+                OutlinedButton(onClick={action("undo")},enabled=!busy&&actionsEnabled,
                     modifier=Modifier.weight(1f),shape=RoundedCornerShape(9.dp),
                     contentPadding=PaddingValues(horizontal=7.dp)){
                     Icon(Icons.Default.RotateLeft,null,modifier=Modifier.size(14.dp),tint=muted)
@@ -419,7 +420,7 @@ internal fun NativeEconomicAiProposalCard(
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically){
-            Checkbox(checked=autoApply,enabled=!busy,
+            Checkbox(checked=autoApply,enabled=!busy&&actionsEnabled,
                 onCheckedChange={enabled->
                     busy=true;error=null
                     scope.launch{
@@ -544,8 +545,8 @@ internal fun NativeEconomicAiProposalCard(
                     error?.let{Text(it,color=Color(0xFFD65B47),fontSize=11.sp)}
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         OutlinedButton(onClick={editOpen=false;draft.clear();draft.putAll(economicDraft(proposal))},
-                            enabled=!busy,modifier=Modifier.weight(1f)){Text("Отмена")}
-                        Button(onClick={action("revise")},enabled=!busy,
+                            enabled=!busy&&actionsEnabled,modifier=Modifier.weight(1f)){Text("Отмена")}
+                        Button(onClick={action("revise")},enabled=!busy&&actionsEnabled,
                             modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=amber)){
                             if(busy)CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
                             else Text("Сохранить",color=Color(0xFF2B1B08))

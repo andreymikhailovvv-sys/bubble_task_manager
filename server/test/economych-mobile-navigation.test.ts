@@ -36,7 +36,7 @@ test('Mini App retains four tabs and Android defaults to four with optional Note
   assert.match(home,/tabOrder\.forEach|visibleTabs\.forEach/);
   assert.match(workspace,/4 -> \{[\s\S]*?NativeNotesPage/);
   assert.match(home,/Triple\("Экономыч",Icons\.Default\.MonetizationOn/);
-  assert.match(home,/val showTabLabels=visibleTabs\.size<=5/);assert.match(home,/label=if\(showTabLabels\)/);
+  assert.match(home,/val showTabLabels=visibleTabs\.size<=5/);assert.match(home,/label=tabLabel/);assert.match(home,/tabLabel: \(@Composable \(\) -> Unit\)\?=if\(showTabLabels\)/);
   assert.match(home,/alwaysShowLabel=showTabLabels/);
   assert.match(home,/Modifier\.height\(66\.dp\)/);
   assert.match(home,/Spacer\(Modifier\.windowInsetsBottomHeight\(WindowInsets\.navigationBars\)\)/);

@@ -588,7 +588,8 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
     onOpenMonitoredTaskAi:((String)->Unit)?=null,
     actionTaskId:String?=null,actionTaskModel:String="gpt-6-luna",
     nutritionOwner:String?=null,nutritionTimeZone:String?=null,
-    onNutritionChanged:()->Unit={},nutritionActionsEnabled:Boolean=true){
+    onNutritionChanged:()->Unit={},nutritionActionsEnabled:Boolean=true,
+    onEconomicChanged:()->Unit={},economicActionsEnabled:Boolean=true){
     val billingProfile = proposalVm?.state?.collectAsStateWithLifecycle()?.value?.user
     val isUser=message.role=="user"
     val rawContent=messageDisplayContent(message.content)
@@ -722,7 +723,7 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
                         message.economicProposals?.forEach { entry ->
                             (entry as? JsonObject)?.let { proposal ->
                                 proposalVm?.let { vm ->
-                                    NativeEconomicAiProposalCard(proposal,c,vm)
+                                    NativeEconomicAiProposalCard(proposal,c,vm,onChanged=onEconomicChanged,actionsEnabled=economicActionsEnabled&&!actionBusy)
                                 }
                             }
                         }

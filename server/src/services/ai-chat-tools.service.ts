@@ -697,6 +697,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
       executeTool: async function executeTool(name:string, value:unknown, round:number, nested=false):Promise<unknown> {
         if(nutritionOnly&&!isNutritionTool(name))return {ok:false,code:'NUTRITION_ONLY'};
         if(isNutritionTool(name)){
+          if(input.device?.privateRead)return {ok:false,code:'PRIVATE_DEVICE_DATA'};
           if(!nutritionEnabled||nested||(!nutritionOnly&&(name==='read_nutrition_goals'||name==='propose_nutrition_goals'||name==='read_nutrition_progress')))return {ok:false,code:'NUTRITION_TOOL_DISABLED'};
           if(!value||typeof value!=='object'||Array.isArray(value))return {ok:false,code:'INVALID_ARGUMENTS'};
           const args=value as Record<string,unknown>;
@@ -1448,7 +1449,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           userTimeZone: input.userTimeZone
         })
       : null;
-    const nutritionAutoApply=preparedNutrition.length>0&&(await prisma.user.findUnique({where:{id:input.userId},select:{nutritionAiAutoApply:true}}))?.nutritionAiAutoApply===true;
+    const nutritionAutoApply=!input.device?.privateRead&&preparedNutrition.length>0&&(await prisma.user.findUnique({where:{id:input.userId},select:{nutritionAiAutoApply:true}}))?.nutritionAiAutoApply===true;
     const nutritionProposals=await saveNutritionProposals(input.userId,preparedNutrition,nutritionAutoApply);
     const nutritionResult=nutritionProposals.length?(nutritionAutoApply?'Изменения питания: автоматически применено '+nutritionProposals.filter(p=>p.status==='APPLIED').length+' из '+nutritionProposals.length+'. Неприменённые предложения можно проверить в карточках.':'Подготовлено карточек питания: '+nutritionProposals.length+'. Для внесения в дневник подтвердите их.')+(nutritionProposalFailed?' Часть предложений не удалось подготовить.':''):nutritionProposalFailed?'Запись питания не создана: инструмент отклонил данные. Уточните данные или повторите запрос.':'';
     if(nutritionEnabled&&toolOperations.some(isNutritionTool))console.info('[Nutrition AI] completed',{requestId,prepared:preparedNutrition.length,proposals:nutritionProposals.length,applied:nutritionProposals.filter(p=>p.status==='APPLIED').length,failed:nutritionProposalFailed});

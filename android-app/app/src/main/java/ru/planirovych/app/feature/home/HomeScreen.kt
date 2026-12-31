@@ -158,9 +158,15 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     var tabOrder by remember(navKey){mutableStateOf(
         navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
             .filter{it in 0..6}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
+            .let{stored->if(!navPrefs.getBoolean(navKey+"_nutrition_optional_v2",false)&&stored==listOf(0,1,2,3,6))listOf(0,1,2,3) else stored}
     )}
-    // Existing saved tab choices are respected. New accounts and a reset
-    // use the four core tabs; nutrition is explicitly added in Settings.
+    // Migrate only the previous release's exact default order; preserve custom layouts.
+    // Once migrated, an explicit choice to enable Nutrition is never removed.
+    LaunchedEffect(navKey){
+        if(state.user?.id!=null&&!navPrefs.getBoolean(navKey+"_nutrition_optional_v2",false)){
+            navPrefs.edit().putString(navKey,tabOrder.joinToString(",")).putBoolean(navKey+"_nutrition_optional_v2",true).apply()
+        }
+    }
     val pagerState = rememberPagerState(initialPage=0,pageCount={7})
     val plannerScrimAlpha by animateFloatAsState(
         targetValue=if(plannerMenuOpen&&pagerState.currentPage in 0..1)
@@ -446,12 +452,15 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     val showTabLabels=visibleTabs.size<=5
                     visibleTabs.forEach { index ->
                         val tab=tabs[index]
+                        val tabLabel: (@Composable () -> Unit)?=if(showTabLabels) {
+                            { Text(tab.first,fontSize=10.sp,maxLines=1) }
+                        } else null
                         NavigationBarItem(
                             selected=pagerState.currentPage==index,
                             onClick={pagerScope.launch { pagerState.animateScrollToPage(index) }},
                             icon={Icon(tab.second,contentDescription=tab.third,
                                 modifier=Modifier.size(if(showTabLabels)24.dp else 27.dp))},
-                            label=if(showTabLabels) {{Text(tab.first,fontSize=10.sp,maxLines=1)}} else null,
+                            label=tabLabel,
                             alwaysShowLabel=showTabLabels,
                             colors=NavigationBarItemDefaults.colors(
                                 selectedIconColor=if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
@@ -546,7 +555,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         onOpenWardrobe={settings=false;wardrobeOpen=true;vm.refreshMascotWardrobe(state.user?.id)},
         planikWake=planikWake,tabOrder=tabOrder,onTabOrder={order->
             tabOrder=order
-            navPrefs.edit().putString(navKey,order.joinToString(",")).apply()
+            navPrefs.edit().putString(navKey,order.joinToString(",")).putBoolean(navKey+"_nutrition_optional_v2",true).apply()
             if(pagerState.currentPage !in order)pagerScope.launch{pagerState.scrollToPage(0)}
         },
     )
