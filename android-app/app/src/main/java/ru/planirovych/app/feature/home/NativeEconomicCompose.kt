@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.*
 import retrofit2.HttpException
 import ru.planirovych.app.core.network.NetworkModule
@@ -77,6 +78,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     var adjustmentNotice by remember(userId){mutableStateOf("")}
     LaunchedEffect(adjustmentNotice){if(adjustmentNotice.isNotBlank()){kotlinx.coroutines.delay(5000);adjustmentNotice=""}}
     var revision by remember(userId) { mutableIntStateOf(0) }
+    var snapshotCompletedRevision by remember(userId){mutableIntStateOf(-1)}
     var section by remember(userId) { mutableStateOf("overview") }
     val summaryReport=remember(userId){EcoReportState(preview=true)}
     val fullReport=remember(userId){EcoReportState(preview=false)}
@@ -86,7 +88,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             fullReport.loadedRevision=-1
         }
     }
-    if(active && snapshot!=null){
+    if(active && snapshot!=null && snapshotCompletedRevision==revision){
         when(section){
             "overview"->summaryReport.LoadReport(api,revision,cache,offlineMode)
             "report"->fullReport.LoadReport(api,revision,cache,offlineMode)
@@ -121,7 +123,6 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     var operations by remember(userId) { mutableStateOf<List<JsonObject>>(emptyList()) }
     var nextCursor by remember(userId) { mutableStateOf("") }
     var operationsBusy by remember { mutableStateOf(false) }
-    var snapshotCompletedRevision by remember(userId){mutableIntStateOf(-1)}
     var operationsCompletedRevision by remember(userId){mutableIntStateOf(-1)}
 
     LaunchedEffect(userId, active, revision,offline) {
@@ -132,6 +133,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             snapshot = null
             return@LaunchedEffect
         }
+        val requestedRevision=revision
         loading=true
         try {
             val result=checkNotNull(cache).load("snapshot",offline,
@@ -151,10 +153,11 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             if(cause !is IOException){snapshot=null;economicUser=null}
             else cachedMode=true
             error = readableEconomicError(cause)
-        } finally { loading = false;snapshotCompletedRevision=revision }
+        } finally { loading = false;if(kotlinx.coroutines.currentCoroutineContext().isActive)snapshotCompletedRevision=requestedRevision }
     }
-    LaunchedEffect(userId, active, revision, section, kindFilter, accountFilter, categoryFilter,offlineMode,snapshot!=null) {
-        if (!active || userId.isNullOrBlank() || snapshot==null || section !in listOf("operations","overview")) return@LaunchedEffect
+    LaunchedEffect(userId, active, revision, section, kindFilter, accountFilter, categoryFilter,offlineMode,snapshot!=null,snapshotCompletedRevision) {
+        if (!active || userId.isNullOrBlank() || snapshot==null || snapshotCompletedRevision!=revision || section !in listOf("operations","overview")) return@LaunchedEffect
+        val requestedRevision=revision
         operationsBusy = true
         // Keep the existing rows visible until the new filtered response arrives.
         try {
@@ -172,7 +175,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             operations=if(offlineMode && filterCount==0)snapshot.ecoItems("recent") else emptyList()
             if(!offlineMode || filterCount!=0)error=readableEconomicError(cause)
         }
-        finally { operationsBusy = false;operationsCompletedRevision=revision }
+        finally { operationsBusy = false;if(kotlinx.coroutines.currentCoroutineContext().isActive)operationsCompletedRevision=requestedRevision }
     }
     LaunchedEffect(pulling,revision,snapshotCompletedRevision,operationsCompletedRevision,summaryReport.completedRevision,fullReport.completedRevision,section,active,snapshot!=null){
         val operationsDone=section !in listOf("operations","overview")||operationsCompletedRevision==revision

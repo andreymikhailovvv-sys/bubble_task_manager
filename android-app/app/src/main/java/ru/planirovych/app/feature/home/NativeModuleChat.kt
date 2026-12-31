@@ -38,7 +38,9 @@ import ru.planirovych.app.core.network.NetworkModule
 import ru.planirovych.app.data.model.TaskAiChatMessage
 import ru.planirovych.app.data.model.TaskAiFile
 import ru.planirovych.app.core.network.PlanirovychApi
-import okhttp3.ResponseBody
+import java.io.BufferedReader
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import ru.planirovych.app.data.model.generalAiMessage
 
 @Composable
@@ -113,54 +115,61 @@ internal fun moduleHistoryWithAttachments(raw:JsonObject):JsonObject{
  * A failed transport is never automatically retried as another paid request. */
 internal suspend fun readNutritionModuleStream(api:PlanirovychApi,payload:JsonObject,
     onProgress:(String)->Unit,onText:(String)->Unit):JsonObject=withContext(Dispatchers.IO){
-    var result:JsonObject?=null
-    var preview=""
     api.nutritionAskStream(payload).use{body->
-        val reader=body.charStream().buffered()
-        while(true){
-            val line=reader.readLine()?:break
-            if(line.isBlank())continue
-            val event=Json.parseToJsonElement(line) as? JsonObject?:throw IllegalStateException("Некорректное событие ИИ")
-            when(event.ecoText("type")){
-                "status"->withContext(Dispatchers.Main){onProgress(event.ecoText("status"))}
-                "delta"->{preview+=event.ecoText("text");withContext(Dispatchers.Main){onText(preview)}}
-                "reset"->{preview="";withContext(Dispatchers.Main){onText("")}}
-                "result"->result=event["result"] as? JsonObject
-                "error"->throw IllegalStateException(event.ecoText("message").ifBlank{"Ошибка запроса ИИ"})
-            }
+        parseNutritionModuleStream(body.charStream().buffered(),
+            onProgress={status->withContext(Dispatchers.Main){onProgress(status)}},
+            onText={text->withContext(Dispatchers.Main){onText(text)}})
+    }
+}
+internal suspend fun parseNutritionModuleStream(reader:BufferedReader,onProgress:suspend (String)->Unit,onText:suspend (String)->Unit):JsonObject{
+    var preview=""
+    while(true){
+        currentCoroutineContext().ensureActive()
+        val line=reader.readLine()?:break
+        if(line.isBlank())continue
+        val event=Json.parseToJsonElement(line) as? JsonObject?:throw IllegalStateException("Некорректное событие ИИ")
+        when(event.ecoText("type")){
+            "status"->onProgress(event.ecoText("status"))
+            "delta"->{preview+=event.ecoText("text");onText(preview)}
+            "reset"->{preview="";onText("")}
+            "result"->return event["result"] as? JsonObject?:throw IllegalStateException("Некорректный результат ИИ")
+            "error"->throw IllegalStateException(event.ecoText("message").ifBlank{"Ошибка запроса ИИ"})
         }
     }
-    result?:throw IllegalStateException("Сервер не вернул ответ ИИ")
+    throw IllegalStateException("Сервер не вернул ответ ИИ")
 }
 internal suspend fun readEconomicModuleStream(api:PlanirovychApi,payload:JsonObject,
     onProgress:(String)->Unit):JsonObject=withContext(Dispatchers.IO){
-    var result:JsonObject?=null
     api.economicAskStream(payload).use{body->
-        val reader=body.charStream().buffered()
-        var type=""
-        val data=StringBuilder()
-        suspend fun dispatch(){
-            if(data.isNotEmpty()){
-                val event=Json.parseToJsonElement(data.toString()) as? JsonObject?:throw IllegalStateException("Некорректное событие ИИ")
-                when(type){
-                    "status"->withContext(Dispatchers.Main){onProgress(event.ecoText("stage"))}
-                    "result"->result=event
-                    "error"->throw IllegalStateException(event.ecoText("error").ifBlank{"Ошибка запроса ИИ"})
-                }
-            }
-            type="";data.setLength(0)
-        }
-        while(true){
-            val line=reader.readLine()?:break
-            when{
-                line.isEmpty()->dispatch()
-                line.startsWith("event:")->type=line.substringAfter(':').trim()
-                line.startsWith("data:")->{if(data.isNotEmpty())data.append('\n');data.append(line.substringAfter(':').trimStart())}
-            }
-        }
-        dispatch()
+        parseEconomicModuleStream(body.charStream().buffered()){status->withContext(Dispatchers.Main){onProgress(status)}}
     }
-    result?:throw IllegalStateException("Сервер не вернул ответ ИИ")
+}
+internal suspend fun parseEconomicModuleStream(reader:BufferedReader,onProgress:suspend (String)->Unit):JsonObject{
+    var type=""
+    val data=StringBuilder()
+    suspend fun dispatch():JsonObject?{
+        val result=if(data.isEmpty())null else {
+            val event=Json.parseToJsonElement(data.toString()) as? JsonObject?:throw IllegalStateException("Некорректное событие ИИ")
+            when(type){
+                "status"->{onProgress(event.ecoText("stage"));null}
+                "result"->event
+                "error"->throw IllegalStateException(event.ecoText("error").ifBlank{"Ошибка запроса ИИ"})
+                else->null
+            }
+        }
+        type="";data.setLength(0)
+        return result
+    }
+    while(true){
+        currentCoroutineContext().ensureActive()
+        val line=reader.readLine()?:break
+        when{
+            line.isEmpty()->dispatch()?.let{return it}
+            line.startsWith("event:")->type=line.substringAfter(':').trim()
+            line.startsWith("data:")->{if(data.isNotEmpty())data.append('\n');data.append(line.substringAfter(':').trimStart())}
+        }
+    }
+    return dispatch()?:throw IllegalStateException("Сервер не вернул ответ ИИ")
 }
 
 /** Separate financial conversation, using the existing economic-only backend and history.
@@ -233,7 +242,7 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
         }
     }
     fun send(){
-        if(busy||offline||attaching||loading||(draft.isBlank()&&files.isEmpty()))return
+        if(busy||offline||attaching||loading||pulling||(draft.isBlank()&&files.isEmpty()))return
         val text=draft.trim().ifBlank{"Изучи приложенные документы и объясни основные факты."}
         val question=reply?.let{"В ответ на сообщение: "+it.content.take(800)+"\n"+text}?:text
         if(question.length>2000){problem="Вопрос должен быть не длиннее 2000 символов.";return}
@@ -248,12 +257,13 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
             try{
                 check(api.me().user.id==userId){"Аккаунт изменился"}
                 val result=readEconomicModuleStream(api,buildJsonObject{put("question",question);put("attachments",JsonArray(attachments.map(::moduleFilePayload)))}){progressStatus=it}
-                committed=true;pendingMessage=null
+                committed=true
                 try{reload()}catch(e:CancellationException){throw e}catch(_:Exception){
                     messages=messages+listOf(buildJsonObject{put("role","user");put("content",display)},
                         buildJsonObject{put("role","assistant");put("content",result.ecoText("answer"));put("proposals",result["proposals"]?:JsonArray(emptyList()));result["creditsSpentMilli"]?.let{put("creditsSpentMilli",it)}})
                     problem="Ответ получен. История пока не обновилась."
                 }
+                pendingMessage=null
                 try{vm.refreshWorkspaceMetrics(userId)}catch(e:CancellationException){throw e}catch(_:Exception){}
             }catch(e:CancellationException){throw e}catch(e:Exception){
                 if(!committed){draft=queuedDraft;reply=queuedReply;files=attachments}
@@ -283,7 +293,7 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
             NativeModuleReply(reply,c){reply=null}
             NativeAiAttachmentTiles(files,c){file->if(!busy)files=files.filterNot{it===file}}
             if(problem.isNotBlank())Text(problem,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-            NativeModuleComposer(draft,{draft=it.take(2000)},c,dark,!offline&&!busy&&!attaching&&!loading,
+            NativeModuleComposer(draft,{draft=it.take(2000)},c,dark,!offline&&!busy&&!attaching&&!loading&&!pulling,
                 draft.isNotBlank()||files.isNotEmpty(),busy,onAttach={picker.launch(arrayOf("*/*"))},onVoice=speech,onSend=::send)
         }){
             if(messages.isEmpty()&&!loading)item{Text("Спросите о расходах, счетах или попросите записать финансовую операцию.",color=c.secondary,fontSize=13.sp)}

@@ -195,7 +195,11 @@ export const aiController = {
           onTextDelta: (text: string) => introOverlay ? introOverlay.onMainDelta(text) : writeStreamEvent({ type: 'delta', text }),
           onTextReset: () => introOverlay ? introOverlay.onMainReset() : writeStreamEvent({ type: 'reset' }) } : {}) });
       traceResult = result;
-      if(nutritionOnly)await appendNutritionHistory(req.user!.id,question,result,messageId);
+      if(nutritionOnly){
+        const names=uploadsSaved?attachments.map(file=>file.name.replace(/[\r\n]/g,' ')):[];
+        const content=names.length?question+'\n\n📎 Файлы: '+names.join(', '):question;
+        await appendNutritionHistory(req.user!.id,content,result,messageId);
+      }
       if (isQuickChat) {
         if (!telegramContinuation) {
           // The persisted user turn must retain the very same ID used by download URLs.

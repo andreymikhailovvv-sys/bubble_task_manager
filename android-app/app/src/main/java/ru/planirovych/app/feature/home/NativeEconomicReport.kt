@@ -1,5 +1,6 @@
 package ru.planirovych.app.feature.home
 
+import kotlinx.coroutines.isActive
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -99,7 +100,7 @@ internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int,cache:Eco
         } catch(cancel:kotlinx.coroutines.CancellationException) { throw cancel }
         catch(cause:Exception) {
             error=cause.localizedMessage ?: "Не удалось загрузить отчёт"
-        } finally { busy=false;completedRevision=revision }
+        } finally { busy=false;if(kotlinx.coroutines.currentCoroutineContext().isActive)completedRevision=revision }
     }
 }
 

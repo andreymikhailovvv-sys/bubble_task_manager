@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,11 +112,13 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         if(!active)return@LaunchedEffect
         if(userId.isNullOrBlank()){snapshot=null;loading=false;error="Войдите в аккаунт Планировыча.";return@LaunchedEffect}
         if(offline){loading=false;pulling=false;error="Нет подключения. Изменения недоступны.";return@LaunchedEffect}
+        val requestedRevision=revision
+        val requestedDay=day
         loading=true;error=""
         try{
             check(api.me().user.id==userId){"Аккаунт изменился. Откройте приложение заново."}
-            val data=api.nutritionDay(day.toString())
-            snapshot=data;snapshotDay=day
+            val data=api.nutritionDay(requestedDay.toString())
+            snapshot=data;snapshotDay=requestedDay
             if(day==today){
                 val goal=data.ecoObject("goals").nuNumber("waterMl")
                 val total=data.ecoObject("total").nuNumber("waterMl")?:0.0
@@ -127,16 +131,17 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 waterBaseline=Triple(day,goal,total)
             }
         }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c)}
-        finally{loading=false;dayCompletedRevision=revision}
+        finally{loading=false;if(currentCoroutineContext().isActive)dayCompletedRevision=requestedRevision}
     }
     LaunchedEffect(active,userId,section,period,revision,workspaceRevision,offline){
         if(!active||section!="calendar"||offline||userId.isNullOrBlank())return@LaunchedEffect
+        val requestedRevision=revision
         calendarLoading=true
         try{
             check(api.me().user.id==userId){"Аккаунт изменился"}
             calendar=api.nutritionCalendar(range.first().toString(),range.last().toString());calendarKey=period
         }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c)}
-        finally{calendarLoading=false;calendarCompletedRevision=revision}
+        finally{calendarLoading=false;if(currentCoroutineContext().isActive)calendarCompletedRevision=requestedRevision}
     }
     LaunchedEffect(pulling,revision,dayCompletedRevision,calendarCompletedRevision,section,offline,active){
         if(pulling&&(!active||offline||(dayCompletedRevision==revision&&(section!="calendar"||calendarCompletedRevision==revision))))pulling=false
@@ -250,7 +255,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         }
     }
     fun send(){
-        if(!canWrite||chatBusy||photoBusy||(draft.isBlank()&&photo==null))return
+        if(!canWrite||chatBusy||photoBusy||chatPulling||(draft.isBlank()&&photo==null))return
         val question=draft.trim().ifBlank{"Распознай еду на фото и предложи запись в дневник."}
         val text=serializeTaskAiReply(question,reply)
         val attached=photo
@@ -272,7 +277,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                     put("userTimeZone",zone.id);put("model","gpt-6-luna");put("history",JsonArray(emptyList()))
                     attached?.let{put("attachments",JsonArray(listOf(moduleFilePayload(it))))}
                 },onProgress={progressStatus=it},onText={streamText=it})
-                committed=true;pendingMessage=null;streamText=""
+                committed=true
                 // Successful write has already been committed on the server. Never retry
                 // a successful paid request simply because the history GET failed.
                 draft="";photo=null;reply=null;lastRequest=null;refresh()
@@ -283,6 +288,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                         buildJsonObject{put("id",requestId+"-answer");put("role","assistant");put("content",result.ecoText("answer"));put("nutritionProposals",result["nutritionProposals"]?:JsonArray(emptyList()))})
                     chatError="Ответ получен. История пока не обновилась."
                 }
+                pendingMessage=null;streamText=""
             }catch(c:CancellationException){throw c}catch(c:Exception){
                 if(!committed){draft=queuedDraft;photo=attached;reply=queuedReply}
                 chatError=nuError(c)
@@ -332,7 +338,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 NativeModuleReply(reply,c){reply=null;lastRequest=null}
                 NativeAiAttachmentTiles(listOfNotNull(photo),c){if(!chatBusy){photo=null;lastRequest=null}}
                 if(chatError.isNotBlank())Text(chatError,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-                NativeModuleComposer(draft,{draft=it.take(8000);lastRequest=null},c,dark,canWrite&&!chatBusy&&!photoBusy,
+                NativeModuleComposer(draft,{draft=it.take(8000);lastRequest=null},c,dark,canWrite&&!chatBusy&&!photoBusy&&!chatPulling,
                     draft.isNotBlank()||photo!=null,chatBusy,onAttach={photoPicker.launch("image/*")},onVoice=speechInput,onSend=::send)
             }){
                 if(chatMessages.isEmpty())item{Text("Расскажите, что съели, прикрепите фото или попросите запланировать питание.",color=c.secondary,fontSize=13.sp)}
