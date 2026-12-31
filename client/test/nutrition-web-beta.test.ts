@@ -203,3 +203,20 @@ test('meal planning uses existing entry editor and manual system notification ch
  assert.match(app,/planned,name:values.name/);assert.match(app,/actual=items.filter\(e=>!e.plannedAt\)/);assert.match(app,/NutritionMealReminders/);
  assert.match(css,/data-planned=true/);assert.match(css,/border:1px dashed/);assert.match(reminder,/NutritionProposalCard/);assert.match(card,/!payload.planned&&!payload.planEntryId/);
 });
+
+test('native nutrition is a real Compose workspace with shared owner APIs and guarded native chat',()=>{
+ const root='../../android-app/app/src/main/java/ru/planirovych/app/';
+ const home=read(root+'feature/home/HomeScreen.kt'),workspace=read(root+'feature/home/ModernWorkspace.kt');
+ const page=read(root+'feature/home/NativeNutritionPage.kt'),editor=read(root+'feature/home/NativeNutritionEditor.kt'),calendar=read(root+'feature/home/NativeNutritionCalendar.kt'),data=read(root+'feature/home/NativeNutritionData.kt'),api=read(root+'core/network/PlanirovychApi.kt');
+ const controller=read('../../server/src/controllers/ai.controller.ts'),assistant=read('../../server/src/services/ai-assistant.service.ts');
+ assert.match(home,/pageCount=\{7\}/);assert.match(home,/Triple\("Рационыч",Icons\.Default\.Restaurant/);assert.match(home,/navKey\+"_nutrition_seen"/);
+ assert.match(workspace,/6 -> NativeNutritionPage/);assert.match(workspace,/workspaceRevision=state\.workspaceRevision/);
+ assert.match(page,/EcoPanel\(colors/);assert.match(page,/dashboardCardShadow/);assert.match(page,/api\.nutritionDay/);assert.match(page,/api\.nutritionAsk/);assert.match(page,/api\.nutritionProposalAction/);
+ assert.match(page,/ActivityResultContracts\.GetContent/);assert.match(editor,/ModalBottomSheet/);assert.match(editor,/api\.nutritionCatalog/);assert.match(editor,/Нельзя запланировать еду в прошлом/);
+ assert.match(calendar,/repeat\(6\)/);assert.match(calendar,/repeat\(7\)/);assert.match(calendar,/records\.take\(3\)/);assert.match(calendar,/NuRing/);assert.match(data,/"month"->42/);
+ assert.doesNotMatch(page+editor+calendar,/android\.webkit|AndroidView\(|WebView\(/);
+ assert.match(api,/@Headers\("Sec-Fetch-Site: same-origin"\)\s*@POST\("api\/nutrition\/entries"\)/);
+ assert.match(controller,/req\.body\?\.clientSurface!=='web'&&req\.body\?\.clientSurface!=='android'/);
+ assert.match(controller,/nutritionRequested&&[\s\S]*?req\.body\?\.androidDevice!=null[\s\S]*?telegramChatRequestIsSameOrigin/);
+ assert.match(assistant,/input\.clientSurface==='web'\|\|input\.clientSurface==='android'/);
+});

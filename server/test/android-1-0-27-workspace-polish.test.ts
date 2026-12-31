@@ -5,9 +5,9 @@ const read=(path:string)=>readFile(new URL(path,import.meta.url),'utf8');
 const root='../../android-app/app/src/main/java/ru/planirovych/app/';
 test('1.0.27 keeps navigation identifiers stable and persists optional tabs',async()=>{
   const [home,workspace,mini]=await Promise.all([read(root+'feature/home/HomeScreen.kt'),read(root+'feature/home/ModernWorkspace.kt'),read('../../client/src/MiniApp.tsx')]);
-  assert.match(home,/pageCount=\{6\}/);
-  assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
-  assert.match(home,/\.filter\{it in 0\.\.5\}/);
+  assert.match(home,/pageCount=\{7\}/);
+  assert.match(home,/getString\(navKey,"0,1,2,3,6"\)/);
+  assert.match(home,/\.filter\{it in 0\.\.6\}/);
   assert.match(workspace,/5 -> NativeGoalsPage\(/);
   assert.match(home,/putString\(navKey,order.joinToString/);
   assert.match(workspace,/4 -> \{[\s\S]*?NativeNotesPage/);

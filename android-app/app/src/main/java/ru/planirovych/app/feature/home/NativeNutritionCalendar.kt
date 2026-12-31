@@ -1,0 +1,157 @@
+package ru.planirovych.app.feature.home
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.JsonObject
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+internal fun NuRing(value:Double?,goal:Double?,color:Color,colors:EcoColors,compact:Boolean=false){
+    val progress=nuProgress(value,goal)
+    Box(Modifier.size(if(compact)13.dp else 66.dp),contentAlignment=Alignment.Center){
+        CircularProgressIndicator(progress={progress},modifier=Modifier.fillMaxSize(),color=color,
+            strokeWidth=if(compact)1.8.dp else 5.dp,trackColor=color.copy(alpha=.18f))
+        if(nuComplete(value,goal))Icon(Icons.Default.Check,"Цель выполнена",Modifier.size(if(compact)9.dp else 27.dp),tint=color)
+        else if(!compact)Text(if(goal==null||goal<=0)"—" else ((progress*100).toInt()).toString()+"%",color=colors.text,fontWeight=FontWeight.Bold,fontSize=14.sp)
+    }
+}
+@Composable
+internal fun NuCalendarHeader(anchor:LocalDate,mode:String,today:LocalDate,colors:EcoColors,
+    onAnchor:(LocalDate)->Unit,onMode:(String)->Unit,onAdd:(LocalDate,String?,Boolean)->Unit){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        fun move(n:Long)=when(mode){"month"->anchor.plusMonths(n);"week"->anchor.plusWeeks(n);else->anchor.plusDays(n)}
+        IconButton(onClick={onAnchor(move(-1))}){Icon(Icons.Default.ChevronLeft,"Назад",tint=colors.muted)}
+        Text(if(mode=="month")anchor.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru-RU"))) else if(mode=="week")nuDayLabel(nuRange(anchor,mode).first())+" – "+nuDayLabel(nuRange(anchor,mode).last()) else nuDayLabel(anchor),
+            modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=colors.text,fontSize=15.sp)
+        IconButton(onClick={onAnchor(move(1))}){Icon(Icons.Default.ChevronRight,"Вперёд",tint=colors.muted)}
+        NuAddMenu(anchor,null,today,colors,onAdd)
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(colors.panel2).border(1.dp,colors.outline,RoundedCornerShape(11.dp)).padding(3.dp)){
+            listOf("month" to "Месяц","week" to "Неделя","day" to "День").forEach{(key,title)->
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if(mode==key)colors.panel else Color.Transparent)
+                    .clickable{onMode(key)}.padding(vertical=8.dp),contentAlignment=Alignment.Center){
+                    Text(title,color=if(mode==key)colors.gold else colors.muted,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                }
+            }
+        }
+        TextButton(onClick={onAnchor(today)}){Text("Сегодня",fontSize=11.sp,color=colors.gold)}
+    }
+}
+@Composable
+private fun NuAddMenu(day:LocalDate,time:String?,today:LocalDate,colors:EcoColors,onAdd:(LocalDate,String?,Boolean)->Unit){
+    var expanded by remember(day,time){mutableStateOf(false)}
+    Box{
+        IconButton(onClick={expanded=true},modifier=Modifier.size(32.dp)){Icon(Icons.Default.Add,"Добавить или запланировать еду",tint=colors.gold)}
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+            DropdownMenuItem(text={Text("Добавить еду")},onClick={expanded=false;onAdd(day,time,false)})
+            DropdownMenuItem(text={Text("Запланировать еду")},enabled=!day.isBefore(today),onClick={expanded=false;onAdd(day,time,true)})
+        }
+    }
+}
+@Composable
+internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:JsonObject,colors:EcoColors,dark:Boolean,
+    onDay:(LocalDate)->Unit,onOpen:(JsonObject)->Unit,onAdd:(LocalDate,String?,Boolean)->Unit){
+    val days=nuRange(anchor,mode)
+    val entries=remember(data){data.ecoItems("entries").groupBy{it.ecoText("day")}}
+    val totals=data.ecoObject("totals");val goals=data.ecoObject("goals")
+    @Composable fun Rings(day:LocalDate){
+        val total=totals.ecoObject(day.toString())
+        Row(horizontalArrangement=Arrangement.spacedBy(2.dp)){
+            NuRing(total.nuNumber("calories"),goals.nuNumber("calories"),colors.gold,colors,true)
+            NuRing(total.nuNumber("waterMl"),goals.nuNumber("waterMl"),nutritionBlue(dark),colors,true)
+        }
+    }
+    if(mode=="month"){
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{label->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(label,fontSize=10.sp,color=colors.muted,fontWeight=FontWeight.Bold)}}
+            }
+            repeat(6){row->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    repeat(7){col->
+                        val d=days[row*7+col];val records=entries[d.toString()].orEmpty()
+                        val shape=RoundedCornerShape(12.dp)
+                        Column(Modifier.weight(1f).height(116.dp).clip(shape).background(colors.panel)
+                            .border(1.dp,if(d==today)colors.gold else colors.outline,shape).clickable{onDay(d)}.padding(3.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Box(Modifier.size(20.dp).clip(CircleShape).background(if(d==today)colors.gold.copy(alpha=.18f) else Color.Transparent),contentAlignment=Alignment.Center){
+                                Text(d.dayOfMonth.toString(),fontSize=11.sp,fontWeight=FontWeight.Bold,color=if(d.month!=anchor.month)colors.muted else colors.text)
+                            }
+                            Rings(d)
+                            records.take(3).forEach{record->
+                                Box(Modifier.fillMaxWidth().height(17.dp).clip(RoundedCornerShape(4.dp))
+                                    .background(if(nuPlanned(record))colors.panel2 else colors.gold.copy(alpha=.12f))
+                                    .border(.5.dp,if(nuPlanned(record))colors.muted else colors.gold.copy(alpha=.24f),RoundedCornerShape(4.dp)).padding(horizontal=2.dp),contentAlignment=Alignment.CenterStart){
+                                    Text(record.ecoText("name"),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=8.sp,lineHeight=10.sp,color=colors.text)
+                                }
+                            }
+                            if(records.size>3)Text("Ещё "+(records.size-3),fontSize=8.sp,color=colors.muted,maxLines=1)
+                        }
+                    }
+                }
+            }
+        }
+    }else if(mode=="week"){
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            days.forEach{d->
+                Column(Modifier.width(124.dp).clip(RoundedCornerShape(13.dp)).background(colors.panel)
+                    .border(1.dp,if(d==today)colors.gold else colors.outline,RoundedCornerShape(13.dp)).padding(6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(nuDayLabel(d),fontSize=11.sp,fontWeight=FontWeight.Bold,color=colors.text,modifier=Modifier.weight(1f).clickable{onDay(d)})
+                        NuAddMenu(d,null,today,colors,onAdd)
+                    }
+                    Rings(d)
+                    entries[d.toString()].orEmpty().forEach{record->NuCalendarChip(record,colors){onOpen(record)}}
+                    if(entries[d.toString()].isNullOrEmpty())Text("Нет записей",fontSize=10.sp,color=colors.muted)
+                }
+            }
+        }
+    }else{
+        val d=anchor;val records=entries[d.toString()].orEmpty()
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(nuDayLabel(d),modifier=Modifier.weight(1f),color=colors.text,fontWeight=FontWeight.Bold);Rings(d);NuAddMenu(d,null,today,colors,onAdd)}
+        val untimed=records.filter{it.ecoText("mealTime").isBlank()}
+        if(untimed.isNotEmpty()){Text("Без времени",fontSize=11.sp,color=colors.muted);untimed.forEach{NuCalendarChip(it,colors){onOpen(it)}}}
+        // Same readable vertical time-axis pattern as Planner's native day.
+        val hours=(0..23).filter{hour->hour in 6..22||records.any{it.ecoText("mealTime").take(2).toIntOrNull()==hour}}
+        Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+            hours.forEach{hour->
+                val time=hour.toString().padStart(2,'0')+":00"
+                Row(Modifier.fillMaxWidth().heightIn(min=37.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    Text(time,Modifier.width(43.dp).padding(top=8.dp),fontSize=11.sp,color=colors.muted)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        HorizontalDivider(color=colors.outline)
+                        records.filter{it.ecoText("mealTime").take(2).toIntOrNull()==hour}.forEach{record->NuCalendarChip(record,colors){onOpen(record)}}
+                    }
+                    NuAddMenu(d,time,today,colors,onAdd)
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun NuCalendarChip(record:JsonObject,colors:EcoColors,onOpen:()->Unit){
+    Column(Modifier.fillMaxWidth().heightIn(min=34.dp).clip(RoundedCornerShape(7.dp))
+        .background(if(nuPlanned(record))colors.panel2 else colors.gold.copy(alpha=.12f))
+        .border(1.dp,if(nuPlanned(record))colors.muted else colors.gold.copy(alpha=.26f),RoundedCornerShape(7.dp))
+        .clickable(onClick=onOpen).padding(5.dp)){
+        Text(record.ecoText("mealTime").ifBlank{"Без времени"}+if(nuPlanned(record))" · план" else "",fontSize=9.sp,color=colors.muted)
+        Text(record.ecoText("name"),fontSize=11.sp,color=colors.text,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}

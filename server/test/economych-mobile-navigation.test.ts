@@ -30,8 +30,8 @@ test('Mini App retains four tabs and Android defaults to four with optional Note
   assert.match(miniCss,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(miniCss,/data-active-tab='economic'/);
   assert.match(miniCss,/\.miniapp-economic-screen\{/);
-  assert.match(home,/pageCount=\{6\}/);
-  assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
+  assert.match(home,/pageCount=\{7\}/);
+  assert.match(home,/getString\(navKey,"0,1,2,3,6"\)/);
   assert.match(home,/Triple\("Заметки",Icons\.Default\.StickyNote2/);
   assert.match(home,/tabOrder\.forEach|visibleTabs\.forEach/);
   assert.match(workspace,/4 -> \{[\s\S]*?NativeNotesPage/);
