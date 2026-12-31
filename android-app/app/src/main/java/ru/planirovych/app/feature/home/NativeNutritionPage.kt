@@ -287,7 +287,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                         catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}
                         finally{preferenceBusy=false}
                     }
-                },colors=SwitchDefaults.colors(checkedTrackColor=colors.gold))
+                },colors=SwitchDefaults.colors(checkedTrackColor=colors.gold,checkedThumbColor=if(dark)Color(0xFF472537) else Color.White,checkedBorderColor=colors.gold,uncheckedTrackColor=if(dark)Color(0xFF3B3B42) else Color(0xFFE1DCE3),uncheckedThumbColor=if(dark)Color(0xFFCECAD2) else Color(0xFF736678),uncheckedBorderColor=if(dark)Color(0xFF918B99) else Color(0xFF938599)))
             }
             Text("Планы питания и напоминания всегда подтверждаются вручную.",fontSize=11.sp,color=colors.muted)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=listState,verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=10.dp)){
@@ -385,7 +385,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                             item{
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     NuButton("+ Добавить еду",dark,canWrite,Modifier.weight(1f)){open(NutritionEditorRequest(day=day))}
-                                    OutlinedButton(onClick={open(NutritionEditorRequest("water",day))},enabled=canWrite,modifier=Modifier.weight(1f),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,colors.outline)){Text("+ Добавить воду",fontSize=12.sp,color=colors.gold)}
+                                    OutlinedButton(onClick={open(NutritionEditorRequest("water",day))},enabled=canWrite,modifier=Modifier.weight(1f),shape=RoundedCornerShape(50),border=BorderStroke(1.dp,colors.outline)){Text("+ Добавить воду",fontSize=12.sp,color=colors.gold)}
                                 }
                             }
                             nutritionMeals.forEach{(key,title)->
@@ -487,11 +487,10 @@ private fun NuLoading(colors:EcoColors){
 @Composable
 private fun NuMetricTile(title:String,unit:String,value:Double?,goal:Double?,color:Color,colors:EcoColors,modifier:Modifier,onClick:()->Unit){
     EcoPanel(colors,modifier.clickable(onClick=onClick)){
-        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(title,color=colors.muted,fontSize=12.sp)
-            NuRing(value,goal,color,colors)
-            Text(nuFmt(value)+" / "+nuFmt(goal),fontWeight=FontWeight.Bold,color=colors.text,fontSize=14.sp,maxLines=1)
-            Text(unit,fontSize=11.sp,color=colors.muted)
+            NuRing(value,goal,color,colors,large=true)
+            Text(nuFmt(value)+" / "+nuFmt(goal)+" "+unit,fontWeight=FontWeight.Bold,color=colors.text,fontSize=12.sp,maxLines=1)
         }
     }
 }

@@ -31,13 +31,13 @@ test('Mini App retains four tabs and Android defaults to four with optional Note
   assert.match(miniCss,/data-active-tab='economic'/);
   assert.match(miniCss,/\.miniapp-economic-screen\{/);
   assert.match(home,/pageCount=\{7\}/);
-  assert.match(home,/getString\(navKey,"0,1,2,3,6"\)/);
+  assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
   assert.match(home,/Triple\("Заметки",Icons\.Default\.StickyNote2/);
   assert.match(home,/tabOrder\.forEach|visibleTabs\.forEach/);
   assert.match(workspace,/4 -> \{[\s\S]*?NativeNotesPage/);
   assert.match(home,/Triple\("Экономыч",Icons\.Default\.MonetizationOn/);
-  assert.match(home,/label=\{Text\(tab\.first,fontSize=10\.sp,maxLines=1\)\}/);
-  assert.match(home,/alwaysShowLabel=true/);
+  assert.match(home,/val showTabLabels=visibleTabs\.size<=5/);assert.match(home,/label=if\(showTabLabels\)/);
+  assert.match(home,/alwaysShowLabel=showTabLabels/);
   assert.match(home,/Modifier\.height\(66\.dp\)/);
   assert.match(home,/Spacer\(Modifier\.windowInsetsBottomHeight\(WindowInsets\.navigationBars\)\)/);
   assert.match(home,/selectedIconColor=if\(index==3\)/);

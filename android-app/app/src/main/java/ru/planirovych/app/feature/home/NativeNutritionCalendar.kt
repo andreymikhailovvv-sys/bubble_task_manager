@@ -22,13 +22,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun NuRing(value:Double?,goal:Double?,color:Color,colors:EcoColors,compact:Boolean=false){
+internal fun NuRing(value:Double?,goal:Double?,color:Color,colors:EcoColors,compact:Boolean=false,large:Boolean=false){
     val progress=nuProgress(value,goal)
-    Box(Modifier.size(if(compact)13.dp else 66.dp),contentAlignment=Alignment.Center){
+    Box(Modifier.size(if(compact)13.dp else if(large)94.dp else 66.dp),contentAlignment=Alignment.Center){
         CircularProgressIndicator(progress={progress},modifier=Modifier.fillMaxSize(),color=color,
-            strokeWidth=if(compact)1.8.dp else 5.dp,trackColor=color.copy(alpha=.18f))
-        if(nuComplete(value,goal))Icon(Icons.Default.Check,"Цель выполнена",Modifier.size(if(compact)9.dp else 27.dp),tint=color)
-        else if(!compact)Text(if(goal==null||goal<=0)"—" else ((progress*100).toInt()).toString()+"%",color=colors.text,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            strokeWidth=if(compact)1.8.dp else if(large)7.dp else 5.dp,trackColor=color.copy(alpha=.18f))
+        if(nuComplete(value,goal))Icon(Icons.Default.Check,"Цель выполнена",Modifier.size(if(compact)9.dp else if(large)32.dp else 27.dp),tint=color)
+        else if(!compact)Text(if(goal==null||goal<=0)"—" else ((progress*100).toInt()).toString()+"%",color=colors.text,fontWeight=FontWeight.Bold,fontSize=if(large)18.sp else 14.sp)
     }
 }
 @Composable

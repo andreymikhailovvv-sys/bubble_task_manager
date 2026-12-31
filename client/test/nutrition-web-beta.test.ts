@@ -209,7 +209,7 @@ test('native nutrition is a real Compose workspace with shared owner APIs and gu
  const home=read(root+'feature/home/HomeScreen.kt'),workspace=read(root+'feature/home/ModernWorkspace.kt');
  const page=read(root+'feature/home/NativeNutritionPage.kt'),editor=read(root+'feature/home/NativeNutritionEditor.kt'),calendar=read(root+'feature/home/NativeNutritionCalendar.kt'),data=read(root+'feature/home/NativeNutritionData.kt'),api=read(root+'core/network/PlanirovychApi.kt');
  const controller=read('../../server/src/controllers/ai.controller.ts'),assistant=read('../../server/src/services/ai-assistant.service.ts');
- assert.match(home,/pageCount=\{7\}/);assert.match(home,/Triple\("Рационыч",Icons\.Default\.Restaurant/);assert.match(home,/navKey\+"_nutrition_seen"/);
+ assert.match(home,/pageCount=\{7\}/);assert.match(home,/Triple\("Рационыч",Icons\.Default\.Restaurant/);assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
  assert.match(workspace,/6 -> NativeNutritionPage/);assert.match(workspace,/workspaceRevision=state\.workspaceRevision/);
  assert.match(page,/EcoPanel\(colors/);assert.match(page,/dashboardCardShadow/);assert.match(page,/api\.nutritionDay/);assert.match(page,/api\.nutritionAsk/);assert.match(page,/api\.nutritionProposalAction/);
  assert.match(page,/ActivityResultContracts\.GetContent/);assert.match(editor,/ModalBottomSheet/);assert.match(editor,/api\.nutritionCatalog/);assert.match(editor,/Нельзя запланировать еду в прошлом/);
