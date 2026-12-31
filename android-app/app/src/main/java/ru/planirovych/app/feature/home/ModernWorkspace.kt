@@ -261,7 +261,7 @@ fun ModernWorkspace(
         beyondViewportPageCount=1) { page ->
         val searchActiveHere = searchOpenedOnPage==page && pagerState.currentPage==page
         when(page) {
-            6 -> NativeNutritionPage(userId=state.user?.id,timeZone=state.user?.timeZone,dark=dark,active=pagerState.currentPage==6,offline=state.offline,workspaceRevision=state.workspaceRevision)
+            6 -> NativeNutritionPage(userId=state.user?.id,timeZone=state.user?.timeZone,dark=dark,active=pagerState.currentPage==6,offline=state.offline,workspaceRevision=state.workspaceRevision,vm=vm)
             5 -> NativeGoalsPage(state=state,vm=vm,dark=dark,active=pagerState.currentPage==5,onOpenTask=onOpenTask)
             4 -> {
                 val notesScope=rememberCoroutineScope()
@@ -270,7 +270,7 @@ fun ModernWorkspace(
                     onClose={notesScope.launch{pagerState.animateScrollToPage(0)}})
             }
             3 -> NativeEconomicPage(userId=state.user?.id,dark=dark,active=pagerState.currentPage==3,offline=state.offline,
-                onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId)
+                onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId,vm=vm)
             2 -> {
                 val pagerScope=rememberCoroutineScope()
                 Column(Modifier.fillMaxSize().background(

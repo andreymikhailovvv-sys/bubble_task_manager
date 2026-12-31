@@ -1418,7 +1418,7 @@ export const aiAssistantService = {
     const rank = await getSubscriptionRank(input.userId);
     const assistantFeature = input.projectId === 'telegram-ai-assistant-project' ? 'telegram' : input.projectId === 'mail-ai-assistant-project' ? 'mail' : null;
     const nutritionOnly=input.chatId===NUTRITION_CHAT_ID&&input.projectId===NUTRITION_PROJECT_ID&&(input.clientSurface==='web'||input.clientSurface==='android');
-    const nutritionEnabled=(input.clientSurface==='web'||nutritionOnly)&&!assistantFeature&&!input.device;
+    const nutritionEnabled=(input.clientSurface==='web'&&!input.device||input.clientSurface==='android'||nutritionOnly)&&!assistantFeature;
     const assistantError = assistantFeature ? featureAccessError(rank,assistantFeature) : null;
     if (assistantError) throw assistantError;
     const model = AI_CHAT_MODEL_NANO;

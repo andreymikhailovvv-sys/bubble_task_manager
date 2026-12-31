@@ -458,7 +458,9 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
   const rank = input.lab ? 0 : await getSubscriptionRank(input.userId);
   const planner = input.lab?.planner ?? plannerToolsService;
   const assistantReplyTools = input.assistantReplyContext ? [PREPARE_ASSISTANT_REPLY_TOOL, READ_ASSISTANT_SETTINGS_TOOL, PROPOSE_ASSISTANT_SETTINGS_TOOL] : [];
-  const nutritionEnabled=!!input.nutritionEnabled&&!input.lab&&!input.device;
+  // The authenticated Android general chat can use nutrition tools together with ordinary device tools.
+  // The existing private-device-read allowlist still blocks nutrition after private reads.
+  const nutritionEnabled=!!input.nutritionEnabled&&!input.lab;
   const nutritionOnly=nutritionEnabled&&!!input.nutritionOnly;
   const maxToolCalls=nutritionOnly?MAX_TOOL_CALLS+2:MAX_TOOL_CALLS;
   const pilotSelected=!nutritionOnly&&optimizedChatEnabled(input.userId,{lab:!!input.lab})?(selectPilotTools(input.pilotQuestion,input.requiredLookupTool,{
