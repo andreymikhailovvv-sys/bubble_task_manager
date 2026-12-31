@@ -76,6 +76,7 @@ internal class EcoReportState(val preview:Boolean) {
     var error by mutableStateOf("")
     var loadedFromCache=false
     var loadedRevision=-1
+    var completedRevision by mutableIntStateOf(-1)
     var loadedQuery:List<String>?=null
 }
 
@@ -83,7 +84,7 @@ internal class EcoReportState(val preview:Boolean) {
 internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int,cache:EconomicOfflineCache?=null,offline:Boolean=false) {
     val query=listOf(period,offset.toString(),if(period=="custom")start else "",if(period=="custom")end else "")
     LaunchedEffect(this,revision,query,offline) {
-        if(loadedRevision==revision && loadedQuery==query && error.isEmpty() && !offline && !loadedFromCache)return@LaunchedEffect
+        if(loadedRevision==revision && loadedQuery==query && error.isEmpty() && !offline && !loadedFromCache){completedRevision=revision;return@LaunchedEffect}
         if(loadedQuery!=query){report=null;loadedQuery=null}
         busy=true
         error=""
@@ -98,7 +99,7 @@ internal fun EcoReportState.LoadReport(api:PlanirovychApi,revision:Int,cache:Eco
         } catch(cancel:kotlinx.coroutines.CancellationException) { throw cancel }
         catch(cause:Exception) {
             error=cause.localizedMessage ?: "Не удалось загрузить отчёт"
-        } finally { busy=false }
+        } finally { busy=false;completedRevision=revision }
     }
 }
 

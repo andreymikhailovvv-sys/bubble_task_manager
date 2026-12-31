@@ -121,6 +121,8 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
     var operations by remember(userId) { mutableStateOf<List<JsonObject>>(emptyList()) }
     var nextCursor by remember(userId) { mutableStateOf("") }
     var operationsBusy by remember { mutableStateOf(false) }
+    var snapshotCompletedRevision by remember(userId){mutableIntStateOf(-1)}
+    var operationsCompletedRevision by remember(userId){mutableIntStateOf(-1)}
 
     LaunchedEffect(userId, active, revision,offline) {
         if (!active) return@LaunchedEffect
@@ -149,7 +151,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             if(cause !is IOException){snapshot=null;economicUser=null}
             else cachedMode=true
             error = readableEconomicError(cause)
-        } finally { loading = false;pulling=false }
+        } finally { loading = false;snapshotCompletedRevision=revision }
     }
     LaunchedEffect(userId, active, revision, section, kindFilter, accountFilter, categoryFilter,offlineMode,snapshot!=null) {
         if (!active || userId.isNullOrBlank() || snapshot==null || section !in listOf("operations","overview")) return@LaunchedEffect
@@ -170,7 +172,12 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
             operations=if(offlineMode && filterCount==0)snapshot.ecoItems("recent") else emptyList()
             if(!offlineMode || filterCount!=0)error=readableEconomicError(cause)
         }
-        finally { operationsBusy = false }
+        finally { operationsBusy = false;operationsCompletedRevision=revision }
+    }
+    LaunchedEffect(pulling,revision,snapshotCompletedRevision,operationsCompletedRevision,summaryReport.completedRevision,fullReport.completedRevision,section,active,snapshot!=null){
+        val operationsDone=section !in listOf("operations","overview")||operationsCompletedRevision==revision
+        val reportDone=when(section){"overview"->summaryReport.completedRevision==revision;"report"->fullReport.completedRevision==revision;else->true}
+        if(pulling&&(!active||(snapshotCompletedRevision==revision&&(snapshot==null||(operationsDone&&reportDone)))))pulling=false
     }
     fun refresh() { revision++ }
     fun mutate(resource: String, record: JsonObject?, payload: JsonObject) {
@@ -226,7 +233,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 Icon(Icons.Default.AccountBalanceWallet, null, tint=colors.gold)
                 Spacer(Modifier.height(12.dp))
                 Text(error, color=colors.text, textAlign=TextAlign.Center)
-                TextButton(onClick={ refresh() }) { Icon(Icons.Default.Refresh,null); Text("Повторить") }
+                TextButton(onClick={ refresh() }) { Text("Повторить") }
             }
         } else {
             AnimatedContent(
@@ -243,7 +250,7 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                 },
                 label="Economic tab transition"
             ) { visibleSection ->
-            PullToRefreshBox(isRefreshing=pulling,onRefresh={if(!loading){pulling=true;refresh()}},modifier=Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing=pulling,onRefresh={if(!pulling&&!loading&&!userId.isNullOrBlank()){pulling=true;refresh()}},modifier=Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().pointerInput(visibleSection) {
                     // Horizontal drags switch tabs; vertical drags remain with LazyColumn.
@@ -275,13 +282,8 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                             Spacer(Modifier.height(3.dp))
                             Text("Экономыч AI",fontSize=25.sp,fontWeight=FontWeight.Bold,color=colors.text)
                         }
-                        IconButton(onClick=onOpenChat,modifier=Modifier.size(42.dp)){
-                            Icon(Icons.Default.Forum,"Экономыч AI",tint=colors.gold)
-                        }
-                        IconButton(onClick={refresh()},enabled=!loading,
-                            modifier=Modifier.size(36.dp).clip(CircleShape).background(colors.panel)) {
-                            Icon(Icons.Default.Refresh,"Обновить финансовый обзор",tint=colors.goldSoft,
-                                modifier=Modifier.size(20.dp))
+                        IconButton(onClick=onOpenChat,modifier=Modifier.size(36.dp).clip(CircleShape).background(colors.panel)){
+                            Icon(Icons.Default.Forum,"Экономыч AI",tint=colors.goldSoft,modifier=Modifier.size(20.dp))
                         }
                     }
                 }
