@@ -211,7 +211,7 @@ test('native nutrition is a real Compose workspace with shared owner APIs and gu
  const controller=read('../../server/src/controllers/ai.controller.ts'),assistant=read('../../server/src/services/ai-assistant.service.ts');
  assert.match(home,/pageCount=\{7\}/);assert.match(home,/Triple\("Рационыч",Icons\.Default\.Restaurant/);assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
  assert.match(workspace,/6 -> NativeNutritionPage/);assert.match(workspace,/workspaceRevision=state\.workspaceRevision/);
- assert.match(page,/EcoPanel\(colors/);assert.match(page,/dashboardCardShadow/);assert.match(page,/api\.nutritionDay/);assert.match(page,/api\.nutritionAsk/);assert.match(page,/api\.nutritionProposalAction/);
+ assert.match(page,/EcoPanel\(colors/);assert.match(page,/dashboardCardShadow/);assert.match(page,/api\.nutritionDay/);assert.match(page,/readNutritionModuleStream\(api/);assert.match(page,/api\.nutritionProposalAction/);
  assert.match(page,/ActivityResultContracts\.GetContent/);assert.match(editor,/ModalBottomSheet/);assert.match(editor,/api\.nutritionCatalog/);assert.match(editor,/Нельзя запланировать еду в прошлом/);
  assert.match(calendar,/repeat\(6\)/);assert.match(calendar,/repeat\(7\)/);assert.match(calendar,/records\.take\(3\)/);assert.match(calendar,/NuRing/);assert.match(data,/"month"->42/);
  assert.doesNotMatch(page+editor+calendar,/android\.webkit|AndroidView\(|WebView\(/);
@@ -234,7 +234,7 @@ test('native module polish reuses the Planner chat and keeps nutrition proposals
  assert.doesNotMatch(editor,/AlertDialog\(onDismissRequest=\{searchTarget/);
  assert.match(editor,/shape=RoundedCornerShape\(50\)/);assert.match(calendar,/if\(large\)94.dp/);assert.match(page,/NuRing\(value,goal,color,colors,large=true\)/);
  assert.match(page,/TaskChatBubble\(message,c,context/);assert.match(page,/NativeModuleComposer/);assert.match(page,/uncheckedThumbColor=/);
- assert.match(chat,/NativeAiComposerBar/);assert.match(chat,/TaskChatBubble\(message,c,context/);assert.match(chat,/api\.economicAsk/);
+ assert.match(chat,/NativeAiComposerBar/);assert.match(chat,/TaskChatBubble\(message,c,context/);assert.match(chat,/api\.economicAskStream/);
  assert.match(bubble,/message\.nutritionProposals\?\.forEach/);assert.match(bubble,/NativeNutritionAiProposalCard/);assert.match(chip,/api\.nutritionProposalAction/);assert.match(chip,/expectedUpdatedAt/);
  assert.match(model,/nutritionProposals=item\["nutritionProposals"\]/);assert.match(vm,/"economicProposals","nutritionProposals"/);
  assert.match(repo,/put\("clientSurface",if\(telegramRead==null\)"android" else "miniapp"\)/);
@@ -242,4 +242,21 @@ test('native module polish reuses the Planner chat and keeps nutrition proposals
  assert.match(assistant,/input\.clientSurface==='android'\|\|nutritionOnly/);
  assert.match(tools,/if\(isNutritionTool\(name\)\)\{\s*if\(input\.device\?\.privateRead\)/);
  assert.match(tools,/nutritionAutoApply=!input\.device\?\.privateRead/);
+});
+
+test('native module chats use pull refresh, overlaid composer, attachment tiles and real progress streams',()=>{
+ const root='../../android-app/app/src/main/java/ru/planirovych/app/';
+ const page=read(root+'feature/home/NativeNutritionPage.kt'),economic=read(root+'feature/home/NativeEconomicCompose.kt'),chat=read(root+'feature/home/NativeModuleChat.kt'),calendar=read(root+'feature/home/NativeNutritionCalendar.kt'),api=read(root+'core/network/PlanirovychApi.kt');
+ assert.doesNotMatch(page,/Icons.Default.Refresh/);assert.doesNotMatch(economic,/Обновить финансовый обзор/);assert.doesNotMatch(chat,/Icons.Default.Refresh/);
+ assert.doesNotMatch(page,/Планы питания и напоминания всегда подтверждаются вручную/);
+ assert.match(page,/dayCompletedRevision==revision/);assert.match(page,/calendarCompletedRevision==revision/);
+ assert.match(economic,/snapshotCompletedRevision==revision/);assert.match(economic,/operationsCompletedRevision==revision/);
+ assert.match(chat,/PullToRefreshBox\(isRefreshing=refreshing/);assert.match(chat,/Modifier.align\(Alignment.BottomCenter\)/);assert.match(chat,/onSizeChanged\{composerHeightPx=it.height\}/);
+ assert.match(page,/NativeAiAttachmentTiles\(listOfNotNull\(photo\)/);assert.match(chat,/NativeAiAttachmentTiles\(files,c\)/);
+ assert.match(page,/pendingMessage=TaskAiChatMessage/);assert.match(chat,/pendingMessage=TaskAiChatMessage/);
+ assert.match(page,/NativeTaskAiProgressChip\(progressStatus,c\)/);assert.match(chat,/NativeTaskAiProgressChip\(if\(busy\)progressStatus/);
+ assert.match(api,/@Headers\("Accept: application\/x-ndjson","Sec-Fetch-Site: same-origin"\)\s*@POST\("api\/ai-chat"\) suspend fun nutritionAskStream/);
+ assert.match(api,/@Headers\("Accept: text\/event-stream","Sec-Fetch-Site: same-origin"\)\s*@POST\("api\/economic\/assistant\/chat"\) suspend fun economicAskStream/);
+ assert.match(chat,/api.nutritionAskStream\(payload\)/);assert.match(chat,/api.economicAskStream\(payload\)/);
+ assert.equal((calendar.match(/\.background\(nuCalendarRecordBrush\(record,colors\)\)/g)||[]).length,2);
 });

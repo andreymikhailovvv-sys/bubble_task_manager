@@ -268,6 +268,13 @@ interface PlanirovychApi {
     @Headers("Sec-Fetch-Site: same-origin")
     @POST("api/economic/assistant/chat") suspend fun economicAsk(@Body body:JsonObject):JsonObject
 
+    @Streaming
+    @Headers("Accept: application/x-ndjson","Sec-Fetch-Site: same-origin")
+    @POST("api/ai-chat") suspend fun nutritionAskStream(@Body body:JsonObject):ResponseBody
+    @Streaming
+    @Headers("Accept: text/event-stream","Sec-Fetch-Site: same-origin")
+    @POST("api/economic/assistant/chat") suspend fun economicAskStream(@Body body:JsonObject):ResponseBody
+
     @GET("api/economic/session") suspend fun economicSession(): JsonObject
     @GET("api/economic/snapshot") suspend fun economicSnapshot(): JsonObject
     @GET("api/economic/report/operations")

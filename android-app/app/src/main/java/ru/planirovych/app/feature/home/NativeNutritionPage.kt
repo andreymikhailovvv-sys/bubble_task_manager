@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +36,7 @@ import kotlinx.serialization.json.*
 import ru.planirovych.app.core.network.NetworkModule
 import ru.planirovych.app.data.model.generalAiMessage
 import ru.planirovych.app.data.model.TaskAiChatMessage
+import ru.planirovych.app.data.model.TaskAiFile
 import java.time.*
 import java.util.UUID
 
@@ -79,7 +82,13 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
     var draft by remember(userId){mutableStateOf("")}
     var reply by remember(userId){mutableStateOf<ReplyTarget?>(null)}
     var voiceSend by remember(userId){mutableIntStateOf(0)}
-    var photo by remember(userId){mutableStateOf<JsonObject?>(null)}
+    var photo by remember(userId){mutableStateOf<TaskAiFile?>(null)}
+    var pendingMessage by remember(userId){mutableStateOf<TaskAiChatMessage?>(null)}
+    var progressStatus by remember(userId){mutableStateOf("analyzing_request")}
+    var streamText by remember(userId){mutableStateOf("")}
+    var chatPulling by remember(userId){mutableStateOf(false)}
+    var dayCompletedRevision by remember(userId){mutableIntStateOf(-1)}
+    var calendarCompletedRevision by remember(userId){mutableIntStateOf(-1)}
     var photoBusy by remember(userId){mutableStateOf(false)}
     var lastRequest by remember(userId){mutableStateOf<Pair<String,String>?>(null)}
     val range=nuRange(anchor,mode)
@@ -103,11 +112,13 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         if(!active)return@LaunchedEffect
         if(userId.isNullOrBlank()){snapshot=null;loading=false;error="Войдите в аккаунт Планировыча.";return@LaunchedEffect}
         if(offline){loading=false;pulling=false;error="Нет подключения. Изменения недоступны.";return@LaunchedEffect}
+        val requestedRevision=revision
+        val requestedDay=day
         loading=true;error=""
         try{
             check(api.me().user.id==userId){"Аккаунт изменился. Откройте приложение заново."}
-            val data=api.nutritionDay(day.toString())
-            snapshot=data;snapshotDay=day
+            val data=api.nutritionDay(requestedDay.toString())
+            snapshot=data;snapshotDay=requestedDay
             if(day==today){
                 val goal=data.ecoObject("goals").nuNumber("waterMl")
                 val total=data.ecoObject("total").nuNumber("waterMl")?:0.0
@@ -120,16 +131,20 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 waterBaseline=Triple(day,goal,total)
             }
         }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c)}
-        finally{loading=false;pulling=false}
+        finally{loading=false;if(currentCoroutineContext().isActive)dayCompletedRevision=requestedRevision}
     }
     LaunchedEffect(active,userId,section,period,revision,workspaceRevision,offline){
         if(!active||section!="calendar"||offline||userId.isNullOrBlank())return@LaunchedEffect
+        val requestedRevision=revision
         calendarLoading=true
         try{
             check(api.me().user.id==userId){"Аккаунт изменился"}
             calendar=api.nutritionCalendar(range.first().toString(),range.last().toString());calendarKey=period
         }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c)}
-        finally{calendarLoading=false}
+        finally{calendarLoading=false;if(currentCoroutineContext().isActive)calendarCompletedRevision=requestedRevision}
+    }
+    LaunchedEffect(pulling,revision,dayCompletedRevision,calendarCompletedRevision,section,offline,active){
+        if(pulling&&(!active||offline||(dayCompletedRevision==revision&&(section!="calendar"||calendarCompletedRevision==revision))))pulling=false
     }
     LaunchedEffect(active,userId,revision,workspaceRevision,offline){
         if(!active||offline||userId.isNullOrBlank())return@LaunchedEffect
@@ -231,7 +246,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                             output.toByteArray()
                         }?:throw IllegalStateException("Не удалось открыть фото")
                         require(bytes.isNotEmpty()){"Фото пустое"}
-                        buildJsonObject{put("name","food."+when(mime){"image/png"->"png";"image/webp"->"webp";else->"jpg"});put("mimeType",mime);put("size",bytes.size);put("contentBase64",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP))}
+                        TaskAiFile("food."+when(mime){"image/png"->"png";"image/webp"->"webp";else->"jpg"},mime,bytes)
                     }
                     lastRequest=null
                 }catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}
@@ -240,34 +255,45 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         }
     }
     fun send(){
-        if(!canWrite||chatBusy||photoBusy||(draft.isBlank()&&photo==null))return
-        val text=serializeTaskAiReply(draft.trim().ifBlank{"Распознай еду на фото и предложи запись в дневник."},reply)
+        if(!canWrite||chatBusy||photoBusy||chatPulling||(draft.isBlank()&&photo==null))return
+        val question=draft.trim().ifBlank{"Распознай еду на фото и предложи запись в дневник."}
+        val text=serializeTaskAiReply(question,reply)
         val attached=photo
-        val fingerprint=text+"|"+day+"|"+(attached?.hashCode()?:0)
+        val queuedDraft=draft;val queuedReply=reply
+        val display=serializeTaskAiReply(moduleMessageWithAttachments(question,listOfNotNull(attached)),reply)
+        val fingerprint=text+"|"+day+"|"+(attached?.bytes?.contentHashCode()?:0)
         val requestId=lastRequest?.takeIf{it.first==fingerprint}?.second?:UUID.randomUUID().toString()
         lastRequest=fingerprint to requestId;chatBusy=true;chatError=""
+        pendingMessage=TaskAiChatMessage(role="user",content=display)
+        draft="";photo=null;reply=null;progressStatus="analyzing_request";streamText=""
+        var committed=false
         scope.launch{
             try{
                 check(api.me().user.id==userId){"Аккаунт изменился"}
-                val result=api.nutritionAsk(buildJsonObject{
+                val result=readNutritionModuleStream(api,buildJsonObject{
                     put("question",text);put("clientRequestId",requestId);put("clientSurface","android")
                     put("projectId","nutrition-web-project");put("chatId","nutrition-web-chat")
                     put("projectTitle","Рационыч AI");put("chatTitle","Питание");put("nutritionDay",day.toString())
                     put("userTimeZone",zone.id);put("model","gpt-6-luna");put("history",JsonArray(emptyList()))
-                    attached?.let{put("attachments",JsonArray(listOf(it)))}
-                })
+                    attached?.let{put("attachments",JsonArray(listOf(moduleFilePayload(it))))}
+                },onProgress={progressStatus=it},onText={streamText=it})
+                committed=true
                 // Successful write has already been committed on the server. Never retry
                 // a successful paid request simply because the history GET failed.
                 draft="";photo=null;reply=null;lastRequest=null;refresh()
                 try{if(userId!=null)vm?.refreshWorkspaceMetrics(userId)}catch(c:CancellationException){throw c}catch(_:Exception){}
                 try{reloadHistory()}
                 catch(c:CancellationException){throw c}catch(_:Exception){
-                    chatMessages=chatMessages+listOf(buildJsonObject{put("id",requestId);put("role","user");put("content",text)},
+                    chatMessages=chatMessages+listOf(buildJsonObject{put("id",requestId);put("role","user");put("content",display)},
                         buildJsonObject{put("id",requestId+"-answer");put("role","assistant");put("content",result.ecoText("answer"));put("nutritionProposals",result["nutritionProposals"]?:JsonArray(emptyList()))})
                     chatError="Ответ получен. История пока не обновилась."
                 }
-            }catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}
-            finally{chatBusy=false}
+                pendingMessage=null;streamText=""
+            }catch(c:CancellationException){throw c}catch(c:Exception){
+                if(!committed){draft=queuedDraft;photo=attached;reply=queuedReply}
+                chatError=nuError(c)
+            }
+            finally{chatBusy=false;pendingMessage=null;streamText=""}
         }
     }
     LaunchedEffect(voiceSend){if(voiceSend>0){voiceSend=0;send()}}
@@ -281,13 +307,12 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 Text(if(chat)"Помощник по питанию" else "Питание под контролем",fontSize=19.sp,fontWeight=FontWeight.Bold,color=colors.text)
             }
             IconButton(enabled=!chatBusy,onClick={chat=!chat},modifier=Modifier.size(42.dp)){Icon(if(chat)Icons.Default.Close else Icons.Default.Forum,if(chat)"Закрыть чат" else "Рационыч AI",tint=colors.gold)}
-            IconButton(onClick={refresh();if(chat&&canWrite)scope.launch{try{reloadHistory()}catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}}}){Icon(Icons.Default.Refresh,"Обновить",tint=colors.muted)}
         }
         if(chat){
             val listState=rememberLazyListState()
-            LaunchedEffect(chatMessages.size,chatBusy){
-                val last=chatMessages.size+(if(chatBusy)2 else 0)-1
-                if(chatMessages.isNotEmpty()||chatBusy)listState.scrollToItem(last+(if(chatMessages.isEmpty())1 else 0))
+            LaunchedEffect(chatMessages.size,pendingMessage,chatBusy,streamText.isNotEmpty()){
+                val count=chatMessages.size+(if(chatMessages.isEmpty())1 else 0)+(if(pendingMessage!=null)1 else 0)+(if(chatBusy)1 else 0)+(if(chatBusy&&streamText.isNotEmpty())1 else 0)
+                if(count>0)listState.scrollToItem(count-1)
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Автоприменение записей",fontSize=12.sp,color=colors.muted,modifier=Modifier.weight(1f))
@@ -299,31 +324,35 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                     }
                 },colors=SwitchDefaults.colors(checkedTrackColor=colors.gold,checkedThumbColor=if(dark)Color(0xFF472537) else Color.White,checkedBorderColor=colors.gold,uncheckedTrackColor=if(dark)Color(0xFF3B3B42) else Color(0xFFE1DCE3),uncheckedThumbColor=if(dark)Color(0xFFCECAD2) else Color(0xFF736678),uncheckedBorderColor=if(dark)Color(0xFF918B99) else Color(0xFF938599)))
             }
-            Text("Планы питания и напоминания всегда подтверждаются вручную.",fontSize=11.sp,color=colors.muted)
             val c=chatPalette
             val speechInput=rememberAiChatSpeechInput(dark=dark,transcribe={bytes,duration->
                 vm?.transcribeVoice(bytes,duration)?:throw IllegalStateException("Голосовой ввод недоступен")
             },onRecognized={spoken,immediate->draft=appendAiDictation(draft,spoken);lastRequest=null;if(immediate)voiceSend++},
                 onError={chatError=it},quickLauncher=true)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=listState,verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=10.dp)){
+            NativeModuleChatViewport(listState,chatPulling,onRefresh={
+                if(canWrite&&!chatBusy&&!chatPulling){chatPulling=true;scope.launch{
+                    try{check(api.me().user.id==userId);reloadHistory();autoApply=api.nutritionPreferences().ecoBool("autoApply");chatError=""}
+                    catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}finally{chatPulling=false}
+                }}
+            },modifier=Modifier.weight(1f),composer={
+                NativeModuleReply(reply,c){reply=null;lastRequest=null}
+                NativeAiAttachmentTiles(listOfNotNull(photo),c){if(!chatBusy){photo=null;lastRequest=null}}
+                if(chatError.isNotBlank())Text(chatError,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+                NativeModuleComposer(draft,{draft=it.take(8000);lastRequest=null},c,dark,canWrite&&!chatBusy&&!photoBusy&&!chatPulling,
+                    draft.isNotBlank()||photo!=null,chatBusy,onAttach={photoPicker.launch("image/*")},onVoice=speechInput,onSend=::send)
+            }){
                 if(chatMessages.isEmpty())item{Text("Расскажите, что съели, прикрепите фото или попросите запланировать питание.",color=c.secondary,fontSize=13.sp)}
                 items(chatMessages){raw->
-                    val message=generalAiMessage(raw)
+                    val message=generalAiMessage(moduleHistoryWithAttachments(raw))
                     TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,
                         nutritionOwner=userId,nutritionTimeZone=timeZone,nutritionActionsEnabled=canWrite,
                         onNutritionChanged={refresh()},actionBusy=chatBusy||saving,
                         onReply={reply=ReplyTarget(message.id.orEmpty(),message.role,message.content)})
                 }
-                if(chatBusy){
-                    item{TaskChatBubble(TaskAiChatMessage(role="user",content=draft.ifBlank{"Фото еды"}),c,context,onReply={},pending=true)}
-                    item{NativeTaskAiProgressChip("analyzing_request",c)}
-                }
+                pendingMessage?.let{message->item(key="pending-nutrition-user"){TaskChatBubble(message,c,context,onReply={},pending=true)}}
+                if(chatBusy&&streamText.isNotEmpty())item(key="nutrition-stream"){TaskChatBubble(TaskAiChatMessage(role="assistant",content=streamText),c,context,onReply={},pending=true)}
+                if(chatBusy)item(key="nutrition-progress"){NativeTaskAiProgressChip(progressStatus,c)}
             }
-            if(chatError.isNotBlank())Text(chatError,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-            if(photo!=null)Row(verticalAlignment=Alignment.CenterVertically){Text("Фото еды прикреплено",modifier=Modifier.weight(1f),fontSize=12.sp,color=c.accent);IconButton(onClick={photo=null;lastRequest=null},enabled=!chatBusy){Icon(Icons.Default.Close,"Удалить фото",tint=c.secondary)}}
-            NativeModuleReply(reply,c){reply=null;lastRequest=null}
-            NativeModuleComposer(draft,{draft=it.take(8000);lastRequest=null},c,dark,canWrite&&!chatBusy&&!photoBusy,
-                draft.isNotBlank()||photo!=null,chatBusy,onAttach={photoPicker.launch("image/*")},onVoice=speechInput,onSend=::send)
         }else{
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=9.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 nuTabs.forEach{(key,title)->
@@ -347,7 +376,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
             }
             if(section=="calendar")NuCalendarHeader(anchor,mode,today,colors,{anchor=it},{mode=it},{d,t,plan->open(NutritionEditorRequest(day=d,time=t,planned=plan))})
             if(error.isNotBlank())Text(error,fontSize=12.sp,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(vertical=4.dp))
-            PullToRefreshBox(isRefreshing=pulling,onRefresh={if(!offline&&!loading){pulling=true;refresh()}},modifier=Modifier.weight(1f).fillMaxWidth()){
+            PullToRefreshBox(isRefreshing=pulling,onRefresh={if(canWrite&&!pulling&&!loading&&!calendarLoading){pulling=true;refresh()}},modifier=Modifier.weight(1f).fillMaxWidth()){
                 LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=20.dp,top=3.dp)){
                     if(reminders.isNotEmpty())item{
                         EcoPanel(colors){
