@@ -586,7 +586,10 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
     completedTaskIds:Set<String> = emptySet(),
     onOpenTaskReference:((String)->Unit)?=null,
     onOpenMonitoredTaskAi:((String)->Unit)?=null,
-    actionTaskId:String?=null,actionTaskModel:String="gpt-6-luna"){
+    actionTaskId:String?=null,actionTaskModel:String="gpt-6-luna",
+    nutritionOwner:String?=null,nutritionTimeZone:String?=null,
+    onNutritionChanged:()->Unit={},nutritionActionsEnabled:Boolean=true,
+    onEconomicChanged:()->Unit={},economicActionsEnabled:Boolean=true){
     val billingProfile = proposalVm?.state?.collectAsStateWithLifecycle()?.value?.user
     val isUser=message.role=="user"
     val rawContent=messageDisplayContent(message.content)
@@ -720,8 +723,15 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
                         message.economicProposals?.forEach { entry ->
                             (entry as? JsonObject)?.let { proposal ->
                                 proposalVm?.let { vm ->
-                                    NativeEconomicAiProposalCard(proposal,c,vm)
+                                    NativeEconomicAiProposalCard(proposal,c,vm,onChanged=onEconomicChanged,actionsEnabled=economicActionsEnabled&&!actionBusy)
                                 }
+                            }
+                        }
+                        val owner=nutritionOwner?:billingProfile?.id
+                        if(owner!=null)message.nutritionProposals?.forEach{entry->
+                            (entry as? JsonObject)?.let{proposal->
+                                NativeNutritionAiProposalCard(proposal,c,owner,nutritionTimeZone?:billingProfile?.timeZone,
+                                    proposalVm,nutritionActionsEnabled&&!actionBusy,onNutritionChanged)
                             }
                         }
                     }

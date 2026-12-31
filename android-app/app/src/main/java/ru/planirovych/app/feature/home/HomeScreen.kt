@@ -133,14 +133,14 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         }.getOrElse { releasePrefs.contains("android_release_1_0_27_seen") }
     }
     var planikIntroPending by remember {
-        mutableStateOf(upgraded && !releasePrefs.getBoolean("android_release_1_0_39_seen",false))
+        mutableStateOf(upgraded && !releasePrefs.getBoolean("android_release_1_0_43_seen",false))
     }
     LaunchedEffect(upgraded) {
         // Fresh installations must not see this announcement after a later maintenance update.
-        if(!upgraded)releasePrefs.edit().putBoolean("android_release_1_0_39_seen",true).apply()
+        if(!upgraded)releasePrefs.edit().putBoolean("android_release_1_0_43_seen",true).apply()
     }
     fun dismissPlanikIntro() {
-        releasePrefs.edit().putBoolean("android_release_1_0_39_seen",true).apply()
+        releasePrefs.edit().putBoolean("android_release_1_0_43_seen",true).apply()
         planikIntroPending=false
     }
     var wardrobeOpen by remember(state.user?.id) { mutableStateOf(false) }
@@ -156,13 +156,15 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
     val navPrefs=remember(context){context.getSharedPreferences("workspace_navigation",android.content.Context.MODE_PRIVATE)}
     val navKey="tabs_"+state.user?.id.orEmpty()
     var tabOrder by remember(navKey){mutableStateOf(
-        navPrefs.getString(navKey,"0,1,2,3,6").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
+        navPrefs.getString(navKey,"0,1,2,3").orEmpty().split(",").mapNotNull{it.toIntOrNull()}
             .filter{it in 0..6}.distinct().let{stored->if(0 in stored)stored else listOf(0)+stored}
-            .let{stored->if(!navPrefs.getBoolean(navKey+"_nutrition_seen",false)&&6 !in stored)stored+6 else stored}
+            .let{stored->if(!navPrefs.getBoolean(navKey+"_nutrition_optional_v2",false)&&stored==listOf(0,1,2,3,6))listOf(0,1,2,3) else stored}
     )}
+    // Migrate only the previous release's exact default order; preserve custom layouts.
+    // Once migrated, an explicit choice to enable Nutrition is never removed.
     LaunchedEffect(navKey){
-        if(state.user?.id!=null&&!navPrefs.getBoolean(navKey+"_nutrition_seen",false)){
-            navPrefs.edit().putString(navKey,tabOrder.joinToString(",")).putBoolean(navKey+"_nutrition_seen",true).apply()
+        if(state.user?.id!=null&&!navPrefs.getBoolean(navKey+"_nutrition_optional_v2",false)){
+            navPrefs.edit().putString(navKey,tabOrder.joinToString(",")).putBoolean(navKey+"_nutrition_optional_v2",true).apply()
         }
     }
     val pagerState = rememberPagerState(initialPage=0,pageCount={7})
@@ -447,15 +449,19 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
                     windowInsets=WindowInsets(0,0,0,0)
                 ) {
                     val visibleTabs=if(pagerState.currentPage in tabOrder)tabOrder else tabOrder+pagerState.currentPage
+                    val showTabLabels=visibleTabs.size<=5
                     visibleTabs.forEach { index ->
                         val tab=tabs[index]
+                        val tabLabel: (@Composable () -> Unit)?=if(showTabLabels) {
+                            { Text(tab.first,fontSize=10.sp,maxLines=1) }
+                        } else null
                         NavigationBarItem(
                             selected=pagerState.currentPage==index,
                             onClick={pagerScope.launch { pagerState.animateScrollToPage(index) }},
                             icon={Icon(tab.second,contentDescription=tab.third,
-                                modifier=Modifier.size(24.dp))},
-                            label={Text(tab.first,fontSize=10.sp,maxLines=1)},
-                            alwaysShowLabel=true,
+                                modifier=Modifier.size(if(showTabLabels)24.dp else 27.dp))},
+                            label=tabLabel,
+                            alwaysShowLabel=showTabLabels,
                             colors=NavigationBarItemDefaults.colors(
                                 selectedIconColor=if(index==3) (if(dark) Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
                                 selectedTextColor=if(index==3)(if(dark)Color(0xFFF6B95F) else Color(0xFF9B5200)) else if(index==6) (if(dark)Color(0xFFF3A5C4) else Color(0xFFA52D60)) else if(dark)Color(0xFF86E7B2) else Color(0xFF116C45),
@@ -549,7 +555,7 @@ fun HomeScreen(vm: HomeViewModel, dark: Boolean,
         onOpenWardrobe={settings=false;wardrobeOpen=true;vm.refreshMascotWardrobe(state.user?.id)},
         planikWake=planikWake,tabOrder=tabOrder,onTabOrder={order->
             tabOrder=order
-            navPrefs.edit().putString(navKey,order.joinToString(",")).putBoolean(navKey+"_nutrition_seen",true).apply()
+            navPrefs.edit().putString(navKey,order.joinToString(",")).putBoolean(navKey+"_nutrition_optional_v2",true).apply()
             if(pagerState.currentPage !in order)pagerScope.launch{pagerState.scrollToPage(0)}
         },
     )
@@ -1094,12 +1100,12 @@ private fun PlanikReleaseIntro(onDismiss:()->Unit,onSettings:()->Unit) {
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 listOf(
-                    Triple(Icons.Default.PhoneAndroid,"Управление голосом",
-                        "Скажите «Поставь будильник на семь» или «Позвони маме». Планик также откроет приложение, подготовит SMS или письмо."),
-                    Triple(Icons.Default.Event,"Из сообщений в план",
-                        "Планик предложит создать задачу, событие или напоминание из уведомления. Дату и время перенесёт сам."),
-                    Triple(Icons.Default.AccountBalanceWallet,"Финансы без ручного ввода",
-                        "Планик распознает в уведомлениях банков расходы, доходы и переводы между вашими счетами.")
+                    Triple(Icons.Default.Restaurant,"Рационыч AI теперь в приложении",
+                        "Дневник питания, калории, БЖУ, вода, каталог продуктов, планы и помощник по питанию. Данные общие с сайтом."),
+                    Triple(Icons.Default.Dashboard,"Как включить Рационыча",
+                        "Откройте Настройки → Нижняя панель → Добавить Рационыч → Готово. По умолчанию модуль скрыт, чтобы не перегружать навигацию."),
+                    Triple(Icons.Default.Forum,"ИИ-чат для каждого модуля",
+                        "В Рационыче и Экономыче есть свои чаты. В общем ИИ-чате можно попросить Планика записать еду или воду.")
                 ).forEach { (icon,heading,description) ->
                     Surface(shape=RoundedCornerShape(16.dp),color=colors.surfaceContainerHigh,
                         contentColor=colors.onSurface,shadowElevation=2.dp,
@@ -1113,7 +1119,7 @@ private fun PlanikReleaseIntro(onDismiss:()->Unit,onSettings:()->Unit) {
                         }
                     }
                 }
-                Text("Вы выбираете приложения. Планик сохранит записи только после вашего подтверждения в чате.",
+                Text("Если на нижней панели больше пяти вкладок, остаются только значки. Настройки вкладок можно менять в любое время.",
                     style=MaterialTheme.typography.bodyMedium,color=colors.onSurface)
             }
         },
@@ -1258,7 +1264,7 @@ private fun NavigationSettingsSheet(order:List<Int>,onChange:(List<Int>)->Unit,c
                     Icon(Icons.Default.Add,null);Text("Добавить "+names[id])
                 }
             }
-            TextButton(onClick={onChange(listOf(0,1,2,3,6))}){Text("Восстановить по умолчанию")}
+            TextButton(onClick={onChange(listOf(0,1,2,3))}){Text("Восстановить по умолчанию")}
             Button(onClick=close,modifier=Modifier.fillMaxWidth()){Text("Готово")}
         }
     }

@@ -31,17 +31,21 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun NuField(label:String,value:String,colors:EcoColors,modifier:Modifier=Modifier,
     number:Boolean=false,enabled:Boolean=true,onChange:(String)->Unit){
-    OutlinedTextField(value=value,onValueChange={onChange(it.take(if(number)16 else 150))},
-        modifier=modifier.fillMaxWidth(),label={Text(label,fontSize=12.sp)},singleLine=true,enabled=enabled,
-        keyboardOptions=KeyboardOptions(keyboardType=if(number)KeyboardType.Decimal else KeyboardType.Text),
-        shape=RoundedCornerShape(10.dp),textStyle=androidx.compose.ui.text.TextStyle(fontSize=14.sp),
-        colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=colors.field,unfocusedContainerColor=colors.field,
-            focusedBorderColor=colors.gold,unfocusedBorderColor=colors.outline,focusedTextColor=colors.text,
-            unfocusedTextColor=colors.text,focusedLabelColor=colors.gold,unfocusedLabelColor=colors.muted,cursorColor=colors.gold))
+    Column(modifier.fillMaxWidth()){
+        Text(label,color=colors.muted,fontSize=11.sp,fontWeight=FontWeight.Normal)
+        Spacer(Modifier.height(5.dp))
+        OutlinedTextField(value=value,onValueChange={onChange(it.take(if(number)16 else 150))},
+            modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=enabled,
+            keyboardOptions=KeyboardOptions(keyboardType=if(number)KeyboardType.Decimal else KeyboardType.Text),
+            shape=RoundedCornerShape(10.dp),textStyle=androidx.compose.ui.text.TextStyle(fontSize=13.sp,color=colors.text),
+            colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=colors.field,unfocusedContainerColor=colors.field,
+                focusedBorderColor=colors.gold,unfocusedBorderColor=colors.outline,focusedTextColor=colors.text,
+                unfocusedTextColor=colors.text,cursorColor=colors.gold))
+    }
 }
 @Composable
 internal fun NuButton(label:String,dark:Boolean,enabled:Boolean=true,modifier:Modifier=Modifier,onClick:()->Unit){
-    Button(onClick=onClick,enabled=enabled,modifier=modifier,shape=RoundedCornerShape(11.dp),
+    Button(onClick=onClick,enabled=enabled,modifier=modifier,shape=RoundedCornerShape(50),
         colors=ButtonDefaults.buttonColors(containerColor=nutritionPrimary(dark),contentColor=if(dark)Color(0xFF251A3D) else Color.White)){
         Text(label,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
     }
@@ -52,7 +56,7 @@ internal fun NuDate(value:String,colors:EcoColors,enabled:Boolean=true,onChange:
     OutlinedButton(enabled=enabled,onClick={
         val d=runCatching{LocalDate.parse(value)}.getOrDefault(LocalDate.now())
         DatePickerDialog(context,{_,y,m,day->onChange(LocalDate.of(y,m+1,day).toString())},d.year,d.monthValue-1,d.dayOfMonth).show()
-    },modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,colors.outline)){
+    },modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),border=BorderStroke(1.dp,colors.outline)){
         Icon(Icons.Default.CalendarToday,null,Modifier.size(16.dp),tint=colors.gold)
         Spacer(Modifier.width(8.dp));Text("Дата: "+value,color=colors.text)
     }
@@ -63,7 +67,7 @@ private fun NuTime(value:String,colors:EcoColors,enabled:Boolean=true,onChange:(
     OutlinedButton(enabled=enabled,onClick={
         val t=runCatching{LocalTime.parse(value)}.getOrDefault(LocalTime.now())
         TimePickerDialog(context,{_,h,m->onChange(LocalTime.of(h,m).format(DateTimeFormatter.ofPattern("HH:mm")))},t.hour,t.minute,true).show()
-    },modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,colors.outline)){
+    },modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),border=BorderStroke(1.dp,colors.outline)){
         Icon(Icons.Default.Schedule,null,Modifier.size(16.dp),tint=colors.gold)
         Spacer(Modifier.width(8.dp));Text("Время: "+value,color=colors.text)
     }
@@ -194,8 +198,14 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                         NuDate(date,colors,!lockedTime&&!saving){date=it};NuTime(time,colors,!lockedTime&&!saving){time=it}
                         EcoSelect("Приём пищи",meal,nutritionMeals,colors){meal=it}
                     }
-                    NuField("Название блюда",name,colors,enabled=!saving){name=it;whole=whole.change("name",it)}
-                    TextButton(onClick={searchTarget=-1;query=name}){Text("Найти продукт или блюдо",color=colors.gold)}
+                    NuField("Название блюда",name,colors,enabled=!saving){name=it;whole=whole.change("name",it);searchTarget=-1;query=it;search=null}
+                    if(searchTarget==-1&&query.trim().length>=2)NuCatalogSuggestions(query,search,searchError,colors,
+                        onChoose=::selectFood,onClose={searchTarget=-2;query=""},
+                        onMore={offset->
+                            val expectedQuery=query;val expectedTarget=searchTarget
+                            val next=loadMoreNutritionProducts(api,expectedQuery,offset,search)
+                            if(query==expectedQuery&&searchTarget==expectedTarget)search=next
+                        })
                     if(positions.isEmpty()){
                         NuField("Вес порции, г",whole.values["grams"].orEmpty(),colors,number=true,enabled=!saving){whole=whole.change("grams",it)}
                         nutritionNutrients.forEach{(key,label)->NuField(label,whole.values[key].orEmpty(),colors,number=true,enabled=!saving){whole=whole.change(key,it)}}
@@ -206,21 +216,24 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                                 Text("Позиция "+(index+1),fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                                 IconButton(onClick={positions=positions.filterIndexed{i,_->i!=index};searchTarget=-2}){Icon(Icons.Default.Close,"Удалить позицию",tint=colors.muted)}
                             }
-                            NuField("Название",pos.values["name"].orEmpty(),colors,enabled=!saving){v->positions=positions.mapIndexed{i,p->if(i==index)p.change("name",v) else p}}
-                            TextButton(onClick={searchTarget=index;query=pos.values["name"].orEmpty()}){Text("Найти продукт",color=colors.gold)}
+                            NuField("Название",pos.values["name"].orEmpty(),colors,enabled=!saving){v->positions=positions.mapIndexed{i,p->if(i==index)p.change("name",v) else p};searchTarget=index;query=v;search=null}
+                            if(searchTarget==index&&query.trim().length>=2)NuCatalogSuggestions(query,search,searchError,colors,
+                                onChoose=::selectFood,onClose={searchTarget=-2;query=""},
+                                onMore={offset->
+                                    val expectedQuery=query;val expectedTarget=searchTarget
+                                    val next=loadMoreNutritionProducts(api,expectedQuery,offset,search)
+                                    if(query==expectedQuery&&searchTarget==expectedTarget)search=next
+                                })
                             (listOf("grams" to "Вес, г")+nutritionNutrients).forEach{(key,label)->
                                 NuField(label,pos.values[key].orEmpty(),colors,number=true,enabled=!saving){v->positions=positions.mapIndexed{i,p->if(i==index)p.change(key,v) else p}}
                             }
                             HorizontalDivider(color=colors.outline)
                         }
                     }
-                    TextButton(enabled=positions.size<30&&!saving,onClick={positions=positions+nuPosition();searchTarget=positions.lastIndex;query=""}){Icon(Icons.Default.Add,null);Text("Добавить позицию",color=colors.gold)}
+                    TextButton(enabled=positions.size<30&&!saving,onClick={positions=positions+nuPosition();searchTarget=-2;query=""}){Icon(Icons.Default.Add,null);Text("Добавить позицию",color=colors.gold)}
                     if(!dishOnly&&request.proposal==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Checkbox(checked=rememberFood,onCheckedChange={rememberFood=it},colors=CheckboxDefaults.colors(checkedColor=colors.gold))
                         Text(if(positions.isEmpty())"Запомнить блюдо" else "Запомнить каждую позицию отдельно",fontSize=13.sp)
-                    }
-                    if(!dishOnly&&dishes.isNotEmpty()&&positions.isEmpty()){
-                        EcoSelect("Мои блюда","",listOf("" to "Выбрать блюдо")+dishes.map{it.ecoText("id") to it.ecoText("name")},colors){id->dishes.firstOrNull{it.ecoText("id")==id}?.let{searchTarget=-1;selectFood(it,false)}}
                     }
                 }
                 if(localError.isNotBlank()||externalError.isNotBlank())Text(localError.ifBlank{externalError},color=MaterialTheme.colorScheme.error,fontSize=12.sp)
@@ -239,24 +252,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
     })
     if(deleteConfirm&&onDelete!=null)AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("Удалить запись?")},text={Text("Это действие нельзя отменить.")},
         confirmButton={TextButton(onClick={deleteConfirm=false;onDelete()}){Text("Удалить")}},dismissButton={TextButton(onClick={deleteConfirm=false}){Text("Отмена")}})
-    if(searchTarget!=-2){
-        AlertDialog(onDismissRequest={searchTarget=-2;query=""},title={Text("Каталог продуктов")},text={
-            Column(Modifier.fillMaxWidth().heightIn(max=380.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                NuField("Поиск по названию",query,colors){query=it}
-                if(searchError.isNotBlank())Text(searchError,color=MaterialTheme.colorScheme.error)
-                val saved=search.ecoItems("savedDishes");val products=search.ecoItems("products")
-                saved.forEach{row->TextButton(onClick={selectFood(row,false)},modifier=Modifier.fillMaxWidth()){Text(row.ecoText("name")+" · мои блюда",color=colors.text,maxLines=2,overflow=TextOverflow.Ellipsis)}}
-                products.forEach{row->TextButton(onClick={selectFood(row,true)},modifier=Modifier.fillMaxWidth()){Text(row.ecoText("name")+" · "+nuFmt(row.nuNumber("calories"))+" ккал / 100 г",color=colors.text,maxLines=2,overflow=TextOverflow.Ellipsis)}}
-                val offset=search?.nuNumber("nextOffset")?.toInt()
-                if(offset!=null){
-                    val scope=rememberCoroutineScope()
-                    TextButton(onClick={scope.launch{try{val next=api.nutritionCatalog(query.trim(),offset,0);search=JsonObject(next+("products" to JsonArray(products+next.ecoItems("products")))+("savedDishes" to JsonArray(saved)))}catch(c:CancellationException){throw c}catch(c:Exception){searchError=nuError(c)}}}){Text("Ещё продукты")}
-                }
-                if(query.trim().length>=2&&search==null&&searchError.isBlank())Text("Поиск…",color=colors.muted)
-                if(search!=null&&saved.isEmpty()&&products.isEmpty())Text("Ничего не найдено. Можно ввести вручную.",color=colors.muted)
-            }
-        },confirmButton={TextButton(onClick={searchTarget=-2;query=""}){Text("Закрыть")}},containerColor=colors.panel,textContentColor=colors.text,titleContentColor=colors.text)
-    }
+
 }
 
 @Composable
@@ -293,4 +289,54 @@ private fun NuGoalTemplateDialog(colors:EcoColors,dark:Boolean,onDismiss:()->Uni
             catch(c:Exception){problem=if(c is NumberFormatException)"Заполните возраст, рост и вес." else nuError(c)}
         }
     },dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}},containerColor=colors.panel,textContentColor=colors.text,titleContentColor=colors.text)
+}
+
+// Results live directly below the name field, not in a second modal.
+// The same cancellable query serves whole dishes and individual positions.
+private suspend fun loadMoreNutritionProducts(api:PlanirovychApi,query:String,offset:Int,previous:JsonObject?):JsonObject{
+    val next=api.nutritionCatalog(query.trim(),offset,0)
+    return JsonObject(next+("products" to JsonArray(previous.ecoItems("products")+next.ecoItems("products")))+("savedDishes" to JsonArray(previous.ecoItems("savedDishes"))))
+}
+@Composable
+private fun NuCatalogSuggestions(query:String,result:JsonObject?,error:String,colors:EcoColors,
+    onChoose:(JsonObject,Boolean)->Unit,onClose:()->Unit,onMore:suspend (Int)->Unit){
+    val scope=rememberCoroutineScope()
+    var loadingMore by remember(query){mutableStateOf(false)}
+    var moreError by remember(query){mutableStateOf("")}
+    // Cancel pagination if the field is changed or this dropdown closes.
+    var pagination by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
+    DisposableEffect(query){onDispose{pagination?.cancel()}}
+    Column(Modifier.fillMaxWidth().background(colors.panel,RoundedCornerShape(14.dp))
+        .border(1.dp,colors.outline,RoundedCornerShape(14.dp)).padding(8.dp)){
+        val saved=result.ecoItems("savedDishes");val products=result.ecoItems("products")
+        if(saved.isNotEmpty()){
+            Text("Мои блюда",color=colors.gold,fontSize=11.sp,fontWeight=FontWeight.Bold)
+            saved.forEach{row->NuCatalogRow(row,false,colors){onChoose(row,false)}}
+        }
+        if(products.isNotEmpty()){
+            Text("Каталог продуктов",color=colors.gold,fontSize=11.sp,fontWeight=FontWeight.Bold)
+            products.forEach{row->NuCatalogRow(row,true,colors){onChoose(row,true)}}
+        }
+        if(result==null&&error.isBlank())Text("Поиск…",color=colors.muted,fontSize=12.sp)
+        if(result!=null&&saved.isEmpty()&&products.isEmpty())Text("Ничего не найдено. Можно ввести вручную.",color=colors.muted,fontSize=12.sp)
+        if(error.isNotBlank()||moreError.isNotBlank())Text(error.ifBlank{moreError},color=MaterialTheme.colorScheme.error,fontSize=11.sp)
+        result.nuNumber("nextOffset")?.toInt()?.let{offset->
+            TextButton(enabled=!loadingMore,onClick={
+                loadingMore=true;moreError=""
+                pagination=scope.launch{try{onMore(offset)}catch(c:CancellationException){throw c}catch(c:Exception){moreError=nuError(c)}finally{loadingMore=false}}
+            }){Text(if(loadingMore)"Загрузка…" else "Ещё продукты",color=colors.gold)}
+        }
+        TextButton(onClick=onClose,modifier=Modifier.align(Alignment.End)){Text("Закрыть",color=colors.muted)}
+    }
+}
+@Composable
+private fun NuCatalogRow(row:JsonObject,catalog:Boolean,colors:EcoColors,onClick:()->Unit){
+    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).padding(horizontal=5.dp,vertical=8.dp),
+        verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f)){
+            Text(row.ecoText("name"),fontSize=13.sp,color=colors.text,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text(nuFmt(row.nuNumber("calories"))+" ккал"+if(catalog)" / 100 г" else " · "+nuFmt(row.nuNumber("grams"))+" г",fontSize=11.sp,color=colors.muted)
+        }
+        Icon(Icons.Default.ChevronRight,null,tint=colors.muted,modifier=Modifier.size(16.dp))
+    }
 }

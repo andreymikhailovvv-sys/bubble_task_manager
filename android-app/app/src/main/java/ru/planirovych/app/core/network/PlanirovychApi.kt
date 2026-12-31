@@ -103,7 +103,7 @@ interface PlanirovychApi {
     @GET("api/ai-general-chat")
     suspend fun generalAiQuickHistory(@Query("userTimeZone") timeZone:String):JsonObject
     @Streaming
-    @Headers("Accept: application/x-ndjson")
+    @Headers("Accept: application/x-ndjson","Sec-Fetch-Site: same-origin")
     @POST("api/ai-chat")
     suspend fun streamGeneralAi(@Body payload:JsonObject):ResponseBody
 
@@ -264,6 +264,9 @@ interface PlanirovychApi {
     @POST("api/nutrition/proposals/{id}/{action}") suspend fun nutritionProposalAction(@Path("id") id:String,@Path("action") action:String,@Body body:JsonObject):JsonObject
     @Headers("Sec-Fetch-Site: same-origin")
     @POST("api/ai-chat") suspend fun nutritionAsk(@Body body:JsonObject):JsonObject
+
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/economic/assistant/chat") suspend fun economicAsk(@Body body:JsonObject):JsonObject
 
     @GET("api/economic/session") suspend fun economicSession(): JsonObject
     @GET("api/economic/snapshot") suspend fun economicSnapshot(): JsonObject

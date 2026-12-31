@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import ru.planirovych.app.core.network.NetworkModule
+import ru.planirovych.app.data.model.generalAiMessage
+import ru.planirovych.app.data.model.TaskAiChatMessage
 import java.time.*
 import java.util.UUID
 
@@ -39,7 +41,7 @@ private val nuTabs=listOf("overview" to "Обзор","diary" to "Дневник 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,active:Boolean,offline:Boolean,workspaceRevision:Long=0){
+internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,active:Boolean,offline:Boolean,workspaceRevision:Long=0,vm:HomeViewModel?=null){
     val context=LocalContext.current
     val api=remember(context){NetworkModule.api(context)}
     val scope=rememberCoroutineScope()
@@ -75,6 +77,8 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
     var autoApply by remember(userId){mutableStateOf(false)}
     var preferenceBusy by remember(userId){mutableStateOf(false)}
     var draft by remember(userId){mutableStateOf("")}
+    var reply by remember(userId){mutableStateOf<ReplyTarget?>(null)}
+    var voiceSend by remember(userId){mutableIntStateOf(0)}
     var photo by remember(userId){mutableStateOf<JsonObject?>(null)}
     var photoBusy by remember(userId){mutableStateOf(false)}
     var lastRequest by remember(userId){mutableStateOf<Pair<String,String>?>(null)}
@@ -237,7 +241,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
     }
     fun send(){
         if(!canWrite||chatBusy||photoBusy||(draft.isBlank()&&photo==null))return
-        val text=draft.trim().ifBlank{"Распознай еду на фото и предложи запись в дневник."}
+        val text=serializeTaskAiReply(draft.trim().ifBlank{"Распознай еду на фото и предложи запись в дневник."},reply)
         val attached=photo
         val fingerprint=text+"|"+day+"|"+(attached?.hashCode()?:0)
         val requestId=lastRequest?.takeIf{it.first==fingerprint}?.second?:UUID.randomUUID().toString()
@@ -254,7 +258,8 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 })
                 // Successful write has already been committed on the server. Never retry
                 // a successful paid request simply because the history GET failed.
-                draft="";photo=null;lastRequest=null;refresh()
+                draft="";photo=null;reply=null;lastRequest=null;refresh()
+                try{if(userId!=null)vm?.refreshWorkspaceMetrics(userId)}catch(c:CancellationException){throw c}catch(_:Exception){}
                 try{reloadHistory()}
                 catch(c:CancellationException){throw c}catch(_:Exception){
                     chatMessages=chatMessages+listOf(buildJsonObject{put("id",requestId);put("role","user");put("content",text)},
@@ -265,20 +270,25 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
             finally{chatBusy=false}
         }
     }
-    BackHandler(enabled=active&&chat&&editor==null){chat=false}
+    LaunchedEffect(voiceSend){if(voiceSend>0){voiceSend=0;send()}}
+    BackHandler(enabled=active&&chat&&editor==null){if(!chatBusy)chat=false}
     if(!active)return
-    Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal=14.dp)){
+    val chatPalette=chatColors(dark)
+    Column(Modifier.fillMaxSize().background(if(chat)chatPalette.bg else colors.background).padding(horizontal=14.dp)){
         Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text("РАЦИОНЫЧ AI",fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp,color=colors.gold)
                 Text(if(chat)"Помощник по питанию" else "Питание под контролем",fontSize=19.sp,fontWeight=FontWeight.Bold,color=colors.text)
             }
-            IconButton(onClick={chat=!chat},modifier=Modifier.size(42.dp)){Icon(if(chat)Icons.Default.Close else Icons.Default.Forum,if(chat)"Закрыть чат" else "Рационыч AI",tint=colors.gold)}
+            IconButton(enabled=!chatBusy,onClick={chat=!chat},modifier=Modifier.size(42.dp)){Icon(if(chat)Icons.Default.Close else Icons.Default.Forum,if(chat)"Закрыть чат" else "Рационыч AI",tint=colors.gold)}
             IconButton(onClick={refresh();if(chat&&canWrite)scope.launch{try{reloadHistory()}catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}}}){Icon(Icons.Default.Refresh,"Обновить",tint=colors.muted)}
         }
         if(chat){
             val listState=rememberLazyListState()
-            LaunchedEffect(chatMessages.size){if(chatMessages.isNotEmpty())listState.scrollToItem(chatMessages.lastIndex)}
+            LaunchedEffect(chatMessages.size,chatBusy){
+                val last=chatMessages.size+(if(chatBusy)2 else 0)-1
+                if(chatMessages.isNotEmpty()||chatBusy)listState.scrollToItem(last+(if(chatMessages.isEmpty())1 else 0))
+            }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Автоприменение записей",fontSize=12.sp,color=colors.muted,modifier=Modifier.weight(1f))
                 Switch(checked=autoApply,enabled=canWrite&&!preferenceBusy,onCheckedChange={enabled->
@@ -287,30 +297,33 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                         catch(c:CancellationException){throw c}catch(c:Exception){chatError=nuError(c)}
                         finally{preferenceBusy=false}
                     }
-                },colors=SwitchDefaults.colors(checkedTrackColor=colors.gold))
+                },colors=SwitchDefaults.colors(checkedTrackColor=colors.gold,checkedThumbColor=if(dark)Color(0xFF472537) else Color.White,checkedBorderColor=colors.gold,uncheckedTrackColor=if(dark)Color(0xFF3B3B42) else Color(0xFFE1DCE3),uncheckedThumbColor=if(dark)Color(0xFFCECAD2) else Color(0xFF736678),uncheckedBorderColor=if(dark)Color(0xFF918B99) else Color(0xFF938599)))
             }
             Text("Планы питания и напоминания всегда подтверждаются вручную.",fontSize=11.sp,color=colors.muted)
+            val c=chatPalette
+            val speechInput=rememberAiChatSpeechInput(dark=dark,transcribe={bytes,duration->
+                vm?.transcribeVoice(bytes,duration)?:throw IllegalStateException("Голосовой ввод недоступен")
+            },onRecognized={spoken,immediate->draft=appendAiDictation(draft,spoken);lastRequest=null;if(immediate)voiceSend++},
+                onError={chatError=it},quickLauncher=true)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=listState,verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=10.dp)){
-                if(chatMessages.isEmpty())item{EcoPanel(colors){Text("Расскажите, что съели, прикрепите фото или попросите запланировать питание.",color=colors.muted,fontSize=13.sp)}}
-                items(chatMessages){message->
-                    EcoPanel(colors){
-                        Text(if(message.ecoText("role")=="user")"Вы" else "Рационыч",fontSize=11.sp,color=colors.gold,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(5.dp));Text(message.ecoText("content"),fontSize=14.sp,color=colors.text)
-                        message.ecoItems("nutritionProposals").forEach{proposal->
-                            Spacer(Modifier.height(8.dp));NuProposalCard(proposal,colors,dark,canWrite&&!saving,{editProposal(proposal)},{proposalAction(proposal,it)})
-                        }
-                    }
+                if(chatMessages.isEmpty())item{Text("Расскажите, что съели, прикрепите фото или попросите запланировать питание.",color=c.secondary,fontSize=13.sp)}
+                items(chatMessages){raw->
+                    val message=generalAiMessage(raw)
+                    TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,
+                        nutritionOwner=userId,nutritionTimeZone=timeZone,nutritionActionsEnabled=canWrite,
+                        onNutritionChanged={refresh()},actionBusy=chatBusy||saving,
+                        onReply={reply=ReplyTarget(message.id.orEmpty(),message.role,message.content)})
                 }
-                if(chatBusy)item{Row(verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(20.dp),color=colors.gold,strokeWidth=2.dp);Spacer(Modifier.width(10.dp));Text("Рационыч думает…",fontSize=13.sp,color=colors.muted)}}
+                if(chatBusy){
+                    item{TaskChatBubble(TaskAiChatMessage(role="user",content=draft.ifBlank{"Фото еды"}),c,context,onReply={},pending=true)}
+                    item{NativeTaskAiProgressChip("analyzing_request",c)}
+                }
             }
             if(chatError.isNotBlank())Text(chatError,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-            if(photo!=null)Row(verticalAlignment=Alignment.CenterVertically){Text("Фото еды прикреплено",modifier=Modifier.weight(1f),fontSize=12.sp,color=colors.gold);IconButton(onClick={photo=null;lastRequest=null},enabled=!chatBusy){Icon(Icons.Default.Close,"Удалить фото",tint=colors.muted)}}
-            Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                IconButton(onClick={photoPicker.launch("image/*")},enabled=canWrite&&!chatBusy&&!photoBusy){Icon(Icons.Default.Image,"Прикрепить фото",tint=colors.gold)}
-                OutlinedTextField(value=draft,onValueChange={draft=it.take(8000);lastRequest=null},modifier=Modifier.weight(1f),placeholder={Text("Что съели?",fontSize=12.sp)},enabled=!chatBusy,maxLines=4,
-                    shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=colors.field,unfocusedContainerColor=colors.field,focusedBorderColor=colors.gold,unfocusedBorderColor=colors.outline,focusedTextColor=colors.text,unfocusedTextColor=colors.text))
-                IconButton(onClick=::send,enabled=canWrite&&!chatBusy&&!photoBusy&&(draft.isNotBlank()||photo!=null)){Icon(Icons.Default.Send,"Отправить",tint=colors.gold)}
-            }
+            if(photo!=null)Row(verticalAlignment=Alignment.CenterVertically){Text("Фото еды прикреплено",modifier=Modifier.weight(1f),fontSize=12.sp,color=c.accent);IconButton(onClick={photo=null;lastRequest=null},enabled=!chatBusy){Icon(Icons.Default.Close,"Удалить фото",tint=c.secondary)}}
+            NativeModuleReply(reply,c){reply=null;lastRequest=null}
+            NativeModuleComposer(draft,{draft=it.take(8000);lastRequest=null},c,dark,canWrite&&!chatBusy&&!photoBusy,
+                draft.isNotBlank()||photo!=null,chatBusy,onAttach={photoPicker.launch("image/*")},onVoice=speechInput,onSend=::send)
         }else{
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=9.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 nuTabs.forEach{(key,title)->
@@ -385,7 +398,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                             item{
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     NuButton("+ Добавить еду",dark,canWrite,Modifier.weight(1f)){open(NutritionEditorRequest(day=day))}
-                                    OutlinedButton(onClick={open(NutritionEditorRequest("water",day))},enabled=canWrite,modifier=Modifier.weight(1f),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,colors.outline)){Text("+ Добавить воду",fontSize=12.sp,color=colors.gold)}
+                                    OutlinedButton(onClick={open(NutritionEditorRequest("water",day))},enabled=canWrite,modifier=Modifier.weight(1f),shape=RoundedCornerShape(50),border=BorderStroke(1.dp,colors.outline)){Text("+ Добавить воду",fontSize=12.sp,color=colors.gold)}
                                 }
                             }
                             nutritionMeals.forEach{(key,title)->
@@ -487,11 +500,10 @@ private fun NuLoading(colors:EcoColors){
 @Composable
 private fun NuMetricTile(title:String,unit:String,value:Double?,goal:Double?,color:Color,colors:EcoColors,modifier:Modifier,onClick:()->Unit){
     EcoPanel(colors,modifier.clickable(onClick=onClick)){
-        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(title,color=colors.muted,fontSize=12.sp)
-            NuRing(value,goal,color,colors)
-            Text(nuFmt(value)+" / "+nuFmt(goal),fontWeight=FontWeight.Bold,color=colors.text,fontSize=14.sp,maxLines=1)
-            Text(unit,fontSize=11.sp,color=colors.muted)
+            NuRing(value,goal,color,colors,large=true)
+            Text(nuFmt(value)+" / "+nuFmt(goal)+" "+unit,fontWeight=FontWeight.Bold,color=colors.text,fontSize=12.sp,maxLines=1)
         }
     }
 }
@@ -513,12 +525,18 @@ internal fun NuRecordCard(record:JsonObject,colors:EcoColors,dark:Boolean,onClic
     }
 }
 @Composable
-private fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,enabled:Boolean,onEdit:()->Unit,onAction:(String)->Unit){
+internal fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,enabled:Boolean,onEdit:()->Unit,onAction:(String)->Unit){
     val payload=proposal.ecoObject("payload");val status=proposal.ecoText("status")
     val kind=payload.ecoText("kind")
     val title=when{kind=="goals"->"Дневные цели";kind=="water"->"Запись воды";payload.ecoBool("planned")->"Запланировать еду";payload.ecoText("planEntryId").isNotBlank()->"Подтвердить приём пищи";else->"Запись питания"}
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.panel2).border(1.dp,colors.outline,RoundedCornerShape(12.dp)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-        Text(title,fontWeight=FontWeight.Bold,color=colors.gold,fontSize=12.sp)
+    val frame=RoundedCornerShape(14.dp)
+    val bg=if(dark)Color(0xFF33232D) else Color.White
+    Column(Modifier.fillMaxWidth().clip(frame).background(bg).border(1.dp,colors.gold.copy(alpha=.55f),frame).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            Icon(Icons.Default.Restaurant,null,Modifier.size(17.dp),tint=colors.gold)
+            Text(title,fontWeight=FontWeight.Bold,color=colors.gold,fontSize=13.sp,modifier=Modifier.weight(1f))
+        }
+        Text(when(status){"PENDING"->"Ожидает подтверждения";"APPLIED"->"Применено";"UNDONE"->"Отменено";"REJECTED"->"Отклонено";else->status},fontSize=11.sp,color=colors.muted)
         if(kind=="goals")nutritionGoals.forEach{(key,label)->Text(label+": "+nuFmt(payload.nuNumber(key)),fontSize=12.sp,color=colors.text)}
         else if(kind=="water")Text(nuFmt(payload.nuNumber("waterMl"))+" мл · "+payload.ecoText("day"),color=colors.text,fontSize=13.sp)
         else{
@@ -527,14 +545,24 @@ private fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,ena
             Text(nuFmt(payload.nuNumber("calories"))+" ккал · Б "+nuFmt(payload.nuNumber("protein"))+" · Ж "+nuFmt(payload.nuNumber("fat"))+" · У "+nuFmt(payload.nuNumber("carbs")),color=colors.muted,fontSize=11.sp)
             payload.ecoItems("positions").forEach{position->Text(position.ecoText("name")+" · "+nuFmt(position.nuNumber("grams"))+" г",fontSize=11.sp,color=colors.muted)}
         }
-        if(status=="PENDING")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
-            IconButton(enabled=enabled,onClick=onEdit){Icon(Icons.Default.Edit,"Изменить",tint=colors.muted)}
-            NuButton("Применить",dark,enabled,Modifier.weight(1f)){onAction("apply")}
-            IconButton(enabled=enabled,onClick={onAction("reject")}){Icon(Icons.Default.Close,"Отклонить",tint=colors.muted)}
-        }else Row(verticalAlignment=Alignment.CenterVertically){
-            Text(when(status){"APPLIED"->"Применено";"UNDONE"->"Отменено";"REJECTED"->"Отклонено";else->status},color=colors.muted,fontSize=12.sp,modifier=Modifier.weight(1f))
-            if(status=="APPLIED")TextButton(enabled=enabled,onClick={onAction("undo")}){Text("Отменить",color=colors.gold)}
-        }
+        if(status=="PENDING"){
+            OutlinedButton(enabled=enabled,onClick=onEdit,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),
+                border=BorderStroke(1.dp,colors.gold.copy(alpha=.45f))){
+                Icon(Icons.Default.Edit,null,Modifier.size(15.dp),tint=colors.gold);Spacer(Modifier.width(5.dp));Text("Изменить",color=colors.gold,fontSize=12.sp)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                Button(onClick={onAction("apply")},enabled=enabled,modifier=Modifier.weight(1f),shape=RoundedCornerShape(50),
+                    colors=ButtonDefaults.buttonColors(containerColor=colors.gold,contentColor=if(dark)Color(0xFF472537) else Color.White),
+                    contentPadding=PaddingValues(horizontal=6.dp)){
+                    Icon(Icons.Default.Check,null,Modifier.size(15.dp));Spacer(Modifier.width(3.dp));Text("Применить",fontSize=11.sp)
+                }
+                OutlinedButton(onClick={onAction("reject")},enabled=enabled,modifier=Modifier.weight(1f),shape=RoundedCornerShape(50),
+                    border=BorderStroke(1.dp,colors.outline),contentPadding=PaddingValues(horizontal=5.dp)){
+                    Icon(Icons.Default.Close,null,Modifier.size(14.dp),tint=colors.muted);Spacer(Modifier.width(3.dp));Text("Отклонить",color=colors.text,fontSize=11.sp)
+                }
+            }
+        }else if(status=="APPLIED")OutlinedButton(enabled=enabled,onClick={onAction("undo")},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),
+            border=BorderStroke(1.dp,colors.outline)){Text("Отменить",color=colors.gold,fontSize=12.sp)}
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)

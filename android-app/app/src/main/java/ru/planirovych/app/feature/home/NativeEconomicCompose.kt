@@ -60,7 +60,7 @@ private val economicTabs = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean,offline:Boolean=false,
-    onQuickVoice:()->Unit={},voiceAwaiting:Boolean=false,notificationLoanId:String?=null,notificationRequestId:Int=0) {
+    onQuickVoice:()->Unit={},voiceAwaiting:Boolean=false,notificationLoanId:String?=null,notificationRequestId:Int=0,onOpenChat:()->Unit={}) {
     val colors = remember(dark) { ecoColors(dark) }
     val context = LocalContext.current
     val api = remember(context) { NetworkModule.api(context) }
@@ -274,6 +274,9 @@ internal fun EconomicComposePage(userId: String?, dark: Boolean, active: Boolean
                                 fontWeight=FontWeight.Bold,letterSpacing=1.3.sp,color=colors.goldSoft)
                             Spacer(Modifier.height(3.dp))
                             Text("Экономыч AI",fontSize=25.sp,fontWeight=FontWeight.Bold,color=colors.text)
+                        }
+                        IconButton(onClick=onOpenChat,modifier=Modifier.size(42.dp)){
+                            Icon(Icons.Default.Forum,"Экономыч AI",tint=colors.gold)
                         }
                         IconButton(onClick={refresh()},enabled=!loading,
                             modifier=Modifier.size(36.dp).clip(CircleShape).background(colors.panel)) {

@@ -18,9 +18,13 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun NativeEconomicPage(userId: String?, dark: Boolean, active: Boolean = true, offline:Boolean=false,
-    onQuickVoice:()->Unit={},voiceAwaiting:Boolean=false,notificationLoanId:String?=null,notificationRequestId:Int=0) {
-    EconomicComposePage(userId=userId, dark=dark, active=active,offline=offline,
-        onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId)
+    onQuickVoice:()->Unit={},voiceAwaiting:Boolean=false,notificationLoanId:String?=null,notificationRequestId:Int=0,vm:HomeViewModel?=null) {
+    var chatOpen by remember(userId){mutableStateOf(false)}
+    if(chatOpen&&vm!=null&&userId!=null){
+        if(active)NativeEconomicChatPage(userId,dark,offline,vm,onClose={chatOpen=false})
+    }else EconomicComposePage(userId=userId, dark=dark, active=active,offline=offline,
+        onQuickVoice=onQuickVoice,voiceAwaiting=voiceAwaiting,notificationLoanId=notificationLoanId,notificationRequestId=notificationRequestId,
+        onOpenChat={chatOpen=true})
 }
 
 @Composable

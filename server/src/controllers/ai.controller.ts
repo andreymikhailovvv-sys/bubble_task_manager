@@ -170,7 +170,7 @@ export const aiController = {
       const promptHistory = isQuickChat && serverQuickHistory.length > 0
         ? (simpleWorkspace ? serverQuickHistory : serverQuickHistory.slice(-20))
         : (isQuickChat ? history.filter((message: { monitoringTaskId?: string }) => !message.monitoringTaskId) : nutritionOnly ? nutritionMessages : history);
-      const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : nutritionOnly&&req.body?.clientSurface==='android' ? 'android' : undefined;
+      const clientSurface = req.body?.clientSurface === 'web' || req.body?.clientSurface === 'miniapp' ? req.body.clientSurface : req.body?.clientSurface==='android'&&!telegramContinuation&&telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site')) ? 'android' : undefined;
       // Persist uploads under the authenticated user and this message ID.
       // Model tools, not pre-model regex routes, decide read versus edit.
       const attachments: ChatAttachment[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];

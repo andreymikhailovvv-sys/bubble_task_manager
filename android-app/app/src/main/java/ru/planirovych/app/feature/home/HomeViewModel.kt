@@ -447,7 +447,7 @@ class HomeViewModel(private val repository: WorkspaceRepository, private val the
                             put("creditsSpentMilli",it)
                         }
                         listOf("webSearchUsed","webSources","webCitations",
-                            "generatedDocument","taskProposal","economicProposals","telegramSendDraft",
+                            "generatedDocument","taskProposal","economicProposals","nutritionProposals","telegramSendDraft",
                             "telegramReadDraft","mailSendDraft","telegramSuggestedReply","mailSuggestedReply","assistantSettingsProposalId").forEach{key->
                             response[key]?.let{put(key,it)}
                         }

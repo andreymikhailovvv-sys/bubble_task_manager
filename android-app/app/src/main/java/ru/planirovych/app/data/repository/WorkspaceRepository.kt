@@ -188,6 +188,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
             webSources=sources,
             taskProposal=item["taskProposal"] as? kotlinx.serialization.json.JsonObject,
             economicProposals=item["economicProposals"] as? kotlinx.serialization.json.JsonArray,
+            nutritionProposals=item["nutritionProposals"] as? kotlinx.serialization.json.JsonArray,
             generatedDocument=item["generatedDocument"] as? kotlinx.serialization.json.JsonObject,
             telegramSendDraft=item["telegramSendDraft"] as? kotlinx.serialization.json.JsonObject,
             telegramReadDraft=item["telegramReadDraft"] as? kotlinx.serialization.json.JsonObject,
@@ -294,7 +295,7 @@ class WorkspaceRepository(private val api: PlanirovychApi,private val context:Co
                 QUICK_AI_TITLE else thread.title)
             put("projectId",project.id)
             put("chatId",thread.id)
-            put("clientSurface","miniapp")
+            put("clientSurface",if(telegramRead==null)"android" else "miniapp")
             put("userTimeZone",java.time.ZoneId.systemDefault().id)
             if(telegramRead!=null)put("telegramRead",telegramRead)
             put("history",JsonArray(if(thread.id==QUICK_AI_THREAD_ID)

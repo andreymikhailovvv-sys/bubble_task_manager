@@ -209,7 +209,7 @@ test('native nutrition is a real Compose workspace with shared owner APIs and gu
  const home=read(root+'feature/home/HomeScreen.kt'),workspace=read(root+'feature/home/ModernWorkspace.kt');
  const page=read(root+'feature/home/NativeNutritionPage.kt'),editor=read(root+'feature/home/NativeNutritionEditor.kt'),calendar=read(root+'feature/home/NativeNutritionCalendar.kt'),data=read(root+'feature/home/NativeNutritionData.kt'),api=read(root+'core/network/PlanirovychApi.kt');
  const controller=read('../../server/src/controllers/ai.controller.ts'),assistant=read('../../server/src/services/ai-assistant.service.ts');
- assert.match(home,/pageCount=\{7\}/);assert.match(home,/Triple\("Рационыч",Icons\.Default\.Restaurant/);assert.match(home,/navKey\+"_nutrition_seen"/);
+ assert.match(home,/pageCount=\{7\}/);assert.match(home,/Triple\("Рационыч",Icons\.Default\.Restaurant/);assert.match(home,/getString\(navKey,"0,1,2,3"\)/);
  assert.match(workspace,/6 -> NativeNutritionPage/);assert.match(workspace,/workspaceRevision=state\.workspaceRevision/);
  assert.match(page,/EcoPanel\(colors/);assert.match(page,/dashboardCardShadow/);assert.match(page,/api\.nutritionDay/);assert.match(page,/api\.nutritionAsk/);assert.match(page,/api\.nutritionProposalAction/);
  assert.match(page,/ActivityResultContracts\.GetContent/);assert.match(editor,/ModalBottomSheet/);assert.match(editor,/api\.nutritionCatalog/);assert.match(editor,/Нельзя запланировать еду в прошлом/);
@@ -219,4 +219,27 @@ test('native nutrition is a real Compose workspace with shared owner APIs and gu
  assert.match(controller,/req\.body\?\.clientSurface!=='web'&&req\.body\?\.clientSurface!=='android'/);
  assert.match(controller,/nutritionRequested&&[\s\S]*?req\.body\?\.androidDevice!=null[\s\S]*?telegramChatRequestIsSameOrigin/);
  assert.match(assistant,/input\.clientSurface==='web'\|\|input\.clientSurface==='android'/);
+});
+
+test('native module polish reuses the Planner chat and keeps nutrition proposals in the general conversation',()=>{
+ const root='../../android-app/app/src/main/java/ru/planirovych/app/';
+ const home=read(root+'feature/home/HomeScreen.kt'),page=read(root+'feature/home/NativeNutritionPage.kt'),editor=read(root+'feature/home/NativeNutritionEditor.kt'),calendar=read(root+'feature/home/NativeNutritionCalendar.kt');
+ const chat=read(root+'feature/home/NativeModuleChat.kt'),bubble=read(root+'feature/home/NativeTaskAiChat.kt'),chip=read(root+'feature/home/NativeNutritionAiProposalCard.kt'),model=read(root+'data/model/GeneralAiModels.kt'),vm=read(root+'feature/home/HomeViewModel.kt'),repo=read(root+'data/repository/WorkspaceRepository.kt');
+ const controller=read('../../server/src/controllers/ai.controller.ts'),assistant=read('../../server/src/services/ai-assistant.service.ts'),tools=read('../../server/src/services/ai-chat-tools.service.ts');
+ assert.match(home,/getString\(navKey,"0,1,2,3"\)/);assert.match(home,/stored==listOf\(0,1,2,3,6\)/);assert.match(home,/visibleTabs\.size<=5/);assert.match(home,/label=tabLabel/);
+ assert.match(home,/Настройки → Нижняя панель → Добавить Рационыч → Готово/);
+ assert.match(editor,/Text\(label,color=colors.muted,fontSize=11.sp/);assert.doesNotMatch(editor,/label=\{Text\(label/);
+ assert.match(editor,/positions=positions\+nuPosition\(\);searchTarget=-2/);assert.match(editor,/searchTarget==-1&&query.trim\(\).length>=2/);
+ assert.match(editor,/searchTarget==index&&query.trim\(\).length>=2/);assert.match(editor,/Мои блюда[\s\S]*?Каталог продуктов/);
+ assert.doesNotMatch(editor,/AlertDialog\(onDismissRequest=\{searchTarget/);
+ assert.match(editor,/shape=RoundedCornerShape\(50\)/);assert.match(calendar,/if\(large\)94.dp/);assert.match(page,/NuRing\(value,goal,color,colors,large=true\)/);
+ assert.match(page,/TaskChatBubble\(message,c,context/);assert.match(page,/NativeModuleComposer/);assert.match(page,/uncheckedThumbColor=/);
+ assert.match(chat,/NativeAiComposerBar/);assert.match(chat,/TaskChatBubble\(message,c,context/);assert.match(chat,/api\.economicAsk/);
+ assert.match(bubble,/message\.nutritionProposals\?\.forEach/);assert.match(bubble,/NativeNutritionAiProposalCard/);assert.match(chip,/api\.nutritionProposalAction/);assert.match(chip,/expectedUpdatedAt/);
+ assert.match(model,/nutritionProposals=item\["nutritionProposals"\]/);assert.match(vm,/"economicProposals","nutritionProposals"/);
+ assert.match(repo,/put\("clientSurface",if\(telegramRead==null\)"android" else "miniapp"\)/);
+ assert.match(controller,/req\.body\?\.clientSurface==='android'&&!telegramContinuation&&telegramChatRequestIsSameOrigin/);
+ assert.match(assistant,/input\.clientSurface==='android'\|\|nutritionOnly/);
+ assert.match(tools,/if\(isNutritionTool\(name\)\)\{\s*if\(input\.device\?\.privateRead\)/);
+ assert.match(tools,/nutritionAutoApply=!input\.device\?\.privateRead/);
 });
