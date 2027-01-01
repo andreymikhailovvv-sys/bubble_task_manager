@@ -234,6 +234,18 @@ interface PlanirovychApi {
     // First-party finance endpoints. The native UI shares the server ledger,
     // authentication cookie jar, and validation with the website and Mini App.
     // Native nutrition uses the same authenticated account and server validation.
+    @GET("api/nutrition/entries/{id}") suspend fun nutritionEntry(@Path("id") id:String):JsonObject
+    @GET("api/nutrition/exclusions") suspend fun nutritionExclusions():JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/nutrition/exclusions") suspend fun nutritionRememberExclusion(@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @DELETE("api/nutrition/exclusions/{id}") suspend fun nutritionDeleteExclusion(@Path("id") id:String):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @POST("api/nutrition/check-exclusions") suspend fun nutritionCheckExclusions(@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @PUT("api/nutrition/entries/{id}/schedule") suspend fun nutritionSchedule(@Path("id") id:String,@Body body:JsonObject):JsonObject
+    @Headers("Sec-Fetch-Site: same-origin")
+    @PUT("api/nutrition/dishes/{id}") suspend fun nutritionUpdateDish(@Path("id") id:String,@Body body:JsonObject):JsonObject
     @GET("api/nutrition/day") suspend fun nutritionDay(@Query("day") day:String):JsonObject
     @GET("api/nutrition/calendar") suspend fun nutritionCalendar(@Query("start") start:String,@Query("end") end:String):JsonObject
     @GET("api/nutrition/catalog") suspend fun nutritionCatalog(@Query("q") query:String,@Query("offset") offset:Int=0,@Query("saved") saved:Int=1):JsonObject

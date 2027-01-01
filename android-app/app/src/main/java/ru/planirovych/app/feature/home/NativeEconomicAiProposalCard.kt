@@ -203,7 +203,7 @@ internal fun NativeEconomicAiProposalCard(
             onDismiss={objectEditor=null},onSubmit={payload->
                 scope.launch{
                     objectSaving=true
-                    try{api.economicUpdate(editor.resource,editor.record.ecoText("id"),payload);objectEditor=null}
+                    try{api.economicUpdate(editor.resource,editor.record.ecoText("id"),payload);objectEditor=null;onChanged()}
                     catch(cause:Exception){objectError=cause.localizedMessage?:"Не удалось сохранить"}
                     finally{objectSaving=false}
                 }
@@ -265,7 +265,7 @@ internal fun NativeEconomicAiProposalCard(
         busy=true;error=null
         scope.launch{
             try{
-                if(action=="approve"||action=="revise"){
+                if(action=="revise"||action=="approve"&&editOpen){
                     val edited=economicEditedPayload(draft,proposal)
                     proposal=vm.economicProposalEdit(id,buildJsonObject{
                         put("payload",edited)

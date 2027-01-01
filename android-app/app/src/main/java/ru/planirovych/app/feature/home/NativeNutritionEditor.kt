@@ -73,6 +73,18 @@ private fun NuTime(value:String,colors:EcoColors,enabled:Boolean=true,onChange:(
     }
 }
 
+@Composable
+internal fun NuDescription(label:String,value:String,colors:EcoColors,enabled:Boolean=true,onChange:(String)->Unit){
+    Column(Modifier.fillMaxWidth()){
+        Text(label,color=colors.muted,fontSize=11.sp)
+        Spacer(Modifier.height(5.dp))
+        OutlinedTextField(value=value,onValueChange={onChange(it.take(4000))},modifier=Modifier.fillMaxWidth(),
+            minLines=2,maxLines=5,enabled=enabled,shape=RoundedCornerShape(10.dp),
+            textStyle=androidx.compose.ui.text.TextStyle(fontSize=13.sp,color=colors.text),
+            colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=colors.field,unfocusedContainerColor=colors.field,
+                focusedBorderColor=colors.gold,unfocusedBorderColor=colors.outline,focusedTextColor=colors.text,unfocusedTextColor=colors.text))
+    }
+}
 private data class NuPosition(val values:Map<String,String>,val catalogId:JsonElement?=null,val base:JsonObject?=null){
     fun change(key:String,value:String):NuPosition{
         if(key=="grams"&&base!=null){
@@ -82,20 +94,20 @@ private data class NuPosition(val values:Map<String,String>,val catalogId:JsonEl
                 return copy(values=values+nutritionNutrients.associate{(k,_)->k to scaled.ecoText(k)}+("grams" to value))
             }
         }
-        return copy(values=values+(key to value),catalogId=if(key=="grams")catalogId else null,base=if(key=="grams")base else null)
+        return copy(values=values+(key to value),catalogId=if(key in listOf("grams","description"))catalogId else null,base=if(key in listOf("grams","description"))base else null)
     }
     fun payload():JsonObject=buildJsonObject{
         require(values["name"].orEmpty().isNotBlank()){"Укажите название позиции"}
         val grams=nuValue(values["grams"].orEmpty(),true)
         require((grams as JsonPrimitive).double>0){"Вес позиции должен быть больше нуля"}
-        put("name",values.getValue("name").trim());put("grams",grams)
+        put("name",values.getValue("name").trim());put("description",values["description"].orEmpty());put("grams",grams)
         nutritionNutrients.forEach{(key,_)->put(key,nuValue(values[key].orEmpty()))}
         catalogId?.let{put("catalogFdcId",it)}
     }
 }
 private fun nuPosition(row:JsonObject?=null,catalog:Boolean=false):NuPosition{
     val base=if(catalog&&row!=null)JsonObject(row+("grams" to JsonPrimitive(100))) else row
-    return NuPosition((listOf("name","grams")+nutritionNutrients.map{it.first}).associateWith{base.ecoText(it)},
+    return NuPosition((listOf("name","description","grams")+nutritionNutrients.map{it.first}).associateWith{base.ecoText(it)},
         if(catalog)row?.get("fdcId") else row?.get("catalogFdcId"),base?.takeIf{it.nuNumber("grams")?.let{g->g>0}==true})
 }
 
@@ -129,6 +141,25 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
     var search by remember(request){mutableStateOf<JsonObject?>(null)}
     var searchError by remember(request){mutableStateOf("")}
     var localError by remember(request){mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    var checking by remember(request){mutableStateOf(false)}
+    var warning by remember(request){mutableStateOf("")}
+    var queuedBody by remember(request){mutableStateOf<JsonObject?>(null)}
+    var queuedConfirm by remember(request){mutableStateOf(false)}
+    var due by remember(request){mutableStateOf(request.record?.let(::nuDue)==true)}
+    LaunchedEffect(request.record){while(request.record?.let(::nuPlanned)==true&&!due){delay(1000);due=request.record?.let(::nuDue)==true}}
+    fun checkAndProceed(body:JsonObject,confirm:Boolean=false){
+        if(checking||saving)return
+        checking=true;localError=""
+        scope.launch{
+            try{
+                val message=api.nutritionCheckExclusions(body).ecoText("message")
+                if(message.isNotBlank()){warning=message;queuedBody=body;queuedConfirm=confirm}
+                else if(confirm)onConfirm?.invoke() else onSubmit(body)
+            }catch(c:CancellationException){throw c}catch(c:Exception){localError=nuError(c)}
+            finally{checking=false}
+        }
+    }
     var templateOpen by remember(request){mutableStateOf(false)}
     var deleteConfirm by remember(request){mutableStateOf(false)}
     LaunchedEffect(query,searchTarget){
@@ -143,7 +174,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
     val savingNow by rememberUpdatedState(saving)
     val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true,
         confirmValueChange={it!=SheetValue.Hidden||!savingNow})
-    val title=when{isGoal->"Изменить цели";water->if(editing)"Изменить воду" else "Добавить воду";dishOnly->"Добавить блюдо";planned->"Запланировать еду";editing->"Изменить запись";else->"Добавить еду"}
+    val title=when{isGoal->"Изменить цели";water->if(editing)"Изменить воду" else "Добавить воду";dishOnly->if(request.dish!=null)"Изменить блюдо" else "Добавить блюдо";planned->"Запланировать еду";editing->"Изменить запись";else->"Добавить еду"}
     fun selectFood(row:JsonObject,catalog:Boolean){
         val portion=nuPosition(row,catalog)
         if(searchTarget>=0)positions=positions.mapIndexed{i,p->if(i==searchTarget)portion else p}
@@ -163,7 +194,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                     require(name.isNotBlank()){"Введите название блюда"}
                     val selectedDate=LocalDate.parse(date);val selectedTime=LocalTime.parse(time)
                     if(planned&&!lockedTime)require(selectedDate.atTime(selectedTime).atZone(zone).toInstant().isAfter(Instant.now())){"Нельзя запланировать еду в прошлом"}
-                    put("kind","food");put("day",date);put("mealTime",time);put("meal",meal);put("name",name.trim());put("planned",planned);put("remember",rememberFood)
+                    put("kind","food");put("day",date);put("mealTime",time);put("meal",meal);put("name",name.trim());put("description",whole.values["description"].orEmpty());put("planned",planned);put("remember",rememberFood)
                     if(positions.isNotEmpty()){
                         put("positions",JsonArray(positions.map{it.payload()}))
                     }else{
@@ -175,7 +206,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                 }
                 request.proposal?.let{put("expectedUpdatedAt",it.ecoText("updatedAt"))}
             }
-            onSubmit(body)
+            if(!isGoal&&!water)checkAndProceed(body) else onSubmit(body)
         }catch(c:Exception){localError=nuError(c)}
     }
     ModalBottomSheet(onDismissRequest={if(!saving)onDismiss()},sheetState=sheetState,containerColor=colors.panel,contentColor=colors.text,
@@ -206,6 +237,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                             val next=loadMoreNutritionProducts(api,expectedQuery,offset,search)
                             if(query==expectedQuery&&searchTarget==expectedTarget)search=next
                         })
+                    NuDescription("Описание / рецепт",whole.values["description"].orEmpty(),colors,!saving&&!checking){whole=whole.change("description",it)}
                     if(positions.isEmpty()){
                         NuField("Вес порции, г",whole.values["grams"].orEmpty(),colors,number=true,enabled=!saving){whole=whole.change("grams",it)}
                         nutritionNutrients.forEach{(key,label)->NuField(label,whole.values[key].orEmpty(),colors,number=true,enabled=!saving){whole=whole.change(key,it)}}
@@ -224,6 +256,7 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                                     val next=loadMoreNutritionProducts(api,expectedQuery,offset,search)
                                     if(query==expectedQuery&&searchTarget==expectedTarget)search=next
                                 })
+                            NuDescription("Описание позиции",pos.values["description"].orEmpty(),colors,!saving&&!checking){v->positions=positions.mapIndexed{i,p->if(i==index)p.change("description",v) else p}}
                             (listOf("grams" to "Вес, г")+nutritionNutrients).forEach{(key,label)->
                                 NuField(label,pos.values[key].orEmpty(),colors,number=true,enabled=!saving){v->positions=positions.mapIndexed{i,p->if(i==index)p.change(key,v) else p}}
                             }
@@ -239,17 +272,27 @@ internal fun NutritionEditorSheet(request:NutritionEditorRequest,goals:JsonObjec
                 if(localError.isNotBlank()||externalError.isNotBlank())Text(localError.ifBlank{externalError},color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             }
             HorizontalDivider(color=colors.outline)
-            if(onConfirm!=null)NuButton("Подтвердить приём пищи",dark,!saving,Modifier.fillMaxWidth(),onConfirm)
+            if(onConfirm!=null){
+                NuButton("Подтвердить приём",dark,due&&!saving&&!checking,Modifier.fillMaxWidth()){
+                    request.record?.let{checkAndProceed(it,true)}
+                }
+                if(!due)Text("Время приёма ещё не наступило",fontSize=11.sp,color=colors.muted)
+            }
             Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 if(onDelete!=null)IconButton(enabled=!saving,onClick={deleteConfirm=true}){Icon(Icons.Default.Delete,"Удалить",tint=MaterialTheme.colorScheme.error)}
                 TextButton(enabled=!saving,onClick=onDismiss){Text("Отмена",color=colors.muted)}
-                NuButton(if(saving)"Сохраняем…" else "Сохранить",dark,!saving,Modifier.weight(1f),::submit)
+                NuButton(if(saving||checking)"Сохраняем…" else "Сохранить",dark,!saving&&!checking,Modifier.weight(1f),::submit)
             }
         }
     }
     if(templateOpen)NuGoalTemplateDialog(colors,dark,onDismiss={templateOpen=false},onApply={result->
         result.forEach{(key,value)->fields[key]=value.toString()};templateOpen=false
     })
+    if(warning.isNotBlank())AlertDialog(onDismissRequest={warning="";queuedBody=null;queuedConfirm=false},title={Text("Проверьте состав")},text={Text(warning)},
+        confirmButton={TextButton(onClick={
+            val body=queuedBody;val confirm=queuedConfirm;warning="";queuedBody=null;queuedConfirm=false
+            if(confirm)onConfirm?.invoke() else body?.let(onSubmit)
+        }){Text("Продолжить")}},dismissButton={TextButton(onClick={warning="";queuedBody=null;queuedConfirm=false}){Text("Отмена")}})
     if(deleteConfirm&&onDelete!=null)AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("Удалить запись?")},text={Text("Это действие нельзя отменить.")},
         confirmButton={TextButton(onClick={deleteConfirm=false;onDelete()}){Text("Удалить")}},dismissButton={TextButton(onClick={deleteConfirm=false}){Text("Отмена")}})
 

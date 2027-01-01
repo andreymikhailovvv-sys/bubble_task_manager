@@ -55,6 +55,7 @@ internal fun nuValue(raw:String,required:Boolean=false):JsonElement{
 internal fun nuScaled(row:JsonObject,grams:Double,base:Double):JsonObject=buildJsonObject{
     require(base>0&&grams>0)
     put("name",row.ecoText("name"));put("grams",grams)
+    row["description"]?.let{put("description",it)}
     nutritionNutrients.forEach{(key,_)->put(key,row.nuNumber(key)?.let{JsonPrimitive(round(it*grams/base*10)/10)}?:JsonNull)}
     row["fdcId"]?.let{put("catalogFdcId",it)}
     row["catalogFdcId"]?.let{put("catalogFdcId",it)}
