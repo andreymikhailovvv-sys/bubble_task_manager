@@ -7,6 +7,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -357,7 +358,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                     draft.isNotBlank()||photo!=null,chatBusy,onAttach={photoPicker.launch("image/*")},onVoice=speechInput,onSend=::send)
             }){
                 if(chatMessages.isEmpty())item{Text("Расскажите, что съели, прикрепите фото или попросите запланировать питание.",color=c.secondary,fontSize=13.sp)}
-                items(chatMessages){raw->
+                itemsIndexed(chatMessages,key={index,raw->raw.ecoText("id").ifBlank{"nutrition-history-"+index}}){_,raw->
                     val message=generalAiMessage(moduleHistoryWithAttachments(raw))
                     TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,
                         nutritionOwner=userId,nutritionTimeZone=timeZone,nutritionActionsEnabled=canWrite,

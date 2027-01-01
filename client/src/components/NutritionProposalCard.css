@@ -16,7 +16,7 @@
 .nutrition-proposal-actions button,.nutrition-proposal-editor>button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--np-border);background:var(--np-button);min-height:32px;border-radius:9px;padding:5px 8px;font-size:11px;font-weight:700}
 .nutrition-proposal button.nutrition-proposal-accept{background:var(--np-accept);border-color:transparent;color:#fff}
 .nutrition-proposal-editor label{display:grid;gap:3px;min-width:0;font-size:11px}
-.nutrition-proposal-editor input,.nutrition-proposal-editor select{min-width:0;width:100%;border:1px solid var(--np-border);border-radius:8px;background:var(--np-button);color:var(--np-text);padding:6px;font:inherit}
+.nutrition-proposal-editor input,.nutrition-proposal-editor select,.nutrition-proposal-editor textarea{min-width:0;width:100%;border:1px solid var(--np-border);border-radius:8px;background:var(--np-button);color:var(--np-text);padding:6px;font:inherit}
 .nutrition-proposal-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .nutrition-proposal-error{display:block;color:var(--np-text);margin-top:6px;font-weight:650}
 @media(prefers-reduced-motion:reduce){.nutrition-proposal-head>svg{transition:none}}
@@ -38,3 +38,5 @@ body[data-theme="dark"] .nutrition-proposal .nutrition-proposal-actions .tp-acti
 body[data-theme="dark"] .nutrition-proposal .nutrition-proposal-actions .tp-action-delete{color:#ff9eae;border-color:#8f515e}
 .nutrition-proposal .nutrition-autoapply{display:flex;align-items:flex-start;gap:7px;margin-top:10px;color:var(--np-muted);font-size:11px;cursor:pointer}
 .nutrition-autoapply input{margin:1px 0 0;width:14px;height:14px;flex:none;accent-color:var(--np-accept)}
+
+.nutrition-proposal-description{white-space:pre-wrap;overflow-wrap:anywhere}.nutrition-proposal-editor textarea{resize:vertical}

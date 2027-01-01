@@ -32,11 +32,14 @@ internal fun NativeNutritionAiProposalCard(initial:JsonObject,c:TaskChatColors,o
     var problem by remember(owner,id){mutableStateOf("")}
     var editor by remember(owner,id){mutableStateOf<NutritionEditorRequest?>(null)}
     var warning by remember(owner,id){mutableStateOf("")}
-    LaunchedEffect(owner,id){
+    LaunchedEffect(owner,id,initial.ecoText("updatedAt")){
+        if(busy||editor!=null)return@LaunchedEffect
         ready=false
         try{
             check(api.me().user.id==owner){"Аккаунт изменился"}
-            proposal=api.nutritionProposal(id);ready=true;problem=""
+            val latest=api.nutritionProposal(id)
+            if(!busy&&editor==null)proposal=latest
+            ready=true;problem=""
         }catch(e:CancellationException){throw e}catch(e:Exception){problem=nuError(e)}
     }
     fun changed(){
@@ -111,6 +114,6 @@ internal fun NativeNutritionAiProposalCard(initial:JsonObject,c:TaskChatColors,o
                         finally{busy=false}
                     }
                 }
-            },onDelete=request.record?.let{{recordAction(false)}},onConfirm=request.record?.takeIf(::nuPlanned)?.let{{recordAction(true)}})
+            },onDelete=request.record?.let{_->{recordAction(false)}},onConfirm=request.record?.takeIf(::nuPlanned)?.let{_->{recordAction(true)}})
     }
 }

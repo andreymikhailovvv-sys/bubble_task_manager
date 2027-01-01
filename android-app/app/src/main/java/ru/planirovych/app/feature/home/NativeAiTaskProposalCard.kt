@@ -309,6 +309,10 @@ internal fun NativeAiTaskProposalCard(
                                     else null)?:item.pText("title")?:"Изменение"),modifier=if(link)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openTarget(targetKind!!,targetId!!)}.padding(5.dp) else Modifier,color=ink,
                                     fontSize=13.sp,lineHeight=18.sp,
                                     fontWeight=FontWeight.Bold)
+                                if(link&&status in setOf("PENDING","APPLIED"))TextButton(onClick={openTarget(targetKind!!,targetId!!)},enabled=!working){
+                                    Text("Открыть",color=ink,fontSize=12.sp)
+                                    Icon(Icons.Default.ChevronRight,null,Modifier.size(16.dp),tint=ink)
+                                }
                                 item.pText("parentTitle")?.let{
                                     Text("В задаче «"+proposalPreviewText(it)+"»",color=muted,fontSize=11.sp)
                                 }

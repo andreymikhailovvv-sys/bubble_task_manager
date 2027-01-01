@@ -87,7 +87,7 @@ internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:Js
     val latestMove by rememberUpdatedState(onMove)
     val latestCanMove by rememberUpdatedState(canMove)
     fun targetAt(point:Offset):String?=targets.entries.firstOrNull{(_,rect)->
-        if(mode=="week")point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top else rect.contains(point)
+        if(mode=="week")rect.width>0f&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<=rect.bottom else rect.contains(point)
     }?.key
     fun finish(record:JsonObject,point:Offset){
         val target=targetAt(point);dragId=null

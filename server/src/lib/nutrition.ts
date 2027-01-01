@@ -23,7 +23,7 @@ export function parseNutritionGoals(body: Record<string,unknown>) {
   return {calories:read('calories'),protein:read('protein'),fat:read('fat'),carbs:read('carbs'),waterMl:read('waterMl')};
 }
 export const nutrientKeys=['calories','protein','fat','carbs'] as const;
-export type NutritionPosition={name:string;description?:string;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
+export type NutritionPosition={name:string;description?:string|null;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
 export const roundNutrition=(n:number)=>Math.round(n*1000)/1000;
 export const nutritionNameKey=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
 export function nutritionDescription(value:unknown):string|null{
@@ -121,7 +121,7 @@ export function nutritionExclusionMatches(food:{name?:unknown;description?:unkno
  const positions=Array.isArray(food.positions)?food.positions:[];
  const texts=[food.name,food.description,...positions.flatMap(p=>p&&typeof p==='object'?[p.name,p.description]:[])].filter((v):v is string=>typeof v==='string');
  const tokens=(value:string)=>nutritionNameKey(value).match(/[\p{L}\p{N}]+/gu)??[];
- const stem=(word:string)=>word.length>=5?word.replace(/(?:ами|ями|ого|ему|ому|ов|ев|ам|ям|ах|ях|ой|ей|ом|ем|ы|и|а|я|у|ю|е|о)$/u,''):word;
+ const stem=(word:string)=>word.length>=4?word.replace(/(?:ами|ями|ого|ему|ому|ов|ев|ам|ям|ах|ях|ой|ей|ом|ем|ы|и|а|я|у|ю|е|о)$/u,''):word;
  const haystacks=texts.map(text=>tokens(text).map(stem));
  return exclusions.filter(exclusion=>{
   const needle=tokens(exclusion.name).map(stem);
