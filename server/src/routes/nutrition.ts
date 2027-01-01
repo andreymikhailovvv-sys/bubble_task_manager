@@ -118,6 +118,17 @@ nutritionRouter.post('/dishes',asyncHandler(async(req,res)=>{
   await prisma.nutritionDish.upsert({where:{userId_nameKey:{userId,nameKey}},create:{userId,nameKey,...dish},update:dish});
   publishWorkspaceChange(userId);res.status(201).json({ok:true});
 }));
+nutritionRouter.put('/dishes/:id',asyncHandler(async(req,res)=>{
+ const userId=req.user!.id;
+ let parsed;
+ try{parsed=await parseFoodBody({...req.body,kind:'food'});if(!parsed.data.grams)throw new Error('Укажите вес порции');}catch(e){res.status(400).json({error:(e as Error).message});return;}
+ const data=parsed.data,name=data.name!,nameKey=nutritionNameKey(name);
+ try{
+ const result=await prisma.nutritionDish.updateMany({where:{id:req.params.id,userId},data:{name,nameKey,description:data.description,grams:data.grams!,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:data.positions}});
+ if(!result.count){res.status(404).json({error:'Блюдо не найдено'});return;}
+ }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){res.status(409).json({error:'Блюдо с таким названием уже существует'});return;}throw e;}
+ publishWorkspaceChange(userId);res.json({ok:true});
+}));
 nutritionRouter.delete('/dishes/:id',asyncHandler(async(req,res)=>{
   const userId=req.user!.id;
   const deleted=await prisma.nutritionDish.deleteMany({where:{id:req.params.id,userId}});

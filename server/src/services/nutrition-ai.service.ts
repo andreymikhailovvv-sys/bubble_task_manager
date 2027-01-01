@@ -46,7 +46,7 @@ export async function readNutritionProgress(userId:string,day:unknown){
   const goal=goals[key],consumed=roundNutrition(total[key]),unknown=key==='waterMl'?0:missing[key];
   return [key,{goal,consumed,missingEntries:unknown,percent:goal===null?null:roundNutrition(consumed/goal*100),remaining:goal===null?null:roundNutrition(Math.max(0,goal-consumed)),excess:goal===null?null:roundNutrition(Math.max(0,consumed-goal))}];
  })) as Record<keyof GoalValues,{goal:number|null;consumed:number;missingEntries:number;percent:number|null;remaining:number|null;excess:number|null}>;
- return {day,goals,total:Object.fromEntries(goalKeys.map(k=>[k,roundNutrition(total[k])])),missing,progress,foodEntries:entries.filter(e=>e.kind==='food').length,waterEntries:entries.filter(e=>e.kind==='water').length,units:{calories:'kcal',protein:'g',fat:'g',carbs:'g',waterMl:'ml'},note:'Только сохранённые записи; при missingEntries > 0 итог учитывает лишь известные значения, остаток приблизительный.'};
+ return {day,goals,total:Object.fromEntries(goalKeys.map(k=>[k,roundNutrition(total[k])])),missing,progress,entries:entries.filter(e=>e.kind==='food').slice(0,50),foodEntries:entries.filter(e=>e.kind==='food').length,waterEntries:entries.filter(e=>e.kind==='water').length,units:{calories:'kcal',protein:'g',fat:'g',carbs:'g',waterMl:'ml'},note:'Только сохранённые записи; при missingEntries > 0 итог учитывает лишь известные значения, остаток приблизительный.'};
 }
 export function prepareNutritionWater(raw:unknown):NutritionPayload[]{
  if(typeof raw!=='string'||raw.length>3000)throw new Error('Некорректные данные воды');

@@ -733,7 +733,7 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
             const message=e instanceof Error?e.message:'Некорректные данные';
             // No food payload, credentials, or raw database query in logs.
             const reason=/^(Возможное совпадение|Некорректн|Укажите|Проверьте|Не более|От 1 до 10|Продукт не найден|Сохранённое блюдо не найдено|Вес эталонной)/.test(message)?message.slice(0,180):'Ошибка обработки данных питания';
-            console.warn('[Nutrition AI] tool failed',{requestId,tool:name,round,reason});
+            console.warn('[Nutrition AI] tool failed',{requestId,tool:name,round,reason:reason.startsWith('Возможное совпадение')?'NUTRITION_EXCLUSION_MATCH':reason});
             return {ok:false,code:'INVALID_NUTRITION_DATA',message:reason,retry:'Исправь аргументы по сообщению об ошибке и повтори неуспешный вызов. Не повторяй уже подготовленные записи.'};
           }
         }
