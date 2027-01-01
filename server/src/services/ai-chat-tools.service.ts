@@ -38,6 +38,7 @@ import { TELEGRAM_REQUEST_READ_TOOL, prepareTelegramAiReadRequest, type Telegram
 import { TELEGRAM_PREPARE_SEND_TOOL, prepareTelegramInlineSendDraft, type TelegramInlineSendDraft } from './telegram-inline-send-draft.service.js';
 import { SEARCH_MAIL_TOOL, PREPARE_MAIL_TOOL, searchOwnerMailbox, prepareOwnerMailSend, type MailSendDraft } from './ai-mail-tools.service.js';
 import { searchNutritionCatalog } from './nutrition-catalog.service.js';
+import {readNutritionExclusions,rememberNutritionExclusion,nutritionWarnings,nutritionWarningText} from './nutrition-exclusions.service.js';
 import { NUTRITION_AI_TOOLS, isNutritionTool, searchNutritionDishes, prepareNutritionFood, prepareNutritionPlan, saveNutritionProposals, readNutritionGoals, prepareNutritionGoals, readNutritionProgress, prepareNutritionWater, type NutritionChangePayload } from './nutrition-ai.service.js';
 import { FINANCE_TOOL, FINANCE_LOOKUP_TOOL } from './economic-assistant.service.js';
 import { readPlannerEconomicOverview } from './planner-economic-overview.service.js';
@@ -703,6 +704,8 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
           const args=value as Record<string,unknown>;
           toolOperations.push(name);
           try{
+            if(name==='read_nutrition_exclusions')return {ok:true,exclusions:await readNutritionExclusions(input.userId)};
+            if(name==='remember_nutrition_exclusion')return {ok:true,exclusion:await rememberNutritionExclusion(input.userId,args)};
             if(name==='find_nutrition_catalog_batch'){
               emitProgress('analyzing_retrieved_context');
               const queries=args.queries;
@@ -721,14 +724,15 @@ export async function askAiChatWithTools(input: { nutritionEnabled?:boolean; nut
             }
             const batch=name==='propose_nutrition_water'?prepareNutritionWater(args.entries_json):await (name==='propose_nutrition_plan'?prepareNutritionPlan:prepareNutritionFood)(input.userId,args.entries_json,{day:input.nutritionDay??aiHabitDateKey(dateResolutionNow,input.userTimeZone),now:dateResolutionNow});
             if(preparedNutrition.length+batch.length>10)return {ok:false,code:'TOO_MANY_ENTRIES'};
+            const warnings=(await Promise.all(batch.filter(p=>p.kind==='food').map(p=>nutritionWarnings(input.userId,p)))).flat();
             preparedNutrition.push(...batch);
             nutritionProposalFailed=false;
-            return {ok:true,status:'prepared',count:batch.length,entries:batch,message:name==='propose_nutrition_plan'?'Планы подготовлены, требуется подтверждение. Это не запись съеденной еды.':'Предложения подготовлены, требуется подтверждение.'};
+            return {ok:true,status:'prepared',count:batch.length,entries:batch,warnings:warnings.length?nutritionWarningText(warnings):null,message:name==='propose_nutrition_plan'?'Планы подготовлены, требуется подтверждение. Это не запись съеденной еды.':'Предложения подготовлены, требуется подтверждение.'};
           }catch(e){
             if(name.startsWith('propose_nutrition_'))nutritionProposalFailed=true;
             const message=e instanceof Error?e.message:'Некорректные данные';
             // No food payload, credentials, or raw database query in logs.
-            const reason=/^(Некорректн|Укажите|Проверьте|Не более|От 1 до 10|Продукт не найден|Сохранённое блюдо не найдено|Вес эталонной)/.test(message)?message.slice(0,180):'Ошибка обработки данных питания';
+            const reason=/^(Возможное совпадение|Некорректн|Укажите|Проверьте|Не более|От 1 до 10|Продукт не найден|Сохранённое блюдо не найдено|Вес эталонной)/.test(message)?message.slice(0,180):'Ошибка обработки данных питания';
             console.warn('[Nutrition AI] tool failed',{requestId,tool:name,round,reason});
             return {ok:false,code:'INVALID_NUTRITION_DATA',message:reason,retry:'Исправь аргументы по сообщению об ошибке и повтори неуспешный вызов. Не повторяй уже подготовленные записи.'};
           }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals,nutritionPlannedAt} from '../src/lib/nutrition.js';
+import {isNutritionDay,parseNutritionEntry,parseNutritionGoals,summarizeNutrition,sumNutritionPositions,nutritionNameKey,scaleNutritionPortion,nutritionRememberedPositions,nutritionCalendarTotals,nutritionPlannedAt,nutritionExclusionMatches} from '../src/lib/nutrition.js';
 test('valid calendar dates, including leap day',()=>{
   assert.equal(isNutritionDay('2028-02-29'),true);assert.equal(isNutritionDay('2026-02-29'),false);assert.equal(isNutritionDay('2026-12-32'),false);
 });
@@ -92,4 +92,14 @@ test('planned meals validate account time zone and never enter actual nutrition 
  const planned={...meal,plannedAt:new Date('2026-12-30T17:00:00Z')};
  assert.equal(summarizeNutrition([planned,meal]).total.calories,250);
  assert.deepEqual(nutritionCalendarTotals([planned,meal]),{'2026-12-30':{calories:250,waterMl:0}});
+});
+
+test('descriptions survive portions and exclusion warnings match names and ingredients',()=>{
+ const meal=parseNutritionEntry({day:'2027-01-01',kind:'food',meal:'lunch',name:'Суп',description:'Рецепт',positions:[{name:'Молоко',description:'Добавить при подаче',grams:100}]});
+ assert.equal(meal.description,'Рецепт');assert.equal(meal.positions[0].description,'Добавить при подаче');
+ assert.equal(nutritionRememberedPositions(meal)[0].description,'Добавить при подаче');
+ assert.equal(nutritionExclusionMatches(meal,[{name:'молоко',reason:'allergy'}]).length,1);
+ assert.equal(nutritionExclusionMatches({name:'Рис с молоком'},[{name:'молоко',reason:'allergy'}]).length,1);
+ assert.equal(nutritionExclusionMatches({name:'Морис'},[{name:'рис',reason:'preference'}]).length,0);
+ assert.throws(()=>parseNutritionEntry({...meal,description:'x'.repeat(4001)}));
 });
