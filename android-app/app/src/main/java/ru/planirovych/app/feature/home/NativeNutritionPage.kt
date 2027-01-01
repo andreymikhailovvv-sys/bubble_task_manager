@@ -228,6 +228,21 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         val d=runCatching{LocalDate.parse(payload.ecoText("day"))}.getOrDefault(day)
         open(NutritionEditorRequest(type=when(payload.ecoText("kind")){"goals"->"goals";"water"->"water";else->"food"},day=d,proposal=proposal))
     }
+    fun moveRecord(record:JsonObject,target:LocalDate,time:String?){
+        if(!canWrite||saving)return
+        saving=true;error=""
+        scope.launch{
+            try{
+                check(api.me().user.id==userId){"Аккаунт изменился"}
+                api.nutritionSchedule(record.ecoText("id"),buildJsonObject{
+                    put("day",target.toString());put("mealTime",time?.let(::JsonPrimitive)?:JsonNull)
+                    put("expectedUpdatedAt",record.ecoText("updatedAt"))
+                })
+                refresh()
+            }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c);refresh()}
+            finally{saving=false}
+        }
+    }
     fun openRecord(record:JsonObject){
         open(NutritionEditorRequest(type=if(record.ecoText("kind")=="water")"water" else "food",
             day=runCatching{LocalDate.parse(record.ecoText("day"))}.getOrDefault(day),record=record))
@@ -391,7 +406,8 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                     }
                     if(section=="calendar"){
                         if(displayedCalendar!=null)item{NuCalendarGrid(anchor,mode,today,displayedCalendar,colors,dark,
-                            onDay={anchor=it;mode="day"},onOpen=::openRecord,onAdd={d,t,p->open(NutritionEditorRequest(day=d,time=t,planned=p))})}
+                            onDay={anchor=it;mode="day"},onOpen=::openRecord,onAdd={d,t,p->open(NutritionEditorRequest(day=d,time=t,planned=p))},
+                            zone=zone,canMove=canWrite&&!saving,onMove=::moveRecord)}
                         else if(calendarLoading)item{NuLoading(colors)}
                     }else if(displayed==null){
                         if(loading)item{NuLoading(colors)}

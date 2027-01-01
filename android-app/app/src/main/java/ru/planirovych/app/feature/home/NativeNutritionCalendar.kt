@@ -1,6 +1,15 @@
 package ru.planirovych.app.feature.home
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +77,54 @@ private fun NuAddMenu(day:LocalDate,time:String?,today:LocalDate,colors:EcoColor
 }
 @Composable
 internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:JsonObject,colors:EcoColors,dark:Boolean,
-    onDay:(LocalDate)->Unit,onOpen:(JsonObject)->Unit,onAdd:(LocalDate,String?,Boolean)->Unit){
+    onDay:(LocalDate)->Unit,onOpen:(JsonObject)->Unit,onAdd:(LocalDate,String?,Boolean)->Unit,
+    zone:ZoneId=ZoneId.systemDefault(),canMove:Boolean=true,onMove:(JsonObject,LocalDate,String?)->Unit={_,_,_->}){
+    var now by remember(zone){mutableStateOf(LocalDateTime.now(zone))}
+    LaunchedEffect(zone){while(true){now=LocalDateTime.now(zone);delay(15_000)}}
+    val targets=remember(anchor,mode){mutableStateMapOf<String,Rect>()}
+    var dragId by remember(anchor,mode){mutableStateOf<String?>(null)}
+    var dragPoint by remember(anchor,mode){mutableStateOf(Offset.Zero)}
+    val latestMove by rememberUpdatedState(onMove)
+    val latestCanMove by rememberUpdatedState(canMove)
+    fun targetAt(point:Offset):String?=targets.entries.firstOrNull{(_,rect)->
+        if(mode=="week")point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top else rect.contains(point)
+    }?.key
+    fun finish(record:JsonObject,point:Offset){
+        val target=targetAt(point);dragId=null
+        if(!latestCanMove||target==null)return
+        val oldDay=record.ecoText("day")
+        val oldTime=record.ecoText("mealTime").ifBlank{null}
+        if(mode=="week"){
+            if(target!=oldDay)latestMove(record,LocalDate.parse(target),oldTime)
+        }else if(mode=="day"){
+            val bounds=targets[target]?:return
+            val fraction=((point.y-bounds.top)/bounds.height.coerceAtLeast(1f)).coerceIn(0f,.999f)
+            val minute=(fraction*4).toInt()*15
+            val time=target.padStart(2,'0')+":"+minute.toString().padStart(2,'0')
+            if(time!=oldTime)latestMove(record,anchor,time)
+        }
+    }
+    @Composable fun DragChip(record:JsonObject){
+        val id=record.ecoText("id")
+        key(id){
+            var coordinates by remember{mutableStateOf<LayoutCoordinates?>(null)}
+            val currentFinish by rememberUpdatedState<(JsonObject,Offset)->Unit>(::finish)
+            val currentRecord by rememberUpdatedState(record)
+            val gesture=if(canMove)Modifier.onGloballyPositioned{coordinates=it}.pointerInput(id,anchor,mode){
+                var point=Offset.Zero
+                detectDragGesturesAfterLongPress(
+                    onDragStart={local->
+                        point=coordinates?.takeIf{it.isAttached}?.localToRoot(local)?:Offset.Zero
+                        dragPoint=point;dragId=id
+                    },
+                    onDrag={change,amount->change.consume();point+=amount;dragPoint=point},
+                    onDragCancel={dragId=null},
+                    onDragEnd={currentFinish(currentRecord,point)}
+                )
+            } else Modifier
+            NuCalendarChip(record,colors,now,gesture.alpha(if(dragId==id).45f else 1f)){if(dragId==null)onOpen(record)}
+        }
+    }
     val days=nuRange(anchor,mode)
     val entries=remember(data){data.ecoItems("entries").groupBy{it.ecoText("day")}}
     val totals=data.ecoObject("totals");val goals=data.ecoObject("goals")
@@ -98,9 +154,9 @@ internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:Js
                             Rings(d)
                             records.take(3).forEach{record->
                                 Box(Modifier.fillMaxWidth().height(17.dp).clip(RoundedCornerShape(4.dp))
-                                    .background(nuCalendarRecordBrush(record,colors))
-                                    .border(.7.dp,nuCalendarRecordBorder(record,colors),RoundedCornerShape(4.dp)).padding(horizontal=2.dp),contentAlignment=Alignment.CenterStart){
-                                    Text(record.ecoText("name"),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=8.sp,lineHeight=10.sp,color=colors.text,fontWeight=if(nuPlanned(record))FontWeight.Normal else FontWeight.Medium)
+                                    .background(nuCalendarRecordBrush(record,colors,now))
+                                    .border(.7.dp,nuCalendarRecordBorder(record,colors,now),RoundedCornerShape(4.dp)).padding(horizontal=2.dp),contentAlignment=Alignment.CenterStart){
+                                    Text(record.ecoText("name"),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=8.sp,lineHeight=10.sp,color=if(nuCalendarPast(record,now))colors.muted else colors.text,fontWeight=if(nuPlanned(record)||nuCalendarPast(record,now))FontWeight.Normal else FontWeight.Medium)
                                 }
                             }
                             if(records.size>3)Text("Ещё "+(records.size-3),fontSize=8.sp,color=colors.muted,maxLines=1)
@@ -112,14 +168,14 @@ internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:Js
     }else if(mode=="week"){
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
             days.forEach{d->
-                Column(Modifier.width(124.dp).clip(RoundedCornerShape(13.dp)).background(colors.panel)
-                    .border(1.dp,if(d==today)colors.gold else colors.outline,RoundedCornerShape(13.dp)).padding(6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Column(Modifier.width(124.dp).onGloballyPositioned{targets[d.toString()]=it.boundsInRoot()}.clip(RoundedCornerShape(13.dp)).background(colors.panel)
+                    .border(1.dp,if(dragId!=null&&targetAt(dragPoint)==d.toString())colors.gold else if(d==today)colors.gold else colors.outline,RoundedCornerShape(13.dp)).padding(6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(nuDayLabel(d),fontSize=11.sp,fontWeight=FontWeight.Bold,color=colors.text,modifier=Modifier.weight(1f).clickable{onDay(d)})
                         NuAddMenu(d,null,today,colors,onAdd)
                     }
                     Rings(d)
-                    entries[d.toString()].orEmpty().forEach{record->NuCalendarChip(record,colors){onOpen(record)}}
+                    entries[d.toString()].orEmpty().forEach{record->DragChip(record)}
                     if(entries[d.toString()].isNullOrEmpty())Text("Нет записей",fontSize=10.sp,color=colors.muted)
                 }
             }
@@ -128,17 +184,18 @@ internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:Js
         val d=anchor;val records=entries[d.toString()].orEmpty()
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(nuDayLabel(d),modifier=Modifier.weight(1f),color=colors.text,fontWeight=FontWeight.Bold);Rings(d);NuAddMenu(d,null,today,colors,onAdd)}
         val untimed=records.filter{it.ecoText("mealTime").isBlank()}
-        if(untimed.isNotEmpty()){Text("Без времени",fontSize=11.sp,color=colors.muted);untimed.forEach{NuCalendarChip(it,colors){onOpen(it)}}}
+        if(untimed.isNotEmpty()){Text("Без времени",fontSize=11.sp,color=colors.muted);untimed.forEach{DragChip(it)}}
         // Same readable vertical time-axis pattern as Planner's native day.
         val hours=(0..23).filter{hour->hour in 6..22||records.any{it.ecoText("mealTime").take(2).toIntOrNull()==hour}}
         Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
             hours.forEach{hour->
                 val time=hour.toString().padStart(2,'0')+":00"
-                Row(Modifier.fillMaxWidth().heightIn(min=37.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                Row(Modifier.fillMaxWidth().heightIn(min=37.dp).onGloballyPositioned{targets[hour.toString()]=it.boundsInRoot()}
+                    .background(if(dragId!=null&&targetAt(dragPoint)==hour.toString())colors.gold.copy(alpha=.12f) else Color.Transparent,RoundedCornerShape(8.dp)),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     Text(time,Modifier.width(43.dp).padding(top=8.dp),fontSize=11.sp,color=colors.muted)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         HorizontalDivider(color=colors.outline)
-                        records.filter{it.ecoText("mealTime").take(2).toIntOrNull()==hour}.forEach{record->NuCalendarChip(record,colors){onOpen(record)}}
+                        records.filter{it.ecoText("mealTime").take(2).toIntOrNull()==hour}.forEach{record->DragChip(record)}
                     }
                     NuAddMenu(d,time,today,colors,onAdd)
                 }
@@ -148,28 +205,30 @@ internal fun NuCalendarGrid(anchor:LocalDate,mode:String,today:LocalDate,data:Js
 }
 // Opaque surfaces are deliberately brighter than the calendar in dark mode,
  // with a solid rose outline in light mode. Planned meals retain gray contours.
-private fun nuCalendarRecordBrush(record:JsonObject,colors:EcoColors):Brush{
+private fun nuCalendarRecordBrush(record:JsonObject,colors:EcoColors,now:LocalDateTime):Brush{
     val dark=colors.text.red>.5f
     return Brush.verticalGradient(when{
+        nuCalendarPast(record,now)->if(dark)listOf(Color(0xFF353539),Color(0xFF2C2C30)) else listOf(Color(0xFFF0EFF1),Color(0xFFE6E4E7))
         nuPlanned(record)->if(dark)listOf(Color(0xFF414147),Color(0xFF37373D)) else listOf(Color(0xFFF6F4F7),Color(0xFFECE9EE))
         dark->listOf(Color(0xFF624052),Color(0xFF49303E))
         else->listOf(Color(0xFFFFF5F9),Color(0xFFFADBE8))
     })
 }
-private fun nuCalendarRecordBorder(record:JsonObject,colors:EcoColors):Color=
-    if(nuPlanned(record))colors.muted.copy(alpha=.75f) else colors.gold.copy(alpha=.60f)
+private fun nuCalendarRecordBorder(record:JsonObject,colors:EcoColors,now:LocalDateTime):Color=
+    if(nuCalendarPast(record,now))colors.outline else if(nuPlanned(record))colors.muted.copy(alpha=.75f) else colors.gold.copy(alpha=.60f)
 
 @Composable
-private fun NuCalendarChip(record:JsonObject,colors:EcoColors,onOpen:()->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=34.dp).clip(RoundedCornerShape(9.dp))
-        .background(nuCalendarRecordBrush(record,colors))
-        .border(1.dp,nuCalendarRecordBorder(record,colors),RoundedCornerShape(9.dp))
+private fun NuCalendarChip(record:JsonObject,colors:EcoColors,now:LocalDateTime,modifier:Modifier=Modifier,onOpen:()->Unit){
+    val muted=nuPlanned(record)||nuCalendarPast(record,now)
+    Row(modifier.fillMaxWidth().heightIn(min=34.dp).clip(RoundedCornerShape(9.dp))
+        .background(nuCalendarRecordBrush(record,colors,now))
+        .border(1.dp,nuCalendarRecordBorder(record,colors,now),RoundedCornerShape(9.dp))
         .clickable(onClick=onOpen).padding(horizontal=7.dp,vertical=5.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        Box(Modifier.width(3.dp).height(25.dp).clip(RoundedCornerShape(3.dp)).background(if(nuPlanned(record))colors.muted else colors.gold))
+        Box(Modifier.width(3.dp).height(25.dp).clip(RoundedCornerShape(3.dp)).background(if(muted)colors.muted else colors.gold))
         Column(Modifier.weight(1f)){
-            Text(record.ecoText("mealTime").ifBlank{"Без времени"}+if(nuPlanned(record))" · план" else "",fontSize=10.sp,color=if(nuPlanned(record))colors.muted else colors.gold)
-            Text(record.ecoText("name"),fontSize=12.sp,color=colors.text,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
+            Text(record.ecoText("mealTime").ifBlank{"Без времени"}+if(nuPlanned(record))" · план" else "",fontSize=10.sp,color=if(muted)colors.muted else colors.gold)
+            Text(record.ecoText("name"),fontSize=12.sp,color=if(nuCalendarPast(record,now))colors.muted else colors.text,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
         }
     }
 }

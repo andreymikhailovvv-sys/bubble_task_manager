@@ -258,5 +258,19 @@ test('native module chats use pull refresh, overlaid composer, attachment tiles 
  assert.match(api,/@Headers\("Accept: application\/x-ndjson","Sec-Fetch-Site: same-origin"\)\s*@POST\("api\/ai-chat"\) suspend fun nutritionAskStream/);
  assert.match(api,/@Headers\("Accept: text\/event-stream","Sec-Fetch-Site: same-origin"\)\s*@POST\("api\/economic\/assistant\/chat"\) suspend fun economicAskStream/);
  assert.match(chat,/api.nutritionAskStream\(payload\)/);assert.match(chat,/api.economicAskStream\(payload\)/);
- assert.equal((calendar.match(/\.background\(nuCalendarRecordBrush\(record,colors\)\)/g)||[]).length,2);
+ assert.equal((calendar.match(/\.background\(nuCalendarRecordBrush\(record,colors,now\)\)/g)||[]).length,2);
+});
+
+test('nutrition descriptions and exclusions are shared by both native and web clients; drag is version guarded',()=>{
+ const root='../../android-app/app/src/main/java/ru/planirovych/app/';
+ const page=read(root+'feature/home/NativeNutritionPage.kt'),editor=read(root+'feature/home/NativeNutritionEditor.kt'),calendar=read(root+'feature/home/NativeNutritionCalendar.kt'),chip=read(root+'feature/home/NativeNutritionAiProposalCard.kt'),bubble=read(root+'feature/home/NativeTaskAiChat.kt');
+ const app=read('../src/NutritionApp.tsx'),proposal=read('../src/components/NutritionProposalCard.tsx');
+ const routes=read('../../server/src/routes/nutrition.ts'),ai=read('../../server/src/services/nutrition-ai.service.ts');
+ assert.match(app,/Описание \/ рецепт/);assert.match(app,/NutritionExclusions rows=/);assert.match(app,/check-exclusions/);
+ assert.match(proposal,/draft.description/);assert.match(editor,/NuDescription\("Описание позиции"/);assert.match(editor,/nutritionCheckExclusions/);
+ assert.match(editor,/NuButton\("Подтвердить приём",dark,due/);assert.match(page,/onConfirm=request.record\?\.takeIf\{nuPlanned\(it\)\}/);
+ assert.match(calendar,/detectDragGesturesAfterLongPress/);assert.match(calendar,/targetAt\(point\)/);assert.match(calendar,/nuCalendarPast\(record,now\)/);
+ assert.match(page,/api\.nutritionSchedule/);assert.match(routes,/expectedUpdatedAt!==row.updatedAt.toISOString\(\)/);
+ assert.match(chip,/api\.nutritionEntry\(entryId\)/);assert.match(bubble,/key\("nutrition-"\+proposal.ecoText\("id"\)\)/);
+ assert.match(ai,/remember_nutrition_exclusion/);assert.match(ai,/nutritionWarnings\(userId,payload\)/);
 });
