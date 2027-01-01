@@ -12,6 +12,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -297,7 +298,7 @@ internal fun NativeEconomicChatPage(userId:String,dark:Boolean,offline:Boolean,v
                 draft.isNotBlank()||files.isNotEmpty(),busy,onAttach={picker.launch(arrayOf("*/*"))},onVoice=speech,onSend=::send)
         }){
             if(messages.isEmpty()&&!loading)item{Text("Спросите о расходах, счетах или попросите записать финансовую операцию.",color=c.secondary,fontSize=13.sp)}
-            items(messages){raw->
+            itemsIndexed(messages,key={index,raw->raw.ecoText("id").ifBlank{"economic-history-"+index}}){_,raw->
                 val message=generalAiMessage(moduleHistoryWithAttachments(JsonObject(raw+("economicProposals" to JsonArray(raw.ecoItems("proposals"))))))
                 TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,actionBusy=busy,
                     economicActionsEnabled=!offline,onEconomicChanged={scope.launch{

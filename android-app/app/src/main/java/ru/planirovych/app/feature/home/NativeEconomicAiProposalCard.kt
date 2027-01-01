@@ -203,7 +203,7 @@ internal fun NativeEconomicAiProposalCard(
             onDismiss={objectEditor=null},onSubmit={payload->
                 scope.launch{
                     objectSaving=true
-                    try{api.economicUpdate(editor.resource,editor.record.ecoText("id"),payload);objectEditor=null}
+                    try{api.economicUpdate(editor.resource,editor.record.ecoText("id"),payload);objectEditor=null;onChanged()}
                     catch(cause:Exception){objectError=cause.localizedMessage?:"Не удалось сохранить"}
                     finally{objectSaving=false}
                 }
@@ -265,7 +265,7 @@ internal fun NativeEconomicAiProposalCard(
         busy=true;error=null
         scope.launch{
             try{
-                if(action=="approve"||action=="revise"){
+                if(action=="revise"||action=="approve"&&editOpen){
                     val edited=economicEditedPayload(draft,proposal)
                     proposal=vm.economicProposalEdit(id,buildJsonObject{
                         put("payload",edited)
@@ -334,6 +334,10 @@ internal fun NativeEconomicAiProposalCard(
                     Text(proposalPreviewText(it),modifier=if(canOpen)Modifier.clip(RoundedCornerShape(8.dp)).clickable{openObject()}.padding(5.dp) else Modifier,color=ink,fontSize=13.sp,lineHeight=18.sp,
                         fontWeight=FontWeight.Bold)
                 }
+            val openable=(status=="APPLIED"&&proposal.ecoText("action")!="delete"&&proposal.ecoText("appliedEntityId").isNotBlank())||(status=="PENDING"&&!created&&proposal.ecoText("targetId").isNotBlank())
+            if(openable)TextButton(onClick=::openObject,enabled=!busy&&actionsEnabled){
+                Text("Открыть запись",color=ink,fontSize=12.sp);Icon(Icons.Default.ChevronRight,null,Modifier.size(16.dp),tint=ink)
+            }
             if(draft.isNotEmpty()){
                 draft.entries.filterIndexed { index, field -> index < 6 || field.key in setOf("sourceAccountId","targetAccountId","accountId") }.forEach{(key,value)->
                     val label=ECON_FIELDS[key]?:return@forEach

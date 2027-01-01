@@ -723,15 +723,19 @@ internal fun TaskChatBubble(message:TaskAiChatMessage,c:TaskChatColors,
                         message.economicProposals?.forEach { entry ->
                             (entry as? JsonObject)?.let { proposal ->
                                 proposalVm?.let { vm ->
-                                    NativeEconomicAiProposalCard(proposal,c,vm,onChanged=onEconomicChanged,actionsEnabled=economicActionsEnabled&&!actionBusy)
+                                    key("economic-"+proposal.ecoText("id")){
+                                        NativeEconomicAiProposalCard(proposal,c,vm,onChanged=onEconomicChanged,actionsEnabled=economicActionsEnabled&&!actionBusy)
+                                    }
                                 }
                             }
                         }
                         val owner=nutritionOwner?:billingProfile?.id
                         if(owner!=null)message.nutritionProposals?.forEach{entry->
                             (entry as? JsonObject)?.let{proposal->
-                                NativeNutritionAiProposalCard(proposal,c,owner,nutritionTimeZone?:billingProfile?.timeZone,
-                                    proposalVm,nutritionActionsEnabled&&!actionBusy,onNutritionChanged)
+                                key("nutrition-"+proposal.ecoText("id")){
+                                    NativeNutritionAiProposalCard(proposal,c,owner,nutritionTimeZone?:billingProfile?.timeZone,
+                                        proposalVm,nutritionActionsEnabled&&!actionBusy,onNutritionChanged)
+                                }
                             }
                         }
                     }

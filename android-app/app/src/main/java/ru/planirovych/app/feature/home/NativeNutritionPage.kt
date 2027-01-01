@@ -7,6 +7,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -187,7 +188,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                 when{
                     request.proposal!=null->api.nutritionEditProposal(request.proposal.ecoText("id"),body)
                     request.type=="goals"->api.nutritionGoals(body)
-                    request.type=="dish"->api.nutritionSaveDish(body)
+                    request.type=="dish"->if(request.dish!=null)api.nutritionUpdateDish(request.dish.ecoText("id"),body) else api.nutritionSaveDish(body)
                     request.record!=null->api.nutritionUpdate(request.record.ecoText("id"),body)
                     else->api.nutritionCreate(body)
                 }
@@ -227,6 +228,21 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         val payload=proposal.ecoObject("payload")?:return
         val d=runCatching{LocalDate.parse(payload.ecoText("day"))}.getOrDefault(day)
         open(NutritionEditorRequest(type=when(payload.ecoText("kind")){"goals"->"goals";"water"->"water";else->"food"},day=d,proposal=proposal))
+    }
+    fun moveRecord(record:JsonObject,target:LocalDate,time:String?){
+        if(!canWrite||saving)return
+        saving=true;error=""
+        scope.launch{
+            try{
+                check(api.me().user.id==userId){"Аккаунт изменился"}
+                api.nutritionSchedule(record.ecoText("id"),buildJsonObject{
+                    put("day",target.toString());put("mealTime",time?.let(::JsonPrimitive)?:JsonNull)
+                    put("expectedUpdatedAt",record.ecoText("updatedAt"))
+                })
+                refresh()
+            }catch(c:CancellationException){throw c}catch(c:Exception){error=nuError(c);refresh()}
+            finally{saving=false}
+        }
     }
     fun openRecord(record:JsonObject){
         open(NutritionEditorRequest(type=if(record.ecoText("kind")=="water")"water" else "food",
@@ -342,7 +358,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                     draft.isNotBlank()||photo!=null,chatBusy,onAttach={photoPicker.launch("image/*")},onVoice=speechInput,onSend=::send)
             }){
                 if(chatMessages.isEmpty())item{Text("Расскажите, что съели, прикрепите фото или попросите запланировать питание.",color=c.secondary,fontSize=13.sp)}
-                items(chatMessages){raw->
+                itemsIndexed(chatMessages,key={index,raw->raw.ecoText("id").ifBlank{"nutrition-history-"+index}}){_,raw->
                     val message=generalAiMessage(moduleHistoryWithAttachments(raw))
                     TaskChatBubble(message,c,context,generalChat=true,proposalVm=vm,
                         nutritionOwner=userId,nutritionTimeZone=timeZone,nutritionActionsEnabled=canWrite,
@@ -383,13 +399,16 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                             Text("Системные уведомления",fontWeight=FontWeight.Bold,color=colors.text)
                             reminders.forEach{notice->
                                 Text(notice.ecoText("content"),fontSize=12.sp,color=colors.muted,modifier=Modifier.padding(vertical=5.dp))
-                                notice.ecoObject("proposal")?.let{proposal->NuProposalCard(proposal,colors,dark,canWrite&&!saving,{editProposal(proposal)},{proposalAction(proposal,it)})}
+                                notice.ecoObject("proposal")?.let{proposal->key(proposal.ecoText("id")){
+                                    userId?.let{owner->NativeNutritionAiProposalCard(proposal,chatColors(dark),owner,timeZone,vm,canWrite&&!saving,{refresh()})}
+                                }}
                             }
                         }
                     }
                     if(section=="calendar"){
                         if(displayedCalendar!=null)item{NuCalendarGrid(anchor,mode,today,displayedCalendar,colors,dark,
-                            onDay={anchor=it;mode="day"},onOpen=::openRecord,onAdd={d,t,p->open(NutritionEditorRequest(day=d,time=t,planned=p))})}
+                            onDay={anchor=it;mode="day"},onOpen=::openRecord,onAdd={d,t,p->open(NutritionEditorRequest(day=d,time=t,planned=p))},
+                            zone=zone,canMove=canWrite&&!saving,onMove=::moveRecord)}
                         else if(calendarLoading)item{NuLoading(colors)}
                     }else if(displayed==null){
                         if(loading)item{NuLoading(colors)}
@@ -461,11 +480,13 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
                                     NuButton("+ Добавить",dark,canWrite){open(NutritionEditorRequest("dish",day))}
                                 }
                             }
+                            item{NuExclusionsPanel(data.ecoItems("exclusions"),colors,dark,api,canWrite,userId,onChanged={refresh()})}
                             val dishes=data.ecoItems("dishes")
                             if(dishes.isEmpty())item{EcoPanel(colors){Text("Сохраняйте блюда и отдельные позиции из дневника.",color=colors.muted,fontSize=13.sp)}}
                             items(dishes){dish->
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     Box(Modifier.weight(1f)){NuRecordCard(dish,colors,dark){open(NutritionEditorRequest(day=day,dish=dish))}}
+                                    IconButton(enabled=canWrite&&!saving,onClick={open(NutritionEditorRequest("dish",day,dish=dish))}){Icon(Icons.Default.Edit,"Изменить блюдо",tint=colors.muted)}
                                     IconButton(enabled=canWrite&&!saving,onClick={removeDish=dish}){Icon(Icons.Default.Delete,"Удалить блюдо",tint=colors.muted)}
                                 }
                             }
@@ -480,7 +501,7 @@ internal fun NativeNutritionPage(userId:String?,timeZone:String?,dark:Boolean,ac
         NutritionEditorSheet(request,displayed.ecoObject("goals"),displayed.ecoItems("dishes"),api,zone,dark,saving,editorError,
             onDismiss=::closeEditor,onSubmit=::submit,
             onDelete=request.record?.let{record->{entryAction(record,false)}},
-            onConfirm=request.record?.takeIf{nuPlanned(it)&&nuDue(it)}?.let{record->{entryAction(record,true)}})
+            onConfirm=request.record?.takeIf{nuPlanned(it)}?.let{record->{entryAction(record,true)}})
     }
     if(notice!=null&&editor==null&&metric==null&&!chatBusy){
         val celebration=notice!!
@@ -548,13 +569,14 @@ internal fun NuRecordCard(record:JsonObject,colors:EcoColors,dark:Boolean,onClic
         Column(Modifier.weight(1f)){
             Text(if(water)"Вода" else record.ecoText("name"),fontWeight=FontWeight.SemiBold,fontSize=13.sp,color=colors.text,maxLines=2,overflow=TextOverflow.Ellipsis)
             if(planned)Text("Запланировано · "+record.ecoText("mealTime"),fontSize=10.sp,color=colors.muted)
+            if(record.ecoText("description").isNotBlank())Text(record.ecoText("description"),fontSize=11.sp,color=colors.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
             Text(if(water)nuFmt(record.nuNumber("waterMl"))+" мл" else listOf(record.ecoText("mealTime"),record.nuNumber("grams")?.let{nuFmt(it)+" г"}.orEmpty(),nuFmt(record.nuNumber("calories"))+" ккал","Б "+nuFmt(record.nuNumber("protein"))+" · Ж "+nuFmt(record.nuNumber("fat"))+" · У "+nuFmt(record.nuNumber("carbs"))).filter{it.isNotBlank()}.joinToString(" · "),fontSize=11.sp,color=colors.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
         }
         Icon(Icons.Default.ChevronRight,"Открыть",Modifier.size(16.dp),tint=colors.muted)
     }
 }
 @Composable
-internal fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,enabled:Boolean,onEdit:()->Unit,onAction:(String)->Unit){
+internal fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,enabled:Boolean,onEdit:()->Unit,onAction:(String)->Unit,onOpen:(()->Unit)?=null){
     val payload=proposal.ecoObject("payload");val status=proposal.ecoText("status")
     val kind=payload.ecoText("kind")
     val title=when{kind=="goals"->"Дневные цели";kind=="water"->"Запись воды";payload.ecoBool("planned")->"Запланировать еду";payload.ecoText("planEntryId").isNotBlank()->"Подтвердить приём пищи";else->"Запись питания"}
@@ -569,10 +591,14 @@ internal fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,en
         if(kind=="goals")nutritionGoals.forEach{(key,label)->Text(label+": "+nuFmt(payload.nuNumber(key)),fontSize=12.sp,color=colors.text)}
         else if(kind=="water")Text(nuFmt(payload.nuNumber("waterMl"))+" мл · "+payload.ecoText("day"),color=colors.text,fontSize=13.sp)
         else{
-            Text(payload.ecoText("name"),color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+            Text(payload.ecoText("name"),modifier=if(status=="APPLIED"&&onOpen!=null)Modifier.clickable(onClick=onOpen).padding(vertical=4.dp) else Modifier,color=colors.text,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+            if(payload.ecoText("description").isNotBlank())Text(payload.ecoText("description"),color=colors.muted,fontSize=12.sp)
             Text(payload.ecoText("day")+" · "+payload.ecoText("mealTime")+" · "+nuFmt(payload.nuNumber("grams"))+" г",color=colors.muted,fontSize=11.sp)
             Text(nuFmt(payload.nuNumber("calories"))+" ккал · Б "+nuFmt(payload.nuNumber("protein"))+" · Ж "+nuFmt(payload.nuNumber("fat"))+" · У "+nuFmt(payload.nuNumber("carbs")),color=colors.muted,fontSize=11.sp)
-            payload.ecoItems("positions").forEach{position->Text(position.ecoText("name")+" · "+nuFmt(position.nuNumber("grams"))+" г",fontSize=11.sp,color=colors.muted)}
+            payload.ecoItems("positions").forEach{position->
+                Text(position.ecoText("name")+" · "+nuFmt(position.nuNumber("grams"))+" г",fontSize=11.sp,color=colors.muted)
+                if(position.ecoText("description").isNotBlank())Text(position.ecoText("description"),fontSize=11.sp,color=colors.muted)
+            }
         }
         if(status=="PENDING"){
             OutlinedButton(enabled=enabled,onClick=onEdit,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),
@@ -590,8 +616,13 @@ internal fun NuProposalCard(proposal:JsonObject,colors:EcoColors,dark:Boolean,en
                     Icon(Icons.Default.Close,null,Modifier.size(14.dp),tint=colors.muted);Spacer(Modifier.width(3.dp));Text("Отклонить",color=colors.text,fontSize=11.sp)
                 }
             }
-        }else if(status=="APPLIED")OutlinedButton(enabled=enabled,onClick={onAction("undo")},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),
-            border=BorderStroke(1.dp,colors.outline)){Text("Отменить",color=colors.gold,fontSize=12.sp)}
+        }else if(status=="APPLIED"){
+            if(onOpen!=null)OutlinedButton(enabled=enabled,onClick=onOpen,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),border=BorderStroke(1.dp,colors.gold)){
+                Text("Открыть запись",color=colors.gold,fontSize=12.sp);Icon(Icons.Default.ChevronRight,null,Modifier.size(16.dp),tint=colors.gold)
+            }
+            OutlinedButton(enabled=enabled,onClick={onAction("undo")},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(50),
+                border=BorderStroke(1.dp,colors.outline)){Text("Отменить",color=colors.gold,fontSize=12.sp)}
+        }
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)

@@ -23,16 +23,22 @@ export function parseNutritionGoals(body: Record<string,unknown>) {
   return {calories:read('calories'),protein:read('protein'),fat:read('fat'),carbs:read('carbs'),waterMl:read('waterMl')};
 }
 export const nutrientKeys=['calories','protein','fat','carbs'] as const;
-export type NutritionPosition={name:string;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
+export type NutritionPosition={name:string;description?:string|null;grams:number;calories:number|null;protein:number|null;fat:number|null;carbs:number|null};
 export const roundNutrition=(n:number)=>Math.round(n*1000)/1000;
 export const nutritionNameKey=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+export function nutritionDescription(value:unknown):string|null{
+ if(value==null||value==='')return null;
+ if(typeof value!=='string'||value.length>4000)throw new Error('Описание: не более 4000 символов');
+ return value.trim()||null;
+}
 export function parseNutritionPositions(value:unknown):NutritionPosition[]{
   if(value===undefined||value===null)return [];
   if(!Array.isArray(value)||value.length>30)throw new Error('Не более 30 позиций в блюде');
   return value.map(raw=>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.name!=='string'||!raw.name.trim()||raw.name.trim().length>150)throw new Error('Укажите название каждой позиции');
     const read=(key:string,max:number)=>raw[key]==null?null:numeric(raw[key],max);
-    return {name:raw.name.trim(),grams:numeric(raw.grams,20000,.1),calories:read('calories',20000),protein:read('protein',2000),fat:read('fat',2000),carbs:read('carbs',3000)};
+    const description=nutritionDescription(raw.description);
+    return {name:raw.name.trim(),...(description?{description}:{}),grams:numeric(raw.grams,20000,.1),calories:read('calories',20000),protein:read('protein',2000),fat:read('fat',2000),carbs:read('carbs',3000)};
   });
 }
 export function sumNutritionPositions(positions:NutritionPosition[]){
@@ -50,13 +56,13 @@ export function scaleNutritionPortion(reference: Omit<NutritionPosition,'name'>&
 export function parseNutritionEntry(body:Record<string,unknown>) {
   if(!isNutritionDay(body.day)) throw new Error('Некорректная дата');
   const day=body.day;
-  if(body.kind==='water') return {day,mealTime:null,kind:'water',waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
+  if(body.kind==='water') return {day,mealTime:null,kind:'water',description:null,waterMl:numeric(body.waterMl,10000,1,true),positions:[],meal:null,name:null,grams:null,calories:null,protein:null,fat:null,carbs:null};
   if(body.kind!=='food'||!meals.some(m=>m===body.meal)||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>150) throw new Error('Укажите название и приём пищи');
   const optional=(key:string,max:number,min=0)=>body[key]===null||body[key]===undefined ? null : numeric(body[key],max,min);
   const positions=parseNutritionPositions(body.positions);
   const values=positions.length?sumNutritionPositions(positions):{grams:optional('grams',20000,0.1),calories:optional('calories',20000),protein:optional('protein',2000),fat:optional('fat',2000),carbs:optional('carbs',3000)};
   for(const [key,max] of Object.entries({grams:20000,calories:20000,protein:2000,fat:2000,carbs:3000}))if(values[key as keyof typeof values]!==null)numeric(values[key as keyof typeof values],max);
-  return {day,mealTime:parseNutritionMealTime(body.mealTime),kind:'food',meal:body.meal as string,name:body.name.trim(),...values,positions,waterMl:null};
+  return {day,mealTime:parseNutritionMealTime(body.mealTime),kind:'food',meal:body.meal as string,name:body.name.trim(),description:nutritionDescription(body.description),...values,positions,waterMl:null};
 }
 export function summarizeNutrition(entries: Array<{calories:number|null;protein:number|null;fat:number|null;carbs:number|null;waterMl:number|null;kind:string;plannedAt?:Date|string|null}>) {
   const total={calories:0,protein:0,fat:0,carbs:0,waterMl:0};
@@ -75,10 +81,10 @@ export function summarizeNutrition(entries: Array<{calories:number|null;protein:
  */
 export function nutritionRememberedPositions(data:ReturnType<typeof parseNutritionEntry>):Array<NutritionPosition&{positions:NutritionPosition[]}>{
  if(data.kind!=='food'||!data.name||!data.grams)return [];
- if(!data.positions.length)return [{name:data.name,grams:data.grams,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:[]}];
+ if(!data.positions.length)return [{name:data.name,...(data.description?{description:data.description}:{}),grams:data.grams,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:[]}];
  const groups=new Map<string,NutritionPosition[]>();
  for(const position of data.positions){const key=nutritionNameKey(position.name);const rows=groups.get(key)??[];rows.push(position);groups.set(key,rows);}
- return [...groups.values()].map(rows=>({name:rows[0].name,...sumNutritionPositions(rows),positions:[]}));
+ return [...groups.values()].map(rows=>({name:rows[0].name,...(rows.find(p=>p.description)?.description?{description:rows.find(p=>p.description)!.description}:{}),...sumNutritionPositions(rows),positions:[]}));
 }
 /** Aggregate food and drinking water for each local diary day independently. */
 export function nutritionCalendarTotals(entries:Array<{day:string;kind:string;calories:number|null;waterMl:number|null;plannedAt?:Date|string|null}>){
@@ -108,4 +114,17 @@ export function nutritionPlannedAt(day:unknown,time:unknown,zone:string|null|und
  const future=matches.find(at=>at>now.getTime());
  if(future===undefined)throw new Error('Нельзя запланировать еду в прошлом');
  return new Date(future);
+}
+
+/** Textual warning only: hidden ingredients and cross-contact cannot be inferred. */
+export function nutritionExclusionMatches(food:{name?:unknown;description?:unknown;positions?:unknown},exclusions:ReadonlyArray<{name:string;reason:string}>){
+ const positions=Array.isArray(food.positions)?food.positions:[];
+ const texts=[food.name,food.description,...positions.flatMap(p=>p&&typeof p==='object'?[p.name,p.description]:[])].filter((v):v is string=>typeof v==='string');
+ const tokens=(value:string)=>nutritionNameKey(value).match(/[\p{L}\p{N}]+/gu)??[];
+ const stem=(word:string)=>word.length>=4?word.replace(/(?:ами|ями|ого|ему|ому|ов|ев|ам|ям|ах|ях|ой|ей|ом|ем|ы|и|а|я|у|ю|е|о)$/u,''):word;
+ const haystacks=texts.map(text=>tokens(text).map(stem));
+ return exclusions.filter(exclusion=>{
+  const needle=tokens(exclusion.name).map(stem);
+  return needle.length>0&&haystacks.some(words=>words.some((_,index)=>needle.every((word,i)=>word===words[index+i])));
+ });
 }

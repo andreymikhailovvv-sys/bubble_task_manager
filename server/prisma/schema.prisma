@@ -400,6 +400,7 @@ model User {
   nutritionProfile NutritionProfile?
   nutritionEntries NutritionEntry[]
   nutritionDishes NutritionDish[]
+  nutritionExclusions NutritionExclusion[]
   nutritionAiProposals NutritionAiProposal[]
   nutritionChatMessages NutritionChatMessage[]
   notificationAnalyses NotificationAnalysis[]
@@ -2504,6 +2505,7 @@ model NutritionEntry {
   kind String
   meal String?
   name String?
+  description String?
   grams Float?
   calories Float?
   protein Float?
@@ -2526,6 +2528,7 @@ model NutritionDish {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   name String
   nameKey String
+  description String?
   grams Float
   calories Float?
   protein Float?
@@ -2535,6 +2538,19 @@ model NutritionDish {
   updatedAt DateTime @updatedAt
   @@unique([userId, nameKey])
   @@index([userId, updatedAt])
+}
+
+model NutritionExclusion {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  nameKey String
+  reason String
+  note String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, nameKey])
 }
 
 model NutritionAiProposal {

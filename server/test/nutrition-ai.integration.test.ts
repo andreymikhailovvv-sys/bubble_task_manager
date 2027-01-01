@@ -1,3 +1,4 @@
+import {rememberNutritionExclusion,readNutritionExclusions,nutritionWarnings} from '../src/services/nutrition-exclusions.service.js';
 import {dispatchNutritionPlanReminders} from '../src/services/nutrition-plan-worker.service.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -184,4 +185,29 @@ test('planned AI meals remain pending with autoapply, are excluded from actual p
   await dispatchNutritionPlanReminders(new Date(),a.id);
   assert.equal(await prisma.systemNotification.count({where:{userId:a.id,eventKey:{startsWith:'nutrition-meal:'}}}),1);
  }finally{await prisma.user.deleteMany({where:{id:{in:[a.id,b.id]}}});await prisma.$disconnect();}
+});
+
+test('descriptions, exclusions and independent nutrition chips are owner scoped',async()=>{
+ const suffix=randomUUID();const [a,b]=await Promise.all([prisma.user.create({data:{email:'exclusions-a-'+suffix+'@example.test',timeZone:'UTC'}}),prisma.user.create({data:{email:'exclusions-b-'+suffix+'@example.test',timeZone:'UTC'}})]);
+ try{
+  await rememberNutritionExclusion(a.id,{name:'Молоко',reason:'allergy',note:'Проверять состав'});
+  await rememberNutritionExclusion(a.id,{name:'  молоко  ',reason:'allergy',note:'Не употребляет'});
+  assert.equal((await readNutritionExclusions(a.id)).length,1);
+  assert.equal((await readNutritionExclusions(b.id)).length,0);
+  await assert.rejects(()=>rememberNutritionExclusion(a.id,{name:'молоко',reason:'preference'}),/аллергии/);
+  const items=[{day:'2027-01-01',meal:'breakfast',name:'Каша с молоком',grams:200,description:'Рецепт',positions:[{name:'Молоко',grams:100,description:'В составе'}]},{day:'2027-01-01',meal:'lunch',name:'Рис',grams:150,calories:200,description:'Варёный рис'}];
+  const prepared=await prepareNutritionFood(a.id,JSON.stringify(items));
+  assert.equal((await nutritionWarnings(a.id,prepared[0])).length,1);
+  assert.equal((await nutritionWarnings(b.id,prepared[0])).length,0);
+  await assert.rejects(()=>prepareNutritionPlan(a.id,JSON.stringify([{...items[0],day:'2099-01-01',mealTime:'12:00'}])),/исключёнными продуктами/);
+  const chips=await saveNutritionProposals(a.id,prepared,true);
+  assert.equal(chips.length,2);assert.equal(chips[0].status,'PENDING');assert.equal(chips[1].status,'APPLIED');
+  const edited=await mutateNutritionProposal(a.id,chips[0].id,'edit',{...chips[0].payload,description:'Рецепт уточнён',expectedUpdatedAt:chips[0].updatedAt});
+  const applied=await mutateNutritionProposal(a.id,edited.id,'apply',{expectedUpdatedAt:edited.updatedAt});
+  assert.equal(applied.status,'APPLIED');assert.notEqual(applied.entryId,chips[1].entryId);
+  const entries=await prisma.nutritionEntry.findMany({where:{userId:a.id}});
+  assert.equal(entries.length,2);
+  assert.equal(entries.find(e=>e.id===applied.entryId)?.description,'Рецепт уточнён');
+  assert.equal(entries.find(e=>e.id===chips[1].entryId)?.description,'Варёный рис');
+ }finally{await prisma.user.deleteMany({where:{id:{in:[a.id,b.id]}}});}
 });

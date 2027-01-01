@@ -31,6 +31,11 @@ internal fun nuProgress(value:Double?,goal:Double?):Float=if(goal!=null&&goal>0)
 internal fun nuComplete(value:Double?,goal:Double?):Boolean=goal!=null&&goal>0&&(value?:0.0)>=goal
 internal fun nuPlanned(row:JsonObject)=row.ecoText("plannedAt").isNotBlank()
 internal fun nuDue(row:JsonObject)=runCatching{!Instant.parse(row.ecoText("plannedAt")).isAfter(Instant.now())}.getOrDefault(false)
+internal fun nuCalendarPast(row:JsonObject,now:LocalDateTime):Boolean=runCatching{
+    val day=LocalDate.parse(row.ecoText("day"))
+    val time=row.ecoText("mealTime").takeIf{it.isNotBlank()}?.let(LocalTime::parse)
+    day.isBefore(now.toLocalDate())||(day==now.toLocalDate()&&time!=null&&!time.isAfter(now.toLocalTime()))
+}.getOrDefault(false)
 internal fun nuDayLabel(day:LocalDate)=day.format(DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru-RU")))
 internal fun nuRange(day:LocalDate,mode:String):List<LocalDate>{
     val first=if(mode=="month")day.withDayOfMonth(1) else day
@@ -55,6 +60,7 @@ internal fun nuValue(raw:String,required:Boolean=false):JsonElement{
 internal fun nuScaled(row:JsonObject,grams:Double,base:Double):JsonObject=buildJsonObject{
     require(base>0&&grams>0)
     put("name",row.ecoText("name"));put("grams",grams)
+    row["description"]?.let{put("description",it)}
     nutritionNutrients.forEach{(key,_)->put(key,row.nuNumber(key)?.let{JsonPrimitive(round(it*grams/base*10)/10)}?:JsonNull)}
     row["fdcId"]?.let{put("catalogFdcId",it)}
     row["catalogFdcId"]?.let{put("catalogFdcId",it)}

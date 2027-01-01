@@ -4,9 +4,10 @@ import { prisma } from '../db/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { telegramChatRequestIsSameOrigin } from '../lib/telegram-chat-origin.js';
-import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey, nutritionLocalTime, nutritionCalendarTotals, nutritionRememberedPositions, nutritionPlannedAt } from '../lib/nutrition.js';
+import { isNutritionDay, parseNutritionEntry, parseNutritionGoals, summarizeNutrition, nutritionNameKey, nutritionLocalTime, nutritionCalendarTotals, nutritionRememberedPositions, nutritionPlannedAt, parseNutritionMealTime } from '../lib/nutrition.js';
 import { nutritionHistory, nutritionProposalsById, mutateNutritionProposal, NutritionProposalError } from '../services/nutrition-ai.service.js';
 import { searchNutritionCatalogPage,getNutritionCatalogProduct,catalogPortion } from '../services/nutrition-catalog.service.js';
+import {readNutritionExclusions,rememberNutritionExclusion,nutritionWarnings,nutritionWarningText} from '../services/nutrition-exclusions.service.js';
 import { publishWorkspaceChange } from '../lib/workspace-changes.js';
 
 import { getNutritionStrike, recordNutritionStrike } from '../services/nutrition-strike.service.js';
@@ -18,6 +19,20 @@ nutritionRouter.use((req,res,next)=>{
   if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!telegramChatRequestIsSameOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site'))){res.status(403).json({error:'Недопустимый источник запроса'});return;}
   next();
 });
+nutritionRouter.get('/exclusions',asyncHandler(async(req,res)=>{res.json({exclusions:await readNutritionExclusions(req.user!.id)});}));
+nutritionRouter.post('/exclusions',asyncHandler(async(req,res)=>{
+ try{res.status(201).json(await rememberNutritionExclusion(req.user!.id,req.body));}catch(e){res.status(400).json({error:(e as Error).message});}
+}));
+nutritionRouter.delete('/exclusions/:id',asyncHandler(async(req,res)=>{
+ const userId=req.user!.id;
+ const removed=await prisma.nutritionExclusion.deleteMany({where:{id:req.params.id,userId}});
+ if(!removed.count){res.status(404).json({error:'Продукт не найден'});return;}
+ publishWorkspaceChange(userId);res.json({ok:true});
+}));
+nutritionRouter.post('/check-exclusions',asyncHandler(async(req,res)=>{
+ const warnings=await nutritionWarnings(req.user!.id,req.body??{});
+ res.json({warnings,message:warnings.length?nutritionWarningText(warnings):null});
+}));
 nutritionRouter.get('/catalog',asyncHandler(async(req,res)=>{
   if(typeof req.query.q!=='string'||req.query.q.length>150){res.status(400).json({error:'Некорректный запрос каталога'});return;}
   const offset=req.query.offset===undefined?0:typeof req.query.offset==='string'&&/^\d+$/.test(req.query.offset)?Number(req.query.offset):NaN;
@@ -25,7 +40,7 @@ nutritionRouter.get('/catalog',asyncHandler(async(req,res)=>{
   const page=await searchNutritionCatalogPage(req.query.q,offset);
   if(offset===0&&req.query.saved==='1'){
     const words=nutritionNameKey(req.query.q).split(' ').filter(Boolean);
-    const savedDishes=words.length?await prisma.nutritionDish.findMany({where:{userId:req.user!.id,AND:words.map(word=>({nameKey:{contains:word}}))},orderBy:[{updatedAt:'desc'},{id:'asc'}],select:{id:true,name:true,grams:true,calories:true,protein:true,fat:true,carbs:true,positions:true}}):[];
+    const savedDishes=words.length?await prisma.nutritionDish.findMany({where:{userId:req.user!.id,AND:words.map(word=>({nameKey:{contains:word}}))},orderBy:[{updatedAt:'desc'},{id:'asc'}],select:{id:true,name:true,description:true,grams:true,calories:true,protein:true,fat:true,carbs:true,positions:true}}):[];
     res.json({...page,savedDishes});return;
   }
   res.json(page);
@@ -34,12 +49,12 @@ nutritionRouter.get('/day',asyncHandler(async(req,res)=>{
   const day=req.query.day;
   if(!isNutritionDay(day)){res.status(400).json({error:'Некорректная дата'});return;}
   const userId=req.user!.id;
-  const [profile,entries,dishes]=await Promise.all([
+  const [profile,entries,dishes,exclusions]=await Promise.all([
     prisma.nutritionProfile.findUnique({where:{userId}}),
     prisma.nutritionEntry.findMany({where:{userId,day},orderBy:[{createdAt:'asc'},{id:'asc'}]}),
-    prisma.nutritionDish.findMany({where:{userId},orderBy:{updatedAt:'desc'},take:300})
+    prisma.nutritionDish.findMany({where:{userId},orderBy:{updatedAt:'desc'},take:300}),readNutritionExclusions(userId)
   ]);
-  res.json({goals:profile??{calories:null,protein:null,fat:null,carbs:null,waterMl:null},entries,dishes,...summarizeNutrition(entries)});
+  res.json({goals:profile??{calories:null,protein:null,fat:null,carbs:null,waterMl:null},entries,dishes,exclusions,...summarizeNutrition(entries)});
 }));
 nutritionRouter.get('/calendar',asyncHandler(async(req,res)=>{
   const {start,end}=req.query;
@@ -80,7 +95,7 @@ async function parseFoodBody(body:Record<string,unknown>){
     const positions=await Promise.all(body.positions.map(async p=>{
       if(!p||typeof p!=='object'||p.catalogFdcId==null)return p;
       const product=await getNutritionCatalogProduct(p.catalogFdcId);if(!product)throw new Error('Продукт не найден в каталоге');
-      return catalogPortion(product,p.grams);
+      return {...catalogPortion(product,p.grams),description:p.description};
     }));
     return {data:parseNutritionEntry({...body,positions}),source:body.positions.every(p=>p&&typeof p==='object'&&p.catalogFdcId!=null)?'catalog':'manual'};
   }
@@ -97,8 +112,22 @@ nutritionRouter.post('/dishes',asyncHandler(async(req,res)=>{
   let parsed;
   try{parsed=await parseFoodBody({...req.body,kind:'food'});if(!parsed.data.grams)throw new Error('Укажите вес порции');}catch(e){res.status(400).json({error:(e as Error).message});return;}
   const userId=req.user!.id;
-  await prisma.$transaction(tx=>rememberDish(tx,userId,parsed.data,true));
+  const data=parsed.data;
+  const name=data.name!,nameKey=nutritionNameKey(name);
+  const dish={name,description:data.description,grams:data.grams!,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:data.positions};
+  await prisma.nutritionDish.upsert({where:{userId_nameKey:{userId,nameKey}},create:{userId,nameKey,...dish},update:dish});
   publishWorkspaceChange(userId);res.status(201).json({ok:true});
+}));
+nutritionRouter.put('/dishes/:id',asyncHandler(async(req,res)=>{
+ const userId=req.user!.id;
+ let parsed;
+ try{parsed=await parseFoodBody({...req.body,kind:'food'});if(!parsed.data.grams)throw new Error('Укажите вес порции');}catch(e){res.status(400).json({error:(e as Error).message});return;}
+ const data=parsed.data,name=data.name!,nameKey=nutritionNameKey(name);
+ try{
+ const result=await prisma.nutritionDish.updateMany({where:{id:req.params.id,userId},data:{name,nameKey,description:data.description,grams:data.grams!,calories:data.calories,protein:data.protein,fat:data.fat,carbs:data.carbs,positions:data.positions}});
+ if(!result.count){res.status(404).json({error:'Блюдо не найдено'});return;}
+ }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){res.status(409).json({error:'Блюдо с таким названием уже существует'});return;}throw e;}
+ publishWorkspaceChange(userId);res.json({ok:true});
 }));
 nutritionRouter.delete('/dishes/:id',asyncHandler(async(req,res)=>{
   const userId=req.user!.id;
@@ -137,7 +166,7 @@ nutritionRouter.put('/entries/:id',asyncHandler(async(req,res)=>{
         const user=await tx.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true}});
         try{plannedAt=nutritionPlannedAt(data.day,req.body?.mealTime===undefined?original.mealTime:data.mealTime,user.timeZone);}catch(e){throw new NutritionProposalError((e as Error).message,400);}
       }
-      const changed=await tx.nutritionEntry.updateMany({where:{id:original.id,userId,updatedAt:original.updatedAt},data:{...data,source,plannedAt,reminderProposalId:null,...(req.body?.mealTime===undefined?{mealTime:undefined}:{})}});
+      const changed=await tx.nutritionEntry.updateMany({where:{id:original.id,userId,updatedAt:original.updatedAt},data:{...data,...(req.body?.description===undefined?{description:original.description}:{}),source,plannedAt,reminderProposalId:null,...(req.body?.mealTime===undefined?{mealTime:undefined}:{})}});
       if(!changed.count)throw new NutritionProposalError('Запись изменилась');
       if(original.reminderProposalId)await tx.nutritionAiProposal.updateMany({where:{id:original.reminderProposalId,userId,status:'PENDING'},data:{status:'REJECTED'}});
       await rememberDish(tx,userId,data,req.body?.remember===true);
@@ -145,6 +174,26 @@ nutritionRouter.put('/entries/:id',asyncHandler(async(req,res)=>{
     });
   }catch(e){if(e instanceof NutritionProposalError){res.status(e.status).json({error:e.message});return;}throw e;}
   publishWorkspaceChange(userId);res.json({ok:true});
+}));
+nutritionRouter.put('/entries/:id/schedule',asyncHandler(async(req,res)=>{
+ const userId=req.user!.id;
+ const day=req.body?.day;
+ let mealTime:string|null;
+ try{if(!isNutritionDay(day))throw new Error('Некорректная дата');mealTime=parseNutritionMealTime(req.body?.mealTime);}catch(e){res.status(400).json({error:(e as Error).message});return;}
+ try{
+  await prisma.$transaction(async tx=>{
+   const row=await tx.nutritionEntry.findFirst({where:{id:req.params.id,userId,kind:'food'}});
+   if(!row)throw new NutritionProposalError('Запись не найдена',404);
+   if(req.body?.expectedUpdatedAt!==row.updatedAt.toISOString())throw new NutritionProposalError('Запись изменилась, обновите календарь');
+   let plannedAt:Date|null=null;
+   if(row.plannedAt){const user=await tx.user.findUniqueOrThrow({where:{id:userId},select:{timeZone:true}});try{plannedAt=nutritionPlannedAt(day,mealTime,user.timeZone);}catch(e){throw new NutritionProposalError((e as Error).message,400);}}
+   const changed=await tx.nutritionEntry.updateMany({where:{id:row.id,userId,updatedAt:row.updatedAt},data:{day,mealTime,plannedAt,reminderProposalId:null}});
+   if(!changed.count)throw new NutritionProposalError('Запись изменилась');
+   if(row.reminderProposalId)await tx.nutritionAiProposal.updateMany({where:{id:row.reminderProposalId,userId,status:'PENDING'},data:{status:'REJECTED'}});
+   if(!plannedAt)await recordNutritionStrike(tx,userId,day);
+  });
+ }catch(e){if(e instanceof NutritionProposalError){res.status(e.status).json({error:e.message});return;}throw e;}
+ publishWorkspaceChange(userId);res.json({ok:true});
 }));
 nutritionRouter.post('/entries/:id/confirm',asyncHandler(async(req,res)=>{
  const userId=req.user!.id;
